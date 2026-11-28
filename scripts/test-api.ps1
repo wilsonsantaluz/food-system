@@ -52,6 +52,18 @@ try {
         $response.Content.Headers.Allow -notcontains 'GET') { throw 'Contrato de erro 405 invalido.' }
     $response.Dispose()
     if (!(Test-Path -LiteralPath (Join-Path $fixtureRoot 'food-system.sqlite3'))) { throw 'Banco nao inicializado.' }
+    $probeStart = [Diagnostics.ProcessStartInfo]::new((Join-Path $projectRoot 'build/delphi/FoodSystem.HttpProbe.exe'))
+    $probeStart.UseShellExecute = $false
+    $probeStart.CreateNoWindow = $true
+    $probeStart.RedirectStandardOutput = $true
+    $probeStart.RedirectStandardError = $true
+    $probeStart.EnvironmentVariables['FOOD_SYSTEM_API_PORT'] = [string]$port
+    $probe = [Diagnostics.Process]::Start($probeStart)
+    try {
+        if (!$probe.WaitForExit(10000)) { $probe.Kill(); throw 'Timeout do cliente Delphi.' }
+        if ($probe.ExitCode -ne 0) { throw $probe.StandardError.ReadToEnd() }
+        Write-Output $probe.StandardOutput.ReadToEnd().Trim()
+    } finally { $probe.Dispose() }
     Write-Output 'API: health, 404, 405, JSON, request IDs e inicializacao SQLite passaram.'
 } finally {
     if ($null -ne $client) { $client.Dispose() }

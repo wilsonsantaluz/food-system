@@ -13,7 +13,7 @@ sem presumir regras de negocio ainda nao validadas.
 
 ## Estrutura
 
-- `src/delphi/`: Domain, Application, Infrastructure e adaptador API Delphi.
+- `src/delphi/`: Domain, Application, Infrastructure, API e cliente Desktop VCL.
 - `src/web/`: frontend React, TypeScript, Vite e Vitest.
 - `tests/delphi/`: testes de dominio Delphi com DUnitX.
 - `docs/`: requisitos, arquitetura, contratos e decisoes tecnicas.
@@ -48,13 +48,43 @@ O frontend e um laboratorio responsivo com mesas/produtos ficticios, filtro de
 exemplos, estados vazios e componentes visuais. Ainda nao consome a API.
 Use o botao de tema no cabecalho para alternar claro/escuro; a preferencia fica
 no navegador. Cores e espacamentos ficam em `src/web/src/styles.css`.
-O desktop VCL ainda nao existe; nao ha selecao de estilo desktop implementada.
+Para validar em navegador, instale o Chrome e execute `npm run build` seguido de
+`npm run test:browser`. Playwright usa o navegador ja instalado, sem baixar outro.
+As capturas e o relatorio ficam em `build/evidence`, fora do versionamento.
+
+## Executar o administrativo VCL
+
+```powershell
+scripts\build-delphi.cmd
+build\delphi\FoodSystem.Desktop.exe
+```
+
+O projeto-fonte e `src/delphi/FoodSystem.Desktop.dpr`. O script compila tambem o
+manifesto Windows em `build/delphi/FoodSystem.Desktop.res`, necessario ao projeto;
+na IDE, preserve esse diretorio no caminho de recursos e compile o manifesto
+antes de compilar o DPR. O executavel usa paginas TFrame, sem MDI ou acesso SQLite.
+O menu recolhe/expande; dashboard, listagem e formulario sao demonstracoes ficticias.
+
+O seletor no cabecalho aplica os VCL Styles disponiveis. A compilacao copia os
+arquivos WindowsModern/WindowsModernDark encontrados no Redist Delphi instalado
+para `build/delphi/styles`; quando ausentes, o estilo nativo continua disponivel.
+`FOOD_SYSTEM_STYLES_DIR` permite outro diretorio local de estilos validos.
+A preferencia fica em `%LOCALAPPDATA%\FoodSystem\Desktop\theme.txt`;
+`FOOD_SYSTEM_DESKTOP_DATA_DIR` permite substituir o diretorio por caminho absoluto.
+Estilo salvo ausente faz fallback nativo com aviso. Esses arquivos locais nao
+devem ser versionados.
+
+O botao **Verificar API** consulta somente `/health`, na porta
+`FOOD_SYSTEM_API_PORT` (padrao 8080) em `127.0.0.1`. Inicie o servidor separadamente
+para receber resposta; sem ele, o cliente mostra o erro real. Nenhum indicador
+demonstrativo passa a representar dados reais ao conectar a API.
 
 ## Executar os testes Delphi
 
 ```powershell
 scripts\test-delphi.cmd
 powershell -NoProfile -File scripts\test-api.ps1
+powershell -NoProfile -File scripts\test-desktop.ps1
 ```
 
 Consulte [docs/requirements.md](docs/requirements.md) e
@@ -64,9 +94,14 @@ comerciais e os modulos ainda nao implementados dependem de validacao.
 O teste de API exige compilacao previa, inicia o Indy em porta loopback e banco
 temporarios, valida respostas HTTP e encerra o processo. Os testes de persistencia
 usam SQLite real com fixtures descartaveis, sem dados de clientes.
+O teste desktop requer sessao Windows interativa, verifica a aplicacao VCL aberta,
+usa configuracao/bancos temporarios isolados e salva capturas somente da janela
+da aplicacao. Os scripts compilam e executam as suites existente e Desktop.
 Dependencias ja instaladas permitem testes/build locais sem acesso a servicos
 externos; uma instalacao inicial do npm exige o cache ou acesso ao registro.
 
 Consulte [ADR-0002](docs/adr/0002-sqlite-unit-of-work-migrations.md) para o formato
 das migracoes e seus limites, [design system](docs/design-system.md) para temas e
 [proposta de seguranca](docs/security-proposal.md) para as decisoes pendentes.
+O [relatorio da Etapa 2.1](docs/phase-2.1-report.md) registra evidencias e limitacoes;
+o [plano da Etapa 3](docs/phase-3-planning.md) prepara o refinamento dos cadastros.

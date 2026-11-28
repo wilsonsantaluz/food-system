@@ -19,8 +19,9 @@
 - [x] Proposta de seguranca em `security-proposal.md`, explicitamente nao aprovada.
 - [x] Tokens light/dark, preferencia local, shell React e componentes demonstrativos.
 - [x] Documentacao de uso e inventario dos arquivos VCL Styles instalados.
-- [ ] Shell VCL e ThemeManager: condicionados a existencia do cliente desktop.
-- [ ] Validacao visual, teclado, leitor de tela e tablet em navegador real.
+- [x] Shell VCL e ThemeManager entregues na Etapa 2.1, com paginas TFrame e cliente HTTP.
+- [x] React validado em Chrome real, incluindo temas, desktop, tablet e celular.
+- [ ] Validacao completa com leitores de tela, dispositivos fisicos e usuarios.
 - [ ] Aprovacao de identidade, regras comerciais e contratos de seguranca.
 
 Evidencias desta entrega: `scripts\test-delphi.cmd` compila servidor/testes;
@@ -34,8 +35,13 @@ sessoes, cadastros, estados e numeracao de pedidos, precos, impostos, estoque,
 pagamentos, caixa, cancelamentos, sincronizacao e auditoria/retencao. Sem aprovacao,
 nao criar repositorios comerciais, autenticacao funcional ou endpoints operacionais.
 
-Proximos incrementos: validar prototipo com usuarios, aprovar contratos de
-seguranca e o primeiro dominio, criar o shell VCL e so entao seu ThemeManager.
+Atualizacao da Etapa 2.1: consultar `phase-2.1-report.md` para arquivos, capturas,
+28 testes Delphi, 6 Vitest, 4 testes de navegador e integracoes reais executadas.
+Decisoes do shell/tema/HTTP estao no ADR-0003. O planejamento da Etapa 3 esta
+em `phase-3-planning.md`; implementacao dos cadastros depende das validacoes ali registradas.
+
+Proximos incrementos: validar prototipo com usuarios, acessibilidade e demais
+ambientes; aprovar contratos de seguranca e o primeiro dominio cadastral.
 
 ## Escopo desta entrega (incremental)
 1. **Persistência SQLite/FireDAC**: configurar caminho de banco (sem segredos hardcoded), conexão por unidade de trabalho e repositórios desacoplados; inicializar em diretório de dados apropriado, não na pasta de executáveis.

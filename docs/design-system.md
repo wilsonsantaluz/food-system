@@ -2,7 +2,7 @@
 
 ## Escopo
 
-Esta etapa inclui um laboratorio React com dados ficticios, sem fluxos comerciais. A aparencia
+Esta etapa inclui laboratorios React e VCL com dados ficticios, sem fluxos comerciais. A aparencia
 definitiva devera ser validada com usuarios de salao, cozinha, caixa,
 administracao e gestao antes da expansao do frontend.
 
@@ -69,7 +69,48 @@ TabletLight, TabletDark e Light (nomes dos arquivos, nao nomes runtime garantido
 WindowsModern.vsf e WindowsModernDark.vsf sao candidatos locais para avaliacao
 claro/escuro; nao foram carregados nem adotados como default.
 
-Nao existe shell VCL compilavel no repositorio. Conforme o plano, o ThemeManager
-aguarda esse shell. Devera enumerar estilos efetivamente registrados, aplicar
-preferencia por usuario/terminal, restaurar o estilo nativo quando ausente e
-validar dialogs/controles. Nao foram copiados arquivos de estilo ao repositorio.
+Na Etapa 2.1 foi criado o shell VCL compilavel, com selecao em runtime dos nomes
+efetivamente registrados. O build copia somente os dois candidatos instalados
+para a pasta de saida ignorada pelo Git. Foram validados Windows, Windows Modern
+e Windows Modern Dark; estes dois ultimos sao os nomes reais dos metadados locais.
+Nenhum arquivo de estilo foi adicionado ao codigo-fonte versionado.
+
+## Componentes VCL da Etapa 2.1
+
+`TThemeManager` administra carregamento, selecao, restauracao e preferencia local.
+`TUiPalette` concentra os papeis semanticos alinhados aos tokens React, usando a
+luminosidade do estilo ativo para escolher a variante clara/escura. Controles
+nativos usam VCL Styles; a paleta nao codifica comportamento comercial.
+
+- `TSurfacePanel`: superficie e tipografia comum.
+- `TNavigationButton`: item de navegacao com estado selecionado, hint, foco,
+  ativacao por mouse, Enter e espaco; titulo por extenso ao expandir o menu.
+- `TPageFrame`: cabecalho, descricao e conteudo com rolagem.
+- `TIndicatorCard`: titulo, valor textual e explicacao, sem calculo de negocio.
+- `TDemoChart` e `TTableMap`: apresentacao de serie e mesas ficticias com texto.
+- `TFilterBar` e `TListingFrame`: pesquisa local, contagem e estado vazio.
+- `TRecordFormFrame`: campos rotulados, limpeza da previa e gravacao indisponivel.
+
+O shell tem sidebar de referencia 240px, cabecalho 64px, fonte Segoe UI e barra
+de status. Os controles e o conteudo respondem ao redimensionamento; o dashboard
+preserva legibilidade com rolagem vertical. As cores permanecem provisorias.
+
+O usuario alterna no seletor do cabecalho. A preferencia por usuario Windows fica
+em `%LOCALAPPDATA%\FoodSystem\Desktop\theme.txt`. Estilo salvo ausente ou ilegivel
+aplica o nativo com aviso; falha ao salvar nao gera mensagem de sucesso.
+
+## Validacao visual executada
+
+Capturas reais VCL claro/escuro, menu recolhido, mapa, listagem e formulario foram
+geradas e inspecionadas em `build/evidence`. Um teste de processo confirma que
+o estilo escuro retorna apos fechar/reabrir. O mapa usa descricao textual para
+estados, sem depender apenas da cor.
+
+React foi validado em Chrome por Playwright a 1440, 768 e 390px, nos dois temas,
+sem overflow horizontal. Foram testados reload da preferencia, toque minimo do
+botao de tema, filtro/vazio, dialogo e falha de armazenamento local. Capturas
+e resultados estao em `build/evidence`; repetir com `npm run test:browser` apos o build.
+
+A revisao com usuarios, dispositivos fisicos, leitores de tela, alto contraste,
+outros navegadores e multiplos monitores/DPIs continua pendente. Os testes de
+foco por teclado cobrem parte da navegacao; nao sao certificacao de acessibilidade.

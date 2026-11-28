@@ -25,8 +25,32 @@ pushd "%PROJECT_ROOT%\src\delphi"
 if errorlevel 1 goto :compileFailed
 popd
 
+pushd "%PROJECT_ROOT%\src\delphi\desktop"
+"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\FoodSystem.Desktop.res" FoodSystem.Desktop.rc
+if errorlevel 1 goto :compileFailed
+popd
+
+pushd "%PROJECT_ROOT%\src\delphi"
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -R"%OUTPUT_DIR%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Desktop.dpr
+if errorlevel 1 goto :compileFailed
+popd
+
+if not exist "%OUTPUT_DIR%\styles" mkdir "%OUTPUT_DIR%\styles"
+for %%S in (WindowsModern WindowsModernDark) do (
+  if exist "%DELPHI_ROOT%\Redist\styles\vcl\%%S.vsf" (
+    copy /Y "%DELPHI_ROOT%\Redist\styles\vcl\%%S.vsf" "%OUTPUT_DIR%\styles\%%S.vsf" >nul
+    if errorlevel 1 exit /b 1
+  ) else (
+    echo Estilo opcional %%S nao instalado. O estilo nativo continua disponivel.
+  )
+)
+
 pushd "%PROJECT_ROOT%\tests\delphi"
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%PROJECT_ROOT%\src\delphi\domain" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Tests.dpr
+if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Desktop.TestRunner.dpr
+if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
