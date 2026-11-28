@@ -1,0 +1,44 @@
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Frontend dependencies and generated output
+node_modules/
+dist/
+coverage/
+npm-debug.log*
+/build/
+
+# Delphi intermediate and generated files
+*.dcu
+*.exe
+*.dll
+*.bpl
+*.identcache
+*.local
+*.stat
+*.map
+*.rsm
+*.drc
+*.~*
+*.dsk
+*.deployproj.local
+
+# Databases, local runtime state, and logs
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.journal
+*.wal
+*.shm
+
+# Editor settings
+.idea/
+.vscode/*
+!.vscode/extensions.json

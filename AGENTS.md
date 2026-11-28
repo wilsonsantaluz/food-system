@@ -1,0 +1,38 @@
+# Development instructions
+
+## Repository scope
+
+- Preserve the modular boundaries: Domain, Application, Infrastructure, API,
+  Desktop, web clients, and automated tests.
+- Read `docs/requirements.md` and `docs/business-rules.md` before introducing
+  application behavior. Distinguish approved requirements from hypotheses and
+  open questions.
+- Add an ADR under `docs/adr/` when changing a documented architectural
+  decision.
+
+## Delphi
+
+- Target Embarcadero Delphi 13 Athens and keep Delphi code compatible with the
+  compiler installed for the project.
+- Keep VCL forms free of business rules and database access. Access persistence
+  through application services and repository interfaces.
+- Use FireDAC for persistence, parameterized SQL for queries, versioned SQLite
+  migrations, and transaction-safe fixed-precision monetary values.
+- Do not add a commercial dependency without approval.
+
+## Web
+
+- Use React and TypeScript for web clients. Client applications must use the
+  application API and must never connect directly to SQLite.
+- Preserve strict TypeScript checking and add or update Vitest tests for
+  behavioral changes.
+
+## General
+
+- Keep changes focused, typed, and covered by the smallest relevant tests.
+- Surface errors instead of silently ignoring them or substituting success
+  responses.
+- Never add credentials, local database files, generated build outputs, or
+  customer data to version control.
+- Run `npm test` and `npm run build` in `src/web`; run
+  `scripts\test-delphi.cmd` for Delphi changes when Delphi is installed.
