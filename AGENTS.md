@@ -36,3 +36,10 @@
   customer data to version control.
 - Run `npm test` and `npm run build` in `src/web`; run
   `scripts\test-delphi.cmd` for Delphi changes when Delphi is installed.
+
+## Current implementation phase and UI conventions
+
+- For phase 2, read `docs/phase-2-implementation.md` before changing persistence, HTTP adapters, desktop appearance, or web UI.
+- Preserve the current Indy HTTP adapter; do not require Horse unless its installation, license, and decision have been validated.
+- Implement themeable UI: central theme selection for VCL Styles (only installed styles), CSS design tokens with light/dark variants for React, and semantic component styling independent of business rules.
+- Treat color tokens, UI mockups, and business modules in the phase-2 plan as provisional until validated; do not claim operational functionality from static demonstrations.
