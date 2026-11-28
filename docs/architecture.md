@@ -27,9 +27,12 @@ permitir substituicao e evolucao sem acesso direto a detalhes de persistencia.
 Clientes -> API/servicos de aplicacao -> dominio e interfaces de repositorio ->
 adaptadores FireDAC -> SQLite local.
 
-O SQLite e a persistencia inicial pretendida; o esquema e os casos de uso
-comerciais permanecem por implementar. Migracoes deverao ter versao monotona,
-ser aplicadas em transacao quando suportado e registrar sua aplicacao no banco.
+O SQLite/FireDAC esta implementado na Infrastructure com uma conexao por
+unidade de trabalho. Application expoe `IUnitOfWork` sem tipos FireDAC; futuros
+repositorios recebem a conexao na composicao da infraestrutura. O esquema e os
+casos de uso comerciais permanecem por implementar. Migracoes tem versao monotona,
+checksum SHA-256 e aplicacao transacional registrada em `schema_migrations`.
+O servidor inicializa esse historico antes do listener. Consulte ADR-0002.
 As chaves de negocio ainda dependem da aprovacao do modelo de dados.
 
 ## Limites de confianca e operacao

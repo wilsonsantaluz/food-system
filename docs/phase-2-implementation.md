@@ -7,6 +7,36 @@
 - React/TypeScript/Vite + Vitest; código mínimo compilável.
 - Resultados informados pelo desenvolvedor: 2 testes DUnitX, 1 teste Vitest e builds concluídos. Não tomar isso como substituto de novos testes.
 
+## Progresso implementado em 2026-11-28
+
+- [x] Configuracao por ambiente e caminho absoluto fora do executavel por padrao.
+- [x] SQLite/FireDAC estatico, conexao por unidade de trabalho e contrato Application.
+- [x] Historico de migracoes com SHA-256, ordem, repeticao, upgrade e rollback.
+  Scripts sao listas SQL incorporadas em registros numerados; ADR-0002 documenta
+  essa escolha em lugar de arquivos SQL externos. Nenhuma tabela comercial criada.
+- [x] Bootstrap na inicializacao; falhas impedem abertura do listener.
+- [x] Indy preservado em loopback, erros JSON e request ID; teste de integracao real.
+- [x] Proposta de seguranca em `security-proposal.md`, explicitamente nao aprovada.
+- [x] Tokens light/dark, preferencia local, shell React e componentes demonstrativos.
+- [x] Documentacao de uso e inventario dos arquivos VCL Styles instalados.
+- [ ] Shell VCL e ThemeManager: condicionados a existencia do cliente desktop.
+- [ ] Validacao visual, teclado, leitor de tela e tablet em navegador real.
+- [ ] Aprovacao de identidade, regras comerciais e contratos de seguranca.
+
+Evidencias desta entrega: `scripts\test-delphi.cmd` compila servidor/testes;
+12 testes DUnitX (2 de dominio e 10 de persistencia). `scripts\test-api.ps1`
+valida health, 404/405, JSON, IDs e criacao do banco. No web, `npm test`:
+6 testes; `npm run build`: TypeScript estrito e Vite. Consultar o resumo da
+execucao para confirmar os resultados reais; estes numeros nao substituem reexecucao.
+
+Pendencias de negocio: vinculos empresa/filial/usuario, isolamento, perfis,
+sessoes, cadastros, estados e numeracao de pedidos, precos, impostos, estoque,
+pagamentos, caixa, cancelamentos, sincronizacao e auditoria/retencao. Sem aprovacao,
+nao criar repositorios comerciais, autenticacao funcional ou endpoints operacionais.
+
+Proximos incrementos: validar prototipo com usuarios, aprovar contratos de
+seguranca e o primeiro dominio, criar o shell VCL e so entao seu ThemeManager.
+
 ## Escopo desta entrega (incremental)
 1. **Persistência SQLite/FireDAC**: configurar caminho de banco (sem segredos hardcoded), conexão por unidade de trabalho e repositórios desacoplados; inicializar em diretório de dados apropriado, não na pasta de executáveis.
 2. **Migrações**: scripts numerados, tabela de controle, checksum, aplicação segura e idempotente, testes de banco novo, repetição de migrações e atualização. Evitar inventar tabelas comerciais definitivas; começar por infraestrutura e entidades aprovadas, ou usar fixtures de teste.

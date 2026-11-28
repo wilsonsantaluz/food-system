@@ -4,6 +4,9 @@ program FoodSystem.Server;
 
 uses
   System.SysUtils,
+  FoodSystem.Application.Persistence in 'application\FoodSystem.Application.Persistence.pas',
+  FoodSystem.Infrastructure.Database in 'infrastructure\FoodSystem.Infrastructure.Database.pas',
+  FoodSystem.Infrastructure.Migrations in 'infrastructure\FoodSystem.Infrastructure.Migrations.pas',
   FoodSystem.ApiServer in 'api\FoodSystem.ApiServer.pas';
 
 function ReadApiPort: Word;
@@ -25,9 +28,19 @@ end;
 
 var
   ApiServer: TFoodSystemApiServer;
+  Database: TSqliteUnitOfWork;
+  Port: Word;
 begin
   try
-    ApiServer := TFoodSystemApiServer.Create(ReadApiPort);
+    Port := ReadApiPort;
+    Database := TSqliteUnitOfWork.Create(TDatabaseConfig.FromEnvironment);
+    try
+      // No business schema is approved yet. Bootstrap the migration ledger only.
+      TMigrationRunner.Apply(Database.Connection, []);
+    finally
+      Database.Free;
+    end;
+    ApiServer := TFoodSystemApiServer.Create(Port);
     try
       ApiServer.Run;
     finally

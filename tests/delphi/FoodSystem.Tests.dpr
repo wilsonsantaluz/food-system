@@ -6,6 +6,10 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   DUnitX.Loggers.Console,
+  FoodSystem.Persistence.Tests in 'FoodSystem.Persistence.Tests.pas',
+  FoodSystem.Application.Persistence in '..\..\src\delphi\application\FoodSystem.Application.Persistence.pas',
+  FoodSystem.Infrastructure.Database in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Database.pas',
+  FoodSystem.Infrastructure.Migrations in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Migrations.pas',
   FoodSystem.Domain.Tests in 'FoodSystem.Domain.Tests.pas',
   FoodSystem.Domain in '..\..\src\delphi\domain\FoodSystem.Domain.pas';
 

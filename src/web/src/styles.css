@@ -1,0 +1,51 @@
+:root {
+  font-family: system-ui, sans-serif; color-scheme: light;
+  --background: #f5f7fa; --surface: #fff; --surface-secondary: #edf2f5;
+  --text: #172337; --text-secondary: #526176; --primary: #0f766e;
+  --success: #218451; --warning: #92540e; --danger: #c43d45; --border: #dce3ea;
+  --space-1: .5rem; --space-2: 1rem; --space-3: 1.5rem; --space-4: 2rem; --radius: 12px;
+  background: var(--background); color: var(--text);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark; --background: #111827; --surface: #1f2937; --surface-secondary: #293548;
+  --text: #f3f4f6; --text-secondary: #a7b2c4; --primary: #2dd4bf;
+  --success: #4ade80; --warning: #fbbf24; --danger: #fb7185; --border: #3b475a;
+}
+* { box-sizing: border-box; } body { margin: 0; }
+button, input { font: inherit; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; padding: .65rem 1rem; color: var(--text); background: var(--surface); }
+button { cursor: pointer; } button:hover { border-color: var(--primary); }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+a { color: var(--primary); } p { line-height: 1.6; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); margin: .5rem 0; } h2 { font-size: 1.25rem; }
+.app-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { padding: var(--space-4) var(--space-3); background: var(--surface); border-right: 1px solid var(--border); }
+.brand { display: block; font-size: 1.4rem; margin-bottom: var(--space-1); }
+small, .muted, .sidebar p { color: var(--text-secondary); }
+nav { display: grid; gap: var(--space-1); margin: var(--space-4) 0; }
+nav a { display: flex; align-items: center; min-height: 48px; text-decoration: none; padding: .6rem; border-radius: 8px; }
+nav a:hover { background: var(--surface-secondary); }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 64px; padding: .5rem var(--space-4); border-bottom: 1px solid var(--border); background: var(--surface); }
+main { padding: var(--space-4); max-width: 1440px; margin: auto; }
+section { margin-bottom: var(--space-4); scroll-margin-top: 1rem; }
+.notice { border-left: 4px solid var(--primary); padding: var(--space-2); background: var(--surface-secondary); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
+.card, .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
+.card { margin-bottom: var(--space-2); }
+.stat-value { display: block; font-size: 1.6rem; margin: var(--space-1) 0; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.badge { display: inline-block; padding: .3rem .6rem; border: 1px solid currentColor; border-radius: 6px; font-size: .85rem; }
+.badge-neutral { color: var(--text-secondary); } .badge-success { color: var(--success); }
+.badge-warning { color: var(--warning); } .badge-danger { color: var(--danger); }
+label { display: block; margin-bottom: var(--space-1); } input { max-width: 100%; }
+.table-scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; text-align: left; }
+caption { text-align: left; padding: var(--space-2) 0; color: var(--text-secondary); }
+th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); }
+.empty-state { padding: var(--space-3); text-align: center; color: var(--text-secondary); }
+dialog { position: fixed; inset: 0; margin: auto; max-width: min(90vw, 480px); color: var(--text); background: var(--surface); border: 2px solid var(--primary); border-radius: var(--radius); padding: var(--space-3); box-shadow: 0 12px 60px #0004; }
+.skip-link { position: fixed; top: -100px; background: var(--surface); padding: 1rem; z-index: 2; } .skip-link:focus { top: 0; }
+@media (max-width: 800px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { padding: var(--space-2); border-right: 0; border-bottom: 1px solid var(--border); }
+  nav { display: flex; flex-wrap: wrap; margin: var(--space-1) 0 0; } .sidebar p { display: none; }
+  main { padding: var(--space-2); } .topbar { padding: var(--space-2); flex-wrap: wrap; }
+}

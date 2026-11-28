@@ -24,25 +24,57 @@ implementation
 
 uses
   System.SysUtils,
+  System.JSON,
   IdHTTPServer;
 
 procedure TFoodSystemApiServer.HandleGet(
   AContext: TIdContext;
   ARequestInfo: TIdHTTPRequestInfo;
   AResponseInfo: TIdHTTPResponseInfo);
-begin
-  if (ARequestInfo.Command = 'GET') and
-    (ARequestInfo.Document = '/health') then
-  begin
-    AResponseInfo.ResponseNo := 200;
-    AResponseInfo.ContentType := 'application/json; charset=utf-8';
-    AResponseInfo.ContentText := '{"status":"ok"}';
-    Exit;
-  end;
+var
+  Id: TGUID;
+  RequestId: string;
+  ErrorBody: TJSONObject;
 
-  AResponseInfo.ResponseNo := 404;
+  procedure WriteError(const AStatus: Integer; const ACode: string);
+  begin
+    AResponseInfo.ResponseNo := AStatus;
+    ErrorBody := TJSONObject.Create;
+    try
+      ErrorBody.AddPair('error', ACode);
+      ErrorBody.AddPair('request_id', RequestId);
+      AResponseInfo.ContentText := ErrorBody.ToJSON;
+    finally
+      ErrorBody.Free;
+    end;
+  end;
+begin
+  CreateGUID(Id);
+  RequestId := GUIDToString(Id);
   AResponseInfo.ContentType := 'application/json; charset=utf-8';
-  AResponseInfo.ContentText := '{"error":"not_found"}';
+  AResponseInfo.CustomHeaders.Values['X-Request-ID'] := RequestId;
+  AResponseInfo.CustomHeaders.Values['Cache-Control'] := 'no-store';
+  try
+    if ARequestInfo.Document <> '/health' then
+      WriteError(404, 'not_found')
+    else if ARequestInfo.Command <> 'GET' then
+    begin
+      AResponseInfo.CustomHeaders.Values['Allow'] := 'GET';
+      WriteError(405, 'method_not_allowed');
+    end
+    else
+    begin
+      AResponseInfo.ResponseNo := 200;
+      AResponseInfo.ContentText := '{"status":"ok"}';
+    end;
+  except
+    on E: Exception do
+    begin
+      // Do not log request bodies, credentials, or database contents.
+      WriteLn(ErrOutput, RequestId + ' ' + E.ClassName + ': ' + E.Message);
+      WriteError(500, 'internal_error');
+    end;
+  end;
 end;
 
 constructor TFoodSystemApiServer.Create(const APort: Word);
@@ -63,6 +95,7 @@ begin
     HttpServer.Bindings.Add.IP := '127.0.0.1';
     HttpServer.Bindings[0].Port := FPort;
     HttpServer.OnCommandGet := HandleGet;
+    HttpServer.OnCommandOther := HandleGet;
     HttpServer.Active := True;
     WriteLn(Format('API local ativa em http://127.0.0.1:%d.', [FPort]));
     WriteLn('Pressione Enter para encerrar.');
