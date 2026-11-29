@@ -1,4 +1,4 @@
-unit FoodSystem.Infrastructure.Schema;
+﻿unit FoodSystem.Infrastructure.Schema;
 
 interface
 
@@ -26,6 +26,15 @@ const
     'version INTEGER NOT NULL DEFAULT 1 CHECK(typeof(version) = ''integer'' AND version BETWEEN 1 AND 2147483647), ' +
     'created_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'',''now'')), ' +
     'updated_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'',''now''))';
+  Common = 'active INTEGER NOT NULL DEFAULT 1 CHECK(typeof(active) = ''integer'' AND active IN (0,1)), ' +
+    'version INTEGER NOT NULL DEFAULT 1 CHECK(typeof(version) = ''integer'' AND version BETWEEN 1 AND 2147483647), ' +
+    'created_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'',''now'')), ' +
+    'updated_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'',''now''))';
+  Instant = '''[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z''';
+  PriceOverlap = 'SELECT 1 FROM prices p WHERE p.active=1 AND p.establishment_id=NEW.establishment_id ' +
+    'AND p.product_id=NEW.product_id AND p.channel=NEW.channel ' +
+    'AND p.valid_from < coalesce(NEW.valid_until,''9999-12-31T23:59:59Z'') ' +
+    'AND NEW.valid_from < coalesce(p.valid_until,''9999-12-31T23:59:59Z'')';
 begin
   Result := [TMigration.New(1, '001_organization', [
     'CREATE TABLE economic_groups (id ' + IdConstraint + ', ' + Fields + ')',
@@ -92,6 +101,98 @@ begin
     'INSERT INTO role_permissions(role_id,permission_code) SELECT b.installation_role_id,p.code ' +
       'FROM bootstrap_state b CROSS JOIN permissions p WHERE p.code IN ' +
       '(''groups.read'',''groups.write'',''companies.read'',''companies.write'',''establishments.read'',''establishments.write'')'
+  ]), TMigration.New(5, '005_access_and_module_permissions', [
+    // Permissões atômicas dos módulos 3.1-3.4. O escopo indica o nível mais baixo
+    // de vínculo em que a permissão pode ser concedida (installation > company > establishment).
+    'INSERT INTO permissions(code,scope_kind) VALUES ' +
+      '(''users.read'',''installation''),(''users.write'',''installation''),' +
+      '(''roles.read'',''installation''),(''roles.write'',''installation''),' +
+      '(''catalog.read'',''establishment''),(''catalog.write'',''company''),' +
+      '(''availability.read'',''establishment''),(''availability.write'',''establishment''),' +
+      '(''menus.read'',''establishment''),(''menus.write'',''establishment''),' +
+      '(''prices.read'',''establishment''),(''prices.write'',''establishment''),' +
+      '(''floor.read'',''establishment''),(''floor.write'',''establishment'')',
+    // Instalações já inicializadas: o perfil do administrador inicial recebe as novas permissões.
+    'INSERT INTO role_permissions(role_id,permission_code) SELECT b.installation_role_id,p.code ' +
+      'FROM bootstrap_state b CROSS JOIN permissions p WHERE p.code IN ' +
+      '(''users.read'',''users.write'',''roles.read'',''roles.write'',''catalog.read'',''catalog.write'',' +
+      '''availability.read'',''availability.write'',''menus.read'',''menus.write'',' +
+      '''prices.read'',''prices.write'',''floor.read'',''floor.write'')',
+    'CREATE INDEX ix_role_bindings_user ON role_bindings(user_id)',
+    'CREATE UNIQUE INDEX ux_roles_name ON roles(coalesce(company_id,''''), name COLLATE NOCASE)'
+  ]), TMigration.New(6, '006_catalog_menus_prices_floor', [
+    'CREATE TABLE categories (id ' + IdConstraint + ', company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT, ' +
+      'name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80), ' +
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(typeof(position)=''integer'' AND position BETWEEN 0 AND 9999), ' +
+      Common + ', UNIQUE(id, company_id))',
+    'CREATE INDEX ix_categories_company ON categories(company_id, position, name)',
+    'CREATE TABLE units (id ' + IdConstraint + ', company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT, ' +
+      'code TEXT NOT NULL CHECK(length(trim(code)) BETWEEN 1 AND 10), ' +
+      'description TEXT NOT NULL CHECK(length(trim(description)) BETWEEN 1 AND 60), ' +
+      Common + ', UNIQUE(id, company_id))',
+    'CREATE UNIQUE INDEX ux_units_code ON units(company_id, code COLLATE NOCASE)',
+    'CREATE TABLE products (id ' + IdConstraint + ', company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT, ' +
+      'code TEXT NOT NULL CHECK(length(trim(code)) BETWEEN 1 AND 30), ' +
+      'description TEXT NOT NULL CHECK(length(trim(description)) BETWEEN 1 AND 160), ' +
+      'category_id TEXT NOT NULL, unit_id TEXT NOT NULL, ' + Common + ', ' +
+      'FOREIGN KEY(category_id, company_id) REFERENCES categories(id, company_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(unit_id, company_id) REFERENCES units(id, company_id) ON DELETE RESTRICT, ' +
+      'UNIQUE(id, company_id))',
+    'CREATE UNIQUE INDEX ux_products_code ON products(company_id, code COLLATE NOCASE)',
+    'CREATE INDEX ix_products_category ON products(category_id)',
+    'CREATE TABLE product_images (id ' + IdConstraint + ', company_id TEXT NOT NULL, product_id TEXT NOT NULL, ' +
+      'media_type TEXT NOT NULL CHECK(media_type IN (''image/png'',''image/jpeg'')), ' +
+      'byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 524288), ' +
+      'width INTEGER NOT NULL CHECK(width BETWEEN 1 AND 4096), height INTEGER NOT NULL CHECK(height BETWEEN 1 AND 4096), ' +
+      'sha256 TEXT NOT NULL CHECK(length(sha256)=64), position INTEGER NOT NULL DEFAULT 0, ' +
+      'created_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'',''now'')), ' +
+      'FOREIGN KEY(product_id, company_id) REFERENCES products(id, company_id) ON DELETE RESTRICT)',
+    'CREATE INDEX ix_product_images_product ON product_images(company_id, product_id, position)',
+    'CREATE TABLE product_availability (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'product_id TEXT NOT NULL, available INTEGER NOT NULL CHECK(available IN (0,1)), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(product_id, company_id) REFERENCES products(id, company_id) ON DELETE RESTRICT, ' +
+      'UNIQUE(establishment_id, product_id))',
+    'CREATE TABLE menus (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80), ' +
+      'channel TEXT NOT NULL CHECK(channel IN (''salon'',''delivery'')), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'UNIQUE(id, establishment_id))',
+    'CREATE INDEX ix_menus_establishment ON menus(establishment_id, channel)',
+    'CREATE TABLE menu_items (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'menu_id TEXT NOT NULL, product_id TEXT NOT NULL, ' +
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 9999), ' +
+      'available INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0,1)), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(menu_id, establishment_id) REFERENCES menus(id, establishment_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(product_id, company_id) REFERENCES products(id, company_id) ON DELETE RESTRICT, ' +
+      'UNIQUE(menu_id, product_id))',
+    'CREATE TABLE prices (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'product_id TEXT NOT NULL, channel TEXT NOT NULL CHECK(channel IN (''salon'',''delivery'')), ' +
+      'valid_from TEXT NOT NULL CHECK(valid_from GLOB ' + Instant + '), ' +
+      'valid_until TEXT CHECK(valid_until IS NULL OR (valid_until GLOB ' + Instant + ' AND valid_until > valid_from)), ' +
+      'amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)=''integer'' AND amount_cents BETWEEN 0 AND 99999999999), ' +
+      'currency TEXT NOT NULL DEFAULT ''BRL'' CHECK(currency=''BRL''), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(product_id, company_id) REFERENCES products(id, company_id) ON DELETE RESTRICT)',
+    'CREATE INDEX ix_prices_lookup ON prices(establishment_id, product_id, channel, valid_from)',
+    // Regra aprovada: vigências ativas não se sobrepõem para produto/filial/canal.
+    'CREATE TRIGGER prices_no_overlap_insert BEFORE INSERT ON prices WHEN NEW.active=1 AND EXISTS(' +
+      PriceOverlap + ') BEGIN SELECT RAISE(ABORT,''price_overlap''); END',
+    'CREATE TRIGGER prices_no_overlap_update BEFORE UPDATE ON prices WHEN NEW.active=1 AND EXISTS(' +
+      PriceOverlap + ' AND p.id<>NEW.id) BEGIN SELECT RAISE(ABORT,''price_overlap''); END',
+    'CREATE TABLE rooms (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80), ' +
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'UNIQUE(id, establishment_id))',
+    'CREATE TABLE dining_tables (id ' + IdConstraint + ', company_id TEXT NOT NULL, establishment_id TEXT NOT NULL, ' +
+      'room_id TEXT NOT NULL, identification TEXT NOT NULL CHECK(length(trim(identification)) BETWEEN 1 AND 20), ' +
+      'capacity INTEGER CHECK(capacity IS NULL OR (typeof(capacity)=''integer'' AND capacity BETWEEN 1 AND 999)), ' +
+      'position INTEGER NOT NULL DEFAULT 0 CHECK(position BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'FOREIGN KEY(establishment_id, company_id) REFERENCES establishments(id, company_id) ON DELETE RESTRICT, ' +
+      'FOREIGN KEY(room_id, establishment_id) REFERENCES rooms(id, establishment_id) ON DELETE RESTRICT)',
+    'CREATE UNIQUE INDEX ux_tables_identification ON dining_tables(room_id, identification COLLATE NOCASE)'
   ])];
 end;
 

@@ -137,7 +137,7 @@ var Count: Integer;
 begin
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
   Count := FDatabase.Connection.ExecSQLScalar('SELECT count(*) FROM schema_migrations');
-  Assert.AreEqual(4, Count);
+  Assert.AreEqual(Length(TProductionMigrations.All), Count);
 end;
 
 procedure TOrganizationTests.ForeignKeysRejectOrphansAndParentDeletion;

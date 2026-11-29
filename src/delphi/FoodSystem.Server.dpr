@@ -1,4 +1,4 @@
-program FoodSystem.Server;
+﻿program FoodSystem.Server;
 
 {$APPTYPE CONSOLE}
 
@@ -9,6 +9,15 @@ uses
   FoodSystem.Application.Organization in 'application\FoodSystem.Application.Organization.pas',
   FoodSystem.Infrastructure.Organization in 'infrastructure\FoodSystem.Infrastructure.Organization.pas',
   FoodSystem.Api.Organization in 'api\FoodSystem.Api.Organization.pas',
+  FoodSystem.Domain.Resources in 'domain\FoodSystem.Domain.Resources.pas',
+  FoodSystem.Domain.Images in 'domain\FoodSystem.Domain.Images.pas',
+  FoodSystem.Application.Records in 'application\FoodSystem.Application.Records.pas',
+  FoodSystem.Application.Access in 'application\FoodSystem.Application.Access.pas',
+  FoodSystem.Infrastructure.Records in 'infrastructure\FoodSystem.Infrastructure.Records.pas',
+  FoodSystem.Infrastructure.Access in 'infrastructure\FoodSystem.Infrastructure.Access.pas',
+  FoodSystem.Api.Common in 'api\FoodSystem.Api.Common.pas',
+  FoodSystem.Api.Records in 'api\FoodSystem.Api.Records.pas',
+  FoodSystem.Api.Access in 'api\FoodSystem.Api.Access.pas',
   FoodSystem.Application.Persistence in 'application\FoodSystem.Application.Persistence.pas',
   FoodSystem.Application.Security in 'application\FoodSystem.Application.Security.pas',
   FoodSystem.Infrastructure.Sodium in 'infrastructure\FoodSystem.Infrastructure.Sodium.pas',
@@ -41,12 +50,14 @@ var
   Port: Word;
   SecurityFactory: ISecurityServiceFactory;
   OrganizationFactory: IOrganizationServiceFactory;
+  AccessFactory: IAccessServiceFactory;
+  RecordFactory: IRecordServiceFactory;
 begin
   try
     Port := ReadApiPort;
     Database := TSqliteUnitOfWork.Create(TDatabaseConfig.FromEnvironment);
     try
-      // Apply approved organization foundations; no commercial HTTP routes are enabled yet.
+      // Versioned migrations; every commercial route requires authentication and authorization.
       TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
     finally
       Database.Free;
@@ -54,7 +65,10 @@ begin
     SecurityFactory := TIdentityServiceFactory.Create(TDatabaseConfig.FromEnvironment,
       TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
     OrganizationFactory := TOrganizationServiceFactory.Create(TDatabaseConfig.FromEnvironment, SecurityFactory);
-    ApiServer := TFoodSystemApiServer.Create(Port, SecurityFactory, OrganizationFactory);
+    AccessFactory := TAccessServiceFactory.Create(TDatabaseConfig.FromEnvironment, SecurityFactory);
+    RecordFactory := TRecordServiceFactory.Create(TDatabaseConfig.FromEnvironment, SecurityFactory);
+    ApiServer := TFoodSystemApiServer.Create(Port, SecurityFactory, OrganizationFactory,
+      AccessFactory, RecordFactory);
     try
       ApiServer.Run;
     finally

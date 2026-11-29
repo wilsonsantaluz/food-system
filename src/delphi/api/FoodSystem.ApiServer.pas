@@ -1,4 +1,4 @@
-unit FoodSystem.ApiServer;
+﻿unit FoodSystem.ApiServer;
 
 interface
 
@@ -7,7 +7,8 @@ uses
   IdContext,
   IdCustomHTTPServer,
   FoodSystem.Application.Security, FoodSystem.Application.Organization,
-  FoodSystem.Api.Organization;
+  FoodSystem.Application.Access, FoodSystem.Application.Records,
+  FoodSystem.Api.Organization, FoodSystem.Api.Access, FoodSystem.Api.Records;
 
 type
   TFoodSystemApiServer = class
@@ -15,6 +16,8 @@ type
     FPort: Word;
     FSecurityFactory: ISecurityServiceFactory;
     FOrganizationAdapter: TOrganizationHttpAdapter;
+    FAccessAdapter: TAccessHttpAdapter;
+    FRecordsAdapter: TRecordsHttpAdapter;
     procedure ParseAuthentication(AContext: TIdContext; const AAuthType, AAuthData: string;
       var VUsername, VPassword: string; var VHandled: Boolean);
     procedure HeadersAvailable(AContext: TIdContext; const AUri: string;
@@ -27,7 +30,9 @@ type
 
   public
     constructor Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory = nil;
-      const AOrganizationFactory: IOrganizationServiceFactory = nil);
+      const AOrganizationFactory: IOrganizationServiceFactory = nil;
+      const AAccessFactory: IAccessServiceFactory = nil;
+      const ARecordFactory: IRecordServiceFactory = nil);
     destructor Destroy; override;
     procedure Run;
   end;
@@ -40,6 +45,8 @@ uses
   System.DateUtils,
   System.JSON,
   FoodSystem.Domain.Organization,
+  FoodSystem.Domain.Resources,
+  FoodSystem.Api.Common,
   IdHTTPServer;
 
 procedure TFoodSystemApiServer.HandleGet(
@@ -101,6 +108,8 @@ begin
       Exit;
     end;
     if (FOrganizationAdapter <> nil) and FOrganizationAdapter.Handle(ARequestInfo, AResponseInfo, RequestId) then Exit;
+    if (FAccessAdapter <> nil) and FAccessAdapter.Handle(ARequestInfo, AResponseInfo, RequestId) then Exit;
+    if (FRecordsAdapter <> nil) and FRecordsAdapter.Handle(ARequestInfo, AResponseInfo, RequestId) then Exit;
     if (ARequestInfo.Document <> '/v1/sessions') and
       (ARequestInfo.Document <> '/v1/sessions/current') then
     begin WriteError(404, 'not_found'); Exit; end;
@@ -209,6 +218,16 @@ begin
     on E: EOrganizationConflict do WriteError(412, E.Message);
     on E: EOrganizationBadRequest do WriteError(400, E.Message);
     on E: EOrganizationPreconditionRequired do WriteError(428, E.Message);
+    on E: EResourceValidation do WriteError(422, E.Message);
+    on E: EAccessForbidden do WriteError(403, 'permission_denied');
+    on E: EApiForbidden do WriteError(403, E.Message);
+    on E: ERecordNotFound do WriteError(404, 'not_found');
+    on E: ERecordDuplicate do WriteError(409, E.Message);
+    on E: ERecordConflict do WriteError(412, 'version_conflict');
+    on E: EApiBadRequest do WriteError(400, E.Message);
+    on E: EApiPreconditionRequired do WriteError(428, E.Message);
+    on E: EApiUnsupportedMedia do WriteError(415, E.Message);
+    on E: EApiMethodNotAllowed do WriteError(405, E.Message);
     on E: Exception do
     begin
       // Do not log request bodies, credentials, or database contents.
@@ -219,7 +238,8 @@ begin
 end;
 
 constructor TFoodSystemApiServer.Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory;
-  const AOrganizationFactory: IOrganizationServiceFactory);
+  const AOrganizationFactory: IOrganizationServiceFactory; const AAccessFactory: IAccessServiceFactory;
+  const ARecordFactory: IRecordServiceFactory);
 begin
   inherited Create;
   if APort = 0 then
@@ -229,10 +249,17 @@ begin
   FSecurityFactory := ASecurityFactory;
   if AOrganizationFactory <> nil then
     FOrganizationAdapter := TOrganizationHttpAdapter.Create(AOrganizationFactory, ASecurityFactory, APort);
+  if AAccessFactory <> nil then FAccessAdapter := TAccessHttpAdapter.Create(AAccessFactory, APort);
+  if ARecordFactory <> nil then FRecordsAdapter := TRecordsHttpAdapter.Create(ARecordFactory, APort);
 end;
 
 destructor TFoodSystemApiServer.Destroy;
-begin FOrganizationAdapter.Free; inherited; end;
+begin
+  FRecordsAdapter.Free;
+  FAccessAdapter.Free;
+  FOrganizationAdapter.Free;
+  inherited;
+end;
 
 procedure TFoodSystemApiServer.ParseAuthentication(AContext: TIdContext;
   const AAuthType, AAuthData: string; var VUsername, VPassword: string; var VHandled: Boolean);
@@ -243,15 +270,20 @@ end;
 
 procedure TFoodSystemApiServer.HeadersAvailable(AContext: TIdContext;
   const AUri: string; AHeaders: TIdHeaderList; var VContinueProcessing: Boolean);
-var LengthText: string; Size: Int64;
+var LengthText, Path: string; Size, Limit: Int64;
 begin
   VContinueProcessing := False;
   if AHeaders.Values['Transfer-Encoding'] <> '' then Exit;
   if (AHeaders.Values['X-HTTP-Method-Override'] <> '') or
     (AHeaders.Values['X-HTTP-Method'] <> '') or (AHeaders.Values['X-METHOD-OVERRIDE'] <> '') then Exit;
   LengthText := AHeaders.Values['Content-Length'];
+  // Somente o upload de imagem de produto aceita corpo maior que 16 KiB.
+  Limit := MaxJsonBytes;
+  Path := AUri;
+  if Pos('?', Path) > 0 then Path := Copy(Path, 1, Pos('?', Path) - 1);
+  if Path.StartsWith('/v1/companies/') and Path.EndsWith('/images') then Limit := MaxImageUploadBytes;
   if (LengthText <> '') and
-    (not TryStrToInt64(LengthText, Size) or (Size < 0) or (Size > 16384)) then Exit;
+    (not TryStrToInt64(LengthText, Size) or (Size < 0) or (Size > Limit)) then Exit;
   VContinueProcessing := True;
 end;
 

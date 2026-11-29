@@ -1,4 +1,4 @@
-unit FoodSystem.Infrastructure.Identity;
+﻿unit FoodSystem.Infrastructure.Identity;
 
 interface
 
@@ -49,6 +49,7 @@ type
   public
     constructor Create(const AConfig: TDatabaseConfig; const ALibraryPath: string);
     function CreateService: TSecurityService;
+    function PasswordHasher: IPasswordHasher;
   end;
 
 implementation
@@ -124,7 +125,7 @@ begin
   FConnection.ExecSQL('INSERT INTO bootstrap_state(id,initial_administrator_id,installation_role_id,initialized_at) ' +
     'VALUES (1,:user,:role,:now)', [AUserId, InitialRoleId, ANow]);
   FConnection.ExecSQL('INSERT INTO role_permissions(role_id,permission_code) ' +
-    'SELECT :role,code FROM permissions WHERE scope_kind=''installation''', [InitialRoleId]);
+    'SELECT :role,code FROM permissions', [InitialRoleId]); // administrador da instalação: todas as permissões
 end;
 
 function TIdentityRepository.InitialAdministratorId: string;
@@ -228,6 +229,11 @@ begin
   Work := Database;
   Repository := TIdentityRepository.Create(Database.Connection);
   Result := TSecurityService.Create(Work, Repository, FHasher, FTokens, FClock, FPolicy, FDummyHash);
+end;
+
+function TIdentityServiceFactory.PasswordHasher: IPasswordHasher;
+begin
+  Result := FHasher;
 end;
 
 end.

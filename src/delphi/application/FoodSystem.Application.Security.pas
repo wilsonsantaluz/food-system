@@ -97,9 +97,9 @@ type
     FClock: IClock;
     FPolicy: TSessionPolicy;
     FDummyHash: string;
+  public
     class function NormalizeLogin(const AText: string): string; static;
     class procedure ValidatePassword(const APassword: string); static;
-  public
     constructor Create(const AUnitOfWork: IUnitOfWork; const ARepository: IIdentityRepository;
       const AHasher: IPasswordHasher; const ATokens: ITokenGenerator;
       const AClock: IClock; const APolicy: TSessionPolicy; const ADummyHash: string);
@@ -114,6 +114,7 @@ type
     ['{DC382491-9050-4317-9D46-07048E013F26}']
     // Caller owns the returned request-scoped service.
     function CreateService: TSecurityService;
+    function PasswordHasher: IPasswordHasher;
   end;
 
 implementation

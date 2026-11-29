@@ -21,6 +21,9 @@ uses
   FoodSystem.Infrastructure.Database in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Database.pas',
   FoodSystem.Infrastructure.Migrations in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Migrations.pas',
   FoodSystem.Domain.Tests in 'FoodSystem.Domain.Tests.pas',
+  FoodSystem.Resources.Tests in 'FoodSystem.Resources.Tests.pas',
+  FoodSystem.Domain.Resources in '..\..\src\delphi\domain\FoodSystem.Domain.Resources.pas',
+  FoodSystem.Domain.Images in '..\..\src\delphi\domain\FoodSystem.Domain.Images.pas',
   FoodSystem.Domain in '..\..\src\delphi\domain\FoodSystem.Domain.pas';
 
 var
