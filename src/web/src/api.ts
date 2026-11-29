@@ -1,0 +1,126 @@
+// Cliente da API local para as telas operacionais (tablet/celular).
+// - Same-origin: o servidor Vite encaminha /v1 para a API Indy em ambiente controlado.
+// - O token fica somente na memória do React; nunca em localStorage/sessionStorage.
+// - Somente consultas, login e logout: o administrativo continua no VCL.
+
+export type Channel = "salon" | "delivery";
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(friendlyError(status, code));
+    this.name = "ApiError";
+  }
+}
+
+export type NamedRef = { id: string; name: string };
+export type CompanyContext = NamedRef & { establishments: NamedRef[] };
+export type Contexts = {
+  user_id: string; login: string; display_name: string; installation: boolean;
+  permissions: string[]; companies: CompanyContext[];
+};
+export type MenuItem = {
+  menu_id: string; menu_name: string; product_id: string; code: string; description: string;
+  category: string; unit: string; position: number; amount_cents: number | null; image_id: string | null;
+};
+export type MenuView = { channel: Channel; at: string; currency: "BRL"; items: MenuItem[] };
+export type Room = { id: string; name: string; position: number; active: boolean };
+export type DiningTable = {
+  id: string; room_id: string; identification: string; capacity: number | null; position: number; active: boolean;
+};
+type Page<T> = { data: T[]; meta: { page: number; page_size: number; total: number } };
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function friendlyError(status: number, code: string): string {
+  if (status === 0) return "API local indisponível. Verifique se o servidor está em execução.";
+  if (code === "invalid_credentials") return "Usuário ou senha inválidos.";
+  if (code === "invalid_session") return "Sessão expirada. Entre novamente.";
+  if (code === "login_temporarily_limited") return "Muitas tentativas. Aguarde alguns minutos.";
+  if (code === "permission_denied") return "Seu perfil não tem permissão para esta consulta.";
+  if (code === "not_found") return "Registro não encontrado ou fora do seu acesso.";
+  return `A API recusou a operação (${status}: ${code}).`;
+}
+
+const centsFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Dinheiro sempre em centavos inteiros; formatação só na exibição. */
+export function formatCents(cents: number | null): string {
+  if (cents === null) return "Sem preço vigente";
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError("Valor em centavos inválido.");
+  return centsFormat.format(cents / 100);
+}
+
+export function groupByCategory(items: MenuItem[]): { category: string; items: MenuItem[] }[] {
+  const groups = new Map<string, MenuItem[]>();
+  for (const item of items) {
+    const list = groups.get(item.category) ?? [];
+    list.push(item);
+    groups.set(item.category, list);
+  }
+  return [...groups].map(([category, list]) => ({ category, items: list }));
+}
+
+export function groupTablesByRoom(rooms: Room[], tables: DiningTable[]) {
+  return rooms.filter(room => room.active)
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, "pt-BR"))
+    .map(room => ({
+      room,
+      tables: tables.filter(table => table.active && table.room_id === room.id)
+        .sort((a, b) => a.position - b.position || a.identification.localeCompare(b.identification, "pt-BR")),
+    }));
+}
+
+const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function requireId(id: string): string {
+  if (!idPattern.test(id)) throw new ApiError(400, "invalid_identifier");
+  return id;
+}
+
+export function createApi(fetchFn: FetchLike, baseUrl = "") {
+  async function call<T>(method: string, path: string, token: string | null, body?: unknown, expected = 200): Promise<T> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    let response: Response;
+    try {
+      response = await fetchFn(baseUrl + path, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "omit", cache: "no-store", redirect: "error",
+      });
+    } catch {
+      throw new ApiError(0, "offline");
+    }
+    if (response.status !== expected) {
+      let code = `http_${response.status}`;
+      try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
+      throw new ApiError(response.status, code);
+    }
+    return (expected === 204 ? undefined : await response.json()) as T;
+  }
+  return {
+    signIn: (login: string, password: string) =>
+      call<{ token: string; expires_at: string; idle_timeout_seconds: number }>(
+        "POST", "/v1/sessions", null, { login, password }, 201),
+    signOut: (token: string) => call<void>("DELETE", "/v1/sessions/current", token, undefined, 204),
+    contexts: (token: string) => call<Contexts>("GET", "/v1/me/contexts", token),
+    menuView: async (token: string, establishmentId: string, channel: Channel) =>
+      call<MenuView>("GET", `/v1/establishments/${requireId(establishmentId)}/menu-view?channel=${channel}`, token),
+    rooms: async (token: string, establishmentId: string) =>
+      call<Page<Room>>("GET", `/v1/establishments/${requireId(establishmentId)}/rooms?page_size=100&active=true`, token),
+    tables: async (token: string, establishmentId: string) =>
+      call<Page<DiningTable>>("GET", `/v1/establishments/${requireId(establishmentId)}/tables?page_size=100&active=true`, token),
+    async imageUrl(token: string, companyId: string, imageId: string): Promise<string> {
+      let response: Response;
+      try {
+        response = await fetchFn(`${baseUrl}/v1/companies/${requireId(companyId)}/product-images/${requireId(imageId)}/content`,
+          { headers: { Authorization: `Bearer ${token}` }, credentials: "omit", cache: "no-store" });
+      } catch {
+        throw new ApiError(0, "offline");
+      }
+      if (response.status !== 200) throw new ApiError(response.status, `http_${response.status}`);
+      return URL.createObjectURL(await response.blob());
+    },
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;

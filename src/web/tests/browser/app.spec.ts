@@ -9,7 +9,7 @@ test("desktop themes, persistence, filter and preview", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 1080 });
-  await page.goto("/");
+  await page.goto("/#laboratorio");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.getByText("Protótipo com dados fictícios.", { exact: false })).toBeVisible();
   await page.screenshot({ path: resolve(evidence, "react-desktop-light.png"), fullPage: true });
@@ -36,7 +36,7 @@ test("desktop themes, persistence, filter and preview", async ({ page }) => {
 for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }]) {
   test(`responsive layout ${viewport.width}px and keyboard navigation`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/#laboratorio");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Ir ao conteúdo" })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -56,7 +56,7 @@ test("storage failures are visible and theme still changes", async ({ page }) =>
     Storage.prototype.getItem = () => { throw new Error("blocked for test"); };
     Storage.prototype.setItem = () => { throw new Error("blocked for test"); };
   });
-  await page.goto("/");
+  await page.goto("/#laboratorio");
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("button", { name: /Tema claro/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

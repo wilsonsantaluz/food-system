@@ -4,7 +4,6 @@ import { AppShell, ConfirmDialog, DataTable, OrderSummary, PageHeader, ProductTi
 import type { Status } from "./components";
 import { nextTheme, readTheme, saveTheme } from "./theme";
 import type { Theme } from "./theme";
-import "./styles.css";
 
 const examples: { id: string; name: string; status: Status; label: string }[] = [
   { id: "01", name: "Mesa exemplo 01", status: "success", label: "Livre (fictício)" },
