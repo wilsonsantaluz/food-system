@@ -157,6 +157,7 @@ begin
     ComboBoxStyle.Items.Add(StyleName);
   ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
   ComboBoxStyle.Enabled := True;
+  FDashboard.ApplyThemeColors;
   if Notice <> '' then
     StatusBarMain.SimpleText := Notice;
   if FThemeManager.Warnings.Count > 0 then
@@ -217,6 +218,7 @@ begin
       StatusBarMain.SimpleText := 'Falha ao aplicar/salvar tema: ' + E.Message;
   end;
   ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
+  FDashboard.ApplyThemeColors;
 end;
 
 procedure TMainForm.ButtonCheckApiClick(Sender: TObject);

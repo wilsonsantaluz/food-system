@@ -65,8 +65,9 @@ procedure TThemeManager.LoadInstalledStyles(const ADirectory: string);
 var
   FileName, Existing: string;
   Info: TStyleInfo;
-  Found: Boolean;
+  Found, HasGlow: Boolean;
 begin
+  HasGlow := False;
   if not TDirectory.Exists(ADirectory) then
     Exit; // Styles are optional; the native style is always available.
   for FileName in TDirectory.GetFiles(ADirectory, '*.vsf') do
@@ -78,7 +79,13 @@ begin
         if SameText(Existing, Info.Name) then Found := True;
       if not Found then TStyleManager.LoadFromFile(FileName);
       // Resolve the real style name from metadata, never from an assumed name.
-      if SameText(ExtractFileName(FileName), 'WindowsModern.vsf') then
+      // Glow is the approved default; WindowsModern is the fallback when Glow is absent.
+      if SameText(ExtractFileName(FileName), 'Glow.vsf') then
+      begin
+        FDefaultStyle := Info.Name;
+        HasGlow := True;
+      end
+      else if not HasGlow and SameText(ExtractFileName(FileName), 'WindowsModern.vsf') then
         FDefaultStyle := Info.Name;
     except
       on E: Exception do FWarnings.Add(ExtractFileName(FileName) + ': ' + E.Message);

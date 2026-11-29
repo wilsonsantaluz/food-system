@@ -5,7 +5,11 @@ import sqlite3
 import time
 import unittest
 import uuid
-import test_security_api as security
+import importlib.util
+
+_spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
+security = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(security)
 
 
 class OrganizationApiTests(unittest.TestCase):

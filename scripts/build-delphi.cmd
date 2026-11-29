@@ -38,7 +38,7 @@ if errorlevel 1 goto :compileFailed
 popd
 
 if not exist "%OUTPUT_DIR%\styles" mkdir "%OUTPUT_DIR%\styles"
-for %%S in (WindowsModern WindowsModernDark) do (
+for %%S in (Glow WindowsModern WindowsModernDark) do (
   if exist "%DELPHI_ROOT%\Redist\styles\vcl\%%S.vsf" (
     copy /Y "%DELPHI_ROOT%\Redist\styles\vcl\%%S.vsf" "%OUTPUT_DIR%\styles\%%S.vsf" >nul
     if errorlevel 1 exit /b 1
