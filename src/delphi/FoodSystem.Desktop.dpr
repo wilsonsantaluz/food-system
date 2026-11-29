@@ -8,10 +8,15 @@ uses
   FoodSystem.Desktop.Theme in 'desktop\FoodSystem.Desktop.Theme.pas',
   FoodSystem.Desktop.Http in 'desktop\FoodSystem.Desktop.Http.pas',
   FoodSystem.Desktop.SessionClient in 'desktop\FoodSystem.Desktop.SessionClient.pas',
+  FoodSystem.Desktop.Api in 'desktop\FoodSystem.Desktop.Api.pas',
+  FoodSystem.Desktop.Crud in 'desktop\FoodSystem.Desktop.Crud.pas',
   FoodSystem.Desktop.Dashboard in 'desktop\FoodSystem.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
-  FoodSystem.Desktop.Listing in 'desktop\FoodSystem.Desktop.Listing.pas' {ListingFrame: TFrame},
-  FoodSystem.Desktop.RecordForm in 'desktop\FoodSystem.Desktop.RecordForm.pas' {RecordFormFrame: TFrame},
   FoodSystem.Desktop.Access in 'desktop\FoodSystem.Desktop.Access.pas' {AccessFrame: TFrame},
+  FoodSystem.Desktop.Organization in 'desktop\FoodSystem.Desktop.Organization.pas' {OrganizationFrame: TFrame},
+  FoodSystem.Desktop.Users in 'desktop\FoodSystem.Desktop.Users.pas' {UsersFrame: TFrame},
+  FoodSystem.Desktop.Catalog in 'desktop\FoodSystem.Desktop.Catalog.pas' {CatalogFrame: TFrame},
+  FoodSystem.Desktop.Menus in 'desktop\FoodSystem.Desktop.Menus.pas' {MenusFrame: TFrame},
+  FoodSystem.Desktop.Floor in 'desktop\FoodSystem.Desktop.Floor.pas' {FloorFrame: TFrame},
   FoodSystem.Desktop.Main in 'desktop\FoodSystem.Desktop.Main.pas' {MainForm};
 
 {$R 'FoodSystem.Desktop.res'}
@@ -36,7 +41,9 @@ begin
       Themes.Free;
       raise;
     end;
-    MainForm.Configure(Themes, HealthClient, TIdentityClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment)));
+    MainForm.Configure(Themes, HealthClient,
+      TIdentityClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment)),
+      TApiClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment), TApiHealthClient.PortFromEnvironment));
     Application.Run;
   except
     on E: Exception do

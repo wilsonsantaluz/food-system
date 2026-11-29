@@ -84,6 +84,7 @@ begin
   LabelKpiTablesDetail.Caption := 'Entre para consultar';
   ChartMain.Title.Text.Text := 'EXEMPLO ILUSTRATIVO - valores fictícios, sem vendas reais';
   ChartMain.LeftAxis.Title.Caption := 'Valor fictício';
+  ChartMain.LeftAxis.Increment := 0; // automático
   SeriesMain.Clear;
   for I := Low(Values) to High(Values) do
     SeriesMain.Add(Values[I], Days[I]);
@@ -95,17 +96,33 @@ var
 begin
   LabelKpiCompaniesValue.Caption := IntToStr(ASummary.Companies);
   LabelKpiEstablishmentsValue.Caption := IntToStr(ASummary.Establishments);
-  LabelKpiProductsValue.Caption := IntToStr(ASummary.Products);
-  LabelKpiTablesValue.Caption := IntToStr(ASummary.Tables);
-  LabelKpiCompaniesDetail.Caption := 'Cadastradas e acessíveis';
-  LabelKpiEstablishmentsDetail.Caption := 'Cadastrados e acessíveis';
-  LabelKpiProductsDetail.Caption := ASummary.CompanyName;
-  LabelKpiTablesDetail.Caption := 'No estabelecimento selecionado';
+  LabelKpiCompaniesDetail.Caption := 'Acessíveis ao seu usuário';
+  LabelKpiEstablishmentsDetail.Caption := 'Acessíveis ao seu usuário';
+  // -1 indica que o perfil não tem permissão de consulta para o indicador.
+  if ASummary.Products < 0 then
+  begin
+    LabelKpiProductsValue.Caption := '—'; LabelKpiProductsDetail.Caption := 'Sem permissão de catálogo';
+  end
+  else
+  begin
+    LabelKpiProductsValue.Caption := IntToStr(ASummary.Products); LabelKpiProductsDetail.Caption := ASummary.CompanyName;
+  end;
+  if ASummary.Tables < 0 then
+  begin
+    LabelKpiTablesValue.Caption := '—'; LabelKpiTablesDetail.Caption := 'Sem permissão ou sem filial';
+  end
+  else
+  begin
+    LabelKpiTablesValue.Caption := IntToStr(ASummary.Tables); LabelKpiTablesDetail.Caption := 'No estabelecimento selecionado';
+  end;
   ChartMain.Title.Text.Text := 'Produtos ativos por categoria - ' + ASummary.CompanyName;
   ChartMain.LeftAxis.Title.Caption := 'Produtos';
+  ChartMain.LeftAxis.Increment := 1; // contagens inteiras
   SeriesMain.Clear;
   for Item in ASummary.ProductsByCategory do
     SeriesMain.Add(Item.Count, Item.Name);
+  if Length(ASummary.ProductsByCategory) = 0 then
+    ChartMain.Title.Text.Text := 'Nenhuma categoria ativa (ou sem permissão de catálogo) - ' + ASummary.CompanyName;
 end;
 
 procedure TDashboardFrame.ApplyThemeColors;

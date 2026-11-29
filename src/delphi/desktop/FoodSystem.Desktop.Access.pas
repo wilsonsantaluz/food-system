@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
+  System.SysUtils, System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
   FoodSystem.Desktop.SessionClient;
 
 type
@@ -55,6 +55,8 @@ type
     FClient: IIdentityClient;
     FWorker: TAccessThread;
     FToken: string;
+    FOnSignedIn: TProc<string>;
+    FOnSignedOut: TProc;
     procedure Perform(const AAction: TAccessAction);
     procedure UpdateControls;
   public
@@ -62,6 +64,9 @@ type
     destructor Destroy; override;
     procedure SetClient(const AClient: IIdentityClient);
     property SessionToken: string read FToken;
+    // Avisos para o formulário principal (carregar contextos / limpar telas).
+    property OnSignedIn: TProc<string> read FOnSignedIn write FOnSignedIn;
+    property OnSignedOut: TProc read FOnSignedOut write FOnSignedOut;
   end;
 
 implementation
@@ -69,7 +74,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.SysUtils, Winapi.Windows;
+  Winapi.Windows;
 
 const
   NoSessionText = 'Nenhuma sessão local.';
@@ -184,6 +189,7 @@ begin
   begin
     FToken := '';
     LabelIdentity.Caption := NoSessionText;
+    if Assigned(FOnSignedOut) then FOnSignedOut();
   end;
   LabelMessage.Caption := 'Aguardando resposta da API local...';
   FWorker.Start;
@@ -198,10 +204,11 @@ begin
   FWorker.WaitFor;
   if FWorker.Error <> '' then
   begin
-    if FWorker.StatusCode = 401 then
+    if (FWorker.StatusCode = 401) and (FToken <> '') then
     begin
       FToken := '';
       LabelIdentity.Caption := NoSessionText;
+      if Assigned(FOnSignedOut) then FOnSignedOut();
     end;
     LabelMessage.Caption := FWorker.Error;
     if FWorker.Action = aaSignOut then
@@ -213,6 +220,7 @@ begin
         begin
           FToken := FWorker.Session.Token;
           LabelIdentity.Caption := 'Sessão autenticada. Token somente em memória.';
+          if Assigned(FOnSignedIn) then FOnSignedIn(FToken);
           LabelMessage.Caption := 'Limite absoluto UTC: ' + FWorker.Session.ExpiresAt +
             '. Use Verificar sessão para consultar sua identidade.';
         end;

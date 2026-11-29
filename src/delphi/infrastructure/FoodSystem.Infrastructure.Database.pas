@@ -85,6 +85,10 @@ begin
   FConnection.Params.Database := AConfig.DatabasePath;
   FConnection.Params.Values['LockingMode'] := 'Normal';
   FConnection.Params.Values['BusyTimeout'] := '5000';
+  // FireDAC enables SQLite shared cache by default. In shared-cache mode concurrent
+  // connections of the same process get SQLITE_LOCKED_SHAREDCACHE (262) immediately,
+  // bypassing BusyTimeout. Each request has its own connection, so disable it.
+  FConnection.Params.Values['SharedCache'] := 'False';
   FConnection.Params.Values['Synchronous'] := 'Full';
   FConnection.Params.Values['JournalMode'] := 'Delete';
   FConnection.UpdateOptions.LockWait := True;

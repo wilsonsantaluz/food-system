@@ -248,11 +248,13 @@ begin
   Login := NormalizeLogin(ALogin);
   if TEncoding.UTF8.GetByteCount(APassword) > 1024 then raise ESecurityValidation.Create('password_too_long');
   Key := LowerCase(THashSHA2.GetHashString(Login));
-  Now := FClock.UnixSeconds;
   Valid := False; Limited := False; Retry := 0;
   FUnitOfWork.BeginTransaction;
   try
     FRepository.AcquireWriteLock;
+    // Clock read only after the writer lock: a concurrent request may have used the
+    // session (or attempt window) while this one waited for the lock.
+    Now := FClock.UnixSeconds;
     Attempt := FRepository.ReadAttempt(Key, AOrigin);
     if Attempt.BlockedUntil > Now then
     begin
@@ -303,10 +305,12 @@ begin
   Session := Default(TStoredSession);
   Valid := Length(AToken) = 64;
   for C in AToken do Valid := Valid and CharInSet(C, ['0'..'9', 'a'..'f']);
-  Now := FClock.UnixSeconds;
   FUnitOfWork.BeginTransaction;
   try
     FRepository.AcquireWriteLock;
+    // Read the clock after the lock. Reading it before let a request that waited for the
+    // lock see last_used_at > now (touched by a parallel request) and revoke a valid session.
+    Now := FClock.UnixSeconds;
     if Valid then
       Valid := FRepository.FindSession(LowerCase(THashSHA2.GetHashString(AToken)), Session);
     if Valid then
@@ -337,10 +341,10 @@ procedure TSecurityService.SignOut(const AToken, AOrigin, ARequestId: string);
 var Identity: TSessionIdentity; Now: Int64;
 begin
   Identity := Authenticate(AToken, AOrigin, ARequestId);
-  Now := FClock.UnixSeconds;
   FUnitOfWork.BeginTransaction;
   try
     FRepository.AcquireWriteLock;
+    Now := FClock.UnixSeconds;
     FRepository.RevokeSession(Identity.TokenHash, Now);
     FRepository.Audit('security.logout', 'success', Identity.UserId, ARequestId, AOrigin, Now);
     FUnitOfWork.Commit;

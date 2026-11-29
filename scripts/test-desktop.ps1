@@ -69,6 +69,22 @@ public static class DesktopProbe {
   public static string ComboItem(IntPtr hwnd, int index) {
     var b = new StringBuilder(1024); TextMessage(hwnd,0x0148,new IntPtr(index),b); return b.ToString();
   }
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
+  public static void ClickTab(IntPtr tab, int index) {
+    // TCM_GETITEMRECT (0x130A) writes a RECT into the target process memory.
+    uint pid; GetWindowThreadProcessId(tab,out pid);
+    var process = OpenProcess(0x0438,false,pid);
+    var remote = VirtualAllocEx(process,IntPtr.Zero,new UIntPtr(64),0x3000,4);
+    try {
+      if (SendMessage(tab,0x130A,new IntPtr(index),remote) == IntPtr.Zero) throw new Exception("Tab rect failed");
+      var bytes = new byte[16]; UIntPtr read;
+      ReadProcessMemory(process,remote,bytes,new UIntPtr(16),out read);
+      int x = (BitConverter.ToInt32(bytes,0) + BitConverter.ToInt32(bytes,8)) / 2;
+      int y = (BitConverter.ToInt32(bytes,4) + BitConverter.ToInt32(bytes,12)) / 2;
+      var lp = new IntPtr((y << 16) | (x & 0xFFFF));
+      SendMessage(tab,0x0201,new IntPtr(1),lp); SendMessage(tab,0x0202,IntPtr.Zero,lp);
+    } finally { VirtualFreeEx(process,remote,UIntPtr.Zero,0x8000); CloseHandle(process); }
+  }
   public static void SetText(IntPtr hwnd, string text) {
     TextMessage(hwnd,0x000C,IntPtr.Zero,new StringBuilder(text));
   }
@@ -95,6 +111,70 @@ function Start-FixtureProcess($name, $isServer, $arguments = "") {
     if ($isServer) { $info.RedirectStandardInput = $true }
     return [Diagnostics.Process]::Start($info)
 }
+function Find-In($root, $text, $byClass = $false) {
+    $handle = [DesktopProbe]::Find($root, $text, $byClass)
+    if ($handle -eq [IntPtr]::Zero) { throw "Controle não encontrado: $text" }
+    return $handle
+}
+function Click-In($root, $text) {
+    [void][DesktopProbe]::SendMessage((Find-In $root $text), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 250
+}
+function Open-Page($caption, $frameClass, $capture) {
+    Click-Control $caption
+    Start-Sleep -Milliseconds 900
+    $frame = Find-Control $frameClass $true
+    if ($capture) { Capture $capture }
+    return $frame
+}
+function Open-Tab($frame, $index, $capture) {
+    $pages = [DesktopProbe]::FindNth($frame, 'TPageControl', 0)
+    [DesktopProbe]::ClickTab($pages, $index)
+    Start-Sleep -Milliseconds 900
+    if ($capture) { Capture $capture }
+}
+function List-Count($root) {
+    return [DesktopProbe]::SendMessage([DesktopProbe]::FindNth($root, 'TListView', 0), 0x1004, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
+}
+function Api($method, $path, $body, $token) {
+    $headers = @{ Accept = 'application/json' }
+    if ($token) { $headers.Authorization = 'Bearer ' + $token }
+    $arguments = @{ Uri = "http://127.0.0.1:$port$path"; Method = $method; Headers = $headers; UseBasicParsing = $true }
+    if ($null -ne $body) {
+        $arguments.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress))
+        $arguments.ContentType = 'application/json; charset=utf-8'
+    }
+    return Invoke-RestMethod @arguments
+}
+function Seed-Data {
+    # Dados sintéticos e públicos criados pela API real (nunca direto no SQLite).
+    $session = Api 'POST' '/v1/sessions' @{ login = 'fixture.admin'; password = 'FoodSystem public UI fixture password' }
+    $token = $session.token
+    $group = Api 'POST' '/v1/economic-groups' @{ name = 'Grupo Demonstração' } $token
+    $company = Api 'POST' '/v1/companies' @{ name = 'Restaurante Exemplo'; economic_group_id = $group.id } $token
+    $unit = Api 'POST' '/v1/establishments' @{ name = 'Unidade Centro'; company_id = $company.id; cnpj = $null } $token
+    $base = '/v1/companies/' + $company.id
+    $drinks = Api 'POST' "$base/categories" @{ name = 'Bebidas'; position = 1 } $token
+    $dishes = Api 'POST' "$base/categories" @{ name = 'Pratos'; position = 2 } $token
+    $un = Api 'POST' "$base/units" @{ code = 'UN'; description = 'Unidade' } $token
+    $products = @()
+    foreach ($p in @(@('SUCO', 'Suco de laranja', $drinks.id, 900), @('REFRI', 'Refrigerante lata', $drinks.id, 700),
+                     @('PF01', 'Prato feito do dia', $dishes.id, 3200))) {
+        $products += Api 'POST' "$base/products" @{ code = $p[0]; description = $p[1]; category_id = $p[2]; unit_id = $un.id } $token
+    }
+    $est = '/v1/establishments/' + $unit.id
+    $menu = Api 'POST' "$est/menus" @{ name = 'Cardápio do salão'; channel = 'salon' } $token
+    $prices = @(900, 700, 3200)
+    for ($i = 0; $i -lt 3; $i++) {
+        [void](Api 'POST' "$est/menu-items" @{ menu_id = $menu.id; product_id = $products[$i].id; position = $i } $token)
+        [void](Api 'POST' "$est/prices" @{ product_id = $products[$i].id; channel = 'salon'; valid_from = '2026-01-01T03:00:00Z'; amount_cents = $prices[$i] } $token)
+    }
+    $hall = Api 'POST' "$est/rooms" @{ name = 'Salão principal'; position = 1 } $token
+    $terrace = Api 'POST' "$est/rooms" @{ name = 'Varanda'; position = 2 } $token
+    foreach ($m in 1..6) { [void](Api 'POST' "$est/tables" @{ room_id = $hall.id; identification = ('M{0:D2}' -f $m); capacity = 4; position = $m } $token) }
+    foreach ($m in 1..3) { [void](Api 'POST' "$est/tables" @{ room_id = $terrace.id; identification = ('V{0:D2}' -f $m); capacity = 2; position = $m } $token) }
+    [void](Api 'DELETE' '/v1/sessions/current' $null $token)
+}
 function Find-Control($text, $byClass = $false) {
     $handle = [DesktopProbe]::Find($script:window, $text, $byClass)
     if ($handle -eq [IntPtr]::Zero) { throw "Controle não encontrado: $text" }
@@ -116,8 +196,20 @@ function Capture($name) {
     try { $image.Save((Join-Path $evidence $name), [Drawing.Imaging.ImageFormat]::Png) }
     finally { $image.Dispose() }
 }
+function Find-StyleCombo {
+    # Há vários combos no cabeçalho (empresa, filial, tema): o de tema lista os estilos VCL.
+    for ($i = 0; $i -lt 300; $i++) {
+        $combo = [DesktopProbe]::FindNth($script:window, 'TComboBox', $i)
+        if ($combo -eq [IntPtr]::Zero) { break }
+        $count = [DesktopProbe]::SendMessage($combo, 0x0146, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
+        for ($j = 0; $j -lt $count; $j++) {
+            if ([DesktopProbe]::ComboItem($combo, $j) -like 'Windows*') { return $combo }
+        }
+    }
+    throw 'Seletor de tema não encontrado.'
+}
 function Set-Style($index) {
-    $combo = Find-Control 'TComboBox' $true
+    $combo = Find-StyleCombo
     [void][DesktopProbe]::SendMessage($combo, 0x014E, [IntPtr]$index, [IntPtr]::Zero)
     $parent = [DesktopProbe]::GetParent($combo)
     [void][DesktopProbe]::SendMessage($parent, 0x0111, [IntPtr]0x10000, $combo)
@@ -167,6 +259,10 @@ try {
         } finally { $bootstrap.Dispose() }
     }
     $server = Start-FixtureProcess 'FoodSystem.Server' $true
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        try { [void](Invoke-RestMethod "http://127.0.0.1:$port/health" -UseBasicParsing); break } catch { Start-Sleep -Milliseconds 100 }
+    }
+    if ($Security) { Seed-Data }
     $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
     for ($attempt = 0; $attempt -lt 70; $attempt++) {
         $desktop.Refresh(); $script:window = $desktop.MainWindowHandle
@@ -184,20 +280,48 @@ try {
     if (!$initial.Contains('API não verificada')) { throw "Status inicial incorreto: $initial" }
     Capture 'vcl-dashboard-light.png'
     if ($Security) {
-        Click-Control '4   Acesso'
+        Click-Control '2   Acesso'
         Capture 'vcl-access-light.png'
         Set-AccessCredentials
         Click-Control 'Entrar'
         Wait-Enabled 'Sair' $true
+        Write-Output (Wait-Health 'Conectado como')
         Click-Control 'Verificar sessão'
         Wait-Enabled 'Sair' $true
         Capture 'vcl-session-light.png'
+        Click-Control '1   Dashboard'
+        Start-Sleep -Milliseconds 1200
+        Capture 'vcl-dashboard-real-light.png'
+        # Cadastros reais pela interface: categoria criada pela tela, lida de volta da API.
+        $catalog = Open-Page '5   Catálogo' 'TCatalogFrame' 'vcl-catalog-categories-light.png'
+        $tab = Find-In $catalog 'Categorias'
+        $before = List-Count $tab
+        if ($before -ne 2) { throw "Categorias semeadas não listadas: $before" }
+        Click-In $tab 'Novo'
+        $editor = Find-In $tab 'Dados da categoria'
+        $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 0)
+        if ([DesktopProbe]::Text($nameEdit) -eq '0') { $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 1) }
+        [DesktopProbe]::SetText($nameEdit, 'Sobremesas')
+        Click-In $tab 'Salvar'
+        for ($attempt = 0; $attempt -lt 40 -and (List-Count $tab) -ne 3; $attempt++) { Start-Sleep -Milliseconds 100 }
+        if ((List-Count $tab) -ne 3) { throw 'Categoria criada pela interface não apareceu na lista.' }
+        Capture 'vcl-catalog-saved-light.png'
+        Open-Tab $catalog 2 'vcl-catalog-products-light.png'
+        $menus = Open-Page '6   Cardápios e preços' 'TMenusFrame' 'vcl-menus-light.png'
+        Open-Tab $menus 2 'vcl-prices-light.png'
+        Open-Tab $menus 3 'vcl-menu-preview-light.png'
+        $floor = Open-Page '7   Salão e mesas' 'TFloorFrame' $null
+        Open-Tab $floor 1 'vcl-tables-light.png'
+        Open-Tab $floor 2 'vcl-floor-map-light.png'
+        $users = Open-Page '4   Usuários e perfis' 'TUsersFrame' 'vcl-users-light.png'
+        Open-Tab $users 1 'vcl-roles-light.png'
+        [void](Open-Page '3   Organização' 'TOrganizationFrame' 'vcl-organization-light.png')
         Click-Control '1   Dashboard'
     }
     Click-Control 'Verificar API'
     Write-Output (Wait-Health 'API respondeu /health')
     Capture 'vcl-dashboard-api.png'
-    $combo = Find-Control 'TComboBox' $true
+    $combo = Find-StyleCombo
     $count = [DesktopProbe]::SendMessage($combo, 0x0146, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
     $darkIndex = -1; $darkName = ''
     for ($index = 0; $index -lt $count; $index++) {
@@ -210,7 +334,15 @@ try {
     if ($saved -ne $darkName) { throw 'Tema selecionado não foi persistido.' }
     Capture 'vcl-dashboard-dark.png'
     if ($Security) {
-        Click-Control '4   Acesso'
+        Start-Sleep -Milliseconds 800
+        Capture 'vcl-dashboard-real-dark.png'
+        $catalog = Open-Page '5   Catálogo' 'TCatalogFrame' $null
+        Open-Tab $catalog 2 'vcl-catalog-products-dark.png'
+        $floor = Open-Page '7   Salão e mesas' 'TFloorFrame' $null
+        Open-Tab $floor 2 'vcl-floor-map-dark.png'
+        $menus = Open-Page '6   Cardápios e preços' 'TMenusFrame' $null
+        Open-Tab $menus 3 'vcl-menu-preview-dark.png'
+        Click-Control '2   Acesso'
         Capture 'vcl-session-dark.png'
         Click-Control '1   Dashboard'
     }
@@ -218,18 +350,8 @@ try {
     [void](Find-Control '1')
     Capture 'vcl-menu-collapsed.png'
     Click-Control 'Menu'
-    Click-Control '2   Listagem exemplo'
-    $list = Find-Control 'TListView' $true
-    $edit = Find-Control 'TEdit' $true
-    [DesktopProbe]::SetText($edit, 'EX-002')
-    Start-Sleep -Milliseconds 200
-    if ([DesktopProbe]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32() -ne 1) { throw 'Filtro VCL falhou.' }
-    [DesktopProbe]::SetText($edit, '')
-    Capture 'vcl-listing-dark.png'
-    Click-Control '3   Formulário-base'
-    Capture 'vcl-form-dark.png'
     if ($Security) {
-        Click-Control '4   Acesso'
+        Click-Control '2   Acesso'
         Click-Control 'Sair'
         Wait-Enabled 'Entrar' $true
         Capture 'vcl-logout-dark.png'
@@ -254,18 +376,18 @@ try {
             [DesktopProbe]::Find($script:window, 'TComboBox', $true) -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 100
     }
-    $combo = Find-Control 'TComboBox' $true
+    $combo = Find-StyleCombo
     $selected = [DesktopProbe]::SendMessage($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
     if ([DesktopProbe]::ComboItem($combo, $selected) -ne $darkName) { throw 'Tema não restaurado ao reabrir.' }
     Capture 'vcl-theme-restored.png'
     if ($Security) {
-        Click-Control '4   Acesso'
+        Click-Control '2   Acesso'
         if ([DesktopProbe]::IsWindowEnabled((Find-Control 'Sair'))) { throw 'Token persistido apos reabrir.' }
         $files = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'desktop') -File)
         if ($files.Count -ne 1 -or $files[0].Name -ne 'theme.txt') { throw 'Arquivo inesperado na preferencia desktop.' }
         Write-Output 'VCL seguranca: login real, identidade, logout, offline e ausencia de token persistido passaram.'
     }
-    Write-Output "VCL: navegação, menu, filtro, API online/offline e tema persistido passaram. Estilos: $count."
+    Write-Output "VCL: navegação, menu, cadastros, API online/offline e tema persistido passaram. Estilos: $count."
 } finally {
     if ($null -ne $desktop) {
         if (!$desktop.HasExited) {

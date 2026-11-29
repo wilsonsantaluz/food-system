@@ -10,10 +10,15 @@ uses
   FoodSystem.Desktop.Theme in '..\..\src\delphi\desktop\FoodSystem.Desktop.Theme.pas',
   FoodSystem.Desktop.Http in '..\..\src\delphi\desktop\FoodSystem.Desktop.Http.pas',
   FoodSystem.Desktop.SessionClient in '..\..\src\delphi\desktop\FoodSystem.Desktop.SessionClient.pas',
+  FoodSystem.Desktop.Api in '..\..\src\delphi\desktop\FoodSystem.Desktop.Api.pas',
+  FoodSystem.Desktop.Crud in '..\..\src\delphi\desktop\FoodSystem.Desktop.Crud.pas',
   FoodSystem.Desktop.Dashboard in '..\..\src\delphi\desktop\FoodSystem.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
-  FoodSystem.Desktop.Listing in '..\..\src\delphi\desktop\FoodSystem.Desktop.Listing.pas' {ListingFrame: TFrame},
-  FoodSystem.Desktop.RecordForm in '..\..\src\delphi\desktop\FoodSystem.Desktop.RecordForm.pas' {RecordFormFrame: TFrame},
   FoodSystem.Desktop.Access in '..\..\src\delphi\desktop\FoodSystem.Desktop.Access.pas' {AccessFrame: TFrame},
+  FoodSystem.Desktop.Organization in '..\..\src\delphi\desktop\FoodSystem.Desktop.Organization.pas' {OrganizationFrame: TFrame},
+  FoodSystem.Desktop.Users in '..\..\src\delphi\desktop\FoodSystem.Desktop.Users.pas' {UsersFrame: TFrame},
+  FoodSystem.Desktop.Catalog in '..\..\src\delphi\desktop\FoodSystem.Desktop.Catalog.pas' {CatalogFrame: TFrame},
+  FoodSystem.Desktop.Menus in '..\..\src\delphi\desktop\FoodSystem.Desktop.Menus.pas' {MenusFrame: TFrame},
+  FoodSystem.Desktop.Floor in '..\..\src\delphi\desktop\FoodSystem.Desktop.Floor.pas' {FloorFrame: TFrame},
   FoodSystem.Desktop.Main in '..\..\src\delphi\desktop\FoodSystem.Desktop.Main.pas' {MainForm};
 
 var Runner: ITestRunner; Results: IRunResults;

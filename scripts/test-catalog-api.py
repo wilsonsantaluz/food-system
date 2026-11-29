@@ -4,6 +4,7 @@ Runs the real Indy server, AdminTool bootstrap and SQLite in a disposable direct
 All data is synthetic and public.
 """
 import base64
+import concurrent.futures
 from contextlib import contextmanager
 import importlib.util
 from pathlib import Path
@@ -280,6 +281,19 @@ class CatalogApiTests(unittest.TestCase):
         self.assertIsNone(self.ok("POST", base + "/tables", {"room_id": hall["id"], "identification": "M04"}, status=201)[0]["capacity"])
         self.ok("GET", "/v1/establishments/%s/tables" % str(uuid.uuid4()), status=404)
 
+
+    # ---------- concurrency regressions -----------------------------------
+    def test_parallel_requests_keep_session_valid(self):
+        # Regression: SQLite shared cache returned SQLITE_LOCKED (500) and the session clock
+        # was read before the writer lock, revoking valid sessions under parallel use.
+        company, first, _ = self.org()
+        paths = ["/v1/me/contexts", "/v1/economic-groups", "/v1/companies/%s/products" % company,
+                 "/v1/companies/%s/catalog-summary" % company, "/v1/establishments/%s/tables" % first,
+                 "/v1/roles", "/v1/permissions"] * 6
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            statuses = list(pool.map(lambda path: self.request("GET", path, token=self.token)[0], paths))
+        self.assertEqual([200] * len(paths), statuses)
+        self.ok("GET", "/v1/me/contexts")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

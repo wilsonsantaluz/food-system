@@ -47,6 +47,7 @@ uses
   FoodSystem.Domain.Organization,
   FoodSystem.Domain.Resources,
   FoodSystem.Api.Common,
+  FireDAC.Stan.Error,
   IdHTTPServer;
 
 procedure TFoodSystemApiServer.HandleGet(
@@ -228,6 +229,12 @@ begin
     on E: EApiPreconditionRequired do WriteError(428, E.Message);
     on E: EApiUnsupportedMedia do WriteError(415, E.Message);
     on E: EApiMethodNotAllowed do WriteError(405, E.Message);
+    on E: EFDDBEngineException do
+    begin
+      // Only the engine error kind/code: never SQL text, parameters or row data.
+      WriteLn(ErrOutput, Format('%s %s kind=%d code=%d', [RequestId, E.ClassName, Ord(E.Kind), E.ErrorCode]));
+      WriteError(500, 'internal_error');
+    end;
     on E: Exception do
     begin
       // Do not log request bodies, credentials, or database contents.
