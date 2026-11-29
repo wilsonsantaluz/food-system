@@ -2,9 +2,9 @@ program RhemAliceFood.CryptoProbe;
 {$APPTYPE CONSOLE}
 uses
   System.SysUtils, System.IOUtils, System.Diagnostics,
-  RhemAliceFood.Application.Persistence in '..\..\src\delphi\application\RhemAliceFood.Application.Persistence.pas',
-  RhemAliceFood.Application.Security in '..\..\src\delphi\application\RhemAliceFood.Application.Security.pas',
-  RhemAliceFood.Infrastructure.Sodium in '..\..\src\delphi\infrastructure\RhemAliceFood.Infrastructure.Sodium.pas';
+  RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
+  RhemAliceFood.Application.Services.Security in '..\..\src\delphi\Application\Services\RhemAliceFood.Application.Services.Security.pas',
+  RhemAliceFood.Infrastructure.Security.Sodium in '..\..\src\delphi\Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas';
 var
   Crypto: TSodiumCrypto;
   Watch: TStopwatch;

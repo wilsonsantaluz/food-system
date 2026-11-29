@@ -3,8 +3,8 @@ unit RhemAliceFood.Identity.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Application.Security,
-  RhemAliceFood.Application.Persistence, RhemAliceFood.Infrastructure.Database;
+  DUnitX.TestFramework, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
 
 type
   TFixtureClock = class(TInterfacedObject, IClock)
@@ -50,8 +50,8 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.Hash,
-  RhemAliceFood.Infrastructure.Identity, RhemAliceFood.Infrastructure.Sodium,
-  RhemAliceFood.Infrastructure.Migrations, RhemAliceFood.Infrastructure.Schema;
+  RhemAliceFood.Infrastructure.Repositories.Identity, RhemAliceFood.Infrastructure.Security.Sodium,
+  RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
 
 const FixturePassword = 'Public unit test fixture password';
 

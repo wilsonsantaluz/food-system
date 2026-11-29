@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Resources;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Resources;
 
 type
   {$M+}
@@ -32,9 +32,9 @@ type
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, RhemAliceFood.Domain.Images,
-  RhemAliceFood.Infrastructure.Database, RhemAliceFood.Infrastructure.Migrations,
-  RhemAliceFood.Infrastructure.Schema;
+  System.SysUtils, System.IOUtils, RhemAliceFood.Domain.Rules.Images,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Infrastructure.Migrations.Runner,
+  RhemAliceFood.Infrastructure.Migrations.Schema;
 
 const
   CategoryId = '11111111-1111-4111-8111-111111111111';

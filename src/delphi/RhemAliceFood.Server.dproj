@@ -91,6 +91,7 @@
         <DCC_N>false</DCC_N>
         <DCC_S>false</DCC_S>
         <DCC_ImageBase>00400000</DCC_ImageBase>
+        <DCC_UnitSearchPath>..\..\build\deps\Trysil\Trysil;..\..\build\deps\Trysil\Trysil\Data;..\..\build\deps\Trysil\Trysil\Data\FireDAC;..\..\build\deps\Trysil\Trysil\Data\SqlSyntax;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <SanitizedProjectName>RhemAliceFood_Server</SanitizedProjectName>
         <VerInfo_Locale>1046</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0.0.0;Comments=;CFBundleName=</VerInfo_Keys>
@@ -195,27 +196,53 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
-        <DCCReference Include="domain\RhemAliceFood.Domain.Organization.pas"/>
-        <DCCReference Include="application\RhemAliceFood.Application.Organization.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Organization.pas"/>
-        <DCCReference Include="api\RhemAliceFood.Api.Organization.pas"/>
-        <DCCReference Include="domain\RhemAliceFood.Domain.Resources.pas"/>
-        <DCCReference Include="domain\RhemAliceFood.Domain.Images.pas"/>
-        <DCCReference Include="application\RhemAliceFood.Application.Records.pas"/>
-        <DCCReference Include="application\RhemAliceFood.Application.Access.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Records.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Access.pas"/>
-        <DCCReference Include="api\RhemAliceFood.Api.Common.pas"/>
-        <DCCReference Include="api\RhemAliceFood.Api.Records.pas"/>
-        <DCCReference Include="api\RhemAliceFood.Api.Access.pas"/>
-        <DCCReference Include="application\RhemAliceFood.Application.Persistence.pas"/>
-        <DCCReference Include="application\RhemAliceFood.Application.Security.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Sodium.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Identity.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Database.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Migrations.pas"/>
-        <DCCReference Include="infrastructure\RhemAliceFood.Infrastructure.Schema.pas"/>
-        <DCCReference Include="api\RhemAliceFood.ApiServer.pas"/>
+        <DCCReference Include="Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas"/>
+        <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.EntityId.pas"/>
+        <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.DisplayName.pas"/>
+        <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.Cnpj.pas"/>
+        <DCCReference Include="Domain\Entities\RhemAliceFood.Domain.Entities.EconomicGroup.pas"/>
+        <DCCReference Include="Domain\Entities\RhemAliceFood.Domain.Entities.Company.pas"/>
+        <DCCReference Include="Domain\Entities\RhemAliceFood.Domain.Entities.Establishment.pas"/>
+        <DCCReference Include="Domain\Interfaces\RhemAliceFood.Domain.Interfaces.Common.pas"/>
+        <DCCReference Include="Domain\Interfaces\RhemAliceFood.Domain.Interfaces.EconomicGroupRepository.pas"/>
+        <DCCReference Include="Domain\Interfaces\RhemAliceFood.Domain.Interfaces.CompanyRepository.pas"/>
+        <DCCReference Include="Domain\Interfaces\RhemAliceFood.Domain.Interfaces.EstablishmentRepository.pas"/>
+        <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Resources.pas"/>
+        <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas"/>
+        <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas"/>
+        <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas"/>
+        <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas"/>
+        <DCCReference Include="Application\DTOs\RhemAliceFood.Application.DTOs.Organization.pas"/>
+        <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Security.pas"/>
+        <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Organization.pas"/>
+        <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Access.pas"/>
+        <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Records.pas"/>
+        <DCCReference Include="Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas"/>
+        <DCCReference Include="Infrastructure\Context\RhemAliceFood.Infrastructure.Context.AppDbContext.pas"/>
+        <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas"/>
+        <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Base.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.EconomicGroup.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Company.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Establishment.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Audit.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Identity.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Access.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Records.pas"/>
+        <DCCReference Include="Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas"/>
+        <DCCReference Include="Infrastructure\Security\RhemAliceFood.Infrastructure.Security.OrganizationAccess.pas"/>
+        <DCCReference Include="Api\RhemAliceFood.Api.Common.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Base.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Organization.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.EconomicGroups.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Companies.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Establishments.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Access.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Records.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas"/>
+        <DCCReference Include="Api\RhemAliceFood.Api.Server.pas"/>
+        <DCCReference Include="Bootstrap\RhemAliceFood.Bootstrap.Security.pas"/>
+        <DCCReference Include="Bootstrap\RhemAliceFood.Bootstrap.DependencyInjection.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

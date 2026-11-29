@@ -4,8 +4,8 @@ interface
 
 uses
   DUnitX.TestFramework,
-  RhemAliceFood.Infrastructure.Database,
-  RhemAliceFood.Infrastructure.Migrations;
+  RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Migrations.Runner;
 
 type
   {$M+}

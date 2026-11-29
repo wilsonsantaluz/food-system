@@ -3,14 +3,16 @@
 
 uses
   System.SysUtils, System.IOUtils, Winapi.Windows, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Persistence in 'application\RhemAliceFood.Application.Persistence.pas',
-  RhemAliceFood.Application.Security in 'application\RhemAliceFood.Application.Security.pas',
-  RhemAliceFood.Infrastructure.Database in 'infrastructure\RhemAliceFood.Infrastructure.Database.pas',
-  RhemAliceFood.Infrastructure.Migrations in 'infrastructure\RhemAliceFood.Infrastructure.Migrations.pas',
-  RhemAliceFood.Infrastructure.Schema in 'infrastructure\RhemAliceFood.Infrastructure.Schema.pas',
-  RhemAliceFood.Infrastructure.Sodium in 'infrastructure\RhemAliceFood.Infrastructure.Sodium.pas',
-  RhemAliceFood.Infrastructure.Identity in 'infrastructure\RhemAliceFood.Infrastructure.Identity.pas',
-  RhemAliceFood.Infrastructure.SampleData in 'infrastructure\RhemAliceFood.Infrastructure.SampleData.pas';
+  RhemAliceFood.Domain.Exceptions in 'Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas',
+  RhemAliceFood.Application.Interfaces.UnitOfWork in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
+  RhemAliceFood.Application.Services.Security in 'Application\Services\RhemAliceFood.Application.Services.Security.pas',
+  RhemAliceFood.Infrastructure.Context.Database in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas',
+  RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
+  RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
+  RhemAliceFood.Infrastructure.Migrations.SampleData in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SampleData.pas',
+  RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
+  RhemAliceFood.Infrastructure.Repositories.Identity in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Identity.pas',
+  RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas';
 
 function ReadPassword: string;
 var Input: THandle; Mode: DWORD; Console: Boolean;

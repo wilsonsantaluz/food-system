@@ -1,10 +1,12 @@
 unit RhemAliceFood.Organization.Tests;
 
+// Regras de domínio de organização (entidades e Value Objects) e garantias do esquema.
+
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Organization,
-  RhemAliceFood.Infrastructure.Database;
+  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Domain.Entities.EconomicGroup, RhemAliceFood.Domain.Entities.Company;
 
 type
   {$M+}
@@ -13,7 +15,8 @@ type
   private
     FDirectory: string;
     FDatabase: TSqliteUnitOfWork;
-    FGroup, FCompany: TOrganizationEntity;
+    FGroup: TEconomicGroup;
+    FCompany: TCompany;
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
@@ -41,18 +44,31 @@ type
 implementation
 
 uses
-  System.SysUtils, System.IOUtils,
-  RhemAliceFood.Infrastructure.Migrations, RhemAliceFood.Infrastructure.Schema;
+  System.SysUtils, System.IOUtils, System.Rtti,
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
+  RhemAliceFood.Domain.ValueObjects.Cnpj, RhemAliceFood.Domain.Entities.Establishment,
+  RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
+
+// Simula uma entidade carregada do banco com a versão informada (fora do ORM).
+procedure ForceVersion(const AEntity: TObject; const AVersion: Integer);
+var
+  Context: TRttiContext;
+begin
+  Context.GetType(AEntity.ClassType).GetField('FVersion').SetValue(AEntity, AVersion);
+end;
 
 procedure TOrganizationTests.Setup;
-var Config: TDatabaseConfig;
+var
+  Config: TDatabaseConfig;
 begin
   FDirectory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Organization.Tests.' + GUIDToString(TGUID.NewGuid));
   Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
   FDatabase := TSqliteUnitOfWork.Create(Config);
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
-  FGroup := TOrganizationEntity.New(okEconomicGroup, '', 'Fixture group', '');
-  FCompany := TOrganizationEntity.New(okCompany, FGroup.Id, 'Fixture company', '');
+  FGroup := TEconomicGroup.Create;
+  FGroup.Define('Fixture group');
+  FCompany := TCompany.Create;
+  FCompany.Define(FGroup.Id, 'Fixture company');
   FDatabase.Connection.ExecSQL('INSERT INTO economic_groups(id,name) VALUES (:id,:name)', [FGroup.Id, FGroup.Name]);
   FDatabase.Connection.ExecSQL('INSERT INTO companies(id,economic_group_id,name) VALUES (:id,:parent,:name)',
     [FCompany.Id, FGroup.Id, FCompany.Name]);
@@ -60,8 +76,10 @@ end;
 
 procedure TOrganizationTests.TearDown;
 begin
+  FCompany.Free;
+  FGroup.Free;
   FDatabase.Free;
-  // Unique temporary fixture created by Setup; never a user's data directory.
+  // Diretório temporário exclusivo criado no Setup; nunca dados do usuário.
   TDirectory.Delete(FDirectory, True);
 end;
 
@@ -96,44 +114,74 @@ end;
 
 procedure TOrganizationTests.HierarchyRequiresParent;
 begin
-  Assert.WillRaise(procedure begin TOrganizationEntity.New(okCompany, '', 'Company', ''); end, EOrganizationValidation);
-  Assert.WillRaise(procedure begin TOrganizationEntity.New(okEstablishment, '', 'Unit', ''); end, EOrganizationValidation);
-  Assert.WillRaise(procedure begin TOrganizationEntity.New(okEconomicGroup, FGroup.Id, 'Group', ''); end, EOrganizationValidation);
+  Assert.WillRaise(procedure
+    var Company: TCompany;
+    begin
+      Company := TCompany.Create;
+      try Company.Define('', 'Company'); finally Company.Free; end;
+    end, EOrganizationValidation);
+  Assert.WillRaise(procedure
+    var Establishment: TEstablishment;
+    begin
+      Establishment := TEstablishment.Create;
+      try Establishment.Define('', 'Unit', ''); finally Establishment.Free; end;
+    end, EOrganizationValidation);
 end;
 
 procedure TOrganizationTests.CnpjBelongsOnlyToEstablishment;
+var
+  Establishment: TEstablishment;
 begin
-  Assert.WillRaise(procedure begin
-    TOrganizationEntity.New(okCompany, FGroup.Id, 'Company', '12ABC34501DE35');
-  end, EOrganizationValidation);
+  // Grupo e empresa não têm campo de CNPJ (garantido pelo tipo); a filial valida o valor.
+  Establishment := TEstablishment.Create;
+  try
+    Establishment.Define(FCompany.Id, 'Unit', '12.ABC.345/01DE-35');
+    Assert.AreEqual('12ABC34501DE35', Establishment.Cnpj);
+    Assert.WillRaise(procedure begin Establishment.Define(FCompany.Id, 'Unit', '12ABC34501DE34'); end,
+      EOrganizationValidation);
+  finally
+    Establishment.Free;
+  end;
 end;
 
 procedure TOrganizationTests.NamesAreTrimmedAndValidated;
+var
+  Group: TEconomicGroup;
 begin
-  Assert.AreEqual('Trimmed', TOrganizationEntity.New(okEconomicGroup, '', ' Trimmed ', '').Name);
-  Assert.WillRaise(procedure begin TOrganizationEntity.New(okEconomicGroup, '', ' ', ''); end, EOrganizationValidation);
-  Assert.WillRaise(procedure begin TOrganizationEntity.New(okEconomicGroup, '', 'Line' + #10 + 'break', ''); end, EOrganizationValidation);
+  Group := TEconomicGroup.Create;
+  try
+    Group.Define(' Trimmed ');
+    Assert.AreEqual('Trimmed', Group.Name);
+    Assert.WillRaise(procedure begin Group.Define(' '); end, EOrganizationValidation);
+    Assert.WillRaise(procedure begin Group.Define('Line' + #10 + 'break'); end, EOrganizationValidation);
+  finally
+    Group.Free;
+  end;
 end;
 
 procedure TOrganizationTests.IdsAreCanonicalAndNeverEmpty;
 begin
-  Assert.AreEqual(FGroup.Id, TOrganizationEntity.NormalizeId('{' + UpperCase(FGroup.Id) + '}'));
-  Assert.WillRaise(procedure begin TOrganizationEntity.NormalizeId(GUIDToString(TGUID.Empty)); end, EOrganizationValidation);
-  Assert.WillRaise(procedure begin TOrganizationEntity.NormalizeId('not-a-guid'); end, EOrganizationValidation);
+  Assert.AreEqual(FGroup.Id, TEntityId.Normalize('{' + UpperCase(FGroup.Id) + '}'));
+  Assert.WillRaise(procedure begin TEntityId.Normalize(GUIDToString(TGUID.Empty)); end, EOrganizationValidation);
+  Assert.WillRaise(procedure begin TEntityId.Normalize('not-a-guid'); end, EOrganizationValidation);
 end;
 
 procedure TOrganizationTests.ChangesRequireExpectedVersion;
-var Changed: TOrganizationEntity;
 begin
-  Changed := FCompany.Change('Changed', '', False, 1);
-  Assert.AreEqual(2, Changed.Version);
-  Assert.AreEqual(FGroup.Id, Changed.ParentId);
-  Assert.IsFalse(Changed.Active);
-  Assert.WillRaise(procedure begin Changed.Change('Stale', '', True, 1); end, EOrganizationConflict);
+  ForceVersion(FCompany, 1);
+  FCompany.Change('Changed', False, 1);
+  Assert.AreEqual('Changed', FCompany.Name);
+  Assert.AreEqual(FGroup.Id, FCompany.EconomicGroupId);
+  Assert.IsFalse(FCompany.Active);
+  ForceVersion(FCompany, 2);
+  Assert.WillRaise(procedure begin FCompany.Change('Stale', True, 1); end, EOrganizationConflict);
+  ForceVersion(FCompany, High(Integer));
+  Assert.WillRaise(procedure begin FCompany.Change('Limit', True, High(Integer)); end, EOrganizationConflict);
 end;
 
 procedure TOrganizationTests.MigrationIsRepeatable;
-var Count: Integer;
+var
+  Count: Integer;
 begin
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
   Count := FDatabase.Connection.ExecSQLScalar('SELECT count(*) FROM schema_migrations');
@@ -144,7 +192,7 @@ procedure TOrganizationTests.ForeignKeysRejectOrphansAndParentDeletion;
 begin
   Assert.WillRaise(procedure begin
     FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name) VALUES (:id,:parent,:name)',
-      [TOrganizationEntity.NormalizeId(GUIDToString(TGUID.NewGuid)), FGroup.Id, 'Orphan']);
+      [TEntityId.New, FGroup.Id, 'Orphan']);
   end);
   Assert.WillRaise(procedure begin
     FDatabase.Connection.ExecSQL('DELETE FROM economic_groups WHERE id=:id', [FGroup.Id]);
@@ -159,16 +207,23 @@ begin
 end;
 
 procedure TOrganizationTests.SchemaPreservesAlphanumericCnpj;
-var UnitEntity: TOrganizationEntity;
+var
+  Establishment: TEstablishment;
 begin
-  UnitEntity := TOrganizationEntity.New(okEstablishment, FCompany.Id, 'Fixture unit', '12.ABC.345/01DE-35');
-  FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj) VALUES (:id,:parent,:name,:cnpj)',
-    [UnitEntity.Id, UnitEntity.ParentId, UnitEntity.Name, UnitEntity.Cnpj.Value]);
+  Establishment := TEstablishment.Create;
+  try
+    Establishment.Define(FCompany.Id, 'Fixture unit', '12.ABC.345/01DE-35');
+    FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj) VALUES (:id,:parent,:name,:cnpj)',
+      [Establishment.Id, Establishment.CompanyId, Establishment.Name, Establishment.Cnpj]);
+  finally
+    Establishment.Free;
+  end;
   Assert.AreEqual('12ABC34501DE35', string(FDatabase.Connection.ExecSQLScalar('SELECT cnpj FROM establishments')));
 end;
 
 procedure TOrganizationTests.OptimisticUpdateRejectsStaleWriter;
-var Rows: Int64;
+var
+  Rows: Int64;
 begin
   Rows := FDatabase.Connection.ExecSQL('UPDATE companies SET name=:name, version=version+1 WHERE id=:id AND version=:version',
     ['First writer', FCompany.Id, 1]);
@@ -188,24 +243,37 @@ begin
       FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name) VALUES (:id,:parent,:name)',
         [FGroup.Id, 'missing', 'Orphan']);
     end);
-  finally FDatabase.Rollback; end;
+  finally
+    FDatabase.Rollback;
+  end;
   Assert.AreEqual(FCompany.Name, string(FDatabase.Connection.ExecSQLScalar('SELECT name FROM companies')));
 end;
 
 procedure TOrganizationTests.CnpjIsUniqueAcrossCompaniesAndInactiveRecords;
-var Company, First, Second: TOrganizationEntity;
+var
+  Company: TCompany;
+  First, Second: TEstablishment;
 begin
-  Company := TOrganizationEntity.New(okCompany, FGroup.Id, 'Another fixture company', '');
-  FDatabase.Connection.ExecSQL('INSERT INTO companies(id,economic_group_id,name) VALUES (:id,:parent,:name)',
-    [Company.Id, Company.ParentId, Company.Name]);
-  First := TOrganizationEntity.New(okEstablishment, FCompany.Id, 'First fixture', '12ABC34501DE35');
-  Second := TOrganizationEntity.New(okEstablishment, Company.Id, 'Second fixture', '12ABC34501DE35');
-  FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj,active) VALUES (:id,:parent,:name,:cnpj,0)',
-    [First.Id, First.ParentId, First.Name, First.Cnpj.Value]);
-  Assert.WillRaise(procedure begin
-    FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj) VALUES (:id,:parent,:name,:cnpj)',
-      [Second.Id, Second.ParentId, Second.Name, Second.Cnpj.Value]);
-  end);
+  Company := TCompany.Create;
+  First := TEstablishment.Create;
+  Second := TEstablishment.Create;
+  try
+    Company.Define(FGroup.Id, 'Another fixture company');
+    FDatabase.Connection.ExecSQL('INSERT INTO companies(id,economic_group_id,name) VALUES (:id,:parent,:name)',
+      [Company.Id, Company.EconomicGroupId, Company.Name]);
+    First.Define(FCompany.Id, 'First fixture', '12ABC34501DE35');
+    Second.Define(Company.Id, 'Second fixture', '12ABC34501DE35');
+    FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj,active) VALUES (:id,:parent,:name,:cnpj,0)',
+      [First.Id, First.CompanyId, First.Name, First.Cnpj]);
+    Assert.WillRaise(procedure begin
+      FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj) VALUES (:id,:parent,:name,:cnpj)',
+        [Second.Id, Second.CompanyId, Second.Name, Second.Cnpj]);
+    end);
+  finally
+    Second.Free;
+    First.Free;
+    Company.Free;
+  end;
 end;
 
 initialization

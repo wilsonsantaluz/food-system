@@ -3,7 +3,7 @@ unit RhemAliceFood.Crypto.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Sodium;
+  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Security.Sodium;
 
 type
   {$M+}
