@@ -1,92 +1,134 @@
 ﻿unit RhemAliceFood.Desktop.Users;
 
-// Tela "Usuários e perfis" (gestão de acesso, etapa 3.1).
+// Tela "Usuários e perfis" (gestão de acesso).
 //  - Usuários: criar, alterar nome/situação, redefinir senha e vincular perfis.
 //  - Perfis: nome, tipo (instalação/empresa/estabelecimento) e permissões atômicas.
 // A API decide o que é permitido; a tela só monta os pedidos e mostra a resposta.
+// Layout no .dfm (componentes RhemAlice-Food).
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.CheckLst, Vcl.Dialogs, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud;
+  System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
+  Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.CheckLst, Vcl.Dialogs, Vcl.Menus, Vcl.WinXPanels,
+  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
+  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TUsersFrame = class(TFrame, IDesktopPage)
-    GroupBoxBindings: TGroupBox;
-    ListViewBindings: TListView;
+    PageBody: TRhemCard;
+    HeaderCard: TRhemCard;
+    ButtonHeaderNew: TRhemButton;
+    MetricsRow: TRhemCard;
+    MetricUsers: TRhemCard;
+    MetricActiveUsers: TRhemCard;
+    MetricRoles: TRhemCard;
+    MetricPermissions: TRhemCard;
+    TabsMain: TRhemTabBar;
+    CardPanelMain: TCardPanel;
+    FooterBar: TRhemCard;
+    LabelMessage: TLabel;
+    // Usuários
+    CardUsers: TCard;
+    UsersBody: TRhemCard;
+    UserEditor: TRhemCard;
+    UserBindingsColumn: TRhemCard;
+    LabelBindings: TLabel;
+    FieldBindingRole: TRhemFormField;
     ComboBindingRole: TComboBox;
+    FieldBindingEstablishment: TRhemFormField;
     ComboBindingEstablishment: TComboBox;
-    ButtonBindingAdd: TButton;
-    ButtonBindingRemove: TButton;
-    LabelBindingRole: TLabel;
-    LabelBindingEstablishment: TLabel;
-    ButtonUserResetPassword: TButton;
-    ButtonUserNew: TButton;
-    ButtonUserSave: TButton;
-    ButtonUserCancel: TButton;
-    ButtonUserRefresh: TButton;
-    EditUserSearch: TEdit;
-    CheckUserActiveOnly: TCheckBox;
-    PanelUserToolbar: TPanel;
-    LabelEditUserLogin: TLabel;
+    BindingButtons: TRhemCard;
+    ButtonBindingAdd: TRhemButton;
+    ButtonBindingRemove: TRhemButton;
+    GridBindings: TRhemDataGrid;
+    UserLeftColumn: TRhemCard;
+    FieldUserLogin: TRhemFormField;
     EditUserLogin: TEdit;
-    LabelEditUserName: TLabel;
+    FieldUserName: TRhemFormField;
     EditUserName: TEdit;
-    LabelEditUserPassword: TLabel;
+    FieldUserPassword: TRhemFormField;
     EditUserPassword: TEdit;
     CheckUserActive: TCheckBox;
-    GroupBoxUserEditor: TGroupBox;
-    ListViewUser: TListView;
-    TabUser: TTabSheet;
-    ButtonRoleNew: TButton;
-    ButtonRoleSave: TButton;
-    ButtonRoleCancel: TButton;
-    ButtonRoleRefresh: TButton;
-    PanelRoleToolbar: TPanel;
-    LabelEditRoleName: TLabel;
-    EditRoleName: TEdit;
-    LabelComboRoleScope: TLabel;
-    ComboRoleScope: TComboBox;
-    LabelComboRoleCompany: TLabel;
-    ComboRoleCompany: TComboBox;
-    LabelCheckListRolePermissions: TLabel;
+    ButtonUserResetPassword: TRhemButton;
+    UserEditorActions: TRhemCard;
+    ButtonUserSave: TRhemButton;
+    ButtonUserCancel: TRhemButton;
+    UserList: TRhemCard;
+    UserToolbar: TRhemCard;
+    SearchUser: TRhemSearchBox;
+    StatusUser: TRhemTabBar;
+    ButtonUserRefresh: TRhemButton;
+    ButtonUserExport: TRhemButton;
+    ButtonUserColumns: TRhemButton;
+    ButtonUserFilter: TRhemButton;
+    PagerUser: TRhemPagination;
+    GridUser: TRhemDataGrid;
+    // Perfis
+    CardRoles: TCard;
+    RolesBody: TRhemCard;
+    RoleEditor: TRhemCard;
+    RolePermissionsColumn: TRhemCard;
+    LabelPermissions: TLabel;
     CheckListRolePermissions: TCheckListBox;
+    RoleLeftColumn: TRhemCard;
+    FieldRoleName: TRhemFormField;
+    EditRoleName: TEdit;
+    FieldRoleScope: TRhemFormField;
+    ComboRoleScope: TComboBox;
+    FieldRoleCompany: TRhemFormField;
+    ComboRoleCompany: TComboBox;
     CheckRoleActive: TCheckBox;
-    GroupBoxRoleEditor: TGroupBox;
-    ListViewRole: TListView;
-    TabRole: TTabSheet;
-    PanelHeader: TPanel;
-    LabelTitle: TLabel;
-    LabelDescription: TLabel;
-    PageControlMain: TPageControl;
-    PanelFooter: TPanel;
-    LabelMessage: TLabel;
-    procedure ButtonNewClick(Sender: TObject);
+    RoleEditorActions: TRhemCard;
+    ButtonRoleSave: TRhemButton;
+    ButtonRoleCancel: TRhemButton;
+    RoleList: TRhemCard;
+    RoleToolbar: TRhemCard;
+    SearchRole: TRhemSearchBox;
+    StatusRole: TRhemTabBar;
+    ButtonRoleRefresh: TRhemButton;
+    ButtonRoleExport: TRhemButton;
+    ButtonRoleColumns: TRhemButton;
+    ButtonRoleFilter: TRhemButton;
+    PagerRole: TRhemPagination;
+    GridRole: TRhemDataGrid;
+    PopupUserActions: TPopupMenu;
+    MenuUserEdit: TMenuItem;
+    MenuUserDeactivate: TMenuItem;
+    MenuUserActivate: TMenuItem;
+    PopupRoleActions: TPopupMenu;
+    MenuRoleEdit: TMenuItem;
+    MenuRoleDeactivate: TMenuItem;
+    MenuRoleActivate: TMenuItem;
+    procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
-    procedure EditSearchKeyPress(Sender: TObject; var Key: Char);
-    procedure ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
-    procedure PageControlMainChange(Sender: TObject);
+    procedure ButtonExportClick(Sender: TObject);
+    procedure ButtonColumnsClick(Sender: TObject);
+    procedure ButtonFilterClick(Sender: TObject);
+    procedure MenuEditClick(Sender: TObject);
+    procedure MenuDeactivateClick(Sender: TObject);
+    procedure MenuActivateClick(Sender: TObject);
+    procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
+    procedure GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
+    procedure GridBindingsText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
+    procedure TabsMainChange(Sender: TObject);
     procedure ButtonUserResetPasswordClick(Sender: TObject);
     procedure ButtonBindingAddClick(Sender: TObject);
     procedure ButtonBindingRemoveClick(Sender: TObject);
   private
     FSession: TDesktopSession;
+    FScreen: TCrudScreen;
     FLookups: TLookups;
     FLookupRunner, FBindingRunner: TApiRunner;
-    FUsers, FRoles: TCrudController;
+    FUsers, FRoles: TGridCrudController;
     FPermissionCodes: TStringList;
-    FBindingIds: TStringList;
-    function Controller(Sender: TObject): TCrudController;
-    function ControllerAt(const AIndex: Integer): TCrudController;
-    function NewController(const AListView: TListView; const AEditor: TWinControl;
-      const ANew, ASave, ACancel: TButton; const ASearch: TEdit; const AActive: TCheckBox;
-      const AColumns: TArray<string>): TCrudController;
+    FNames: TDictionary<string, string>;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
     procedure LoadBindings(const AUserId: string);
+    procedure UpdateUserMetrics;
     function ScopeCode: string;
   public
     constructor Create(AOwner: TComponent); override;
@@ -104,7 +146,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils;
+  System.StrUtils, System.UITypes;
 
 function PermissionCaption(const ACode: string): string;
 const
@@ -131,6 +173,17 @@ begin
   else Result := 'Estabelecimento';
 end;
 
+function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
+  const ANewTitle, AEditTitle: string): TGridCrudController;
+begin
+  Result := TGridCrudController.Create(AOwner);
+  Result.Grid := AGrid; Result.Editor := AEditor; Result.EditorCard := AEditor;
+  Result.SaveButton := ASave; Result.CancelButton := ACancel;
+  Result.NewTitle := ANewTitle; Result.EditTitle := AEditTitle;
+  Result.ServerSort := False; // a API de acesso não ordena por parâmetro: páginas ordenadas localmente
+  Result.EditorAutoHide := True;
+end;
+
 constructor TUsersFrame.Create(AOwner: TComponent);
 begin
   inherited;
@@ -138,37 +191,53 @@ begin
   FLookupRunner := TApiRunner.Create(Self);
   FBindingRunner := TApiRunner.Create(Self);
   FPermissionCodes := TStringList.Create;
-  FBindingIds := TStringList.Create;
+  FNames := TDictionary<string, string>.Create;
+  FScreen := TCrudScreen.Create(Self);
+  FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
 
   // Aba 0: usuários
-  FUsers := NewController(ListViewUser, GroupBoxUserEditor, ButtonUserNew, ButtonUserSave, ButtonUserCancel,
-    EditUserSearch, CheckUserActiveOnly, ['login', 'display_name', 'active']);
+  FUsers := NewController(Self, GridUser, UserEditor, ButtonUserSave, ButtonUserCancel, 'Novo usuário', 'Dados do usuário');
   FUsers.OnPath := function: string begin Result := '/v1/users'; end;
   FUsers.OnClear := procedure
     begin
       EditUserLogin.Clear; EditUserLogin.Enabled := True;
-      EditUserName.Clear; EditUserPassword.Clear; EditUserPassword.Enabled := True;
+      EditUserName.Clear; EditUserPassword.Clear; FieldUserPassword.Enabled := True;
       CheckUserActive.Checked := True; CheckUserActive.Enabled := False;
       ButtonUserResetPassword.Enabled := False;
-      GroupBoxBindings.Enabled := False; ListViewBindings.Items.Clear; FBindingIds.Clear;
+      UserBindingsColumn.Enabled := False; GridBindings.ClearRows;
+      FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
     end;
   FUsers.OnLoad := procedure(ARow: TJSONObject)
     begin
       EditUserLogin.Text := JsonText(ARow, 'login'); EditUserLogin.Enabled := False;
       EditUserName.Text := JsonText(ARow, 'display_name');
-      EditUserPassword.Clear; EditUserPassword.Enabled := False;
+      EditUserPassword.Clear; FieldUserPassword.Enabled := False;
       CheckUserActive.Checked := JsonBool(ARow, 'active'); CheckUserActive.Enabled := True;
       ButtonUserResetPassword.Enabled := True;
-      GroupBoxBindings.Enabled := True;
+      UserBindingsColumn.Enabled := True;
+      FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
       LoadBindings(JsonText(ARow, 'id'));
     end;
   FUsers.OnBuild := function: TJSONObject
     begin
-      if Trim(EditUserName.Text) = '' then raise EInputError.Create('Informe o nome de exibição.');
+      FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
+      if Trim(EditUserName.Text) = '' then
+      begin
+        FieldUserName.ErrorText := 'Informe o nome de exibição.';
+        raise EInputError.Create('Informe o nome de exibição.');
+      end;
       if FUsers.IsNew then
       begin
+        if Trim(EditUserLogin.Text) = '' then
+        begin
+          FieldUserLogin.ErrorText := 'Informe o login.';
+          raise EInputError.Create('Informe o login.');
+        end;
         if Length(EditUserPassword.Text) < 15 then
+        begin
+          FieldUserPassword.ErrorText := 'Mínimo de 15 caracteres.';
           raise EInputError.Create('A senha inicial deve ter pelo menos 15 caracteres.');
+        end;
         Result := TJSONObject.Create.AddPair('login', Trim(EditUserLogin.Text))
           .AddPair('display_name', Trim(EditUserName.Text)).AddPair('password', EditUserPassword.Text);
         EditUserPassword.Clear; // a senha não permanece na tela
@@ -176,17 +245,12 @@ begin
       else Result := TJSONObject.Create.AddPair('display_name', Trim(EditUserName.Text))
         .AddPair('active', TJSONBool.Create(CheckUserActive.Checked));
     end;
+  FUsers.OnRowsLoaded := procedure begin UpdateUserMetrics; end;
+  FScreen.Add(0, FUsers, 'Novo usuário', EditUserLogin);
 
   // Aba 1: perfis
-  FRoles := NewController(ListViewRole, GroupBoxRoleEditor, ButtonRoleNew, ButtonRoleSave, ButtonRoleCancel,
-    nil, nil, ['name', 'scope_kind', 'company_id', 'active']);
+  FRoles := NewController(Self, GridRole, RoleEditor, ButtonRoleSave, ButtonRoleCancel, 'Novo perfil', 'Dados do perfil');
   FRoles.OnPath := function: string begin Result := '/v1/roles'; end;
-  FRoles.OnFormat := function(const AField: string; const ARow: TJSONObject): string
-    begin
-      Result := '';
-      if AField = 'scope_kind' then Result := ScopeCaption(JsonText(ARow, AField))
-      else if AField = 'company_id' then Result := FLookups.NameOf(ComboRoleCompany, JsonText(ARow, AField)) + ' ';
-    end;
   FRoles.OnClear := procedure
     var I: Integer;
     begin
@@ -194,6 +258,7 @@ begin
       ComboRoleCompany.ItemIndex := -1; ComboRoleCompany.Enabled := True;
       for I := 0 to CheckListRolePermissions.Count - 1 do CheckListRolePermissions.Checked[I] := False;
       CheckRoleActive.Checked := True; CheckRoleActive.Enabled := False;
+      FieldRoleName.ErrorText := ''; FieldRoleCompany.ErrorText := '';
     end;
   FRoles.OnLoad := procedure(ARow: TJSONObject)
     var I: Integer; Codes: TJSONArray; Code: TJSONValue;
@@ -211,12 +276,18 @@ begin
           if I >= 0 then CheckListRolePermissions.Checked[I] := True;
         end;
       CheckRoleActive.Checked := JsonBool(ARow, 'active'); CheckRoleActive.Enabled := True;
+      FieldRoleName.ErrorText := ''; FieldRoleCompany.ErrorText := '';
       if JsonBool(ARow, 'protected') then ShowStatus('Perfil do administrador inicial: protegido contra alterações.');
     end;
   FRoles.OnBuild := function: TJSONObject
     var Codes: TJSONArray; I: Integer;
     begin
-      if Trim(EditRoleName.Text) = '' then raise EInputError.Create('Informe o nome do perfil.');
+      FieldRoleName.ErrorText := ''; FieldRoleCompany.ErrorText := '';
+      if Trim(EditRoleName.Text) = '' then
+      begin
+        FieldRoleName.ErrorText := 'Informe o nome do perfil.';
+        raise EInputError.Create('Informe o nome do perfil.');
+      end;
       Codes := TJSONArray.Create;
       for I := 0 to CheckListRolePermissions.Count - 1 do
         if CheckListRolePermissions.Checked[I] then Codes.Add(FPermissionCodes[I]);
@@ -228,6 +299,7 @@ begin
         else if FLookups.SelectedId(ComboRoleCompany) = '' then
         begin
           Result.Free; Codes.Free;
+          FieldRoleCompany.ErrorText := 'Obrigatória para empresa/estabelecimento.';
           raise EInputError.Create('Perfis de empresa ou estabelecimento exigem a empresa.');
         end
         else Result.AddPair('company_id', FLookups.SelectedId(ComboRoleCompany));
@@ -236,12 +308,27 @@ begin
       Result.AddPair('permissions', Codes);
     end;
   FRoles.OnSaved := procedure begin LoadLookups; end;
+  FRoles.OnRowsLoaded := procedure
+    var Row: TJSONObject; Codes: TJSONValue;
+    begin
+      // Coluna calculada "Permissões" (ordenável).
+      for Row in GridRole.Model.Rows do
+      begin
+        Codes := Row.GetValue('permissions');
+        Row.RemovePair('permission_count').Free;
+        if Codes is TJSONArray then Row.AddPair('permission_count', TJSONNumber.Create(TJSONArray(Codes).Count))
+        else Row.AddPair('permission_count', TJSONNumber.Create(0));
+      end;
+      GridRole.Rebuild;
+      MetricRoles.Title := IntToStr(GridRole.Model.TotalCount);
+    end;
+  FScreen.Add(1, FRoles, 'Novo perfil', EditRoleName);
 end;
 
 destructor TUsersFrame.Destroy;
 begin
   FPermissionCodes.Free;
-  FBindingIds.Free;
+  FNames.Free;
   inherited;
 end;
 
@@ -252,27 +339,6 @@ begin
     2: Result := 'establishment';
   else Result := 'company';
   end;
-end;
-
-function TUsersFrame.NewController(const AListView: TListView; const AEditor: TWinControl;
-  const ANew, ASave, ACancel: TButton; const ASearch: TEdit; const AActive: TCheckBox;
-  const AColumns: TArray<string>): TCrudController;
-begin
-  Result := TCrudController.Create(Self);
-  Result.ListView := AListView; Result.Editor := AEditor;
-  Result.NewButton := ANew; Result.SaveButton := ASave; Result.CancelButton := ACancel;
-  Result.SearchEdit := ASearch; Result.ActiveOnly := AActive; Result.Columns := AColumns;
-  Result.OnStatus := ShowStatus;
-end;
-
-function TUsersFrame.Controller(Sender: TObject): TCrudController;
-begin
-  Result := ControllerAt(TComponent(Sender).Tag); // Tag definido no .dfm = índice da aba
-end;
-
-function TUsersFrame.ControllerAt(const AIndex: Integer): TCrudController;
-begin
-  if AIndex = 1 then Result := FRoles else Result := FUsers;
 end;
 
 procedure TUsersFrame.ShowStatus(AText: string);
@@ -291,13 +357,22 @@ begin
   LoadLookups;
 end;
 
+procedure TUsersFrame.UpdateUserMetrics;
+var Row: TJSONObject; Active: Integer;
+begin
+  Active := 0;
+  for Row in GridUser.Model.Rows do if JsonBool(Row, 'active') then Inc(Active);
+  MetricUsers.Title := IntToStr(GridUser.Model.TotalCount);
+  MetricActiveUsers.Title := IntToStr(Active);
+end;
+
 procedure TUsersFrame.LoadLookups;
 var Token: string; Client: TApiClient;
 begin
   if (FSession = nil) or (FSession.Token = '') then
   begin
-    FUsers.Clear; FRoles.Clear;
-    ShowStatus('Entre na tela Acesso para consultar os cadastros.');
+    FScreen.ClearAll;
+    ShowStatus('Entre no sistema para consultar os cadastros.');
     Exit;
   end;
   Token := FSession.Token; Client := FSession.Client;
@@ -317,7 +392,7 @@ begin
       Result := Data;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONObject; Item: TJSONValue;
+    var Data: TJSONObject; Item: TJSONValue; Key: string;
     begin
       if AError <> '' then begin ShowStatus(AError); Exit; end;
       Data := TJSONObject(AResult);
@@ -327,37 +402,49 @@ begin
         FPermissionCodes.Add(JsonText(Item as TJSONObject, 'code'));
         CheckListRolePermissions.Items.Add(PermissionCaption(JsonText(Item as TJSONObject, 'code')));
       end;
+      MetricPermissions.Title := IntToStr(FPermissionCodes.Count);
       FLookups.Fill(ComboRoleCompany, (Data.GetValue('companies') as TJSONObject).GetValue('data') as TJSONArray, ['name']);
-      FLookups.Fill(ComboBindingRole, (Data.GetValue('roles') as TJSONObject).GetValue('data') as TJSONArray, ['name', 'scope_kind']);
-      FLookups.Fill(ComboBindingEstablishment, (Data.GetValue('establishments') as TJSONObject).GetValue('data') as TJSONArray, ['name'], True);
-      PageControlMainChange(nil);
+      FLookups.Fill(ComboBindingRole, (Data.GetValue('roles') as TJSONObject).GetValue('data') as TJSONArray, ['name']);
+      FLookups.Fill(ComboBindingEstablishment, (Data.GetValue('establishments') as TJSONObject).GetValue('data') as TJSONArray,
+        ['name'], True);
+      FNames.Clear;
+      for Key in ['companies', 'establishments'] do
+        for Item in (Data.GetValue(Key) as TJSONObject).GetValue('data') as TJSONArray do
+          FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
+      FScreen.TabChanged;
     end);
+end;
+
+procedure TUsersFrame.GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
+begin
+  if AColumn.FieldName = 'scope_kind' then AText := ScopeCaption(JsonText(ARow, 'scope_kind'))
+  else if AColumn.FieldName = 'company_id' then
+  begin
+    if not FNames.TryGetValue(JsonText(ARow, 'company_id'), AText) then AText := '';
+  end;
+end;
+
+procedure TUsersFrame.GridBindingsText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
+var Name: string;
+begin
+  if AColumn.FieldName <> 'scope_kind' then Exit;
+  AText := ScopeCaption(JsonText(ARow, 'scope_kind'));
+  if FNames.TryGetValue(JsonText(ARow, 'establishment_id'), Name) or FNames.TryGetValue(JsonText(ARow, 'company_id'), Name) then
+    AText := AText + ': ' + Name;
 end;
 
 procedure TUsersFrame.LoadBindings(const AUserId: string);
 var Token: string; Client: TApiClient;
 begin
-  ListViewBindings.Items.Clear; FBindingIds.Clear;
+  GridBindings.ShowLoading('Carregando vínculos...');
   Token := FSession.Token; Client := FSession.Client;
   FBindingRunner.Run(
     function: TJSONValue begin Result := Client.Get(Token, '/v1/users/' + AUserId + '/bindings'); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Item: TJSONValue; Row: TJSONObject; ListItem: TListItem; Scope: string;
     begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      for Item in TJSONObject(AResult).GetValue('data') as TJSONArray do
-      begin
-        Row := Item as TJSONObject;
-        ListItem := ListViewBindings.Items.Add;
-        ListItem.Caption := JsonText(Row, 'role_name');
-        Scope := ScopeCaption(JsonText(Row, 'scope_kind'));
-        if JsonText(Row, 'establishment_id') <> '' then
-          Scope := Scope + ': ' + FLookups.NameOf(ComboBindingEstablishment, JsonText(Row, 'establishment_id'))
-        else if JsonText(Row, 'company_id') <> '' then
-          Scope := Scope + ': ' + FLookups.NameOf(ComboRoleCompany, JsonText(Row, 'company_id'));
-        ListItem.SubItems.Add(Scope);
-        FBindingIds.Add(JsonText(Row, 'id'));
-      end;
+      if FUsers.CurrentId <> AUserId then Exit;
+      if AError <> '' then begin GridBindings.ShowError(AError); Exit; end;
+      GridBindings.SetRows(TJSONObject(AResult).GetValue('data') as TJSONArray);
     end);
 end;
 
@@ -387,12 +474,12 @@ end;
 procedure TUsersFrame.ButtonBindingRemoveClick(Sender: TObject);
 var Token, BindingId, UserId: string; Client: TApiClient;
 begin
-  if (ListViewBindings.Selected = nil) or (ListViewBindings.Selected.Index >= FBindingIds.Count) then
+  if GridBindings.FocusedRow = nil then
   begin
     ShowStatus('Selecione o vínculo a remover.'); Exit;
   end;
   if MessageDlg('Remover o vínculo selecionado?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
-  BindingId := FBindingIds[ListViewBindings.Selected.Index]; UserId := FUsers.CurrentId;
+  BindingId := JsonText(GridBindings.FocusedRow, 'id'); UserId := FUsers.CurrentId;
   Token := FSession.Token; Client := FSession.Client;
   FBindingRunner.Run(
     function: TJSONValue begin Client.Delete(Token, '/v1/role-bindings/' + BindingId); Result := nil; end,
@@ -424,50 +511,69 @@ begin
     end);
 end;
 
-procedure TUsersFrame.PageControlMainChange(Sender: TObject);
+procedure TUsersFrame.TabsMainChange(Sender: TObject);
 begin
-  ControllerAt(PageControlMain.ActivePageIndex).Refresh;
+  FScreen.TabChanged;
 end;
 
-procedure TUsersFrame.ButtonNewClick(Sender: TObject);
+procedure TUsersFrame.ButtonHeaderNewClick(Sender: TObject);
 begin
-  Controller(Sender).NewRecord;
+  FScreen.NewRecord;
 end;
 
 procedure TUsersFrame.ButtonSaveClick(Sender: TObject);
 begin
-  Controller(Sender).Save;
+  FScreen.Save(Sender);
 end;
 
 procedure TUsersFrame.ButtonCancelClick(Sender: TObject);
 begin
-  Controller(Sender).Cancel;
+  FScreen.Cancel(Sender);
 end;
 
 procedure TUsersFrame.ButtonRefreshClick(Sender: TObject);
 begin
-  Controller(Sender).Refresh;
+  LoadLookups;
 end;
 
-procedure TUsersFrame.EditSearchKeyPress(Sender: TObject; var Key: Char);
+procedure TUsersFrame.ButtonExportClick(Sender: TObject);
 begin
-  if Key = #13 then
-  begin
-    Key := #0;
-    Controller(Sender).Refresh;
-  end;
+  FScreen.ExportList(Sender);
 end;
 
-procedure TUsersFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
+procedure TUsersFrame.ButtonColumnsClick(Sender: TObject);
 begin
-  if Selected then Controller(Sender).SelectionChanged;
+  FScreen.Columns(Sender);
+end;
+
+procedure TUsersFrame.ButtonFilterClick(Sender: TObject);
+begin
+  FScreen.Filter(Sender);
+end;
+
+procedure TUsersFrame.MenuEditClick(Sender: TObject);
+begin
+  FScreen.Edit(Sender);
+end;
+
+procedure TUsersFrame.MenuDeactivateClick(Sender: TObject);
+begin
+  FScreen.Deactivate(Sender);
+end;
+
+procedure TUsersFrame.MenuActivateClick(Sender: TObject);
+begin
+  FScreen.Activate(Sender);
+end;
+
+procedure TUsersFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject);
+begin
+  FScreen.Edit(Sender);
 end;
 
 procedure TUsersFrame.StartNewUser;
 begin
-  PageControlMain.ActivePage := TabUser;
-  PageControlMainChange(nil);
-  FUsers.NewRecord;
+  FScreen.StartNew(0);
 end;
 
 end.

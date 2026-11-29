@@ -55,7 +55,8 @@ uses
   System.SysUtils, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
   System.JSON, System.DateUtils, Vcl.ComCtrls,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
-  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests;
+  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
+  RhemAliceFood.UI.DataGrid;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -138,7 +139,7 @@ begin
     Assert.AreEqual(0, Form.PageIndex);
     Form.NavigationItemClick(Form.LabelNavCatalog); Assert.AreEqual(2, Form.PageIndex);
     Assert.IsTrue(Form.Catalog.Visible); Assert.IsFalse(Form.Dashboard.Visible);
-    Assert.AreEqual('Catálogo', Form.LabelPageTitle.Caption);
+    Assert.AreEqual('Gestão  /  Catálogo', Form.LabelPageTitle.Caption); // trilha: grupo / página
     Form.ShowPage(1); Assert.IsTrue(Form.Floor.Visible);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);
@@ -201,15 +202,20 @@ begin
     Assert.IsTrue(Assigned(Form.PanelTheme.OnClick));
     Assert.IsTrue(Assigned(Form.ComboBoxCompany.OnChange));
     Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
-    Assert.AreEqual(26, IconsModule.ImageCollectionLight.Count);
+    Assert.AreEqual(59, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
-    Assert.AreEqual(3, Form.Organization.PageControlMain.PageCount);
-    Assert.AreEqual(4, Form.Catalog.PageControlMain.PageCount);
-    Assert.AreEqual(4, Form.Menus.PageControlMain.PageCount);
-    Assert.AreEqual(3, Form.Floor.PageControlMain.PageCount);
-    Assert.AreEqual(2, Form.Users.PageControlMain.PageCount);
-    Assert.AreEqual(2, Form.Catalog.ButtonProductSave.Tag);
+    Assert.AreEqual(3, Form.Organization.CardPanelMain.CardCount);
+    Assert.AreEqual(4, Form.Catalog.CardPanelMain.CardCount);
+    Assert.IsTrue(Assigned(Form.Catalog.PickerProduct.OnImageSelected));
+    Assert.AreEqual(4, Form.Menus.CardPanelMain.CardCount);
+    Assert.AreEqual(3, Form.Floor.CardPanelMain.CardCount);
+    Assert.AreEqual(3, Form.Floor.TabsMain.TabCount);
+    Assert.IsTrue(Form.Floor.GridRoom.SearchBox = Form.Floor.SearchRoom);
+    Assert.IsTrue(Assigned(Form.Floor.ButtonRoomSave.OnClick));
+    Assert.IsTrue(Assigned(Form.Floor.ButtonHeaderNew.OnClick));
+    Assert.AreEqual(2, Form.Users.CardPanelMain.CardCount);
+    Assert.AreEqual(0, Form.Catalog.ButtonProductSave.Tag);
     Assert.AreEqual(3, Form.StatusBarMain.Panels.Count);
     Assert.Contains(Form.StatusBarMain.Panels[2].Text, AppVersion);
   finally Form.Free; end;
@@ -269,25 +275,26 @@ begin
 end;
 
 procedure TDesktopTests.CrudControllerRequiresSessionAndContext;
-var Host: TForm; List: TListView; Controller: TCrudController; Session: TDesktopSession; Status: string;
+var Host: TForm; Grid: TRhemDataGrid; Controller: TGridCrudController; Session: TDesktopSession; Status: string;
 begin
   Host := TForm.CreateNew(nil);
   Session := TDesktopSession.Create(TApiClient.Create(TAdminTransportFixture.Create, 8080));
   try
-    List := TListView.Create(Host); List.Parent := Host; List.ViewStyle := vsReport;
-    Controller := TCrudController.Create(Host);
-    Controller.ListView := List; Controller.Columns := ['name'];
+    Grid := TRhemDataGrid.Create(Host); Grid.Parent := Host;
+    Controller := TGridCrudController.Create(Host);
+    Controller.Grid := Grid;
     Controller.OnPath := function: string begin Result := ''; end;
     Controller.OnStatus := procedure(AText: string) begin Status := AText; end;
     Controller.Refresh;
-    Assert.Contains(Status, 'Acesso'); // sem sessão nenhum pedido é feito
+    Assert.Contains(Status, 'Entre'); // sem sessão nenhum pedido é feito
     Controller.Session := Session;
     Session.SignedIn(StringOfChar('a', 64), TJSONObject.ParseJSONValue('{"permissions":["catalog.read"],"companies":[]}') as TJSONObject);
     Controller.Refresh;
     Assert.Contains(Status, 'Selecione'); // sem empresa/filial escolhida
     Assert.IsTrue(Session.HasPermission('catalog.read'));
     Assert.IsFalse(Session.HasPermission('catalog.write'));
-    Assert.IsFalse(Controller.Runner.Busy);
+    Assert.IsFalse(Controller.Busy);
+    Assert.AreEqual(Ord(dmClient), Ord(Grid.DataMode)); // até 100 registros: tudo local
   finally Host.Free; Session.Free; end;
 end;
 

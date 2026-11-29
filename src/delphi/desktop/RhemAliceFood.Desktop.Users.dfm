@@ -1,555 +1,1245 @@
 object UsersFrame: TUsersFrame
   Left = 0
   Top = 0
-  Width = 1000
-  Height = 813
+  Width = 1120
+  Height = 760
   TabOrder = 0
-  object PanelHeader: TPanel
+  object PageBody: TRhemCard
     Left = 0
     Top = 0
-    Width = 1000
-    Height = 96
-    Align = alTop
-    BevelOuter = bvNone
-    ShowCaption = False
-    TabOrder = 0
-    object LabelTitle: TLabel
-      Left = 24
-      Top = 12
-      Width = 600
-      Height = 37
-      AutoSize = False
-      Caption = 'Usu'#225'rios e perfis'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -27
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-    end
-    object LabelDescription: TLabel
-      Left = 24
-      Top = 54
-      Width = 952
-      Height = 36
-      Anchors = [akLeft, akTop, akRight]
-      AutoSize = False
-      Caption = 'Usu'#225'rios locais, perfis com permiss'#245'es at'#244'micas e v'#237'nculos por instala'#231#227'o, empresa ou estabelecimento.'
-      WordWrap = True
-    end
-  end
-  object PanelFooter: TPanel
-    Left = 0
-    Top = 781
-    Width = 1000
-    Height = 32
-    Align = alBottom
-    BevelOuter = bvNone
-    ShowCaption = False
-    TabOrder = 2
-    object LabelMessage: TLabel
-      AlignWithMargins = True
-      Left = 16
-      Top = 3
-      Width = 968
-      Height = 26
-      Margins.Left = 16
-      Margins.Right = 16
-      Align = alClient
-      AutoSize = False
-      Caption = 'Entre na tela Acesso para consultar os cadastros.'
-      Layout = tlCenter
-    end
-  end
-  object PageControlMain: TPageControl
-    AlignWithMargins = True
-    Left = 16
-    Top = 96
-    Width = 968
-    Height = 685
-    Margins.Left = 16
-    Margins.Top = 0
-    Margins.Right = 16
-    Margins.Bottom = 0
-    ActivePage = TabUser
+    Width = 1120
+    Height = 760
     Align = alClient
-    TabOrder = 1
-    OnChange = PageControlMainChange
-    object TabUser: TTabSheet
-      Caption = 'Usu'#225'rios'
-      object PanelUserToolbar: TPanel
-        Left = 0
-        Top = 0
-        Width = 992
-        Height = 56
-        Align = alTop
-        BevelOuter = bvNone
-        ShowCaption = False
-        TabOrder = 0
-        object ButtonUserNew: TButton
-          Tag = 0
-          Left = 12
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Criar um novo registro (Ctrl+N)'
-          Caption = 'Novo'
-          TabOrder = 0
-          OnClick = ButtonNewClick
-        end
-        object ButtonUserSave: TButton
-          Tag = 0
-          Left = 108
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Gravar as altera'#231#245'es na API'
-          Caption = 'Salvar'
-          Enabled = False
-          TabOrder = 1
-          OnClick = ButtonSaveClick
-        end
-        object ButtonUserCancel: TButton
-          Tag = 0
-          Left = 204
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Descartar as altera'#231#245'es do editor'
-          Caption = 'Cancelar'
-          Enabled = False
-          TabOrder = 2
-          OnClick = ButtonCancelClick
-        end
-        object ButtonUserRefresh: TButton
-          Tag = 0
-          Left = 300
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Recarregar a lista da API'
-          Caption = 'Atualizar'
-          TabOrder = 3
-          OnClick = ButtonRefreshClick
-        end
-        object EditUserSearch: TEdit
-          Tag = 0
-          Left = 408
-          Top = 16
-          Width = 240
-          Height = 25
-          Hint = 'Digite e pressione Enter para pesquisar'
-          TabOrder = 4
-          TextHint = 'Pesquisar...'
-          OnKeyPress = EditSearchKeyPress
-        end
-        object CheckUserActiveOnly: TCheckBox
-          Tag = 0
-          Left = 664
-          Top = 19
-          Width = 140
-          Height = 19
-          Hint = 'Ocultar registros inativos'
-          Caption = 'Somente ativos'
-          TabOrder = 5
-          OnClick = ButtonRefreshClick
-        end
-      end
-      object GroupBoxUserEditor: TGroupBox
-        AlignWithMargins = True
-        Left = 584
-        Top = 64
-        Width = 400
-        Height = 560
-        Margins.Left = 0
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
+    Padding.Left = 24
+    Padding.Top = 16
+    Padding.Right = 24
+    Padding.Bottom = 8
+    Variant = cvPage
+    TabOrder = 0
+    object HeaderCard: TRhemCard
+      Left = 24
+      Top = 16
+      Width = 1072
+      Height = 64
+      Align = alTop
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 8
+      Title = 'Usu'#225'rios e perfis'
+      Description = 'Usu'#225'rios, perfis de acesso e v'#237'nculos por empresa ou estabelecimento. A API decide o que '#233' permitido.'
+      Variant = cvTransparent
+      TitleStyle = tsPage
+      TitleInline = True
+      TabOrder = 0
+      object ButtonHeaderNew: TRhemButton
+        Left = 900
+        Top = 10
+        Width = 172
+        Height = 36
         Align = alRight
-        Caption = 'Dados do usu'#225'rio'
-        Enabled = False
-        TabOrder = 1
-        object LabelEditUserLogin: TLabel
-          Left = 16
-          Top = 28
-          Width = 300
-          Height = 17
-          Caption = 'Login (definido na cria'#231#227'o)'
-          FocusControl = EditUserLogin
-        end
-        object EditUserLogin: TEdit
-          Left = 16
-          Top = 48
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 80
-          TabOrder = 0
-          TextHint = 'ex.: maria.silva'
-        end
-        object LabelEditUserName: TLabel
-          Left = 16
-          Top = 84
-          Width = 300
-          Height = 17
-          Caption = 'Nome de exibi'#231#227'o'
-          FocusControl = EditUserName
-        end
-        object EditUserName: TEdit
-          Left = 16
-          Top = 104
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 160
-          TabOrder = 1
-        end
-        object LabelEditUserPassword: TLabel
-          Left = 16
-          Top = 140
-          Width = 300
-          Height = 17
-          Caption = 'Senha inicial (m'#237'nimo 15 caracteres)'
-          FocusControl = EditUserPassword
-        end
-        object EditUserPassword: TEdit
-          Left = 16
-          Top = 160
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 256
-          PasswordChar = '*'
-          TabOrder = 2
-        end
-        object CheckUserActive: TCheckBox
-          Left = 16
-          Top = 196
-          Width = 360
-          Height = 19
-          Caption = 'Ativo'
-          TabOrder = 3
-          Hint = 'Inativar encerra imediatamente as sess'#245'es'
-        end
-        object ButtonUserResetPassword: TButton
-          Left = 16
-          Top = 226
-          Width = 200
-          Height = 32
-          Hint = 'Define nova senha (m'#237'n. 15 caracteres) e encerra as sess'#245'es do usu'#225'rio'
-          Caption = 'Redefinir senha'
-          TabOrder = 8
-          OnClick = ButtonUserResetPasswordClick
-        end
-        object GroupBoxBindings: TGroupBox
-          Left = 16
-          Top = 266
-          Width = 360
-          Height = 250
-          Anchors = [akLeft, akTop, akRight]
-          Caption = 'V'#237'nculos (perfil e escopo)'
-          TabOrder = 9
-          object ListViewBindings: TListView
-            Left = 10
-            Top = 22
-            Width = 340
-            Height = 92
-            Anchors = [akLeft, akTop, akRight]
-            Columns = <
-      item
-        Caption = 'Perfil'
-        Width = 150
-      end
-      item
-        Caption = 'Escopo'
-        Width = 170
-      end>
-            GridLines = True
-            ReadOnly = True
-            RowSelect = True
-            TabOrder = 0
-            ViewStyle = vsReport
-          end
-          object LabelBindingRole: TLabel
-            Left = 10
-            Top = 120
-            Width = 40
-            Height = 17
-            Caption = 'Perfil'
-          end
-          object ComboBindingRole: TComboBox
-            Left = 10
-            Top = 138
-            Width = 340
-            Height = 25
-            Anchors = [akLeft, akTop, akRight]
-            Style = csDropDownList
-            TabOrder = 1
-          end
-          object LabelBindingEstablishment: TLabel
-            Left = 10
-            Top = 166
-            Width = 300
-            Height = 17
-            Caption = 'Estabelecimento (s'#243' para perfil de estabelecimento)'
-          end
-          object ComboBindingEstablishment: TComboBox
-            Left = 10
-            Top = 184
-            Width = 340
-            Height = 25
-            Anchors = [akLeft, akTop, akRight]
-            Style = csDropDownList
-            TabOrder = 2
-          end
-          object ButtonBindingAdd: TButton
-            Left = 10
-            Top = 214
-            Width = 120
-            Height = 30
-            Hint = 'Vincular o perfil ao usu'#225'rio'
-            Caption = 'Vincular'
-            TabOrder = 3
-            OnClick = ButtonBindingAddClick
-          end
-          object ButtonBindingRemove: TButton
-            Left = 140
-            Top = 214
-            Width = 120
-            Height = 30
-            Hint = 'Remover o v'#237'nculo selecionado'
-            Caption = 'Remover'
-            TabOrder = 4
-            OnClick = ButtonBindingRemoveClick
-          end
-        end
-      end
-      object ListViewUser: TListView
-        Tag = 0
         AlignWithMargins = True
-        Left = 8
-        Top = 64
-        Width = 560
-        Height = 560
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alClient
-        Columns = <
-      item
-        Caption = 'Login'
-        Width = 160
-      end
-      item
-        Caption = 'Nome'
-        Width = 220
-      end
-      item
-        Caption = 'Situa'#231#227'o'
-        Width = 90
-      end>
-        GridLines = True
-        HideSelection = False
-        ReadOnly = True
-        RowSelect = True
-        TabOrder = 2
-        ViewStyle = vsReport
-        OnSelectItem = ListViewSelectItem
+        Margins.Left = 0
+        Margins.Top = 10
+        Margins.Right = 0
+        Margins.Bottom = 10
+        Kind = bkPrimary
+        IconName = 'plus'
+        Caption = 'Novo usu'#225'rio'
+        Hint = 'Criar um novo registro na aba atual'
+        TabOrder = 0
+        OnClick = ButtonHeaderNewClick
       end
     end
-    object TabRole: TTabSheet
-      Caption = 'Perfis'
-      object PanelRoleToolbar: TPanel
+    object MetricsRow: TRhemCard
+      Left = 24
+      Top = 80
+      Width = 1072
+      Height = 92
+      Align = alTop
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 16
+      Variant = cvTransparent
+      TabOrder = 1
+      object MetricUsers: TRhemCard
         Left = 0
         Top = 0
-        Width = 992
-        Height = 56
-        Align = alTop
-        BevelOuter = bvNone
-        ShowCaption = False
-        TabOrder = 0
-        object ButtonRoleNew: TButton
-          Tag = 1
-          Left = 12
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Criar um novo registro (Ctrl+N)'
-          Caption = 'Novo'
-          TabOrder = 0
-          OnClick = ButtonNewClick
-        end
-        object ButtonRoleSave: TButton
-          Tag = 1
-          Left = 108
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Gravar as altera'#231#245'es na API'
-          Caption = 'Salvar'
-          Enabled = False
-          TabOrder = 1
-          OnClick = ButtonSaveClick
-        end
-        object ButtonRoleCancel: TButton
-          Tag = 1
-          Left = 204
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Descartar as altera'#231#245'es do editor'
-          Caption = 'Cancelar'
-          Enabled = False
-          TabOrder = 2
-          OnClick = ButtonCancelClick
-        end
-        object ButtonRoleRefresh: TButton
-          Tag = 1
-          Left = 300
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Recarregar a lista da API'
-          Caption = 'Atualizar'
-          TabOrder = 3
-          OnClick = ButtonRefreshClick
-        end
-      end
-      object GroupBoxRoleEditor: TGroupBox
+        Width = 232
+        Height = 76
+        Align = alLeft
         AlignWithMargins = True
-        Left = 584
-        Top = 64
-        Width = 400
-        Height = 560
         Margins.Left = 0
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alRight
-        Caption = 'Dados do perfil'
-        Enabled = False
-        TabOrder = 1
-        object LabelEditRoleName: TLabel
-          Left = 16
-          Top = 28
-          Width = 300
-          Height = 17
-          Caption = 'Nome do perfil'
-          FocusControl = EditRoleName
-        end
-        object EditRoleName: TEdit
-          Left = 16
-          Top = 48
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 80
-          TabOrder = 0
-          TextHint = 'ex.: Gerente, Caixa, Gar'#231'om'
-        end
-        object LabelComboRoleScope: TLabel
-          Left = 16
-          Top = 84
-          Width = 300
-          Height = 17
-          Caption = 'Tipo de perfil (definido na cria'#231#227'o)'
-          FocusControl = ComboRoleScope
-        end
-        object ComboRoleScope: TComboBox
-          Left = 16
-          Top = 104
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          Style = csDropDownList
-          TabOrder = 1
-          Hint = 'Instala'#231#227'o: tudo; Empresa: uma empresa; Estabelecimento: vinculado a uma filial'
-          Items.Strings = (
-            'Instala'#231#227'o'
-            'Empresa'
-            'Estabelecimento')
-        end
-        object LabelComboRoleCompany: TLabel
-          Left = 16
-          Top = 140
-          Width = 300
-          Height = 17
-          Caption = 'Empresa do perfil'
-          FocusControl = ComboRoleCompany
-        end
-        object ComboRoleCompany: TComboBox
-          Left = 16
-          Top = 160
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          Style = csDropDownList
-          TabOrder = 2
-        end
-        object LabelCheckListRolePermissions: TLabel
-          Left = 16
-          Top = 196
-          Width = 300
-          Height = 17
-          Caption = 'Permiss'#245'es concedidas'
-          FocusControl = CheckListRolePermissions
-        end
-        object CheckListRolePermissions: TCheckListBox
-          Left = 16
-          Top = 216
-          Width = 360
-          Height = 250
-          Anchors = [akLeft, akTop, akRight]
-          ItemHeight = 17
-          TabOrder = 3
-        end
-        object CheckRoleActive: TCheckBox
-          Left = 16
-          Top = 476
-          Width = 360
-          Height = 19
-          Caption = 'Ativo'
-          TabOrder = 4
-        end
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'users'
+        Description = 'Usu'#225'rios'
+        TitleStyle = tsMetric
+        TabOrder = 0
       end
-      object ListViewRole: TListView
-        Tag = 1
+      object MetricActiveUsers: TRhemCard
+        Left = 248
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
         AlignWithMargins = True
-        Left = 8
-        Top = 64
-        Width = 560
-        Height = 560
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alClient
-        Columns = <
-      item
-        Caption = 'Nome'
-        Width = 180
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'check'
+        Description = 'Usu'#225'rios ativos'
+        TitleStyle = tsMetric
+        TabOrder = 1
       end
-      item
-        Caption = 'Tipo'
-        Width = 100
-      end
-      item
-        Caption = 'Empresa'
-        Width = 170
-      end
-      item
-        Caption = 'Situa'#231#227'o'
-        Width = 80
-      end>
-        GridLines = True
-        HideSelection = False
-        ReadOnly = True
-        RowSelect = True
+      object MetricRoles: TRhemCard
+        Left = 496
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'shield'
+        Description = 'Perfis'
+        TitleStyle = tsMetric
         TabOrder = 2
-        ViewStyle = vsReport
-        OnSelectItem = ListViewSelectItem
       end
+      object MetricPermissions: TRhemCard
+        Left = 744
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'list'
+        Description = 'Permiss'#245'es dispon'#237'veis'
+        TitleStyle = tsMetric
+        TabOrder = 3
+      end
+    end
+    object TabsMain: TRhemTabBar
+      Left = 24
+      Top = 192
+      Width = 1072
+      Height = 44
+      Align = alTop
+      TabIcons.Strings = (
+          'users'
+          'shield')
+      CardPanel = CardPanelMain
+      TabOrder = 2
+      OnChange = TabsMainChange
+    end
+    object FooterBar: TRhemCard
+      Left = 24
+      Top = 724
+      Width = 1072
+      Height = 28
+      Align = alBottom
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 0
+      Variant = cvTransparent
+      TabOrder = 4
+      object LabelMessage: TLabel
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 28
+        Align = alClient
+        AutoSize = False
+        Caption = 'Entre no sistema para consultar os cadastros.'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -11
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        EllipsisPosition = epEndEllipsis
+        Layout = tlCenter
+      end
+    end
+    object CardPanelMain: TCardPanel
+      Left = 24
+      Top = 236
+      Width = 1072
+      Height = 488
+      Align = alClient
+      ActiveCard = CardUsers
+      BevelOuter = bvNone
+      Caption = 'CardPanelMain'
+      TabOrder = 3
+      object CardUsers: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Usu'#225'rios'
+        CardIndex = 0
+        TabOrder = 0
+        object UsersBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object UserEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 620
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados do usu'#225'rio'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            Visible = False
+            TabOrder = 1
+            object UserBindingsColumn: TRhemCard
+              Left = 0
+              Top = 64
+              Width = 280
+              Height = 330
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 16
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 1
+              object LabelBindings: TLabel
+                Left = 0
+                Top = 0
+                Width = 260
+                Height = 24
+                Align = alTop
+                AutoSize = False
+                Caption = 'Perfis vinculados'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object FieldBindingRole: TRhemFormField
+                Left = 0
+                Top = 24
+                Width = 300
+                Height = 58
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Perfil'
+                TabOrder = 0
+                object ComboBindingRole: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 300
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                end
+              end
+              object FieldBindingEstablishment: TRhemFormField
+                Left = 0
+                Top = 94
+                Width = 300
+                Height = 78
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Estabelecimento'
+                Description = 'Opcional: limita o perfil a uma filial.'
+                TabOrder = 1
+                object ComboBindingEstablishment: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 300
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                end
+              end
+              object BindingButtons: TRhemCard
+                Left = 0
+                Top = 184
+                Width = 270
+                Height = 34
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 8
+                Padding.Left = 0
+                Padding.Top = 0
+                Padding.Right = 0
+                Padding.Bottom = 0
+                Variant = cvTransparent
+                TabOrder = 2
+                object ButtonBindingRemove: TRhemButton
+                  Left = 150
+                  Top = 0
+                  Width = 120
+                  Height = 34
+                  Align = alRight
+                  Kind = bkDangerGhost
+                  Size = bsSmall
+                  IconName = 'trash'
+                  Caption = 'Remover'
+                  Hint = 'Remover o v'#237'nculo selecionado'
+                  ShowHint = True
+                  TabOrder = 1
+                  OnClick = ButtonBindingRemoveClick
+                end
+                object ButtonBindingAdd: TRhemButton
+                  Left = 0
+                  Top = 0
+                  Width = 130
+                  Height = 34
+                  Align = alLeft
+                  Kind = bkPrimary
+                  Size = bsSmall
+                  IconName = 'plus'
+                  Caption = 'Vincular'
+                  Hint = 'Vincular o perfil ao usu'#225'rio'
+                  ShowHint = True
+                  TabOrder = 0
+                  OnClick = ButtonBindingAddClick
+                end
+              end
+              object GridBindings: TRhemDataGrid
+                Left = 0
+                Top = 226
+                Width = 270
+                Height = 110
+                Align = alClient
+                Header.AutoSizeIndex = 0
+                Header.Height = 42
+                Header.Options = [hoAutoResize, hoColumnResize, hoHotTrack, hoOwnerDraw, hoVisible]
+                StatusField = ''
+                Dense = True
+                EmptyTitle = 'Sem v'#237'nculos'
+                EmptyDescription = 'Vincule um perfil ao usu'#225'rio.'
+                TabOrder = 3
+                OnGetCellText = GridBindingsText
+                Header.Columns = <
+                  item
+                    Position = 0
+                    Text = 'Perfil'
+                    Width = 140
+                    FieldName = 'role_name'
+                  end
+                  item
+                    Position = 1
+                    Text = 'Escopo'
+                    Width = 130
+                    FieldName = 'scope_kind'
+                  end>
+              end
+            end
+            object UserLeftColumn: TRhemCard
+              Left = 0
+              Top = 64
+              Width = 260
+              Height = 330
+              Align = alClient
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 0
+              object FieldUserLogin: TRhemFormField
+                Left = 0
+                Top = 0
+                Width = 300
+                Height = 78
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Login'
+                Required = True
+                Description = 'N'#227'o pode ser alterado depois.'
+                TabOrder = 0
+                object EditUserLogin: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                  TextHint = 'nome.sobrenome'
+                end
+              end
+              object FieldUserName: TRhemFormField
+                Left = 0
+                Top = 90
+                Width = 300
+                Height = 58
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Nome de exibi'#231#227'o'
+                Required = True
+                TabOrder = 1
+                object EditUserName: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  MaxLength = 120
+                  TabOrder = 0
+                  TextHint = 'Ana Souza'
+                end
+              end
+              object FieldUserPassword: TRhemFormField
+                Left = 0
+                Top = 160
+                Width = 300
+                Height = 78
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Senha inicial'
+                Description = 'Somente na cria'#231#227'o (m'#237'nimo 15 caracteres).'
+                TabOrder = 2
+                object EditUserPassword: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  MaxLength = 128
+                  PasswordChar = '*'
+                  TabOrder = 0
+                  TextHint = 'm'#237'nimo 15 caracteres'
+                end
+              end
+              object CheckUserActive: TCheckBox
+                Left = 0
+                Top = 250
+                Width = 300
+                Height = 24
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 8
+                Caption = 'Usu'#225'rio ativo'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 3
+              end
+              object ButtonUserResetPassword: TRhemButton
+                Left = 0
+                Top = 290
+                Width = 180
+                Height = 36
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 4
+                Margins.Right = 80
+                Margins.Bottom = 0
+                IconName = 'shield'
+                Caption = 'Redefinir senha'
+                Hint = 'Define uma nova senha e encerra as sess'#245'es abertas do usu'#225'rio'
+                ShowHint = True
+                Enabled = False
+                TabOrder = 4
+                OnClick = ButtonUserResetPasswordClick
+              end
+            end
+            object UserEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonUserSave: TRhemButton
+                Tag = 0
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonUserCancel: TRhemButton
+                Tag = 0
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+          end
+          object UserList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object UserToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchUser: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar por nome ou login...'
+                TabOrder = 0
+              end
+              object StatusUser: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonUserRefresh: TRhemButton
+                Tag = 0
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonUserExport: TRhemButton
+                Tag = 0
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonUserColumns: TRhemButton
+                Tag = 0
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonUserFilter: TRhemButton
+                Tag = 0
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerUser: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridUser: TRhemDataGrid
+              Tag = 0
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchUser
+              Pagination = PagerUser
+              StatusTabs = StatusUser
+              RowActions = PopupUserActions
+              MultiSelect = False
+              EmptyTitle = 'Nenhum usu'#225'rio encontrado'
+              EmptyDescription = 'Cadastre usu'#225'rios e vincule perfis de acesso.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Usu'#225'rio'
+                  Width = 260
+                  FieldName = 'display_name'
+                  Kind = ckTwoLine
+                  SecondaryField = 'login'
+                  MinWidth = 180
+                end
+                item
+                  Position = 1
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 2
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
+      end
+      object CardRoles: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Perfis'
+        CardIndex = 1
+        TabOrder = 1
+        object RolesBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object RoleEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 620
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados do perfil'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            Visible = False
+            TabOrder = 1
+            object RolePermissionsColumn: TRhemCard
+              Left = 0
+              Top = 64
+              Width = 300
+              Height = 330
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 16
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 1
+              object LabelPermissions: TLabel
+                Left = 0
+                Top = 0
+                Width = 260
+                Height = 24
+                Align = alTop
+                AutoSize = False
+                Caption = 'Permiss'#245'es'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object CheckListRolePermissions: TCheckListBox
+                Left = 0
+                Top = 24
+                Width = 280
+                Height = 300
+                Align = alClient
+                BorderStyle = bsNone
+                ItemHeight = 22
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 0
+              end
+            end
+            object RoleLeftColumn: TRhemCard
+              Left = 0
+              Top = 64
+              Width = 260
+              Height = 330
+              Align = alClient
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 0
+              object FieldRoleName: TRhemFormField
+                Left = 0
+                Top = 0
+                Width = 300
+                Height = 58
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Nome do perfil'
+                Required = True
+                TabOrder = 0
+                object EditRoleName: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  MaxLength = 80
+                  TabOrder = 0
+                  TextHint = 'Gerente de loja'
+                end
+              end
+              object FieldRoleScope: TRhemFormField
+                Left = 0
+                Top = 80
+                Width = 300
+                Height = 78
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Tipo'
+                Required = True
+                Description = 'Definido na cria'#231#227'o.'
+                TabOrder = 1
+                object ComboRoleScope: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 300
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                  Items.Strings = (
+                      'Instala'#231#227'o'
+                      'Empresa'
+                      'Estabelecimento')
+                end
+              end
+              object FieldRoleCompany: TRhemFormField
+                Left = 0
+                Top = 180
+                Width = 300
+                Height = 58
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 12
+                Caption = 'Empresa'
+                TabOrder = 2
+                object ComboRoleCompany: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 300
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                end
+              end
+              object CheckRoleActive: TCheckBox
+                Left = 0
+                Top = 260
+                Width = 300
+                Height = 24
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 8
+                Caption = 'Perfil ativo'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 3
+              end
+            end
+            object RoleEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonRoleSave: TRhemButton
+                Tag = 1
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonRoleCancel: TRhemButton
+                Tag = 1
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+          end
+          object RoleList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object RoleToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchRole: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar perfis...'
+                TabOrder = 0
+              end
+              object StatusRole: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonRoleRefresh: TRhemButton
+                Tag = 1
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonRoleExport: TRhemButton
+                Tag = 1
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonRoleColumns: TRhemButton
+                Tag = 1
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonRoleFilter: TRhemButton
+                Tag = 1
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerRole: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridRole: TRhemDataGrid
+              Tag = 1
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchRole
+              Pagination = PagerRole
+              StatusTabs = StatusRole
+              RowActions = PopupRoleActions
+              MultiSelect = False
+              EmptyTitle = 'Nenhum perfil encontrado'
+              EmptyDescription = 'Perfis agrupam permiss'#245'es at'#244'micas.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              OnGetCellText = GridLookupText
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Perfil'
+                  Width = 220
+                  FieldName = 'name'
+                end
+                item
+                  Position = 1
+                  Text = 'Tipo'
+                  Width = 130
+                  FieldName = 'scope_kind'
+                end
+                item
+                  Position = 2
+                  Text = 'Empresa'
+                  Width = 200
+                  FieldName = 'company_id'
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 3
+                  Text = 'Permiss'#245'es'
+                  Width = 110
+                  FieldName = 'permission_count'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 4
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 5
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
+      end
+    end
+  end
+  object PopupUserActions: TPopupMenu
+    Left = 1000
+    Top = 24
+    object MenuUserEdit: TMenuItem
+      Tag = 0
+      Caption = 'Editar usu'#225'rio'
+      OnClick = MenuEditClick
+    end
+    object MenuUserDeactivate: TMenuItem
+      Tag = 0
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuUserActivate: TMenuItem
+      Tag = 0
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
+    end
+  end
+  object PopupRoleActions: TPopupMenu
+    Left = 1000
+    Top = 88
+    object MenuRoleEdit: TMenuItem
+      Tag = 1
+      Caption = 'Editar perfil'
+      OnClick = MenuEditClick
+    end
+    object MenuRoleDeactivate: TMenuItem
+      Tag = 1
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuRoleActivate: TMenuItem
+      Tag = 1
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
     end
   end
 end

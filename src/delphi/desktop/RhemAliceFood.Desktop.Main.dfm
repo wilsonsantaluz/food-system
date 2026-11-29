@@ -661,214 +661,306 @@ object MainForm: TMainForm
       BevelOuter = bvNone
       ShowCaption = False
       ParentBackground = False
+      Padding.Left = 24
+      Padding.Top = 10
+      Padding.Right = 16
+      Padding.Bottom = 10
       StyleElements = [seFont, seBorder]
-      object LabelPageTitle: TLabel
-        Left = 24
-        Top = 10
-        Width = 240
-        Height = 25
-        Caption = 'Dashboard'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -19
-        Font.Name = 'Segoe UI'
-        Font.Style = [fsBold]
-        ParentFont = False
-      end
-      object LabelPageContext: TLabel
-        Left = 24
-        Top = 38
-        Width = 240
-        Height = 17
-        Caption = ''
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -12
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        AutoSize = False
-        EllipsisPosition = epEndEllipsis
-      end
-      object LabelCompany: TLabel
-        Left = 290
-        Top = 6
-        Width = 120
-        Height = 15
-        Caption = 'Empresa'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -11
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        Anchors = [akTop, akRight]
-      end
-      object ComboBoxCompany: TComboBox
-        Left = 290
-        Top = 24
-        Width = 190
-        Height = 25
-        Hint = 'Empresa em uso'
-        Style = csDropDownList
-        Anchors = [akTop, akRight]
-        Enabled = False
-        TabOrder = 0
-        OnChange = ComboBoxCompanyChange
-      end
-      object LabelEstablishment: TLabel
-        Left = 490
-        Top = 6
-        Width = 120
-        Height = 15
-        Caption = 'Estabelecimento'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -11
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        Anchors = [akTop, akRight]
-      end
-      object ComboBoxEstablishment: TComboBox
-        Left = 490
-        Top = 24
-        Width = 190
-        Height = 25
-        Hint = 'Estabelecimento (filial) em uso'
-        Style = csDropDownList
-        Anchors = [akTop, akRight]
-        Enabled = False
-        TabOrder = 1
-        OnChange = ComboBoxEstablishmentChange
-      end
-      object LabelStyle: TLabel
-        Left = 690
-        Top = 6
-        Width = 80
-        Height = 15
-        Caption = 'Estilo'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -11
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        Anchors = [akTop, akRight]
-      end
-      object ComboBoxStyle: TComboBox
-        Left = 690
-        Top = 24
-        Width = 140
-        Height = 25
-        Hint = 'Estilo VCL instalado (prefer'#234'ncia local)'
-        Style = csDropDownList
-        Anchors = [akTop, akRight]
-        Enabled = False
-        TabOrder = 2
-        OnChange = ComboBoxStyleChange
-      end
-      object PanelTheme: TPanel
-        Left = 840
-        Top = 14
-        Width = 40
-        Height = 36
-        Anchors = [akTop, akRight]
-        Cursor = crHandPoint
-        Hint = 'Alternar tema claro/escuro'
-        Caption = 'Alternar tema claro/escuro'
-        TabOrder = 3
-        OnClick = ButtonThemeClick
+      object PanelUser: TPanel
+        Left = 856
+        Top = 0
+        Width = 176
+        Height = 44
+        Align = alRight
         BevelOuter = bvNone
         ShowCaption = False
         ParentBackground = False
+        ParentColor = True
         StyleElements = [seFont, seBorder]
-        object VirtualImageTheme: TVirtualImage
-          Left = 10
-          Top = 8
+        Padding.Left = 8
+        TabOrder = 5
+        object VirtualImageUser: TVirtualImage
+          Left = 0
+          Top = 12
           Width = 20
           Height = 20
-          ImageCollection = IconsModule.ImageCollectionDark
+          ImageCollection = IconsModule.ImageCollectionAccent
           ImageWidth = 0
           ImageHeight = 0
-          ImageIndex = 10
-          ImageName = 'moon'
-          Cursor = crHandPoint
-          Hint = 'Alternar tema claro/escuro'
-          OnClick = ButtonThemeClick
+          ImageName = 'user'
+        end
+        object LabelUserName: TLabel
+          Left = 28
+          Top = 2
+          Width = 148
+          Height = 19
+          Anchors = [akLeft, akTop, akRight]
+          AutoSize = False
+          Caption = ''
+          EllipsisPosition = epEndEllipsis
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+        end
+        object LabelUserRole: TLabel
+          Left = 28
+          Top = 22
+          Width = 148
+          Height = 17
+          Anchors = [akLeft, akTop, akRight]
+          AutoSize = False
+          Caption = ''
+          EllipsisPosition = epEndEllipsis
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
         end
       end
       object PanelNotifications: TPanel
-        Left = 886
-        Top = 14
-        Width = 40
-        Height = 36
-        Anchors = [akTop, akRight]
-        Cursor = crHandPoint
-        Hint = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
-        Caption = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
-        TabOrder = 3
-        OnClick = ButtonNotificationsClick
+        Left = 812
+        Top = 0
+        Width = 44
+        Height = 44
+        Align = alRight
         BevelOuter = bvNone
         ShowCaption = False
         ParentBackground = False
+        ParentColor = True
         StyleElements = [seFont, seBorder]
+        Cursor = crHandPoint
+        Hint = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
+        Caption = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
+        TabOrder = 4
+        OnClick = ButtonNotificationsClick
         object VirtualImageNotifications: TVirtualImage
-          Left = 10
-          Top = 8
+          Left = 12
+          Top = 12
           Width = 20
           Height = 20
           ImageCollection = IconsModule.ImageCollectionDark
           ImageWidth = 0
           ImageHeight = 0
-          ImageIndex = 8
           ImageName = 'bell'
           Cursor = crHandPoint
           Hint = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
           OnClick = ButtonNotificationsClick
         end
       end
-      object VirtualImageUser: TVirtualImage
-        Left = 938
-        Top = 22
-        Width = 20
-        Height = 20
-        Anchors = [akTop, akRight]
-        ImageCollection = IconsModule.ImageCollectionAccent
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 21
-        ImageName = 'user'
+      object PanelTheme: TPanel
+        Left = 768
+        Top = 0
+        Width = 44
+        Height = 44
+        Align = alRight
+        BevelOuter = bvNone
+        ShowCaption = False
+        ParentBackground = False
+        ParentColor = True
+        StyleElements = [seFont, seBorder]
+        Cursor = crHandPoint
+        Hint = 'Alternar tema claro/escuro'
+        Caption = 'Alternar tema claro/escuro'
+        TabOrder = 3
+        OnClick = ButtonThemeClick
+        object VirtualImageTheme: TVirtualImage
+          Left = 12
+          Top = 12
+          Width = 20
+          Height = 20
+          ImageCollection = IconsModule.ImageCollectionDark
+          ImageWidth = 0
+          ImageHeight = 0
+          ImageName = 'moon'
+          Cursor = crHandPoint
+          Hint = 'Alternar tema claro/escuro'
+          OnClick = ButtonThemeClick
+        end
       end
-      object LabelUserName: TLabel
-        Left = 964
-        Top = 14
-        Width = 80
-        Height = 17
-        Caption = ''
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -12
-        Font.Name = 'Segoe UI'
-        Font.Style = [fsBold]
-        ParentFont = False
-        Anchors = [akTop, akRight]
-        AutoSize = False
+      object PanelStyle: TPanel
+        Left = 616
+        Top = 0
+        Width = 152
+        Height = 44
+        Align = alRight
+        BevelOuter = bvNone
+        ShowCaption = False
+        ParentBackground = False
+        ParentColor = True
+        StyleElements = [seFont, seBorder]
+        Padding.Right = 12
+        TabOrder = 2
+        object LabelStyle: TLabel
+          Left = 0
+          Top = 0
+          Width = 140
+          Height = 15
+          Align = alTop
+          Caption = 'Estilo'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+        end
+        object ComboBoxStyle: TComboBox
+          Left = 0
+          Top = 17
+          Width = 140
+          Height = 25
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 2
+          Margins.Right = 0
+          Margins.Bottom = 0
+          Hint = 'Estilo VCL instalado (prefer'#234'ncia local)'
+          Style = csDropDownList
+          Enabled = False
+          TabOrder = 0
+          OnChange = ComboBoxStyleChange
+        end
       end
-      object LabelUserRole: TLabel
-        Left = 964
-        Top = 32
-        Width = 80
-        Height = 15
-        Caption = ''
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -11
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        Anchors = [akTop, akRight]
-        AutoSize = False
+      object PanelEstablishment: TPanel
+        Left = 424
+        Top = 0
+        Width = 192
+        Height = 44
+        Align = alRight
+        BevelOuter = bvNone
+        ShowCaption = False
+        ParentBackground = False
+        ParentColor = True
+        StyleElements = [seFont, seBorder]
+        Padding.Right = 12
+        TabOrder = 1
+        object LabelEstablishment: TLabel
+          Left = 0
+          Top = 0
+          Width = 180
+          Height = 15
+          Align = alTop
+          Caption = 'Estabelecimento'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+        end
+        object ComboBoxEstablishment: TComboBox
+          Left = 0
+          Top = 17
+          Width = 180
+          Height = 25
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 2
+          Margins.Right = 0
+          Margins.Bottom = 0
+          Hint = 'Estabelecimento (filial) em uso'
+          Style = csDropDownList
+          Enabled = False
+          TabOrder = 0
+          OnChange = ComboBoxEstablishmentChange
+        end
+      end
+      object PanelCompany: TPanel
+        Left = 232
+        Top = 0
+        Width = 192
+        Height = 44
+        Align = alRight
+        BevelOuter = bvNone
+        ShowCaption = False
+        ParentBackground = False
+        ParentColor = True
+        StyleElements = [seFont, seBorder]
+        Padding.Right = 12
+        TabOrder = 0
+        object LabelCompany: TLabel
+          Left = 0
+          Top = 0
+          Width = 180
+          Height = 15
+          Align = alTop
+          Caption = 'Empresa'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+        end
+        object ComboBoxCompany: TComboBox
+          Left = 0
+          Top = 17
+          Width = 180
+          Height = 25
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 2
+          Margins.Right = 0
+          Margins.Bottom = 0
+          Hint = 'Empresa em uso'
+          Style = csDropDownList
+          Enabled = False
+          TabOrder = 0
+          OnChange = ComboBoxCompanyChange
+        end
+      end
+      object PanelHeaderTitle: TPanel
+        Left = 24
+        Top = 0
+        Width = 200
+        Height = 44
+        Align = alClient
+        BevelOuter = bvNone
+        ShowCaption = False
+        ParentBackground = False
+        ParentColor = True
+        StyleElements = [seFont, seBorder]
+        TabOrder = 6
+        object LabelPageTitle: TLabel
+          Left = 0
+          Top = 0
+          Width = 200
+          Height = 22
+          Align = alTop
+          AutoSize = False
+          Caption = 'Dashboard'
+          EllipsisPosition = epEndEllipsis
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -15
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+        end
+        object LabelPageContext: TLabel
+          Left = 0
+          Top = 22
+          Width = 200
+          Height = 18
+          Align = alTop
+          AutoSize = False
+          Caption = ''
+          EllipsisPosition = epEndEllipsis
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+        end
       end
     end
     object PanelHost: TPanel

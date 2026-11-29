@@ -1,8 +1,8 @@
 ﻿unit RhemAliceFood.Desktop.Crud;
 
-// Comportamento padrão das telas de cadastro (listar, novo, salvar, cancelar).
-// A tela (TFrame) desenha os controles no .dfm e liga os eventos dos botões;
-// cada evento apenas chama o controlador da aba. A tela informa:
+// Comportamento padrão das telas de cadastro (listar, novo, salvar, cancelar, ativar/inativar).
+// A tela (TFrame) desenha os controles no .dfm e liga os eventos; cada evento apenas chama o
+// TCrudScreen / TGridCrudController da aba. A tela informa:
 //   OnPath  -> caminho da coleção na API (vazio = sem contexto/sem sessão)
 //   OnClear -> limpa os campos do editor
 //   OnLoad  -> copia o registro selecionado (JSON) para os campos
@@ -13,50 +13,103 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections,
-  Vcl.Controls, Vcl.StdCtrls, Vcl.ComCtrls, RhemAliceFood.Desktop.Api;
+  Vcl.Controls, Vcl.StdCtrls, Vcl.ComCtrls, RhemAliceFood.Desktop.Api,
+  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   EInputError = class(Exception);
 
-  TCrudFormat = reference to function(const AField: string; const ARow: TJSONObject): string;
-
-  TCrudController = class(TComponent)
+  // Controlador de cadastro sobre o TRhemDataGrid (listagem moderna).
+  // Até 100 registros o grid trabalha no modo cliente (pesquisa, situação, filtros,
+  // ordenação e paginação locais). Acima disso troca para o modo servidor: pesquisa,
+  // situação, página e (quando a API suporta) ordenação vão como parâmetros da API.
+  TGridCrudController = class(TComponent)
   private
-    FRunner: TApiRunner;
-    FRows: TJSONArray;
+    FRunner, FWriteRunner: TApiRunner;
+    FGrid: TRhemDataGrid;
     FCurrentId: string;
     FCurrentVersion: Integer;
-    FLoading: Boolean;
-    procedure Fill(const ASelectId: string);
+    FLoadingRow: Boolean;
+    FPendingSelect: string;
+    procedure GridSelectionChanged(Sender: TObject);
+    procedure GridQueryChanged(Sender: TObject);
+    procedure SetGrid(const Value: TRhemDataGrid);
     procedure SetEditing(const AEnabled: Boolean);
-    function ColumnText(const AField: string; const ARow: TJSONObject): string;
+    procedure ShowMessageText(const AText: string);
+    function ListQuery: string;
+    procedure LoadRow(const ARow: TJSONObject);
   public
     Session: TDesktopSession;
-    ListView: TListView;
     Editor: TWinControl;
-    SearchEdit: TEdit;
-    ActiveOnly: TCheckBox;
-    SaveButton, CancelButton, NewButton: TButton;
-    Columns: TArray<string>;
+    EditorCard: TRhemCard;
+    NewTitle, EditTitle: string;
+    SaveButton, CancelButton, NewButton: TControl;
+    // A API do recurso aceita sort=campo|-campo (cadastros de catálogo, cardápio e salão).
+    ServerSort: Boolean;
+    // Editor grande (por exemplo, produto com imagem): visível só durante a edição.
+    EditorAutoHide: Boolean;
     OnPath: TFunc<string>;
     OnClear: TProc;
     OnLoad: TProc<TJSONObject>;
     OnBuild: TFunc<TJSONObject>;
-    OnFormat: TCrudFormat;
     OnSaved: TProc;
     OnStatus: TProc<string>;
+    // Após carregar a lista (por exemplo, para indicadores ou colunas calculadas).
+    OnRowsLoaded: TProc;
     constructor Create(AOwner: TComponent); override;
-    destructor Destroy; override;
     procedure Refresh(const ASelectId: string = '');
     procedure NewRecord;
     procedure Save;
     procedure Cancel;
-    procedure SelectionChanged;
     procedure Clear;
-    function Selected: TJSONObject;
+    // Ativa/inativa os registros pela API (mesmo PUT da edição, com controle de versão).
+    procedure SetActive(const ARows: TArray<TJSONObject>; const AActive: Boolean);
     function IsNew: Boolean;
+    function Busy: Boolean;
+    property Grid: TRhemDataGrid read FGrid write SetGrid;
     property CurrentId: string read FCurrentId;
-    property Runner: TApiRunner read FRunner;
+  end;
+
+
+  // Comportamento comum de uma tela de cadastros com abas (TRhemTabBar) e um botão "Novo"
+  // no cabeçalho. Cada aba de cadastro registra seu controlador; abas sem cadastro (mapa,
+  // prévia) registram só a ação de atualização. Os eventos do .dfm usam o Tag do componente
+  // (= índice da aba) e apenas chamam os métodos abaixo.
+  TCrudScreen = class(TComponent)
+  private
+    type
+      TSection = record
+        Controller: TGridCrudController;
+        NewCaption: string;
+        FirstEdit: TWinControl;
+        OnShow: TProc;
+      end;
+    var
+      FSections: TArray<TSection>;
+    function SectionAt(const AIndex: Integer): TSection;
+  public
+    Tabs: TRhemTabBar;
+    HeaderNew: TRhemButton;
+    OnStatus: TProc<string>;
+    procedure Add(const AIndex: Integer; const AController: TGridCrudController; const ANewCaption: string;
+      const AFirstEdit: TWinControl);
+    procedure AddView(const AIndex: Integer; const AOnShow: TProc);
+    function Controller(const ASender: TObject): TGridCrudController;
+    function ActiveController: TGridCrudController;
+    function GridOf(const ASender: TObject): TRhemDataGrid;
+    procedure TabChanged;
+    procedure NewRecord;
+    procedure StartNew(const AIndex: Integer);
+    procedure Save(const ASender: TObject);
+    procedure Cancel(const ASender: TObject);
+    procedure Refresh(const ASender: TObject);
+    procedure ExportList(const ASender: TObject);
+    procedure Columns(const ASender: TObject);
+    procedure Filter(const ASender: TObject);
+    procedure Edit(const ASender: TObject);
+    procedure Deactivate(const ASender: TObject);
+    procedure Activate(const ASender: TObject);
+    procedure ClearAll;
   end;
 
   // Combos de referência (categoria, unidade, ambiente...): guarda o ID de cada item.
@@ -77,186 +130,208 @@ type
 implementation
 
 uses
-  System.StrUtils, System.NetEncoding;
+  System.StrUtils, System.NetEncoding, System.UITypes, Vcl.Dialogs;
 
-{ TCrudController }
+{ TGridCrudController }
 
-constructor TCrudController.Create(AOwner: TComponent);
+constructor TGridCrudController.Create(AOwner: TComponent);
 begin
   inherited;
   FRunner := TApiRunner.Create(Self);
-  FRows := TJSONArray.Create;
+  FWriteRunner := TApiRunner.Create(Self);
+  ServerSort := True;
+  NewTitle := 'Novo registro';
+  EditTitle := 'Editar registro';
 end;
 
-destructor TCrudController.Destroy;
+procedure TGridCrudController.SetGrid(const Value: TRhemDataGrid);
 begin
-  FRows.Free;
-  inherited;
+  FGrid := Value;
+  if FGrid = nil then Exit;
+  FGrid.OnSelectionChanged := GridSelectionChanged;
+  FGrid.OnQueryChanged := GridQueryChanged;
 end;
 
-procedure TCrudController.SetEditing(const AEnabled: Boolean);
-begin
-  if Editor <> nil then Editor.Enabled := AEnabled;
-  if SaveButton <> nil then SaveButton.Enabled := AEnabled;
-  if CancelButton <> nil then CancelButton.Enabled := AEnabled;
-  if NewButton <> nil then NewButton.Enabled := (Session <> nil) and (Session.Token <> '');
-end;
-
-function TCrudController.IsNew: Boolean;
+function TGridCrudController.IsNew: Boolean;
 begin
   Result := FCurrentId = '';
 end;
 
-function TCrudController.Selected: TJSONObject;
+function TGridCrudController.Busy: Boolean;
 begin
-  Result := nil;
-  if (ListView.Selected <> nil) and (ListView.Selected.Index < FRows.Count) then
-    Result := FRows.Items[Integer(ListView.Selected.Data)] as TJSONObject;
+  Result := FRunner.Busy or FWriteRunner.Busy;
 end;
 
-function TCrudController.ColumnText(const AField: string; const ARow: TJSONObject): string;
-var Value: TJSONValue;
+procedure TGridCrudController.ShowMessageText(const AText: string);
 begin
-  if Assigned(OnFormat) then
-  begin
-    Result := OnFormat(AField, ARow);
-    if Result <> '' then Exit; // vazio = formatação padrão
-  end;
-  Value := ARow.GetValue(AField);
-  if AField = 'active' then
-  begin
-    if JsonBool(ARow, 'active') then Result := 'Ativo' else Result := 'Inativo';
-  end
-  else if Value is TJSONBool then
-  begin
-    if TJSONBool(Value).AsBoolean then Result := 'Sim' else Result := 'Não';
-  end
-  else Result := JsonText(ARow, AField);
+  if Assigned(OnStatus) then OnStatus(AText);
 end;
 
-procedure TCrudController.Fill(const ASelectId: string);
-var I, J: Integer; Row: TJSONObject; Item: TListItem;
+procedure TGridCrudController.SetEditing(const AEnabled: Boolean);
 begin
-  FLoading := True;
-  ListView.Items.BeginUpdate;
-  try
-    ListView.Items.Clear;
-    for I := 0 to FRows.Count - 1 do
-    begin
-      Row := FRows.Items[I] as TJSONObject;
-      Item := ListView.Items.Add;
-      Item.Data := Pointer(I);
-      Item.Caption := ColumnText(Columns[0], Row);
-      for J := 1 to High(Columns) do Item.SubItems.Add(ColumnText(Columns[J], Row));
-      if (ASelectId <> '') and (JsonText(Row, 'id') = ASelectId) then
-      begin
-        Item.Selected := True; Item.Focused := True;
-      end;
-    end;
-  finally
-    ListView.Items.EndUpdate;
-    FLoading := False;
-  end;
-  if ListView.Selected <> nil then
-  begin
-    ListView.Selected.MakeVisible(False);
-    SelectionChanged;
-  end;
+  if Editor <> nil then Editor.Enabled := AEnabled;
+  if (Editor <> nil) and EditorAutoHide then Editor.Visible := AEnabled;
+  if SaveButton <> nil then SaveButton.Enabled := AEnabled;
+  if CancelButton <> nil then CancelButton.Enabled := AEnabled;
+  if NewButton <> nil then NewButton.Enabled := (Session <> nil) and (Session.Token <> '');
+  if EditorCard = nil then Exit;
+  if AEnabled and IsNew then EditorCard.Title := NewTitle else EditorCard.Title := EditTitle;
+  if not AEnabled then EditorCard.Description := 'Selecione um registro na lista ou clique em Novo.'
+  else if IsNew then EditorCard.Description := 'Preencha os campos e clique em Salvar.'
+  else EditorCard.Description := 'Altere os campos e clique em Salvar.';
 end;
 
-procedure TCrudController.Clear;
+procedure TGridCrudController.Clear;
 begin
-  FRows.Free; FRows := TJSONArray.Create;
-  ListView.Items.Clear;
+  FGrid.ClearRows;
   FCurrentId := ''; FCurrentVersion := 0;
   if Assigned(OnClear) then OnClear();
   SetEditing(False);
 end;
 
-procedure TCrudController.Refresh(const ASelectId: string);
-var Path, Token: string; Client: TApiClient; Query: string;
+function TGridCrudController.ListQuery: string;
+var Sort: string;
+begin
+  if FGrid.DataMode = dmClient then Exit('?page_size=100');
+  Result := Format('?page=%d&page_size=%d', [FGrid.PageIndex + 1, FGrid.PageSize]);
+  case FGrid.StatusFilter of
+    sfActive: Result := Result + '&active=true';
+    sfInactive: Result := Result + '&active=false';
+  end;
+  if Trim(FGrid.SearchText) <> '' then
+    Result := Result + '&q=' + TNetEncoding.URL.Encode(Trim(FGrid.SearchText));
+  if ServerSort and (FGrid.SortField <> '') then
+  begin
+    Sort := FGrid.SortField;
+    if FGrid.SortDescending then Sort := '-' + Sort;
+    Result := Result + '&sort=' + TNetEncoding.URL.Encode(Sort);
+  end;
+end;
+
+procedure TGridCrudController.Refresh(const ASelectId: string);
+var Path, Token, Query: string; Client: TApiClient;
 begin
   if (Session = nil) or (Session.Token = '') then
   begin
     Clear;
-    if Assigned(OnStatus) then OnStatus('Entre na tela Acesso para consultar os cadastros.');
+    ShowMessageText('Entre no sistema para consultar os cadastros.');
     Exit;
   end;
   Path := OnPath();
   if Path = '' then
   begin
     Clear;
-    if Assigned(OnStatus) then OnStatus('Selecione a empresa/estabelecimento no cabeçalho.');
+    ShowMessageText('Selecione a empresa/estabelecimento no cabeçalho.');
     Exit;
   end;
-  Query := '?page_size=100';
-  if (ActiveOnly <> nil) and ActiveOnly.Checked then Query := Query + '&active=true';
-  if (SearchEdit <> nil) and (Trim(SearchEdit.Text) <> '') then
-    Query := Query + '&q=' + TNetEncoding.URL.Encode(Trim(SearchEdit.Text));
+  if ASelectId <> '' then FPendingSelect := ASelectId
+  else FPendingSelect := FCurrentId;
+  FGrid.Model.ServerSort := ServerSort;
+  Query := ListQuery;
   Token := Session.Token; Client := Session.Client;
+  FGrid.ShowLoading;
   if not FRunner.Run(
     function: TJSONValue
     begin
       Result := Client.Get(Token, Path + Query);
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONArray; Total: Int64;
+    var Data: TJSONArray; Total: Int64; SelectId: string;
     begin
       if AError <> '' then
       begin
-        Clear;
-        if Assigned(OnStatus) then OnStatus(AError);
+        FGrid.ShowError(AError);
+        FCurrentId := ''; FCurrentVersion := 0;
+        if Assigned(OnClear) then OnClear();
+        SetEditing(False);
+        ShowMessageText(AError);
         Exit;
       end;
       Data := TJSONObject(AResult).GetValue('data') as TJSONArray;
-      FRows.Free;
-      FRows := Data.Clone as TJSONArray;
       Total := JsonInt(TJSONObject(AResult).GetValue('meta') as TJSONObject, 'total');
-      Fill(ASelectId);
-      if ListView.Selected = nil then
+      if (FGrid.DataMode = dmClient) and (Total > Data.Count) then
+      begin
+        // Volume maior que uma página da API: filtros, ordenação e paginação passam ao servidor.
+        FGrid.DataMode := dmServer;
+        Refresh(FPendingSelect);
+        Exit;
+      end;
+      FGrid.SetRows(Data, Total);
+      if Assigned(OnRowsLoaded) then OnRowsLoaded();
+      SelectId := FPendingSelect;
+      FPendingSelect := '';
+      FLoadingRow := True;
+      try
+        if (SelectId = '') or not FGrid.SelectById(SelectId) then FGrid.ClearSelection;
+      finally
+        FLoadingRow := False;
+      end;
+      if FGrid.FocusedRow <> nil then LoadRow(FGrid.FocusedRow)
+      else if not (IsNew and (Editor <> nil) and Editor.Enabled) then
       begin
         FCurrentId := ''; FCurrentVersion := 0;
         if Assigned(OnClear) then OnClear();
         SetEditing(False);
       end;
-      if Assigned(OnStatus) then
-        if Total > FRows.Count then
-          OnStatus(Format('Mostrando %d de %d registros. Use a pesquisa para refinar.', [FRows.Count, Total]))
-        else OnStatus(Format('%d registro(s).', [FRows.Count]));
+      // A contagem fica na paginação do grid; o rodapé informa só o modo e o horário.
+      if FGrid.DataMode = dmServer then
+        ShowMessageText(Format('Lista atualizada às %s. %d registros: pesquisa, situação, ordenação e páginas consultam a API.',
+          [FormatDateTime('hh:nn', Now), Total]))
+      else ShowMessageText('Lista atualizada às ' + FormatDateTime('hh:nn', Now) + '.');
     end) then
-    if Assigned(OnStatus) then OnStatus('Aguarde a operação em andamento.');
+    ShowMessageText('Aguarde a operação em andamento.');
 end;
 
-procedure TCrudController.SelectionChanged;
-var Row: TJSONObject;
+procedure TGridCrudController.GridQueryChanged(Sender: TObject);
 begin
-  if FLoading then Exit;
-  Row := Selected;
-  if Row = nil then Exit;
-  FCurrentId := JsonText(Row, 'id');
-  FCurrentVersion := JsonInt(Row, 'version');
-  if Assigned(OnLoad) then OnLoad(Row);
+  Refresh;
+end;
+
+procedure TGridCrudController.LoadRow(const ARow: TJSONObject);
+begin
+  if ARow = nil then Exit;
+  FCurrentId := JsonText(ARow, 'id');
+  FCurrentVersion := JsonInt(ARow, 'version');
+  if Assigned(OnLoad) then OnLoad(ARow);
   SetEditing(True);
 end;
 
-procedure TCrudController.NewRecord;
+procedure TGridCrudController.GridSelectionChanged(Sender: TObject);
+begin
+  // Notificação já consolidada pelo grid; o registro em edição não é recarregado à toa.
+  if FLoadingRow or (FGrid.FocusedRow = nil) then Exit;
+  if (JsonText(FGrid.FocusedRow, 'id') = FCurrentId) and (Editor <> nil) and Editor.Enabled then Exit;
+  LoadRow(FGrid.FocusedRow);
+end;
+
+procedure TGridCrudController.NewRecord;
 begin
   if (Session = nil) or (Session.Token = '') then Exit;
   if OnPath() = '' then
   begin
-    if Assigned(OnStatus) then OnStatus('Selecione a empresa/estabelecimento no cabeçalho.');
+    ShowMessageText('Selecione a empresa/estabelecimento no cabeçalho.');
     Exit;
   end;
   FCurrentId := ''; FCurrentVersion := 0;
-  ListView.Selected := nil;
+  FLoadingRow := True;
+  try FGrid.ClearSelection; finally FLoadingRow := False; end;
   if Assigned(OnClear) then OnClear();
   SetEditing(True);
-  if Assigned(OnStatus) then OnStatus('Novo registro: preencha os campos e clique em Salvar.');
+  ShowMessageText('Novo registro: preencha os campos e clique em Salvar.');
 end;
 
-procedure TCrudController.Cancel;
+procedure TGridCrudController.Cancel;
 begin
-  if Selected <> nil then SelectionChanged
+  if EditorAutoHide then
+  begin
+    // Fecha o editor lateral: limpa a seleção e devolve a largura ao grid.
+    FCurrentId := '';
+    FLoadingRow := True;
+    try FGrid.ClearSelection; FGrid.FocusedNode := nil; finally FLoadingRow := False; end;
+    if Assigned(OnClear) then OnClear();
+    SetEditing(False);
+  end
+  else if FGrid.FocusedRow <> nil then LoadRow(FGrid.FocusedRow)
   else
   begin
     FCurrentId := '';
@@ -265,7 +340,7 @@ begin
   end;
 end;
 
-procedure TCrudController.Save;
+procedure TGridCrudController.Save;
 var Body: TJSONObject; Json, Path, Token, Id: string; Version: Integer; Client: TApiClient;
 begin
   if (Session = nil) or (Session.Token = '') then Exit;
@@ -274,14 +349,14 @@ begin
   except
     on E: EInputError do
     begin
-      if Assigned(OnStatus) then OnStatus(E.Message);
+      ShowMessageText(E.Message);
       Exit;
     end;
   end;
   try Json := Body.ToJSON; finally Body.Free; end;
   Path := OnPath(); Token := Session.Token; Client := Session.Client;
   Id := FCurrentId; Version := FCurrentVersion;
-  if not FRunner.Run(
+  if not FWriteRunner.Run(
     function: TJSONValue
     begin
       if Id = '' then Result := Client.Post(Token, Path, Json)
@@ -292,15 +367,211 @@ begin
     begin
       if AError <> '' then
       begin
-        if Assigned(OnStatus) then OnStatus('Não foi salvo: ' + AError);
+        ShowMessageText('Não foi salvo: ' + AError);
         Exit;
       end;
       SavedId := JsonText(TJSONObject(AResult), 'id');
-      if Assigned(OnStatus) then OnStatus('Registro salvo com sucesso.');
+      FCurrentId := SavedId;
+      ShowMessageText('Registro salvo com sucesso.');
       if Assigned(OnSaved) then OnSaved();
       Refresh(SavedId);
     end) then
-    if Assigned(OnStatus) then OnStatus('Aguarde a operação em andamento.');
+    ShowMessageText('Aguarde a operação em andamento.');
+end;
+
+procedure TGridCrudController.SetActive(const ARows: TArray<TJSONObject>; const AActive: Boolean);
+var
+  Bodies, Ids: TArray<string>; Versions: TArray<Integer>; Row, Body: TJSONObject;
+  Count, KeepVersion: Integer; Path, Token, KeepId: string; Client: TApiClient;
+begin
+  if (Session = nil) or (Session.Token = '') or (Length(ARows) = 0) then Exit;
+  // O corpo do PUT é montado pelo próprio editor da tela (mesmas validações da edição).
+  KeepId := FCurrentId; KeepVersion := FCurrentVersion;
+  Count := 0;
+  SetLength(Bodies, Length(ARows)); SetLength(Ids, Length(ARows)); SetLength(Versions, Length(ARows));
+  try
+    try
+      for Row in ARows do
+      begin
+        if JsonBool(Row, 'active') = AActive then Continue;
+        FCurrentId := JsonText(Row, 'id');
+        FCurrentVersion := JsonInt(Row, 'version');
+        if Assigned(OnLoad) then OnLoad(Row);
+        Body := OnBuild();
+        try
+          Body.RemovePair('active').Free;
+          Body.AddPair('active', TJSONBool.Create(AActive));
+          Bodies[Count] := Body.ToJSON;
+        finally
+          Body.Free;
+        end;
+        Ids[Count] := FCurrentId; Versions[Count] := FCurrentVersion;
+        Inc(Count);
+      end;
+    except
+      on E: EInputError do
+      begin
+        ShowMessageText('Não foi possível alterar a situação: ' + E.Message);
+        Exit;
+      end;
+    end;
+  finally
+    FCurrentId := KeepId; FCurrentVersion := KeepVersion;
+    if (FGrid.FocusedRow <> nil) and Assigned(OnLoad) then OnLoad(FGrid.FocusedRow);
+  end;
+  if Count = 0 then
+  begin
+    ShowMessageText('Nenhum registro precisava ser alterado.');
+    Exit;
+  end;
+  SetLength(Bodies, Count); SetLength(Ids, Count); SetLength(Versions, Count);
+  Path := OnPath(); Token := Session.Token; Client := Session.Client;
+  if not FWriteRunner.Run(
+    function: TJSONValue
+    var I: Integer;
+    begin
+      for I := 0 to High(Ids) do Client.Put(Token, Path + '/' + Ids[I], Bodies[I], Versions[I]).Free;
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowMessageText('Situação não alterada: ' + AError)
+      else if AActive then ShowMessageText(Format('%d registro(s) ativado(s).', [Count]))
+      else ShowMessageText(Format('%d registro(s) inativado(s).', [Count]));
+      if Assigned(OnSaved) then OnSaved();
+      Refresh(KeepId);
+    end) then
+    ShowMessageText('Aguarde a operação em andamento.');
+end;
+
+{ TCrudScreen }
+
+procedure TCrudScreen.Add(const AIndex: Integer; const AController: TGridCrudController; const ANewCaption: string;
+  const AFirstEdit: TWinControl);
+begin
+  if Length(FSections) <= AIndex then SetLength(FSections, AIndex + 1);
+  FSections[AIndex].Controller := AController;
+  FSections[AIndex].NewCaption := ANewCaption;
+  FSections[AIndex].FirstEdit := AFirstEdit;
+  if HeaderNew <> nil then AController.NewButton := HeaderNew;
+  if Assigned(OnStatus) then AController.OnStatus := OnStatus;
+end;
+
+procedure TCrudScreen.AddView(const AIndex: Integer; const AOnShow: TProc);
+begin
+  if Length(FSections) <= AIndex then SetLength(FSections, AIndex + 1);
+  FSections[AIndex].OnShow := AOnShow;
+end;
+
+function TCrudScreen.SectionAt(const AIndex: Integer): TSection;
+begin
+  if (AIndex >= 0) and (AIndex < Length(FSections)) then Result := FSections[AIndex]
+  else Result := Default(TSection);
+end;
+
+function TCrudScreen.Controller(const ASender: TObject): TGridCrudController;
+begin
+  Result := SectionAt(TComponent(ASender).Tag).Controller; // Tag do .dfm = índice da aba
+end;
+
+function TCrudScreen.ActiveController: TGridCrudController;
+begin
+  Result := SectionAt(Tabs.TabIndex).Controller;
+end;
+
+function TCrudScreen.GridOf(const ASender: TObject): TRhemDataGrid;
+begin
+  if Controller(ASender) <> nil then Result := Controller(ASender).Grid else Result := nil;
+end;
+
+procedure TCrudScreen.TabChanged;
+var Section: TSection;
+begin
+  Section := SectionAt(Tabs.TabIndex);
+  if HeaderNew <> nil then
+  begin
+    // O botão "Novo" do cabeçalho acompanha a aba ativa (oculto em abas sem cadastro).
+    HeaderNew.Visible := Section.Controller <> nil;
+    if Section.NewCaption <> '' then HeaderNew.Caption := Section.NewCaption;
+  end;
+  if Section.Controller <> nil then Section.Controller.Refresh
+  else if Assigned(Section.OnShow) then Section.OnShow();
+end;
+
+procedure TCrudScreen.NewRecord;
+var Section: TSection;
+begin
+  Section := SectionAt(Tabs.TabIndex);
+  if Section.Controller = nil then Exit;
+  Section.Controller.NewRecord;
+  if (Section.FirstEdit <> nil) and Section.FirstEdit.CanFocus then Section.FirstEdit.SetFocus;
+end;
+
+procedure TCrudScreen.StartNew(const AIndex: Integer);
+begin
+  Tabs.TabIndex := AIndex;
+  NewRecord;
+end;
+
+procedure TCrudScreen.Save(const ASender: TObject);
+begin
+  if Controller(ASender) <> nil then Controller(ASender).Save;
+end;
+
+procedure TCrudScreen.Cancel(const ASender: TObject);
+begin
+  if Controller(ASender) <> nil then Controller(ASender).Cancel;
+end;
+
+procedure TCrudScreen.Refresh(const ASender: TObject);
+begin
+  if Controller(ASender) <> nil then Controller(ASender).Refresh;
+end;
+
+procedure TCrudScreen.ExportList(const ASender: TObject);
+begin
+  if (GridOf(ASender) <> nil) and GridOf(ASender).ExportWithDialog and Assigned(OnStatus) then
+    OnStatus('Lista exportada em CSV (separador ponto e vírgula).');
+end;
+
+procedure TCrudScreen.Columns(const ASender: TObject);
+begin
+  if GridOf(ASender) <> nil then GridOf(ASender).ShowColumnChooser(ASender as TControl);
+end;
+
+procedure TCrudScreen.Filter(const ASender: TObject);
+begin
+  if GridOf(ASender) <> nil then GridOf(ASender).ShowFilterPanel(ASender as TControl);
+end;
+
+procedure TCrudScreen.Edit(const ASender: TObject);
+var Section: TSection;
+begin
+  Section := SectionAt(TComponent(ASender).Tag);
+  if (Section.FirstEdit <> nil) and Section.FirstEdit.CanFocus then Section.FirstEdit.SetFocus;
+end;
+
+procedure TCrudScreen.Deactivate(const ASender: TObject);
+var Rows: TArray<TJSONObject>;
+begin
+  if GridOf(ASender) = nil then Exit;
+  Rows := GridOf(ASender).SelectedRows;
+  if Length(Rows) = 0 then Exit;
+  if MessageDlg(Format('Inativar %d registro(s)? Eles deixam de aparecer nas operações, mas o histórico é mantido.',
+    [Length(Rows)]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Controller(ASender).SetActive(Rows, False);
+end;
+
+procedure TCrudScreen.Activate(const ASender: TObject);
+begin
+  if GridOf(ASender) <> nil then Controller(ASender).SetActive(GridOf(ASender).SelectedRows, True);
+end;
+
+procedure TCrudScreen.ClearAll;
+var Section: TSection;
+begin
+  for Section in FSections do
+    if Section.Controller <> nil then Section.Controller.Clear;
 end;
 
 { TLookups }

@@ -1,0 +1,46 @@
+package RhemAliceFoodR;
+
+// Pacote de runtime dos componentes visuais do RhemAlice-Food.
+// Compilado e instalado por scripts\prepare-components.ps1 (requer Virtual TreeView V8.5).
+
+{$ALIGN 8}
+{$ASSERTIONS ON}
+{$BOOLEVAL OFF}
+{$DEBUGINFO OFF}
+{$EXTENDEDSYNTAX ON}
+{$IMPORTEDDATA ON}
+{$IOCHECKS ON}
+{$LOCALSYMBOLS OFF}
+{$LONGSTRINGS ON}
+{$OPENSTRINGS ON}
+{$OPTIMIZATION ON}
+{$OVERFLOWCHECKS OFF}
+{$RANGECHECKS OFF}
+{$REFERENCEINFO OFF}
+{$SAFEDIVIDE OFF}
+{$STACKFRAMES OFF}
+{$TYPEDADDRESS OFF}
+{$VARSTRINGCHECKS ON}
+{$WRITEABLECONST OFF}
+{$MINENUMSIZE 1}
+{$IMAGEBASE $400000}
+{$DESCRIPTION 'RhemAlice-Food - componentes visuais (runtime)'}
+{$LIBSUFFIX AUTO}
+{$RUNONLY}
+{$IMPLICITBUILD OFF}
+
+requires
+  rtl,
+  vcl,
+  vclx,
+  vclwinx,
+  vclimg,
+  VirtualTreesR;
+
+contains
+  RhemAliceFood.UI.Theme in '..\RhemAliceFood.UI.Theme.pas',
+  RhemAliceFood.UI.Controls in '..\RhemAliceFood.UI.Controls.pas',
+  RhemAliceFood.UI.ImagePicker in '..\RhemAliceFood.UI.ImagePicker.pas',
+  RhemAliceFood.UI.DataGrid in '..\RhemAliceFood.UI.DataGrid.pas';
+
+end.

@@ -280,7 +280,7 @@ end;
 
 function TRecordRepository.List(const ARule: TResourceRule; const AScope: TRecordScope;
   const AQuery: TRecordQuery): TRecordPage;
-var Q: TFDQuery; Where: string; I, Count: Integer;
+var Q: TFDQuery; Where, Order: string; I, Count: Integer;
   procedure BindAll;
   var J: Integer;
   begin
@@ -305,7 +305,17 @@ begin
   try BindAll; Q.Open; Result.Total := Q.FieldByName('total').AsLargeInt;
   finally Q.Free; end;
   Result.Page := AQuery.Page; Result.PageSize := AQuery.PageSize;
-  Q := NewQuery('SELECT ' + SelectList(ARule) + Where + ' ORDER BY ' + ARule.OrderBy +
+  // Ordenação pedida pelo cliente: somente nomes de campo da regra (nunca texto livre do cliente).
+  Order := ARule.OrderBy;
+  if AQuery.SortField <> '' then
+  begin
+    if (AQuery.SortField <> 'active') and (ARule.FieldIndex(AQuery.SortField) < 0) then
+      raise EResourceValidation.Create('invalid_sort');
+    Order := AQuery.SortField + ' COLLATE NOCASE';
+    if AQuery.SortDescending then Order := Order + ' DESC';
+    Order := Order + ', ' + ARule.OrderBy;
+  end;
+  Q := NewQuery('SELECT ' + SelectList(ARule) + Where + ' ORDER BY ' + Order +
     ', id LIMIT :size OFFSET :offset');
   try
     BindAll;

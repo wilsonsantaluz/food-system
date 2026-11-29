@@ -1,4 +1,4 @@
-program RhemAliceFood.Desktop.TestRunner;
+﻿program RhemAliceFood.Desktop.TestRunner;
 
 {$APPTYPE CONSOLE}
 
@@ -7,6 +7,11 @@ uses
   DUnitX.TestFramework, DUnitX.Loggers.Console,
   RhemAliceFood.SessionClient.Tests in 'RhemAliceFood.SessionClient.Tests.pas',
   RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',
+  RhemAliceFood.Components.Tests in 'RhemAliceFood.Components.Tests.pas',
+  RhemAliceFood.UI.Theme in '..\..\src\delphi\components\RhemAliceFood.UI.Theme.pas',
+  RhemAliceFood.UI.Controls in '..\..\src\delphi\components\RhemAliceFood.UI.Controls.pas',
+  RhemAliceFood.UI.ImagePicker in '..\..\src\delphi\components\RhemAliceFood.UI.ImagePicker.pas',
+  RhemAliceFood.UI.DataGrid in '..\..\src\delphi\components\RhemAliceFood.UI.DataGrid.pas',
   RhemAliceFood.Desktop.Theme in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Theme.pas',
   RhemAliceFood.Desktop.Http in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Http.pas',
   RhemAliceFood.Desktop.SessionClient in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.SessionClient.pas',

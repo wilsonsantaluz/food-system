@@ -1,88 +1,129 @@
 ﻿unit RhemAliceFood.Desktop.Floor;
 
-// Tela "Salão e mesas" do estabelecimento selecionado: ambientes, mesas e um
+// Tela "Salão e mesas" do estabelecimento selecionado: indicadores, ambientes, mesas e um
 // mapa visual somente da organização física (sem ocupação ou atendimento).
-// O layout está no .dfm; apenas os blocos do mapa (um por mesa) são criados
-// em tempo de execução, porque dependem dos dados cadastrados.
+// Layout inteiro no .dfm (componentes RhemAlice-Food); cada aba de cadastro usa um
+// TGridCrudController. Apenas os cartões do mapa (um por ambiente/mesa) são criados em
+// tempo de execução, porque dependem dos dados cadastrados.
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  Vcl.ExtCtrls, Vcl.ComCtrls, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud;
+  System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Winapi.Messages,
+  Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels,
+  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
+  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TFloorFrame = class(TFrame, IDesktopPage)
-    TabMap: TTabSheet;
-    PanelMapToolbar: TPanel;
-    ButtonMapRefresh: TButton;
-    ScrollBoxMap: TScrollBox;
-    LabelMapInfo: TLabel;
-    ButtonRoomNew: TButton;
-    ButtonRoomSave: TButton;
-    ButtonRoomCancel: TButton;
-    ButtonRoomRefresh: TButton;
-    EditRoomSearch: TEdit;
-    CheckRoomActiveOnly: TCheckBox;
-    PanelRoomToolbar: TPanel;
-    LabelEditRoomName: TLabel;
+    PageBody: TRhemCard;
+    HeaderCard: TRhemCard;
+    ButtonHeaderNew: TRhemButton;
+    MetricsRow: TRhemCard;
+    MetricRooms: TRhemCard;
+    MetricActiveRooms: TRhemCard;
+    MetricTables: TRhemCard;
+    MetricSeats: TRhemCard;
+    TabsMain: TRhemTabBar;
+    CardPanelMain: TCardPanel;
+    CardRooms: TCard;
+    RoomsBody: TRhemCard;
+    RoomEditor: TRhemCard;
+    FieldRoomName: TRhemFormField;
     EditRoomName: TEdit;
-    LabelEditRoomPosition: TLabel;
+    FieldRoomPosition: TRhemFormField;
     EditRoomPosition: TEdit;
     CheckRoomActive: TCheckBox;
-    GroupBoxRoomEditor: TGroupBox;
-    ListViewRoom: TListView;
-    TabRoom: TTabSheet;
-    ButtonTableNew: TButton;
-    ButtonTableSave: TButton;
-    ButtonTableCancel: TButton;
-    ButtonTableRefresh: TButton;
-    EditTableSearch: TEdit;
-    CheckTableActiveOnly: TCheckBox;
-    PanelTableToolbar: TPanel;
-    LabelComboTableRoom: TLabel;
+    RoomEditorActions: TRhemCard;
+    ButtonRoomSave: TRhemButton;
+    ButtonRoomCancel: TRhemButton;
+    RoomList: TRhemCard;
+    RoomToolbar: TRhemCard;
+    SearchRoom: TRhemSearchBox;
+    StatusRoom: TRhemTabBar;
+    ButtonRoomRefresh: TRhemButton;
+    ButtonRoomExport: TRhemButton;
+    ButtonRoomColumns: TRhemButton;
+    ButtonRoomFilter: TRhemButton;
+    PagerRoom: TRhemPagination;
+    GridRoom: TRhemDataGrid;
+    CardTables: TCard;
+    TablesBody: TRhemCard;
+    TableEditor: TRhemCard;
+    FieldTableRoom: TRhemFormField;
     ComboTableRoom: TComboBox;
-    LabelEditTableIdentification: TLabel;
+    FieldTableIdentification: TRhemFormField;
+    TableNumbersRow: TRhemCard;
     EditTableIdentification: TEdit;
-    LabelEditTableCapacity: TLabel;
+    FieldTableCapacity: TRhemFormField;
     EditTableCapacity: TEdit;
-    LabelEditTablePosition: TLabel;
+    FieldTablePosition: TRhemFormField;
     EditTablePosition: TEdit;
     CheckTableActive: TCheckBox;
-    GroupBoxTableEditor: TGroupBox;
-    ListViewTable: TListView;
-    TabTable: TTabSheet;
-    PanelHeader: TPanel;
-    LabelTitle: TLabel;
-    LabelDescription: TLabel;
-    PageControlMain: TPageControl;
-    PanelFooter: TPanel;
+    TableEditorActions: TRhemCard;
+    ButtonTableSave: TRhemButton;
+    ButtonTableCancel: TRhemButton;
+    TableList: TRhemCard;
+    TableToolbar: TRhemCard;
+    SearchTable: TRhemSearchBox;
+    StatusTable: TRhemTabBar;
+    ButtonTableRefresh: TRhemButton;
+    ButtonTableExport: TRhemButton;
+    ButtonTableColumns: TRhemButton;
+    ButtonTableFilter: TRhemButton;
+    PagerTable: TRhemPagination;
+    GridTable: TRhemDataGrid;
+    CardMap: TCard;
+    MapBody: TRhemCard;
+    MapToolbar: TRhemCard;
+    ButtonMapRefresh: TRhemButton;
+    ScrollBoxMap: TScrollBox;
+    FooterBar: TRhemCard;
     LabelMessage: TLabel;
-    procedure ButtonNewClick(Sender: TObject);
+    PopupRoomActions: TPopupMenu;
+    MenuRoomEdit: TMenuItem;
+    MenuRoomDeactivate: TMenuItem;
+    MenuRoomActivate: TMenuItem;
+    PopupTableActions: TPopupMenu;
+    MenuTableEdit: TMenuItem;
+    MenuTableDeactivate: TMenuItem;
+    MenuTableActivate: TMenuItem;
+    procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
-    procedure EditSearchKeyPress(Sender: TObject; var Key: Char);
-    procedure ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
-    procedure PageControlMainChange(Sender: TObject);
+    procedure ButtonExportClick(Sender: TObject);
+    procedure ButtonColumnsClick(Sender: TObject);
+    procedure ButtonFilterClick(Sender: TObject);
+    procedure MenuEditClick(Sender: TObject);
+    procedure MenuDeactivateClick(Sender: TObject);
+    procedure MenuActivateClick(Sender: TObject);
+    procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
+    procedure GridTableGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
+    procedure TabsMainChange(Sender: TObject);
     procedure ButtonMapRefreshClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
     FLookupRunner, FMapRunner: TApiRunner;
-    FRooms, FTables: TCrudController;
-    function Controller(Sender: TObject): TCrudController;
-    function ControllerAt(const AIndex: Integer): TCrudController;
-    function NewController(const AListView: TListView; const AEditor: TWinControl;
-      const ANew, ASave, ACancel: TButton; const ASearch: TEdit; const AActive: TCheckBox;
-      const AColumns: TArray<string>): TCrudController;
+    FRooms, FTables: TGridCrudController;
+    FRoomNames: TDictionary<string, string>;
+    FTableCounts: TDictionary<string, Integer>;
+    procedure CMStyleChanged(var Message: TMessage); message CM_STYLECHANGED;
+    procedure ApplyTheme;
+    function Controller(Sender: TObject): TGridCrudController;
+    function ControllerAt(const AIndex: Integer): TGridCrudController;
+    function GridAt(const AIndex: Integer): TRhemDataGrid;
     function EstablishmentPath(const ARoute: string): string;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
+    procedure ShowMetrics(const ARooms, ATables: TJSONArray);
     procedure ClearMap;
     procedure BuildMap(const ARooms, ATables: TJSONArray);
+    procedure ApplyRoomCounts;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
     // Atalho do dashboard: abre a aba e inicia um novo registro.
@@ -94,7 +135,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows;
+  Winapi.Windows, Vcl.Graphics, Vcl.Dialogs;
 
 function OptionalNumber(const AEdit: TEdit; const AMin, AMax: Integer; const AMessage: string): TJSONValue;
 var Value: Integer;
@@ -111,24 +152,36 @@ begin
   FLookups := TLookups.Create(Self);
   FLookupRunner := TApiRunner.Create(Self);
   FMapRunner := TApiRunner.Create(Self);
+  FRoomNames := TDictionary<string, string>.Create;
+  FTableCounts := TDictionary<string, Integer>.Create;
 
   // Aba 0: ambientes
-  FRooms := NewController(ListViewRoom, GroupBoxRoomEditor, ButtonRoomNew, ButtonRoomSave, ButtonRoomCancel,
-    EditRoomSearch, CheckRoomActiveOnly, ['name', 'position', 'active']);
+  FRooms := TGridCrudController.Create(Self);
+  FRooms.Grid := GridRoom; FRooms.Editor := RoomEditor; FRooms.EditorCard := RoomEditor;
+  FRooms.NewButton := ButtonHeaderNew; FRooms.SaveButton := ButtonRoomSave; FRooms.CancelButton := ButtonRoomCancel;
+  FRooms.NewTitle := 'Novo ambiente'; FRooms.EditTitle := 'Dados do ambiente';
+  FRooms.OnStatus := ShowStatus;
   FRooms.OnPath := function: string begin Result := EstablishmentPath('rooms'); end;
   FRooms.OnClear := procedure
     begin
       EditRoomName.Clear; EditRoomPosition.Text := '0'; CheckRoomActive.Checked := True;
+      FieldRoomName.ErrorText := '';
     end;
   FRooms.OnLoad := procedure(ARow: TJSONObject)
     begin
       EditRoomName.Text := JsonText(ARow, 'name');
       EditRoomPosition.Text := JsonText(ARow, 'position');
       CheckRoomActive.Checked := JsonBool(ARow, 'active');
+      FieldRoomName.ErrorText := '';
     end;
   FRooms.OnBuild := function: TJSONObject
     begin
-      if Trim(EditRoomName.Text) = '' then raise EInputError.Create('Informe o nome do ambiente.');
+      if Trim(EditRoomName.Text) = '' then
+      begin
+        FieldRoomName.ErrorText := 'Informe o nome do ambiente.';
+        raise EInputError.Create('Informe o nome do ambiente.');
+      end;
+      FieldRoomName.ErrorText := '';
       Result := TJSONObject.Create.AddPair('name', Trim(EditRoomName.Text));
       try
         Result.AddPair('position', OptionalNumber(EditRoomPosition, 0, 9999, 'A ordem deve estar entre 0 e 9999.'));
@@ -138,21 +191,20 @@ begin
       Result.AddPair('active', TJSONBool.Create(CheckRoomActive.Checked or FRooms.IsNew));
     end;
   FRooms.OnSaved := procedure begin LoadLookups; end;
+  FRooms.OnRowsLoaded := procedure begin ApplyRoomCounts; end;
 
   // Aba 1: mesas
-  FTables := NewController(ListViewTable, GroupBoxTableEditor, ButtonTableNew, ButtonTableSave, ButtonTableCancel,
-    EditTableSearch, CheckTableActiveOnly, ['room_id', 'identification', 'capacity', 'position', 'active']);
+  FTables := TGridCrudController.Create(Self);
+  FTables.Grid := GridTable; FTables.Editor := TableEditor; FTables.EditorCard := TableEditor;
+  FTables.NewButton := ButtonHeaderNew; FTables.SaveButton := ButtonTableSave; FTables.CancelButton := ButtonTableCancel;
+  FTables.NewTitle := 'Nova mesa'; FTables.EditTitle := 'Dados da mesa';
+  FTables.OnStatus := ShowStatus;
   FTables.OnPath := function: string begin Result := EstablishmentPath('tables'); end;
-  FTables.OnFormat := function(const AField: string; const ARow: TJSONObject): string
-    begin
-      Result := '';
-      if AField = 'room_id' then Result := FLookups.NameOf(ComboTableRoom, JsonText(ARow, AField)) + ' '
-      else if (AField = 'capacity') and (JsonText(ARow, AField) = '') then Result := '-';
-    end;
   FTables.OnClear := procedure
     begin
       ComboTableRoom.ItemIndex := -1; EditTableIdentification.Clear; EditTableCapacity.Clear;
       EditTablePosition.Text := '0'; CheckTableActive.Checked := True;
+      FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
     end;
   FTables.OnLoad := procedure(ARow: TJSONObject)
     begin
@@ -161,11 +213,21 @@ begin
       EditTableCapacity.Text := JsonText(ARow, 'capacity');
       EditTablePosition.Text := JsonText(ARow, 'position');
       CheckTableActive.Checked := JsonBool(ARow, 'active');
+      FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
     end;
   FTables.OnBuild := function: TJSONObject
     begin
-      if FLookups.SelectedId(ComboTableRoom) = '' then raise EInputError.Create('Selecione o ambiente.');
-      if Trim(EditTableIdentification.Text) = '' then raise EInputError.Create('Informe a identificação da mesa.');
+      FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
+      if FLookups.SelectedId(ComboTableRoom) = '' then
+      begin
+        FieldTableRoom.ErrorText := 'Selecione o ambiente.';
+        raise EInputError.Create('Selecione o ambiente.');
+      end;
+      if Trim(EditTableIdentification.Text) = '' then
+      begin
+        FieldTableIdentification.ErrorText := 'Informe a identificação da mesa.';
+        raise EInputError.Create('Informe a identificação da mesa.');
+      end;
       Result := TJSONObject.Create
         .AddPair('room_id', FLookups.SelectedId(ComboTableRoom))
         .AddPair('identification', Trim(EditTableIdentification.Text));
@@ -177,31 +239,46 @@ begin
       end;
       Result.AddPair('active', TJSONBool.Create(CheckTableActive.Checked or FTables.IsNew));
     end;
+  FTables.OnSaved := procedure begin LoadLookups; end;
+  ApplyTheme;
 end;
 
-function TFloorFrame.NewController(const AListView: TListView; const AEditor: TWinControl;
-  const ANew, ASave, ACancel: TButton; const ASearch: TEdit; const AActive: TCheckBox;
-  const AColumns: TArray<string>): TCrudController;
+destructor TFloorFrame.Destroy;
 begin
-  Result := TCrudController.Create(Self);
-  Result.ListView := AListView; Result.Editor := AEditor;
-  Result.NewButton := ANew; Result.SaveButton := ASave; Result.CancelButton := ACancel;
-  Result.SearchEdit := ASearch; Result.ActiveOnly := AActive; Result.Columns := AColumns;
-  Result.OnStatus := ShowStatus;
+  FRoomNames.Free;
+  FTableCounts.Free;
+  inherited;
 end;
 
-function TFloorFrame.Controller(Sender: TObject): TCrudController;
+procedure TFloorFrame.CMStyleChanged(var Message: TMessage);
+begin
+  inherited;
+  ApplyTheme;
+end;
+
+procedure TFloorFrame.ApplyTheme;
+begin
+  // O fundo do mapa (área rolável) acompanha o token de fundo do tema ativo.
+  ScrollBoxMap.Color := TRhemTheme.Tokens.Background;
+end;
+
+function TFloorFrame.Controller(Sender: TObject): TGridCrudController;
 begin
   Result := ControllerAt(TComponent(Sender).Tag); // Tag definido no .dfm = índice da aba
 end;
 
-function TFloorFrame.ControllerAt(const AIndex: Integer): TCrudController;
+function TFloorFrame.ControllerAt(const AIndex: Integer): TGridCrudController;
 begin
   case AIndex of
     0: Result := FRooms;
     1: Result := FTables;
   else Result := nil; // aba 2: mapa
   end;
+end;
+
+function TFloorFrame.GridAt(const AIndex: Integer): TRhemDataGrid;
+begin
+  if AIndex = 0 then Result := GridRoom else Result := GridTable;
 end;
 
 function TFloorFrame.EstablishmentPath(const ARoute: string): string;
@@ -228,6 +305,34 @@ begin
   LoadLookups;
 end;
 
+procedure TFloorFrame.ShowMetrics(const ARooms, ATables: TJSONArray);
+var Item: TJSONValue; Active, Seats: Integer;
+begin
+  Active := 0; Seats := 0;
+  if ARooms <> nil then
+    for Item in ARooms do if JsonBool(Item as TJSONObject, 'active') then Inc(Active);
+  if ATables <> nil then
+    for Item in ATables do
+      if JsonBool(Item as TJSONObject, 'active') then Inc(Seats, JsonInt(Item as TJSONObject, 'capacity'));
+  if ARooms = nil then MetricRooms.Title := '—' else MetricRooms.Title := IntToStr(ARooms.Count);
+  MetricActiveRooms.Title := IntToStr(Active);
+  if ATables = nil then MetricTables.Title := '—' else MetricTables.Title := IntToStr(ATables.Count);
+  MetricSeats.Title := IntToStr(Seats);
+end;
+
+procedure TFloorFrame.ApplyRoomCounts;
+var Row: TJSONObject; Count: Integer;
+begin
+  // Coluna calculada "Mesas" (ordenável): quantidade de mesas cadastradas no ambiente.
+  for Row in GridRoom.Model.Rows do
+  begin
+    if not FTableCounts.TryGetValue(JsonText(Row, 'id'), Count) then Count := 0;
+    Row.RemovePair('table_count').Free;
+    Row.AddPair('table_count', TJSONNumber.Create(Count));
+  end;
+  GridRoom.Rebuild;
+end;
+
 procedure TFloorFrame.LoadLookups;
 var Token, Base: string; Client: TApiClient;
 begin
@@ -235,19 +340,50 @@ begin
   if (FSession = nil) or (FSession.Token = '') or (Base = '') then
   begin
     FRooms.Clear; FTables.Clear;
-    if (FSession = nil) or (FSession.Token = '') then ShowStatus('Entre na tela Acesso para consultar os cadastros.')
+    ShowMetrics(nil, nil);
+    if (FSession = nil) or (FSession.Token = '') then ShowStatus('Entre no sistema para consultar os cadastros.')
     else ShowStatus('Selecione o estabelecimento no cabeçalho.');
     Exit;
   end;
   Token := FSession.Token; Client := FSession.Client;
   FLookupRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Base + 'rooms?page_size=100'); end,
+    function: TJSONValue
+    var Data: TJSONObject;
+    begin
+      Data := TJSONObject.Create;
+      try
+        Data.AddPair('rooms', Client.Get(Token, Base + 'rooms?page_size=100'));
+        Data.AddPair('tables', Client.Get(Token, Base + 'tables?page_size=100'));
+      except
+        Data.Free; raise;
+      end;
+      Result := Data;
+    end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var Rooms, Tables: TJSONArray; Item: TJSONValue; Count: Integer; RoomId: string;
     begin
       if AError <> '' then begin ShowStatus(AError); Exit; end;
-      FLookups.Fill(ComboTableRoom, TJSONObject(AResult).GetValue('data') as TJSONArray, ['name']);
-      PageControlMainChange(nil);
+      Rooms := (TJSONObject(AResult).GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray;
+      Tables := (TJSONObject(AResult).GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray;
+      FLookups.Fill(ComboTableRoom, Rooms, ['name']);
+      FRoomNames.Clear; FTableCounts.Clear;
+      for Item in Rooms do FRoomNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
+      for Item in Tables do
+      begin
+        RoomId := JsonText(Item as TJSONObject, 'room_id');
+        if not FTableCounts.TryGetValue(RoomId, Count) then Count := 0;
+        FTableCounts.AddOrSetValue(RoomId, Count + 1);
+      end;
+      ShowMetrics(Rooms, Tables);
+      TabsMainChange(nil);
     end);
+end;
+
+procedure TFloorFrame.GridTableGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;
+  var AText: string);
+begin
+  if AColumn.FieldName = 'room_id' then
+    if not FRoomNames.TryGetValue(JsonText(ARow, 'room_id'), AText) then AText := '';
 end;
 
 procedure TFloorFrame.ClearMap;
@@ -257,55 +393,57 @@ end;
 
 procedure TFloorFrame.BuildMap(const ARooms, ATables: TJSONArray);
 var
-  Room, Table: TJSONValue;
-  Group: TGroupBox;
-  Flow: TFlowPanel;
-  Tile: TPanel;
-  RoomId, Caption: string;
-  Count, Top, PerRow: Integer;
+  Room, Table: TJSONValue; Section, Tile: TRhemCard; Flow: TFlowPanel;
+  RoomId: string; Count, Seats, Top, PerRow, TileW, TileH, Gap: Integer;
 begin
   ClearMap;
   Top := 0;
+  TileW := MulDiv(148, CurrentPPI, 96); TileH := MulDiv(84, CurrentPPI, 96); Gap := MulDiv(12, CurrentPPI, 96);
   for Room in ARooms do
   begin
     if not JsonBool(Room as TJSONObject, 'active') then Continue;
     RoomId := JsonText(Room as TJSONObject, 'id');
-    Group := TGroupBox.Create(ScrollBoxMap);
-    Group.Parent := ScrollBoxMap;
-    Group.Align := alTop; Group.Top := Top; Inc(Top, 1000);
-    Group.AlignWithMargins := True;
-    Group.Caption := JsonText(Room as TJSONObject, 'name');
-    Flow := TFlowPanel.Create(Group);
-    Flow.Parent := Group; Flow.Align := alClient;
+    Section := TRhemCard.Create(ScrollBoxMap);
+    Section.Parent := ScrollBoxMap;
+    Section.Align := alTop; Section.Top := Top; Inc(Top, 10000);
+    Section.AlignWithMargins := True;
+    Section.Margins.SetBounds(0, 0, MulDiv(8, CurrentPPI, 96), MulDiv(16, CurrentPPI, 96));
+    Section.Title := JsonText(Room as TJSONObject, 'name');
+    Section.TitleIcon := 'layers';
+    Flow := TFlowPanel.Create(Section);
+    Flow.Parent := Section; Flow.Align := alClient;
     Flow.BevelOuter := bvNone; Flow.ShowCaption := False;
-    Count := 0;
+    Flow.ParentBackground := False; Flow.StyleElements := []; Flow.Color := Section.SurfaceColor;
+    Count := 0; Seats := 0;
     for Table in ATables do
       if (JsonText(Table as TJSONObject, 'room_id') = RoomId) and JsonBool(Table as TJSONObject, 'active') then
       begin
-        Tile := TPanel.Create(Flow);
+        Tile := TRhemCard.Create(Flow);
         Tile.Parent := Flow;
-        Tile.Width := MulDiv(120, CurrentPPI, 96); Tile.Height := MulDiv(64, CurrentPPI, 96);
+        Tile.Variant := cvSubtle;
+        Tile.Width := TileW; Tile.Height := TileH;
         Tile.AlignWithMargins := True;
-        Tile.BevelKind := bkFlat; Tile.BevelOuter := bvNone;
-        Caption := JsonText(Table as TJSONObject, 'identification');
+        Tile.Margins.SetBounds(0, 0, Gap, Gap);
+        Tile.Padding.SetBounds(Gap, Gap, Gap, Gap);
+        Tile.TitleIcon := 'seat';
+        Tile.Title := JsonText(Table as TJSONObject, 'identification');
         if JsonText(Table as TJSONObject, 'capacity') <> '' then
-          Caption := Caption + '  (' + JsonText(Table as TJSONObject, 'capacity') + ' lugares)';
-        Tile.Caption := Caption;
-        Tile.Hint := 'Mesa ' + Caption + ' - cadastro físico, sem ocupação';
+        begin
+          Tile.Description := JsonText(Table as TJSONObject, 'capacity') + ' lugares';
+          Inc(Seats, JsonInt(Table as TJSONObject, 'capacity'));
+        end
+        else Tile.Description := 'Lugares não informados';
+        Tile.Hint := 'Mesa ' + Tile.Title + ' - cadastro físico, sem ocupação';
         Tile.ShowHint := True;
         Inc(Count);
       end;
-    if Count = 0 then
-    begin
-      Tile := TPanel.Create(Flow); Tile.Parent := Flow;
-      Tile.Width := MulDiv(300, CurrentPPI, 96); Tile.Height := MulDiv(32, CurrentPPI, 96);
-      Tile.BevelOuter := bvNone; Tile.Caption := 'Nenhuma mesa ativa neste ambiente.';
-    end;
-    // Altura do grupo calculada pelo número de linhas de blocos que cabem na largura.
-    PerRow := (ScrollBoxMap.ClientWidth - MulDiv(32, CurrentPPI, 96)) div MulDiv(128, CurrentPPI, 96);
+    Section.Description := Format('%d mesa(s) ativa(s) · %d lugar(es)', [Count, Seats]);
+    if Count = 0 then Section.Description := 'Nenhuma mesa ativa neste ambiente.';
+    // Altura da seção pelo número de linhas de cartões que cabem na largura disponível.
+    PerRow := (ScrollBoxMap.ClientWidth - MulDiv(56, CurrentPPI, 96)) div (TileW + Gap);
     if PerRow < 1 then PerRow := 1;
-    if Count = 0 then Count := 1;
-    Group.Height := ((Count + PerRow - 1) div PerRow) * MulDiv(72, CurrentPPI, 96) + MulDiv(36, CurrentPPI, 96);
+    if Count = 0 then Section.Height := MulDiv(96, CurrentPPI, 96)
+    else Section.Height := ((Count + PerRow - 1) div PerRow) * (TileH + Gap) + MulDiv(16 + 26 + 22 + 8 + 12, CurrentPPI, 96);
   end;
   if ARooms.Count = 0 then ShowStatus('Nenhum ambiente cadastrado neste estabelecimento.')
   else ShowStatus(Format('%d ambiente(s) e %d mesa(s) cadastrados.', [ARooms.Count, ATables.Count]));
@@ -341,16 +479,24 @@ begin
     end);
 end;
 
-procedure TFloorFrame.PageControlMainChange(Sender: TObject);
+procedure TFloorFrame.TabsMainChange(Sender: TObject);
 begin
-  if ControllerAt(PageControlMain.ActivePageIndex) <> nil then
-    ControllerAt(PageControlMain.ActivePageIndex).Refresh
+  // O botão "Novo" do cabeçalho acompanha a aba ativa (oculto no mapa).
+  ButtonHeaderNew.Visible := TabsMain.TabIndex in [0, 1];
+  if TabsMain.TabIndex = 1 then ButtonHeaderNew.Caption := 'Nova mesa' else ButtonHeaderNew.Caption := 'Novo ambiente';
+  if ControllerAt(TabsMain.TabIndex) <> nil then ControllerAt(TabsMain.TabIndex).Refresh
   else ButtonMapRefreshClick(nil);
 end;
 
-procedure TFloorFrame.ButtonNewClick(Sender: TObject);
+procedure TFloorFrame.ButtonHeaderNewClick(Sender: TObject);
 begin
-  Controller(Sender).NewRecord;
+  if ControllerAt(TabsMain.TabIndex) = nil then Exit;
+  ControllerAt(TabsMain.TabIndex).NewRecord;
+  if TabsMain.TabIndex = 0 then
+  begin
+    if EditRoomName.CanFocus then EditRoomName.SetFocus;
+  end
+  else if ComboTableRoom.CanFocus then ComboTableRoom.SetFocus;
 end;
 
 procedure TFloorFrame.ButtonSaveClick(Sender: TObject);
@@ -365,27 +511,56 @@ end;
 
 procedure TFloorFrame.ButtonRefreshClick(Sender: TObject);
 begin
-  Controller(Sender).Refresh;
+  if TComponent(Sender).Tag = 0 then LoadLookups else Controller(Sender).Refresh;
 end;
 
-procedure TFloorFrame.EditSearchKeyPress(Sender: TObject; var Key: Char);
+procedure TFloorFrame.ButtonExportClick(Sender: TObject);
 begin
-  if Key = #13 then
+  if GridAt(TComponent(Sender).Tag).ExportWithDialog then ShowStatus('Lista exportada em CSV.');
+end;
+
+procedure TFloorFrame.ButtonColumnsClick(Sender: TObject);
+begin
+  GridAt(TComponent(Sender).Tag).ShowColumnChooser(TControl(Sender));
+end;
+
+procedure TFloorFrame.ButtonFilterClick(Sender: TObject);
+begin
+  GridAt(TComponent(Sender).Tag).ShowFilterPanel(TControl(Sender));
+end;
+
+procedure TFloorFrame.MenuEditClick(Sender: TObject);
+begin
+  if TComponent(Sender).Tag = 0 then
   begin
-    Key := #0;
-    Controller(Sender).Refresh;
-  end;
+    if EditRoomName.CanFocus then EditRoomName.SetFocus;
+  end
+  else if EditTableIdentification.CanFocus then EditTableIdentification.SetFocus;
 end;
 
-procedure TFloorFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
+procedure TFloorFrame.MenuDeactivateClick(Sender: TObject);
+var Rows: TArray<TJSONObject>;
 begin
-  if Selected then Controller(Sender).SelectionChanged;
+  Rows := GridAt(TComponent(Sender).Tag).SelectedRows;
+  if Length(Rows) = 0 then Exit;
+  if MessageDlg(Format('Inativar %d registro(s)? Eles deixam de aparecer nas operações, mas o histórico é mantido.',
+    [Length(Rows)]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Controller(Sender).SetActive(Rows, False);
+end;
+
+procedure TFloorFrame.MenuActivateClick(Sender: TObject);
+begin
+  Controller(Sender).SetActive(GridAt(TComponent(Sender).Tag).SelectedRows, True);
+end;
+
+procedure TFloorFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject);
+begin
+  MenuEditClick(Sender);
 end;
 
 procedure TFloorFrame.StartNewTable;
 begin
-  PageControlMain.ActivePage := TabTable;
-  PageControlMainChange(nil);
+  TabsMain.TabIndex := 1;
   FTables.NewRecord;
 end;
 

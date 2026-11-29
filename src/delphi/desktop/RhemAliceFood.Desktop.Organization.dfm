@@ -1,596 +1,1294 @@
 object OrganizationFrame: TOrganizationFrame
   Left = 0
   Top = 0
-  Width = 1000
-  Height = 813
+  Width = 1120
+  Height = 760
   TabOrder = 0
-  object PanelHeader: TPanel
+  object PageBody: TRhemCard
     Left = 0
     Top = 0
-    Width = 1000
-    Height = 96
-    Align = alTop
-    BevelOuter = bvNone
-    ShowCaption = False
-    TabOrder = 0
-    object LabelTitle: TLabel
-      Left = 24
-      Top = 12
-      Width = 600
-      Height = 37
-      AutoSize = False
-      Caption = 'Organiza'#231#227'o'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -27
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-    end
-    object LabelDescription: TLabel
-      Left = 24
-      Top = 54
-      Width = 952
-      Height = 36
-      Anchors = [akLeft, akTop, akRight]
-      AutoSize = False
-      Caption = 'Grupos econ'#244'micos, empresas e estabelecimentos (filiais). Requer perfil de instala'#231#227'o.'
-      WordWrap = True
-    end
-  end
-  object PanelFooter: TPanel
-    Left = 0
-    Top = 781
-    Width = 1000
-    Height = 32
-    Align = alBottom
-    BevelOuter = bvNone
-    ShowCaption = False
-    TabOrder = 2
-    object LabelMessage: TLabel
-      AlignWithMargins = True
-      Left = 16
-      Top = 3
-      Width = 968
-      Height = 26
-      Margins.Left = 16
-      Margins.Right = 16
-      Align = alClient
-      AutoSize = False
-      Caption = 'Entre na tela Acesso para consultar os cadastros.'
-      Layout = tlCenter
-    end
-  end
-  object PageControlMain: TPageControl
-    AlignWithMargins = True
-    Left = 16
-    Top = 96
-    Width = 968
-    Height = 685
-    Margins.Left = 16
-    Margins.Top = 0
-    Margins.Right = 16
-    Margins.Bottom = 0
-    ActivePage = TabGroup
+    Width = 1120
+    Height = 760
     Align = alClient
-    TabOrder = 1
-    OnChange = PageControlMainChange
-    object TabGroup: TTabSheet
-      Caption = 'Grupos econ'#244'micos'
-      object PanelGroupToolbar: TPanel
-        Left = 0
-        Top = 0
-        Width = 992
-        Height = 56
-        Align = alTop
-        BevelOuter = bvNone
-        ShowCaption = False
-        TabOrder = 0
-        object ButtonGroupNew: TButton
-          Tag = 0
-          Left = 12
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Criar um novo registro (Ctrl+N)'
-          Caption = 'Novo'
-          TabOrder = 0
-          OnClick = ButtonNewClick
-        end
-        object ButtonGroupSave: TButton
-          Tag = 0
-          Left = 108
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Gravar as altera'#231#245'es na API'
-          Caption = 'Salvar'
-          Enabled = False
-          TabOrder = 1
-          OnClick = ButtonSaveClick
-        end
-        object ButtonGroupCancel: TButton
-          Tag = 0
-          Left = 204
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Descartar as altera'#231#245'es do editor'
-          Caption = 'Cancelar'
-          Enabled = False
-          TabOrder = 2
-          OnClick = ButtonCancelClick
-        end
-        object ButtonGroupRefresh: TButton
-          Tag = 0
-          Left = 300
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Recarregar a lista da API'
-          Caption = 'Atualizar'
-          TabOrder = 3
-          OnClick = ButtonRefreshClick
-        end
-        object EditGroupSearch: TEdit
-          Tag = 0
-          Left = 408
-          Top = 16
-          Width = 240
-          Height = 25
-          Hint = 'Digite e pressione Enter para pesquisar'
-          TabOrder = 4
-          TextHint = 'Pesquisar...'
-          OnKeyPress = EditSearchKeyPress
-        end
-        object CheckGroupActiveOnly: TCheckBox
-          Tag = 0
-          Left = 664
-          Top = 19
-          Width = 140
-          Height = 19
-          Hint = 'Ocultar registros inativos'
-          Caption = 'Somente ativos'
-          TabOrder = 5
-          OnClick = ButtonRefreshClick
-        end
-      end
-      object GroupBoxGroupEditor: TGroupBox
-        AlignWithMargins = True
-        Left = 584
-        Top = 64
-        Width = 400
-        Height = 560
-        Margins.Left = 0
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
+    Padding.Left = 24
+    Padding.Top = 16
+    Padding.Right = 24
+    Padding.Bottom = 8
+    Variant = cvPage
+    TabOrder = 0
+    object HeaderCard: TRhemCard
+      Left = 24
+      Top = 16
+      Width = 1072
+      Height = 64
+      Align = alTop
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 8
+      Title = 'Organiza'#231#227'o'
+      Description = 'Grupos econ'#244'micos, empresas e estabelecimentos vis'#237'veis para o seu usu'#225'rio.'
+      Variant = cvTransparent
+      TitleStyle = tsPage
+      TitleInline = True
+      TabOrder = 0
+      object ButtonHeaderNew: TRhemButton
+        Left = 900
+        Top = 10
+        Width = 172
+        Height = 36
         Align = alRight
-        Caption = 'Dados do grupo'
-        Enabled = False
-        TabOrder = 1
-        object LabelEditGroupName: TLabel
-          Left = 16
-          Top = 28
-          Width = 300
-          Height = 17
-          Caption = 'Nome do grupo'
-          FocusControl = EditGroupName
-        end
-        object EditGroupName: TEdit
-          Left = 16
-          Top = 48
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 160
-          TabOrder = 0
-        end
-        object CheckGroupActive: TCheckBox
-          Left = 16
-          Top = 84
-          Width = 360
-          Height = 19
-          Caption = 'Ativo'
-          TabOrder = 1
-          Hint = 'Desmarque para inativar (somente em altera'#231#227'o)'
-        end
-      end
-      object ListViewGroup: TListView
-        Tag = 0
         AlignWithMargins = True
-        Left = 8
-        Top = 64
-        Width = 560
-        Height = 560
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alClient
-        Columns = <
-      item
-        Caption = 'Nome'
-        Width = 420
-      end
-      item
-        Caption = 'Situa'#231#227'o'
-        Width = 100
-      end>
-        GridLines = True
-        HideSelection = False
-        ReadOnly = True
-        RowSelect = True
-        TabOrder = 2
-        ViewStyle = vsReport
-        OnSelectItem = ListViewSelectItem
+        Margins.Left = 0
+        Margins.Top = 10
+        Margins.Right = 0
+        Margins.Bottom = 10
+        Kind = bkPrimary
+        IconName = 'plus'
+        Caption = 'Novo grupo'
+        Hint = 'Criar um novo registro na aba atual'
+        TabOrder = 0
+        OnClick = ButtonHeaderNewClick
       end
     end
-    object TabCompany: TTabSheet
-      Caption = 'Empresas'
-      object PanelCompanyToolbar: TPanel
+    object MetricsRow: TRhemCard
+      Left = 24
+      Top = 80
+      Width = 1072
+      Height = 92
+      Align = alTop
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 16
+      Variant = cvTransparent
+      TabOrder = 1
+      object MetricGroups: TRhemCard
         Left = 0
         Top = 0
-        Width = 992
-        Height = 56
-        Align = alTop
-        BevelOuter = bvNone
-        ShowCaption = False
-        TabOrder = 0
-        object ButtonCompanyNew: TButton
-          Tag = 1
-          Left = 12
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Criar um novo registro (Ctrl+N)'
-          Caption = 'Novo'
-          TabOrder = 0
-          OnClick = ButtonNewClick
-        end
-        object ButtonCompanySave: TButton
-          Tag = 1
-          Left = 108
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Gravar as altera'#231#245'es na API'
-          Caption = 'Salvar'
-          Enabled = False
-          TabOrder = 1
-          OnClick = ButtonSaveClick
-        end
-        object ButtonCompanyCancel: TButton
-          Tag = 1
-          Left = 204
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Descartar as altera'#231#245'es do editor'
-          Caption = 'Cancelar'
-          Enabled = False
-          TabOrder = 2
-          OnClick = ButtonCancelClick
-        end
-        object ButtonCompanyRefresh: TButton
-          Tag = 1
-          Left = 300
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Recarregar a lista da API'
-          Caption = 'Atualizar'
-          TabOrder = 3
-          OnClick = ButtonRefreshClick
-        end
-        object EditCompanySearch: TEdit
-          Tag = 1
-          Left = 408
-          Top = 16
-          Width = 240
-          Height = 25
-          Hint = 'Digite e pressione Enter para pesquisar'
-          TabOrder = 4
-          TextHint = 'Pesquisar...'
-          OnKeyPress = EditSearchKeyPress
-        end
-        object CheckCompanyActiveOnly: TCheckBox
-          Tag = 1
-          Left = 664
-          Top = 19
-          Width = 140
-          Height = 19
-          Hint = 'Ocultar registros inativos'
-          Caption = 'Somente ativos'
-          TabOrder = 5
-          OnClick = ButtonRefreshClick
-        end
-      end
-      object GroupBoxCompanyEditor: TGroupBox
+        Width = 232
+        Height = 76
+        Align = alLeft
         AlignWithMargins = True
-        Left = 584
-        Top = 64
-        Width = 400
-        Height = 560
         Margins.Left = 0
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alRight
-        Caption = 'Dados da empresa'
-        Enabled = False
-        TabOrder = 1
-        object LabelEditCompanyName: TLabel
-          Left = 16
-          Top = 28
-          Width = 300
-          Height = 17
-          Caption = 'Nome da empresa'
-          FocusControl = EditCompanyName
-        end
-        object EditCompanyName: TEdit
-          Left = 16
-          Top = 48
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 160
-          TabOrder = 0
-        end
-        object LabelComboCompanyGroup: TLabel
-          Left = 16
-          Top = 84
-          Width = 300
-          Height = 17
-          Caption = 'Grupo econ'#244'mico'
-          FocusControl = ComboCompanyGroup
-        end
-        object ComboCompanyGroup: TComboBox
-          Left = 16
-          Top = 104
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          Style = csDropDownList
-          TabOrder = 1
-          Hint = 'Definido na cria'#231#227'o; n'#227'o pode ser transferido'
-        end
-        object CheckCompanyActive: TCheckBox
-          Left = 16
-          Top = 140
-          Width = 360
-          Height = 19
-          Caption = 'Ativa'
-          TabOrder = 2
-        end
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'layers'
+        Description = 'Grupos econ'#244'micos'
+        TitleStyle = tsMetric
+        TabOrder = 0
       end
-      object ListViewCompany: TListView
-        Tag = 1
+      object MetricCompanies: TRhemCard
+        Left = 248
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
         AlignWithMargins = True
-        Left = 8
-        Top = 64
-        Width = 560
-        Height = 560
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alClient
-        Columns = <
-      item
-        Caption = 'Nome'
-        Width = 240
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'organization'
+        Description = 'Empresas'
+        TitleStyle = tsMetric
+        TabOrder = 1
       end
-      item
-        Caption = 'Grupo econ'#244'mico'
-        Width = 200
-      end
-      item
-        Caption = 'Situa'#231#227'o'
-        Width = 90
-      end>
-        GridLines = True
-        HideSelection = False
-        ReadOnly = True
-        RowSelect = True
+      object MetricEstablishments: TRhemCard
+        Left = 496
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'store'
+        Description = 'Estabelecimentos'
+        TitleStyle = tsMetric
         TabOrder = 2
-        ViewStyle = vsReport
-        OnSelectItem = ListViewSelectItem
+      end
+      object MetricActiveEstablishments: TRhemCard
+        Left = 744
+        Top = 0
+        Width = 232
+        Height = 76
+        Align = alLeft
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 16
+        Margins.Bottom = 0
+        Title = #8212
+        TitleIcon = 'check'
+        Description = 'Estabelecimentos ativos'
+        TitleStyle = tsMetric
+        TabOrder = 3
       end
     end
-    object TabEstablishment: TTabSheet
-      Caption = 'Estabelecimentos'
-      object PanelEstablishmentToolbar: TPanel
+    object TabsMain: TRhemTabBar
+      Left = 24
+      Top = 192
+      Width = 1072
+      Height = 44
+      Align = alTop
+      TabIcons.Strings = (
+          'layers'
+          'organization'
+          'store')
+      CardPanel = CardPanelMain
+      TabOrder = 2
+      OnChange = TabsMainChange
+    end
+    object FooterBar: TRhemCard
+      Left = 24
+      Top = 724
+      Width = 1072
+      Height = 28
+      Align = alBottom
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 0
+      Variant = cvTransparent
+      TabOrder = 4
+      object LabelMessage: TLabel
         Left = 0
         Top = 0
-        Width = 992
-        Height = 56
-        Align = alTop
-        BevelOuter = bvNone
-        ShowCaption = False
-        TabOrder = 0
-        object ButtonEstablishmentNew: TButton
-          Tag = 2
-          Left = 12
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Criar um novo registro (Ctrl+N)'
-          Caption = 'Novo'
-          TabOrder = 0
-          OnClick = ButtonNewClick
-        end
-        object ButtonEstablishmentSave: TButton
-          Tag = 2
-          Left = 108
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Gravar as altera'#231#245'es na API'
-          Caption = 'Salvar'
-          Enabled = False
-          TabOrder = 1
-          OnClick = ButtonSaveClick
-        end
-        object ButtonEstablishmentCancel: TButton
-          Tag = 2
-          Left = 204
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Descartar as altera'#231#245'es do editor'
-          Caption = 'Cancelar'
-          Enabled = False
-          TabOrder = 2
-          OnClick = ButtonCancelClick
-        end
-        object ButtonEstablishmentRefresh: TButton
-          Tag = 2
-          Left = 300
-          Top = 10
-          Width = 90
-          Height = 36
-          Hint = 'Recarregar a lista da API'
-          Caption = 'Atualizar'
-          TabOrder = 3
-          OnClick = ButtonRefreshClick
-        end
-        object EditEstablishmentSearch: TEdit
-          Tag = 2
-          Left = 408
-          Top = 16
-          Width = 240
-          Height = 25
-          Hint = 'Digite e pressione Enter para pesquisar'
-          TabOrder = 4
-          TextHint = 'Pesquisar...'
-          OnKeyPress = EditSearchKeyPress
-        end
-        object CheckEstablishmentActiveOnly: TCheckBox
-          Tag = 2
-          Left = 664
-          Top = 19
-          Width = 140
-          Height = 19
-          Hint = 'Ocultar registros inativos'
-          Caption = 'Somente ativos'
-          TabOrder = 5
-          OnClick = ButtonRefreshClick
-        end
-      end
-      object GroupBoxEstablishmentEditor: TGroupBox
-        AlignWithMargins = True
-        Left = 584
-        Top = 64
-        Width = 400
-        Height = 560
-        Margins.Left = 0
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
-        Align = alRight
-        Caption = 'Dados do estabelecimento'
-        Enabled = False
-        TabOrder = 1
-        object LabelEditEstablishmentName: TLabel
-          Left = 16
-          Top = 28
-          Width = 300
-          Height = 17
-          Caption = 'Nome do estabelecimento'
-          FocusControl = EditEstablishmentName
-        end
-        object EditEstablishmentName: TEdit
-          Left = 16
-          Top = 48
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 160
-          TabOrder = 0
-        end
-        object LabelComboEstablishmentCompany: TLabel
-          Left = 16
-          Top = 84
-          Width = 300
-          Height = 17
-          Caption = 'Empresa'
-          FocusControl = ComboEstablishmentCompany
-        end
-        object ComboEstablishmentCompany: TComboBox
-          Left = 16
-          Top = 104
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          Style = csDropDownList
-          TabOrder = 1
-          Hint = 'Definida na cria'#231#227'o; n'#227'o pode ser transferida'
-        end
-        object LabelEditEstablishmentCnpj: TLabel
-          Left = 16
-          Top = 140
-          Width = 300
-          Height = 17
-          Caption = 'CNPJ (opcional, num'#233'rico ou alfanum'#233'rico)'
-          FocusControl = EditEstablishmentCnpj
-        end
-        object EditEstablishmentCnpj: TEdit
-          Left = 16
-          Top = 160
-          Width = 360
-          Height = 25
-          Anchors = [akLeft, akTop, akRight]
-          MaxLength = 18
-          TabOrder = 2
-          TextHint = '00.000.000/0000-00'
-        end
-        object CheckEstablishmentActive: TCheckBox
-          Left = 16
-          Top = 196
-          Width = 360
-          Height = 19
-          Caption = 'Ativo'
-          TabOrder = 3
-        end
-      end
-      object ListViewEstablishment: TListView
-        Tag = 2
-        AlignWithMargins = True
-        Left = 8
-        Top = 64
-        Width = 560
-        Height = 560
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 8
-        Margins.Bottom = 8
+        Width = 1072
+        Height = 28
         Align = alClient
-        Columns = <
-      item
-        Caption = 'Nome'
-        Width = 180
+        AutoSize = False
+        Caption = 'Entre no sistema para consultar os cadastros.'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -11
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        EllipsisPosition = epEndEllipsis
+        Layout = tlCenter
       end
-      item
-        Caption = 'Empresa'
-        Width = 150
+    end
+    object CardPanelMain: TCardPanel
+      Left = 24
+      Top = 236
+      Width = 1072
+      Height = 488
+      Align = alClient
+      ActiveCard = CardGroups
+      BevelOuter = bvNone
+      Caption = 'CardPanelMain'
+      TabOrder = 3
+      object CardGroups: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Grupos econ'#244'micos'
+        CardIndex = 0
+        TabOrder = 0
+        object GroupsBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object GroupEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 340
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados do grupo'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            TabOrder = 1
+            object FieldGroupName: TRhemFormField
+              Left = 0
+              Top = 0
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Nome do grupo'
+              Required = True
+              TabOrder = 0
+              object EditGroupName: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 120
+                TabOrder = 0
+                TextHint = 'Grupo Sabor Brasil'
+              end
+            end
+            object CheckGroupActive: TCheckBox
+              Left = 0
+              Top = 80
+              Width = 300
+              Height = 24
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Grupo ativo'
+              Font.Charset = DEFAULT_CHARSET
+              Font.Color = clWindowText
+              Font.Height = -12
+              Font.Name = 'Segoe UI'
+              Font.Style = []
+              ParentFont = False
+              TabOrder = 1
+            end
+            object GroupEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonGroupSave: TRhemButton
+                Tag = 0
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonGroupCancel: TRhemButton
+                Tag = 0
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+          end
+          object GroupList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object GroupToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchGroup: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar grupos...'
+                TabOrder = 0
+              end
+              object StatusGroup: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonGroupRefresh: TRhemButton
+                Tag = 0
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonGroupExport: TRhemButton
+                Tag = 0
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonGroupColumns: TRhemButton
+                Tag = 0
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonGroupFilter: TRhemButton
+                Tag = 0
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerGroup: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridGroup: TRhemDataGrid
+              Tag = 0
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchGroup
+              Pagination = PagerGroup
+              StatusTabs = StatusGroup
+              RowActions = PopupGroupActions
+              MultiSelect = False
+              EmptyTitle = 'Nenhum grupo encontrado'
+              EmptyDescription = 'Grupos re'#250'nem empresas do mesmo dono.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Grupo econ'#244'mico'
+                  Width = 280
+                  FieldName = 'name'
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 1
+                  Text = 'Empresas'
+                  Width = 100
+                  FieldName = 'company_count'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 2
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 3
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
       end
-      item
-        Caption = 'CNPJ'
-        Width = 120
+      object CardCompanies: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Empresas'
+        CardIndex = 1
+        TabOrder = 1
+        object CompaniesBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object CompanyEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 340
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados da empresa'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            TabOrder = 1
+            object FieldCompanyName: TRhemFormField
+              Left = 0
+              Top = 0
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Nome da empresa'
+              Required = True
+              TabOrder = 0
+              object EditCompanyName: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 120
+                TabOrder = 0
+                TextHint = 'Restaurante Sabor da Casa'
+              end
+            end
+            object FieldCompanyGroup: TRhemFormField
+              Left = 0
+              Top = 80
+              Width = 300
+              Height = 78
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Grupo econ'#244'mico'
+              Required = True
+              Description = 'Definido na cria'#231#227'o; a empresa n'#227'o muda de grupo.'
+              TabOrder = 1
+              object ComboCompanyGroup: TComboBox
+                Left = 0
+                Top = 27
+                Width = 300
+                Height = 25
+                Style = csDropDownList
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 0
+              end
+            end
+            object CheckCompanyActive: TCheckBox
+              Left = 0
+              Top = 180
+              Width = 300
+              Height = 24
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Empresa ativa'
+              Font.Charset = DEFAULT_CHARSET
+              Font.Color = clWindowText
+              Font.Height = -12
+              Font.Name = 'Segoe UI'
+              Font.Style = []
+              ParentFont = False
+              TabOrder = 2
+            end
+            object CompanyEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonCompanySave: TRhemButton
+                Tag = 1
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonCompanyCancel: TRhemButton
+                Tag = 1
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+          end
+          object CompanyList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object CompanyToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchCompany: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar empresas...'
+                TabOrder = 0
+              end
+              object StatusCompany: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonCompanyRefresh: TRhemButton
+                Tag = 1
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonCompanyExport: TRhemButton
+                Tag = 1
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonCompanyColumns: TRhemButton
+                Tag = 1
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonCompanyFilter: TRhemButton
+                Tag = 1
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerCompany: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridCompany: TRhemDataGrid
+              Tag = 1
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchCompany
+              Pagination = PagerCompany
+              StatusTabs = StatusCompany
+              RowActions = PopupCompanyActions
+              MultiSelect = False
+              EmptyTitle = 'Nenhuma empresa encontrada'
+              EmptyDescription = 'Cadastre a empresa e seus estabelecimentos.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              OnGetCellText = GridLookupText
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Empresa'
+                  Width = 260
+                  FieldName = 'name'
+                end
+                item
+                  Position = 1
+                  Text = 'Grupo'
+                  Width = 200
+                  FieldName = 'economic_group_id'
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 2
+                  Text = 'Estabelecimentos'
+                  Width = 130
+                  FieldName = 'establishment_count'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 3
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 4
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
       end
-      item
-        Caption = 'Situa'#231#227'o'
-        Width = 80
-      end>
-        GridLines = True
-        HideSelection = False
-        ReadOnly = True
-        RowSelect = True
+      object CardEstablishments: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Estabelecimentos'
+        CardIndex = 2
         TabOrder = 2
-        ViewStyle = vsReport
-        OnSelectItem = ListViewSelectItem
+        object EstablishmentsBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object EstablishmentEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 340
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados do estabelecimento'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            TabOrder = 1
+            object FieldEstablishmentName: TRhemFormField
+              Left = 0
+              Top = 0
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Nome do estabelecimento'
+              Required = True
+              TabOrder = 0
+              object EditEstablishmentName: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 120
+                TabOrder = 0
+                TextHint = 'Unidade Centro'
+              end
+            end
+            object FieldEstablishmentCompany: TRhemFormField
+              Left = 0
+              Top = 80
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Empresa'
+              Required = True
+              TabOrder = 1
+              object ComboEstablishmentCompany: TComboBox
+                Left = 0
+                Top = 27
+                Width = 300
+                Height = 25
+                Style = csDropDownList
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 0
+              end
+            end
+            object FieldEstablishmentCnpj: TRhemFormField
+              Left = 0
+              Top = 160
+              Width = 300
+              Height = 78
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'CNPJ'
+              Description = 'Opcional.'
+              TabOrder = 2
+              object EditEstablishmentCnpj: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 18
+                TabOrder = 0
+                TextHint = '00.000.000/0000-00'
+              end
+            end
+            object CheckEstablishmentActive: TCheckBox
+              Left = 0
+              Top = 260
+              Width = 300
+              Height = 24
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Estabelecimento ativo'
+              Font.Charset = DEFAULT_CHARSET
+              Font.Color = clWindowText
+              Font.Height = -12
+              Font.Name = 'Segoe UI'
+              Font.Style = []
+              ParentFont = False
+              TabOrder = 3
+            end
+            object EstablishmentEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonEstablishmentSave: TRhemButton
+                Tag = 2
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonEstablishmentCancel: TRhemButton
+                Tag = 2
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+          end
+          object EstablishmentList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object EstablishmentToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchEstablishment: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar estabelecimentos...'
+                TabOrder = 0
+              end
+              object StatusEstablishment: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonEstablishmentRefresh: TRhemButton
+                Tag = 2
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonEstablishmentExport: TRhemButton
+                Tag = 2
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonEstablishmentColumns: TRhemButton
+                Tag = 2
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonEstablishmentFilter: TRhemButton
+                Tag = 2
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerEstablishment: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridEstablishment: TRhemDataGrid
+              Tag = 2
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchEstablishment
+              Pagination = PagerEstablishment
+              StatusTabs = StatusEstablishment
+              RowActions = PopupEstablishmentActions
+              MultiSelect = False
+              EmptyTitle = 'Nenhum estabelecimento encontrado'
+              EmptyDescription = 'Cada estabelecimento '#233' uma filial.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              OnGetCellText = GridLookupText
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Estabelecimento'
+                  Width = 240
+                  FieldName = 'name'
+                end
+                item
+                  Position = 1
+                  Text = 'Empresa'
+                  Width = 220
+                  FieldName = 'company_id'
+                end
+                item
+                  Position = 2
+                  Text = 'CNPJ'
+                  Width = 160
+                  FieldName = 'cnpj'
+                end
+                item
+                  Position = 3
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 4
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
       end
+    end
+  end
+  object PopupGroupActions: TPopupMenu
+    Left = 1000
+    Top = 24
+    object MenuGroupEdit: TMenuItem
+      Tag = 0
+      Caption = 'Editar grupo'
+      OnClick = MenuEditClick
+    end
+    object MenuGroupDeactivate: TMenuItem
+      Tag = 0
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuGroupActivate: TMenuItem
+      Tag = 0
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
+    end
+  end
+  object PopupCompanyActions: TPopupMenu
+    Left = 1000
+    Top = 88
+    object MenuCompanyEdit: TMenuItem
+      Tag = 1
+      Caption = 'Editar empresa'
+      OnClick = MenuEditClick
+    end
+    object MenuCompanyDeactivate: TMenuItem
+      Tag = 1
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuCompanyActivate: TMenuItem
+      Tag = 1
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
+    end
+  end
+  object PopupEstablishmentActions: TPopupMenu
+    Left = 1000
+    Top = 152
+    object MenuEstablishmentEdit: TMenuItem
+      Tag = 2
+      Caption = 'Editar estabelecimento'
+      OnClick = MenuEditClick
+    end
+    object MenuEstablishmentDeactivate: TMenuItem
+      Tag = 2
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuEstablishmentActivate: TMenuItem
+      Tag = 2
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
     end
   end
 end

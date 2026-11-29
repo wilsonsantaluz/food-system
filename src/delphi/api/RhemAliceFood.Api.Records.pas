@@ -241,6 +241,13 @@ begin
         ReadPaging(ARequest, Query.Page, Query.PageSize, Query.Active);
         Query.Search := ARequest.Params.Values['q'];
         Query.Filters := ReadFilters(ARequest, Rule);
+        // sort=campo (ascendente) ou sort=-campo (descendente); validado contra a regra do recurso.
+        Query.SortField := ARequest.Params.Values['sort'];
+        if Query.SortField.StartsWith('-') then
+        begin
+          Query.SortDescending := True;
+          Query.SortField := Query.SortField.Substring(1);
+        end;
         Page := Service.List(Token, Rule, Scope, Query, ARequestId, Origin);
         Items := TJSONArray.Create;
         for Row in Page.Items do Items.AddElement(RowJson(Rule, Row));

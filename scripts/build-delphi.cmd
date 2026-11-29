@@ -9,9 +9,17 @@ set "PROJECT_ROOT=%~dp0.."
 set "OUTPUT_DIR=%PROJECT_ROOT%\build\delphi"
 set "DUNITX_SOURCE=%DELPHI_ROOT%\source\DUnitX"
 set "INDY_SOURCE=%DELPHI_ROOT%\source\Indy10\Core"
+set "VTV_SOURCE=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Source"
+set "VTV_DESIGN=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Design"
+set "COMPONENTS=%PROJECT_ROOT%\src\delphi\components"
 
 if not exist "%DELPHI_BIN%\rsvars.bat" (
   echo Delphi 13 nao encontrado em "%DELPHI_BIN%".
+  exit /b 1
+)
+
+if not exist "%VTV_SOURCE%\VirtualTrees.pas" (
+  echo Virtual TreeView ausente. Execute: powershell -ExecutionPolicy Bypass -File scripts\prepare-components.ps1
   exit /b 1
 )
 
@@ -33,7 +41,7 @@ if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -R"%OUTPUT_DIR%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
@@ -50,7 +58,9 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
 pushd "%PROJECT_ROOT%\tests\delphi"
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%PROJECT_ROOT%\src\delphi\domain" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
+if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.ComponentGallery.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed

@@ -26,7 +26,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.UITypes, Winapi.Windows,
-  Vcl.Themes, Vcl.Styles;
+  Vcl.Themes, Vcl.Styles, RhemAliceFood.UI.Theme;
 
 constructor TThemeManager.Create(const APreferenceFile: string);
 begin
@@ -101,6 +101,8 @@ procedure TThemeManager.Apply(const AStyleName: string; const APersist: Boolean)
 begin
   if not TStyleManager.TrySetStyle(AStyleName, False) then
     raise EArgumentException.Create('Estilo indisponível: ' + AStyleName);
+  // Os componentes RhemAlice-Food recalculam os tokens para o novo estilo.
+  TRhemTheme.Invalidate;
   if APersist then
   begin
     TDirectory.CreateDirectory(ExtractFileDir(FPreferenceFile));

@@ -42,6 +42,9 @@ type
     Page, PageSize, Active: Integer; // Active -1: todos, 0: inativos, 1: ativos.
     Search: string;
     Filters: TResourceValues;
+    // Ordenação opcional por um campo do recurso (lista branca do TResourceRule) ou "active".
+    SortField: string;
+    SortDescending: Boolean;
     class function Default: TRecordQuery; static;
   end;
 
@@ -167,6 +170,7 @@ class function TRecordQuery.Default: TRecordQuery;
 begin
   Result.Page := 1; Result.PageSize := 25; Result.Active := -1;
   Result.Search := ''; Result.Filters := nil;
+  Result.SortField := ''; Result.SortDescending := False;
 end;
 
 constructor TRecordService.Create(const AWork: IUnitOfWork; const ARepository: IRecordRepository;
@@ -235,6 +239,8 @@ begin
   if (AQuery.Page < 1) or (AQuery.Page > 100000) or (AQuery.PageSize < 1) or (AQuery.PageSize > 100) or
     (AQuery.Active < -1) or (AQuery.Active > 1) or (Length(AQuery.Search) > 120) then
     raise EResourceValidation.Create('invalid_filter');
+  if (AQuery.SortField <> '') and (AQuery.SortField <> 'active') and (ARule.FieldIndex(AQuery.SortField) < 0) then
+    raise EResourceValidation.Create('invalid_sort');
   Context := Start(AToken, ARule, AScope, False, ARequestId, AOrigin);
   try
     Result := FRepository.List(ARule, Context.Scope, AQuery);

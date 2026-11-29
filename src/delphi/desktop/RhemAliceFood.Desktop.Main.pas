@@ -67,6 +67,11 @@ type
     LabelNavCollapse: TLabel;
     PanelContent: TPanel;
     PanelHeader: TPanel;
+    PanelHeaderTitle: TPanel;
+    PanelCompany: TPanel;
+    PanelEstablishment: TPanel;
+    PanelStyle: TPanel;
+    PanelUser: TPanel;
     LabelPageTitle: TLabel;
     LabelPageContext: TLabel;
     LabelCompany: TLabel;
@@ -164,6 +169,8 @@ uses
 const
   PageTitles: array[0..5] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
     'Organização', 'Usuários e perfis');
+  // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
+  PageGroups: array[0..5] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -364,7 +371,8 @@ begin
     PaintNavItem(FNavItems[I], False);
   end;
   FPages[AIndex].BringToFront;
-  LabelPageTitle.Caption := PageTitles[AIndex];
+  // A tela mostra o título grande; o cabeçalho mostra a trilha de navegação.
+  LabelPageTitle.Caption := PageGroups[AIndex] + '  /  ' + PageTitles[AIndex];
 end;
 
 procedure TMainForm.NavCollapseClick(Sender: TObject);
