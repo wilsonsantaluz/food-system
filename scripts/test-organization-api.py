@@ -23,7 +23,7 @@ class OrganizationApiTests(unittest.TestCase):
 
     @contextmanager
     def database(self):
-        connection = sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")
+        connection = sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
         try:
             yield connection
             connection.commit()

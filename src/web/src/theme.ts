@@ -1,5 +1,5 @@
 export type Theme = "light" | "dark";
-export const themeKey = "food-system.theme";
+export const themeKey = "rhemalice-food.theme";
 type ThemeStorage = Pick<Storage, "getItem" | "setItem">;
 export function readTheme(storage: Pick<ThemeStorage, "getItem">): Theme {
   return storage.getItem(themeKey) === "dark" ? "dark" : "light";

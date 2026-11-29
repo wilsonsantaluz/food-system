@@ -118,7 +118,7 @@ public static class DesktopProbe {
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $evidence = Join-Path $projectRoot 'build/evidence'
 [void][IO.Directory]::CreateDirectory($evidence)
-$fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('FoodSystem.Desktop.Smoke.' + [guid]::NewGuid())))
+$fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('RhemAliceFood.Desktop.Smoke.' + [guid]::NewGuid())))
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 
@@ -126,11 +126,11 @@ function Start-FixtureProcess($name, $isServer, $arguments = "") {
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $projectRoot "build/delphi/$name.exe"))
     $info.UseShellExecute = $false
     $info.Arguments = $arguments
-    if ($name -eq "FoodSystem.AdminTool") { $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true }
+    if ($name -eq "RhemAliceFood.AdminTool") { $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true }
     $info.CreateNoWindow = $true
-    $info.EnvironmentVariables['FOOD_SYSTEM_API_PORT'] = [string]$port
-    $info.EnvironmentVariables['FOOD_SYSTEM_DATA_DIR'] = Join-Path $fixtureRoot 'server'
-    $info.EnvironmentVariables['FOOD_SYSTEM_DESKTOP_DATA_DIR'] = Join-Path $fixtureRoot 'desktop'
+    $info.EnvironmentVariables['RHEMALICE_FOOD_API_PORT'] = [string]$port
+    $info.EnvironmentVariables['RHEMALICE_FOOD_DATA_DIR'] = Join-Path $fixtureRoot 'server'
+    $info.EnvironmentVariables['RHEMALICE_FOOD_DESKTOP_DATA_DIR'] = Join-Path $fixtureRoot 'desktop'
     if ($isServer) { $info.RedirectStandardInput = $true }
     return [Diagnostics.Process]::Start($info)
 }
@@ -171,7 +171,7 @@ function Api($method, $path, $body, $token) {
 }
 function Seed-Data {
     # Dados sintéticos e públicos criados pela API real (nunca direto no SQLite).
-    $session = Api 'POST' '/v1/sessions' @{ login = 'fixture.admin'; password = 'FoodSystem public UI fixture password' }
+    $session = Api 'POST' '/v1/sessions' @{ login = 'fixture.admin'; password = 'RhemAliceFood public UI fixture password' }
     $token = $session.token
     $group = Api 'POST' '/v1/economic-groups' @{ name = 'Grupo Demonstração' } $token
     $company = Api 'POST' '/v1/companies' @{ name = 'Restaurante Exemplo'; economic_group_id = $group.id } $token
@@ -265,7 +265,7 @@ function Set-AccessCredentials {
         $swap = $login; $login = $password; $password = $swap
     }
     [DesktopProbe]::SetText($login, 'fixture.admin')
-    [DesktopProbe]::SetText($password, 'FoodSystem public UI fixture password')
+    [DesktopProbe]::SetText($password, 'RhemAliceFood public UI fixture password')
 }
 
 function Click-Panel($text) {
@@ -313,7 +313,7 @@ function Sign-In {
         $swap = $login; $login = $password; $password = $swap
     }
     [DesktopProbe]::SetText($login, 'fixture.admin')
-    [DesktopProbe]::SetText($password, 'FoodSystem public UI fixture password')
+    [DesktopProbe]::SetText($password, 'RhemAliceFood public UI fixture password')
     Start-Sleep -Milliseconds 600
     Capture 'vcl-login.png'
     Click-Control 'Entrar no sistema'
@@ -323,9 +323,9 @@ function Sign-In {
 $server = $null; $desktop = $null
 try {
     if ($Security) {
-        $bootstrap = Start-FixtureProcess 'FoodSystem.AdminTool' $true 'bootstrap'
+        $bootstrap = Start-FixtureProcess 'RhemAliceFood.AdminTool' $true 'bootstrap'
         try {
-            foreach ($line in @('CRIAR ADMINISTRADOR', 'fixture.admin', 'Public Fixture Administrator', 'FoodSystem public UI fixture password', 'FoodSystem public UI fixture password')) {
+            foreach ($line in @('CRIAR ADMINISTRADOR', 'fixture.admin', 'Public Fixture Administrator', 'RhemAliceFood public UI fixture password', 'RhemAliceFood public UI fixture password')) {
                 $bootstrap.StandardInput.WriteLine($line)
             }
             $bootstrap.StandardInput.Close()
@@ -333,13 +333,13 @@ try {
             if ($bootstrap.ExitCode -ne 0) { throw $bootstrap.StandardError.ReadToEnd() }
         } finally { $bootstrap.Dispose() }
     }
-    $server = Start-FixtureProcess 'FoodSystem.Server' $true
+    $server = Start-FixtureProcess 'RhemAliceFood.Server' $true
     for ($attempt = 0; $attempt -lt 50; $attempt++) {
         try { [void](Invoke-RestMethod "http://127.0.0.1:$port/health" -UseBasicParsing); break } catch { Start-Sleep -Milliseconds 100 }
     }
     if (!$Security) {
         # Sem administrador configurado: só a tela de acesso pode ser validada.
-        $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
+        $desktop = Start-FixtureProcess 'RhemAliceFood.Desktop' $false
         Wait-Window 'TLoginForm'
         Resize-Window 1000 760
         Start-Sleep -Milliseconds 800
@@ -348,7 +348,7 @@ try {
         return
     }
     Seed-Data
-    $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
+    $desktop = Start-FixtureProcess 'RhemAliceFood.Desktop' $false
     Sign-In
     Resize-Window 1366 768
     # Com VCL Style o texto do rodapé é desenhado pelo estilo; o contexto carregado é
@@ -430,7 +430,7 @@ try {
     # Reabertura: tema restaurado, token NÃO persistido (pede login de novo).
     [void][DesktopProbe]::SendMessage($script:window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
     if (!$desktop.WaitForExit(7000)) { throw 'Desktop não encerrou.' }
-    $desktop.Dispose(); $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
+    $desktop.Dispose(); $desktop = Start-FixtureProcess 'RhemAliceFood.Desktop' $false
     Wait-Window 'TLoginForm'
     $files = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'desktop') -File)
     if ($files.Count -ne 1 -or $files[0].Name -ne 'theme.txt') { throw 'Arquivo inesperado na preferencia desktop.' }
@@ -466,6 +466,6 @@ try {
     }
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
     if (!$fixtureRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or
-        [IO.Path]::GetFileName($fixtureRoot) -notlike 'FoodSystem.Desktop.Smoke.*') { throw 'Diretorio de fixture inseguro.' }
+        [IO.Path]::GetFileName($fixtureRoot) -notlike 'RhemAliceFood.Desktop.Smoke.*') { throw 'Diretorio de fixture inseguro.' }
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }

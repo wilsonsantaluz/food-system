@@ -21,19 +21,19 @@ if errorlevel 1 exit /b 1
 if not exist "%OUTPUT_DIR%\dcu" mkdir "%OUTPUT_DIR%\dcu"
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Server.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.AdminTool.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi\desktop"
-"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\FoodSystem.Desktop.res" FoodSystem.Desktop.rc
+"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\RhemAliceFood.Desktop.res" RhemAliceFood.Desktop.rc
 if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -R"%OUTPUT_DIR%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Desktop.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -R"%OUTPUT_DIR%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
@@ -48,13 +48,13 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
 )
 
 pushd "%PROJECT_ROOT%\tests\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%PROJECT_ROOT%\src\delphi\domain" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Tests.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%PROJECT_ROOT%\src\delphi\domain" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Desktop.TestRunner.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.HttpProbe.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.CryptoProbe.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.CryptoProbe.dpr
 if errorlevel 1 goto :compileFailed
 popd
 

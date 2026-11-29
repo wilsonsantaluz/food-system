@@ -1,6 +1,6 @@
 @echo off
 rem Regenera os icones do administrativo VCL a partir de scripts\icons.py:
-rem SVG (fonte versionada) -> PNG 24/48 px via Skia do Delphi -> FoodSystem.Desktop.Icons.dfm.
+rem SVG (fonte versionada) -> PNG 24/48 px via Skia do Delphi -> RhemAliceFood.Desktop.Icons.dfm.
 setlocal
 if not defined DELPHI_ROOT set "DELPHI_ROOT=C:\Program Files (x86)\Embarcadero\Studio\37.0"
 set "OUT=%~dp0..\build\icons"

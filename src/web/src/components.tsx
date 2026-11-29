@@ -8,7 +8,7 @@ export function AppShell({ sidebar, topbar, children }: {
     {sidebar}<div>{topbar}<main id="content">{children}</main></div></div>;
 }
 export function Sidebar() {
-  return <aside className="sidebar"><strong className="brand">Food System</strong>
+  return <aside className="sidebar"><strong className="brand">RhemAlice-Food</strong>
     <small>Laboratório de interface</small><nav aria-label="Demonstração">
       <a href="#overview">Visão geral</a><a href="#tables">Mesas e produtos</a>
       <a href="#components">Componentes</a></nav><p>Protótipo local<br />Sem operações comerciais</p></aside>;
@@ -17,7 +17,7 @@ export function Topbar({ children }: { children: ReactNode }) {
   return <header className="topbar"><span>Fundação · Fase 2</span>{children}</header>;
 }
 export function PageHeader({ children }: { children: ReactNode }) {
-  return <header><small>Demonstração visual</small><h1>Food System</h1><p>{children}</p></header>;
+  return <header><small>Demonstração visual</small><h1>RhemAlice-Food</h1><p>{children}</p></header>;
 }
 export type Status = "neutral" | "success" | "warning" | "danger";
 export function StatusBadge({ status, children }: { status: Status; children: ReactNode }) {

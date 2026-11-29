@@ -11,7 +11,7 @@ _spec.loader.exec_module(security)
 
 
 def sample(env, confirmation="CARREGAR EXEMPLO"):
-    return subprocess.run([str(security.BIN / "FoodSystem.AdminTool.exe"), "sample"], input=confirmation + "\n",
+    return subprocess.run([str(security.BIN / "RhemAliceFood.AdminTool.exe"), "sample"], input=confirmation + "\n",
                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30)
 
 
@@ -22,7 +22,7 @@ class SampleDataTests(unittest.TestCase):
     sign_in = security.SecurityApiTests.sign_in
 
     def db(self):
-        return sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")
+        return sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
 
     def test_sample_is_explicit_repeatable_and_isolated(self):
         self.assertNotEqual(0, sample(self.env, "sim").returncode)  # confirmação obrigatória

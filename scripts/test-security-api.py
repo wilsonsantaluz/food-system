@@ -16,7 +16,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "build/delphi"
-PUBLIC_PASSWORD = "FoodSystem public integration fixture 2026!"
+PUBLIC_PASSWORD = "RhemAliceFood public integration fixture 2026!"
 LOGIN = "fixture.admin"
 
 
@@ -27,7 +27,7 @@ def tool(environment, mode="bootstrap", confirmation=None, password=PUBLIC_PASSW
     if mode == "bootstrap":
         lines.append("Public Fixture Administrator")
     lines += [password, password]
-    return subprocess.run([str(BIN / "FoodSystem.AdminTool.exe"), mode],
+    return subprocess.run([str(BIN / "RhemAliceFood.AdminTool.exe"), mode],
                           input="\n".join(lines) + "\n", capture_output=True,
                           text=True, encoding="utf-8", errors="replace",
                           env=environment, timeout=15)
@@ -36,20 +36,20 @@ def tool(environment, mode="bootstrap", confirmation=None, password=PUBLIC_PASSW
 class SecurityApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory(prefix="FoodSystem.Security.Api.")
+        cls.directory = tempfile.TemporaryDirectory(prefix="RhemAliceFood.Security.Api.")
         cls.env = os.environ.copy()
-        cls.env["FOOD_SYSTEM_DATA_DIR"] = cls.directory.name
+        cls.env["RHEMALICE_FOOD_DATA_DIR"] = cls.directory.name
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             cls.port = listener.getsockname()[1]
-        cls.env["FOOD_SYSTEM_API_PORT"] = str(cls.port)
+        cls.env["RHEMALICE_FOOD_API_PORT"] = str(cls.port)
         cls.url = f"http://127.0.0.1:{cls.port}"
         cls.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         initialized = tool(cls.env)
         if initialized.returncode:
             cls.directory.cleanup()
             raise RuntimeError("Fixture bootstrap failed: " + initialized.stderr)
-        cls.process = subprocess.Popen([str(BIN / "FoodSystem.Server.exe")],
+        cls.process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")],
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                        errors="replace", env=cls.env)
@@ -125,7 +125,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual(LOGIN, body["login"])
         self.assertEqual({"id", "login", "display_name"}, set(body))
-        with closing(sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")) as database:
+        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
             row = database.execute("SELECT token_hash FROM sessions WHERE token_hash=?",
                                    [hashlib.sha256(token.encode("ascii")).hexdigest()]).fetchone()
             self.assertIsNotNone(row)
@@ -169,7 +169,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(1, repeated.returncode)
         self.assertNotIn(PUBLIC_PASSWORD, repeated.stdout + repeated.stderr)
         self.assertIn("bootstrap_already_consumed", repeated.stderr)
-        with closing(sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")) as database:
+        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
             self.assertEqual(1, database.execute("SELECT count(*) FROM users").fetchone()[0])
 
     def test_recovery_requires_confirmation_and_revokes_sessions(self):
@@ -181,7 +181,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(0, recovered.returncode)
         self.assertEqual(401, self.request("GET", "/v1/sessions/current", token=token)[0])
         self.sign_in()
-        with closing(sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")) as database:
+        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
             recovery = database.execute("SELECT actor_id,resource_id FROM audit_events WHERE action='security.local_recovery' AND outcome='success'").fetchone()
             self.assertIsNone(recovery[0])  # no fabricated authenticated actor at the console
             self.assertIsNotNone(recovery[1])
@@ -193,7 +193,7 @@ class SecurityApiTests(unittest.TestCase):
     def test_two_bootstrap_processes_have_only_one_winner(self):
         race = Path(self.directory.name) / "race"
         environment = self.env.copy()
-        environment["FOOD_SYSTEM_DATA_DIR"] = str(race)
+        environment["RHEMALICE_FOOD_DATA_DIR"] = str(race)
         # A rejected confirmation must not initialize an administrator.
         confirmation_failure = tool(environment, confirmation="NOT CONFIRMED")
         self.assertEqual(1, confirmation_failure.returncode)
@@ -201,7 +201,7 @@ class SecurityApiTests(unittest.TestCase):
             results = list(executor.map(lambda _: tool(environment), range(2)))
         self.assertEqual([0, 1], sorted(result.returncode for result in results))
         self.assertIn("bootstrap_already_consumed", next(r.stderr for r in results if r.returncode != 0))
-        with closing(sqlite3.connect(race / "food-system.sqlite3")) as database:
+        with closing(sqlite3.connect(race / "rhemalice-food.sqlite3")) as database:
             self.assertEqual(1, database.execute("SELECT count(*) FROM users").fetchone()[0])
             self.assertEqual(1, database.execute("SELECT count(*) FROM bootstrap_state").fetchone()[0])
 

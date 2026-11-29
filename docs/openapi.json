@@ -1,13 +1,13 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Food System — contratos iniciais da Etapa 3",
+    "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
     "version": "0.3.1-auth",
     "description": "Health, login desktop, consulta da propria sessao e logout implementados. Organizacao permanece planned e sem rotas publicadas. Bootstrap/recuperacao sao console local. BrowserSession ainda nao habilitada."
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8080",
+      "url": "http://127.0.0.1:8090",
       "description": "Loopback; porta configurável. BrowserSession somente em integração same-origin controlada; produção requer HTTPS e CSRF."
     }
   ],

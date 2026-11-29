@@ -1,0 +1,406 @@
+﻿unit RhemAliceFood.Infrastructure.Access;
+
+// Persistência FireDAC/SQLite de usuários, perfis, permissões e vínculos (3.1).
+// SQL parametrizado; hash de senha nunca sai deste repositório nem vai para auditoria.
+
+interface
+
+uses
+  FireDAC.Comp.Client, RhemAliceFood.Application.Security, RhemAliceFood.Application.Records,
+  RhemAliceFood.Application.Access, RhemAliceFood.Infrastructure.Database;
+
+type
+  TAccessRepository = class(TInterfacedObject, IAccessRepository)
+  private
+    FConnection: TFDConnection;
+    function Open(const ASql: string; const AParams: array of Variant): TFDQuery;
+    procedure Execute(const ASql: string; const AParams: array of Variant);
+    function ReadUser(const AQuery: TFDQuery): TUserView;
+  public
+    constructor Create(const AConnection: TFDConnection);
+    function ListUsers(const ASearch: string; const AActive, APage, APageSize: Integer): TUserPage;
+    function FindUser(const AId: string; out AUser: TUserView): Boolean;
+    procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
+    function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
+    procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
+    procedure RevokeSessions(const AUserId: string; const ANow: Int64);
+    function ListPermissions: TArray<TPermissionView>;
+    function ListRoles(const ACompanyId: string): TArray<TRoleView>;
+    function FindRole(const AId: string; out ARole: TRoleView): Boolean;
+    procedure InsertRole(const ARole: TRoleView);
+    function UpdateRole(const ARole: TRoleView; const AExpectedVersion: Integer): Boolean;
+    procedure ReplaceRolePermissions(const ARoleId: string; const APermissions: TArray<string>);
+    function ListBindings(const AUserId: string): TArray<TBindingView>;
+    function FindBinding(const AId: string; out ABinding: TBindingView): Boolean;
+    procedure InsertBinding(const ABinding: TBindingView);
+    procedure DeleteBinding(const AId: string);
+    function InitialRoleId: string;
+    function CountInitialRoleBindings: Integer;
+    function EstablishmentCompany(const AEstablishmentId: string; out ACompanyId: string): Boolean;
+    function CompanyExists(const ACompanyId: string): Boolean;
+    function Contexts(const AUserId: string): TUserContexts;
+    procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
+  end;
+
+  TAccessServiceFactory = class(TInterfacedObject, IAccessServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory);
+    function CreateAccessService: TAccessService;
+  end;
+
+implementation
+
+uses
+  System.SysUtils, System.Variants, FireDAC.Stan.Param, FireDAC.Stan.Error,
+  RhemAliceFood.Application.Persistence, RhemAliceFood.Infrastructure.Identity,
+  RhemAliceFood.Infrastructure.Records;
+
+const
+  ActiveBinding = 'role_bindings b JOIN roles r ON r.id=b.role_id AND r.active=1';
+
+constructor TAccessRepository.Create(const AConnection: TFDConnection);
+begin
+  inherited Create;
+  FConnection := AConnection;
+end;
+
+function TAccessRepository.Open(const ASql: string; const AParams: array of Variant): TFDQuery;
+begin
+  if not FConnection.InTransaction then raise EInvalidOpException.Create('access_requires_transaction');
+  Result := TFDQuery.Create(nil);
+  try
+    Result.Connection := FConnection;
+    Result.Open(ASql, AParams);
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+procedure TAccessRepository.Execute(const ASql: string; const AParams: array of Variant);
+begin
+  if not FConnection.InTransaction then raise EInvalidOpException.Create('access_requires_transaction');
+  try
+    FConnection.ExecSQL(ASql, AParams);
+  except
+    on E: EFDDBEngineException do
+    begin
+      case E.Kind of
+        ekUKViolated: raise ERecordDuplicate.Create('duplicate_record');
+        ekFKViolated: raise ESecurityValidation.Create('invalid_reference');
+      end;
+      raise;
+    end;
+  end;
+end;
+
+function TAccessRepository.ReadUser(const AQuery: TFDQuery): TUserView;
+begin
+  Result.Id := AQuery.FieldByName('id').AsString;
+  Result.Login := AQuery.FieldByName('login').AsString;
+  Result.DisplayName := AQuery.FieldByName('display_name').AsString;
+  Result.Active := AQuery.FieldByName('active').AsInteger = 1;
+  Result.Version := AQuery.FieldByName('version').AsInteger;
+end;
+
+function TAccessRepository.ListUsers(const ASearch: string; const AActive, APage, APageSize: Integer): TUserPage;
+const Where = ' FROM users WHERE (:active=-1 OR active=:active) AND (:q='''' OR ' +
+  'instr(lower(login),lower(:q))>0 OR instr(lower(display_name),lower(:q))>0)';
+var Q: TFDQuery; Count: Integer;
+begin
+  Q := Open('SELECT count(*) AS total' + Where, [AActive, ASearch]);
+  try Result.Total := Q.FieldByName('total').AsLargeInt; finally Q.Free; end;
+  Result.Page := APage; Result.PageSize := APageSize;
+  Q := Open('SELECT id,login,display_name,active,version' + Where + ' ORDER BY login LIMIT :size OFFSET :offset',
+    [AActive, ASearch, APageSize, (APage - 1) * APageSize]);
+  try
+    Count := 0; SetLength(Result.Items, APageSize);
+    while not Q.Eof do begin Result.Items[Count] := ReadUser(Q); Inc(Count); Q.Next; end;
+    SetLength(Result.Items, Count);
+  finally Q.Free; end;
+end;
+
+function TAccessRepository.FindUser(const AId: string; out AUser: TUserView): Boolean;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT id,login,display_name,active,version FROM users WHERE id=:id', [AId]);
+  try
+    Result := not Q.Eof;
+    if Result then AUser := ReadUser(Q);
+  finally Q.Free; end;
+end;
+
+procedure TAccessRepository.InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
+begin
+  Execute('INSERT INTO users(id,login,display_name,password_hash,active,version,created_at,updated_at) ' +
+    'VALUES (:id,:login,:name,:hash,1,1,:now,:now2)', [AUser.Id, AUser.Login, AUser.DisplayName, AHash, ANow, ANow]);
+end;
+
+function TAccessRepository.UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
+begin
+  if not FConnection.InTransaction then raise EInvalidOpException.Create('access_requires_transaction');
+  Result := FConnection.ExecSQL('UPDATE users SET display_name=:name,active=:active,version=version+1,updated_at=:now ' +
+    'WHERE id=:id AND version=:expected', [AUser.DisplayName, Ord(AUser.Active), ANow, AUser.Id, AExpectedVersion]) = 1;
+end;
+
+procedure TAccessRepository.ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
+begin
+  Execute('UPDATE users SET password_hash=:hash,version=version+1,updated_at=:now WHERE id=:id', [AHash, ANow, AUserId]);
+end;
+
+procedure TAccessRepository.RevokeSessions(const AUserId: string; const ANow: Int64);
+begin
+  Execute('UPDATE sessions SET revoked_at=:now WHERE user_id=:user AND revoked_at IS NULL', [ANow, AUserId]);
+end;
+
+function TAccessRepository.ListPermissions: TArray<TPermissionView>;
+var Q: TFDQuery; Count: Integer;
+begin
+  Q := Open('SELECT code,scope_kind FROM permissions ORDER BY code', []);
+  try
+    Count := 0; Result := nil;
+    while not Q.Eof do
+    begin
+      SetLength(Result, Count + 1);
+      Result[Count].Code := Q.FieldByName('code').AsString;
+      Result[Count].ScopeKind := Q.FieldByName('scope_kind').AsString;
+      Inc(Count); Q.Next;
+    end;
+  finally Q.Free; end;
+end;
+
+function ReadRoles(const AQuery: TFDQuery; const AInitialRoleId: string): TArray<TRoleView>;
+var Count: Integer; Codes: string;
+begin
+  Count := 0; Result := nil;
+  while not AQuery.Eof do
+  begin
+    SetLength(Result, Count + 1);
+    Result[Count].Id := AQuery.FieldByName('id').AsString;
+    Result[Count].Name := AQuery.FieldByName('name').AsString;
+    Result[Count].ScopeKind := AQuery.FieldByName('scope_kind').AsString;
+    Result[Count].CompanyId := AQuery.FieldByName('company_id').AsString;
+    Result[Count].Active := AQuery.FieldByName('active').AsInteger = 1;
+    Result[Count].Version := AQuery.FieldByName('version').AsInteger;
+    Result[Count].Protected_ := Result[Count].Id = AInitialRoleId;
+    Codes := AQuery.FieldByName('codes').AsString;
+    if Codes = '' then Result[Count].Permissions := nil
+    else Result[Count].Permissions := Codes.Split([',']);
+    Inc(Count); AQuery.Next;
+  end;
+end;
+
+const
+  RoleSelect = 'SELECT r.id,r.name,r.scope_kind,coalesce(r.company_id,'''') AS company_id,r.active,r.version,' +
+    'coalesce((SELECT group_concat(code) FROM (SELECT rp.permission_code AS code FROM role_permissions rp ' +
+    'WHERE rp.role_id=r.id ORDER BY rp.permission_code)),'''') AS codes FROM roles r';
+
+function TAccessRepository.ListRoles(const ACompanyId: string): TArray<TRoleView>;
+var Q: TFDQuery;
+begin
+  Q := Open(RoleSelect + ' WHERE (:company='''' OR r.company_id=:company) ORDER BY r.scope_kind, r.name', [ACompanyId]);
+  try Result := ReadRoles(Q, InitialRoleId); finally Q.Free; end;
+end;
+
+function TAccessRepository.FindRole(const AId: string; out ARole: TRoleView): Boolean;
+var Q: TFDQuery; Roles: TArray<TRoleView>;
+begin
+  Q := Open(RoleSelect + ' WHERE r.id=:id', [AId]);
+  try Roles := ReadRoles(Q, InitialRoleId); finally Q.Free; end;
+  Result := Length(Roles) = 1;
+  if Result then ARole := Roles[0];
+end;
+
+procedure TAccessRepository.InsertRole(const ARole: TRoleView);
+begin
+  Execute('INSERT INTO roles(id,name,scope_kind,company_id,active,version) VALUES (:id,:name,:scope,NULLIF(:company,''''),1,1)',
+    [ARole.Id, ARole.Name, ARole.ScopeKind, ARole.CompanyId]);
+end;
+
+function TAccessRepository.UpdateRole(const ARole: TRoleView; const AExpectedVersion: Integer): Boolean;
+begin
+  if not FConnection.InTransaction then raise EInvalidOpException.Create('access_requires_transaction');
+  try
+    Result := FConnection.ExecSQL('UPDATE roles SET name=:name,active=:active,version=version+1 ' +
+      'WHERE id=:id AND version=:expected', [ARole.Name, Ord(ARole.Active), ARole.Id, AExpectedVersion]) = 1;
+  except
+    on E: EFDDBEngineException do
+    begin
+      if E.Kind = ekUKViolated then raise ERecordDuplicate.Create('duplicate_record');
+      raise;
+    end;
+  end;
+end;
+
+procedure TAccessRepository.ReplaceRolePermissions(const ARoleId: string; const APermissions: TArray<string>);
+var Code: string;
+begin
+  Execute('DELETE FROM role_permissions WHERE role_id=:role', [ARoleId]);
+  for Code in APermissions do
+    Execute('INSERT INTO role_permissions(role_id,permission_code) VALUES (:role,:code)', [ARoleId, Code]);
+end;
+
+const
+  BindingSelect = 'SELECT b.id,b.user_id,b.role_id,r.name AS role_name,b.scope_kind,' +
+    'coalesce(b.company_id,'''') AS company_id,coalesce(b.establishment_id,'''') AS establishment_id ' +
+    'FROM role_bindings b JOIN roles r ON r.id=b.role_id';
+
+function ReadBindings(const AQuery: TFDQuery): TArray<TBindingView>;
+var Count: Integer;
+begin
+  Count := 0; Result := nil;
+  while not AQuery.Eof do
+  begin
+    SetLength(Result, Count + 1);
+    Result[Count].Id := AQuery.FieldByName('id').AsString;
+    Result[Count].UserId := AQuery.FieldByName('user_id').AsString;
+    Result[Count].RoleId := AQuery.FieldByName('role_id').AsString;
+    Result[Count].RoleName := AQuery.FieldByName('role_name').AsString;
+    Result[Count].ScopeKind := AQuery.FieldByName('scope_kind').AsString;
+    Result[Count].CompanyId := AQuery.FieldByName('company_id').AsString;
+    Result[Count].EstablishmentId := AQuery.FieldByName('establishment_id').AsString;
+    Inc(Count); AQuery.Next;
+  end;
+end;
+
+function TAccessRepository.ListBindings(const AUserId: string): TArray<TBindingView>;
+var Q: TFDQuery;
+begin
+  Q := Open(BindingSelect + ' WHERE b.user_id=:user ORDER BY b.scope_kind, r.name', [AUserId]);
+  try Result := ReadBindings(Q); finally Q.Free; end;
+end;
+
+function TAccessRepository.FindBinding(const AId: string; out ABinding: TBindingView): Boolean;
+var Q: TFDQuery; Items: TArray<TBindingView>;
+begin
+  Q := Open(BindingSelect + ' WHERE b.id=:id', [AId]);
+  try Items := ReadBindings(Q); finally Q.Free; end;
+  Result := Length(Items) = 1;
+  if Result then ABinding := Items[0];
+end;
+
+procedure TAccessRepository.InsertBinding(const ABinding: TBindingView);
+begin
+  Execute('INSERT INTO role_bindings(id,user_id,role_id,scope_kind,company_id,establishment_id) ' +
+    'VALUES (:id,:user,:role,:scope,NULLIF(:company,''''),NULLIF(:establishment,''''))',
+    [ABinding.Id, ABinding.UserId, ABinding.RoleId, ABinding.ScopeKind, ABinding.CompanyId, ABinding.EstablishmentId]);
+end;
+
+procedure TAccessRepository.DeleteBinding(const AId: string);
+begin
+  Execute('DELETE FROM role_bindings WHERE id=:id', [AId]);
+end;
+
+function TAccessRepository.InitialRoleId: string;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT installation_role_id FROM bootstrap_state WHERE id=1', []);
+  try
+    if Q.Eof then Result := '' else Result := Q.Fields[0].AsString;
+  finally Q.Free; end;
+end;
+
+function TAccessRepository.CountInitialRoleBindings: Integer;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT count(*) FROM role_bindings b JOIN bootstrap_state s ON s.installation_role_id=b.role_id ' +
+    'JOIN users u ON u.id=b.user_id AND u.active=1', []);
+  try Result := Q.Fields[0].AsInteger; finally Q.Free; end;
+end;
+
+function TAccessRepository.EstablishmentCompany(const AEstablishmentId: string; out ACompanyId: string): Boolean;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT company_id FROM establishments WHERE id=:id', [AEstablishmentId]);
+  try
+    Result := not Q.Eof;
+    if Result then ACompanyId := Q.Fields[0].AsString;
+  finally Q.Free; end;
+end;
+
+function TAccessRepository.CompanyExists(const ACompanyId: string): Boolean;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT 1 FROM companies WHERE id=:id', [ACompanyId]);
+  try Result := not Q.Eof; finally Q.Free; end;
+end;
+
+function TAccessRepository.Contexts(const AUserId: string): TUserContexts;
+var Q: TFDQuery; Count, CompanyIndex, E: Integer; Installation: Integer;
+begin
+  Result := Default(TUserContexts);
+  Q := Open('SELECT DISTINCT rp.permission_code FROM ' + ActiveBinding +
+    ' JOIN role_permissions rp ON rp.role_id=r.id WHERE b.user_id=:user ORDER BY 1', [AUserId]);
+  try
+    Count := 0;
+    while not Q.Eof do
+    begin
+      SetLength(Result.Permissions, Count + 1); Result.Permissions[Count] := Q.Fields[0].AsString;
+      Inc(Count); Q.Next;
+    end;
+  finally Q.Free; end;
+  Q := Open('SELECT count(*) FROM ' + ActiveBinding + ' WHERE b.user_id=:user AND b.scope_kind=''installation''', [AUserId]);
+  try Installation := Ord(Q.Fields[0].AsInteger > 0); finally Q.Free; end;
+  Result.Installation := Installation = 1;
+  // Empresas/filiais ativas alcançadas pelos vínculos (instalação alcança todas).
+  Q := Open('SELECT c.id AS cid, c.name AS cname, coalesce(e.id,'''') AS eid, coalesce(e.name,'''') AS ename ' +
+    'FROM companies c LEFT JOIN establishments e ON e.company_id=c.id AND e.active=1 AND (:inst=1 OR ' +
+    'EXISTS(SELECT 1 FROM ' + ActiveBinding + ' WHERE b.user_id=:user AND b.scope_kind=''company'' AND b.company_id=c.id) OR ' +
+    'EXISTS(SELECT 1 FROM ' + ActiveBinding + ' WHERE b.user_id=:user AND b.scope_kind=''establishment'' AND b.establishment_id=e.id)) ' +
+    'WHERE c.active=1 AND (:inst=1 OR EXISTS(SELECT 1 FROM ' + ActiveBinding + ' WHERE b.user_id=:user AND b.company_id=c.id)) ' +
+    'ORDER BY c.name, c.id, e.name, e.id', [Installation, AUserId]);
+  try
+    CompanyIndex := -1;
+    while not Q.Eof do
+    begin
+      if (CompanyIndex < 0) or (Result.Companies[CompanyIndex].Id <> Q.FieldByName('cid').AsString) then
+      begin
+        Inc(CompanyIndex); SetLength(Result.Companies, CompanyIndex + 1);
+        Result.Companies[CompanyIndex].Id := Q.FieldByName('cid').AsString;
+        Result.Companies[CompanyIndex].Name := Q.FieldByName('cname').AsString;
+      end;
+      if Q.FieldByName('eid').AsString <> '' then
+      begin
+        E := Length(Result.Companies[CompanyIndex].Establishments);
+        SetLength(Result.Companies[CompanyIndex].Establishments, E + 1);
+        Result.Companies[CompanyIndex].Establishments[E].Id := Q.FieldByName('eid').AsString;
+        Result.Companies[CompanyIndex].Establishments[E].Name := Q.FieldByName('ename').AsString;
+      end;
+      Q.Next;
+    end;
+  finally Q.Free; end;
+end;
+
+procedure TAccessRepository.Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
+begin
+  FConnection.ExecSQL('INSERT INTO audit_events(actor_id,action,outcome,request_id,origin,occurred_at,resource_id) ' +
+    'VALUES (:actor,:action,''success'',:request,:origin,:now,:resource)',
+    [AContext.Identity.UserId, AAction, AContext.RequestId, AContext.Origin, AContext.At, AResourceId]);
+end;
+
+constructor TAccessServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory);
+begin
+  inherited Create;
+  FConfig := AConfig; FSecurity := ASecurity;
+end;
+
+function TAccessServiceFactory.CreateAccessService: TAccessService;
+var Security: TSecurityService; Database: TSqliteUnitOfWork; Work: IUnitOfWork; Policy: TSessionPolicy;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TSqliteUnitOfWork.Create(FConfig); Work := Database;
+    Policy := TSessionPolicy.FromEnvironment;
+    Result := TAccessService.Create(Work, TAccessRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, Policy.IdleSeconds), Security,
+      FSecurity.PasswordHasher, TSystemClock.Create);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
+
+end.

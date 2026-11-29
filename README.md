@@ -1,4 +1,4 @@
-# Food System
+# RhemAlice-Food
 
 Base de um sistema modular de gestao para uma rede de churrascarias. O foco
 da fase 2 e preparar persistencia, infraestrutura HTTP e demonstracao visual,
@@ -22,13 +22,13 @@ sem presumir regras de negocio ainda nao validadas.
 ## Executar a API Delphi
 
 Compile com `scripts\build-delphi.cmd` e execute
-`build\delphi\FoodSystem.Server.exe`. A API escuta somente em `127.0.0.1`,
-porta `8080`, por padrao; ajuste a porta definindo `FOOD_SYSTEM_API_PORT`.
+`build\delphi\RhemAliceFood.Server.exe`. A API escuta somente em `127.0.0.1`,
+porta `8090`, por padrao; ajuste a porta definindo `RHEMALICE_FOOD_API_PORT`.
 Pressione Enter no console para encerrar. A rota inicial e `GET /health`.
 
 Antes de abrir a porta, o servidor cria o banco e valida o historico de migracoes.
-O padrao e `%LOCALAPPDATA%\FoodSystem\food-system.sqlite3`; use
-`$env:FOOD_SYSTEM_DATA_DIR = 'C:\Dados\FoodSystem'` para mudar o diretorio.
+O padrao e `%LOCALAPPDATA%\RhemAliceFood\rhemalice-food.sqlite3`; use
+`$env:RHEMALICE_FOOD_DATA_DIR = 'C:\Dados\RhemAliceFood'` para mudar o diretorio.
 O caminho deve ser absoluto e gravavel pelo usuario do processo. Falha na
 configuracao, conexao ou migracao encerra a inicializacao com codigo 1.
 O banco possui somente `schema_migrations`, sem tabelas comerciais aprovadas.
@@ -56,17 +56,17 @@ As capturas e o relatorio ficam em `build/evidence`, fora do versionamento.
 
 ```powershell
 scripts\build-delphi.cmd
-build\delphi\FoodSystem.AdminTool.exe bootstrap   # uma vez: cria o primeiro administrador
-build\delphi\FoodSystem.AdminTool.exe sample      # opcional: dados FICTICIOS de exemplo
-build\delphi\FoodSystem.Server.exe                # API local (porta FOOD_SYSTEM_API_PORT, padrao 8080)
-build\delphi\FoodSystem.Desktop.exe               # tela de acesso -> dashboard
+build\delphi\RhemAliceFood.AdminTool.exe bootstrap   # uma vez: cria o primeiro administrador
+build\delphi\RhemAliceFood.AdminTool.exe sample      # opcional: dados FICTICIOS de exemplo
+build\delphi\RhemAliceFood.Server.exe                # API local (porta RHEMALICE_FOOD_API_PORT, padrao 8090)
+build\delphi\RhemAliceFood.Desktop.exe               # tela de acesso -> dashboard
 ```
 
-O projeto-fonte e `src/delphi/FoodSystem.Desktop.dpr`. Todas as telas sao formularios
+O projeto-fonte e `src/delphi/RhemAliceFood.Desktop.dpr`. Todas as telas sao formularios
 ou frames com `.dfm` (abra no designer); os frames ficam embutidos em `PanelHost` do
-formulario principal. Os icones ficam em `FoodSystem.Desktop.Icons.dfm`
+formulario principal. Os icones ficam em `RhemAliceFood.Desktop.Icons.dfm`
 (`scripts\generate-icons.cmd` regenera a partir de `scripts\icons.py`).
-O script de build compila o manifesto em `build/delphi/FoodSystem.Desktop.res`;
+O script de build compila o manifesto em `build/delphi/RhemAliceFood.Desktop.res`;
 na IDE, preserve esse diretorio no caminho de recursos.
 
 O comando `sample` carrega um restaurante de exemplo (empresa, 2 filiais, catalogo,
@@ -75,12 +75,12 @@ historico proprio (`sample_migrations`). Repetir nao duplica. Nao cria usuarios.
 
 Estilos: Glow (padrao), Windows Modern e Windows Modern Dark sao copiados do Redist do
 Delphi para `build/delphi/styles`. O botao de tema alterna claro/escuro; o combo aplica
-qualquer estilo instalado. A preferencia fica em `%LOCALAPPDATA%\FoodSystem\Desktop	heme.txt`.
+qualquer estilo instalado. A preferencia fica em `%LOCALAPPDATA%\RhemAliceFood\Desktop	heme.txt`.
 
 ### Primeiro acesso da Etapa 3
 
 Prepare a biblioteca nativa e compile. No mesmo ambiente/caminho de dados do
-servidor, execute `build\delphi\FoodSystem.AdminTool.exe bootstrap` e siga os
+servidor, execute `build\delphi\RhemAliceFood.AdminTool.exe bootstrap` e siga os
 prompts locais para confirmar, informar login/nome e repetir uma senha propria.
 Nao ha credencial padrao. Senhas novas tem minimo de 15 caracteres e maximo de
 1024 bytes UTF-8; nunca passe senha por argumento de comando.
@@ -91,13 +91,13 @@ fechar o desktop o descarta, mas nao garante revogacao no servidor em um
 encerramento abrupto. Logout offline informa que a revogacao nao foi confirmada.
 Dashboard/listagem/formulario de exemplo continuam demonstrativos.
 
-Recuperacao emergencial da conta inicial: `build\delphi\FoodSystem.AdminTool.exe recover`.
+Recuperacao emergencial da conta inicial: `build\delphi\RhemAliceFood.AdminTool.exe recover`.
 Exige permissao Windows sobre o banco e confirmacao local explicita; redefine
 a senha, reativa a conta inicial e revoga suas sessoes. Nao e uma rota publica
 nem substitui a gestao de usuarios/perfis que sera entregue na proxima fatia.
 
-Sessoes: 8h absolutas e 30min ociosas. `FOOD_SYSTEM_SESSION_ABSOLUTE_SECONDS` e
-`FOOD_SYSTEM_SESSION_IDLE_SECONDS` permitem reduzir esses limites (minimo 60s,
+Sessoes: 8h absolutas e 30min ociosas. `RHEMALICE_FOOD_SESSION_ABSOLUTE_SECONDS` e
+`RHEMALICE_FOOD_SESSION_IDLE_SECONDS` permitem reduzir esses limites (minimo 60s,
 ociosidade menor ou igual ao absoluto), sem exceder os valores aprovados.
 Cinco falhas por identidade/origem em 15min geram espera de 15min. Nenhuma
 integracao browser ou acesso externo foi habilitado nesta fatia.
@@ -137,4 +137,4 @@ A Etapa 3 adiciona testes Argon2id. Prepare a libsodium uma vez antes da suite:
 o script usa Git e MSBuild/VC v143 ja instalado, verifica o commit oficial fixado
 e compila a DLL Win32 em `build/delphi`, com licenca e manifesto de build.
 Nao baixa bibliotecas em runtime. Veja [dependencias nativas](dependencies/THIRD-PARTY.md).
-`build/delphi/FoodSystem.CryptoProbe.exe` mede o custo local sem imprimir segredos.
+`build/delphi/RhemAliceFood.CryptoProbe.exe` mede o custo local sem imprimir segredos.

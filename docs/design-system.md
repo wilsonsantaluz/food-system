@@ -23,7 +23,7 @@ Nao foram aprovados identidade visual, paleta, marcas ou componentes de UI.
 ## Implementacao provisoria da fase 2
 
 `src/web/src/styles.css` centraliza cores semanticas, espacamento e raio.
-O atributo `data-theme` na raiz alterna light/dark; `food-system.theme` no
+O atributo `data-theme` na raiz alterna light/dark; `rhemalice-food.theme` no
 localStorage preserva a escolha. Ausencia ou valor invalido usa light. Falhas
 de leitura/escrita sao informadas na tela e nao impedem aplicar o tema.
 
@@ -82,7 +82,7 @@ Todas as telas sao desenhadas no designer do Delphi (`.pas` + `.dfm`) e usam
 somente controles VCL padrao, coloridos pelo VCL Style ativo. Os componentes
 pintados a mao e a `TUiPalette` da Etapa 2.1 foram removidos.
 
-- `TMainForm` (`FoodSystem.Desktop.Main`): cabecalho, menu lateral com `TButton`
+- `TMainForm` (`RhemAliceFood.Desktop.Main`): cabecalho, menu lateral com `TButton`
   (indice no `Tag`, nome no `Hint`), seletor de estilo, barra de status e
   `PanelHost`, onde as telas sao exibidas.
 - Cada tela e um `TFrame` com `.dfm` proprio: `TDashboardFrame`, `TListingFrame`,
@@ -96,7 +96,7 @@ de status. Os controles e o conteudo respondem ao redimensionamento; o dashboard
 preserva legibilidade com rolagem vertical. As cores permanecem provisorias.
 
 O usuario alterna no seletor do cabecalho. A preferencia por usuario Windows fica
-em `%LOCALAPPDATA%\FoodSystem\Desktop\theme.txt`. Estilo salvo ausente ou ilegivel
+em `%LOCALAPPDATA%\RhemAliceFood\Desktop\theme.txt`. Estilo salvo ausente ou ilegivel
 aplica o nativo com aviso; falha ao salvar nao gera mensagem de sucesso.
 
 ## Validacao visual executada

@@ -8,7 +8,7 @@ describe("initial application screen", () => {
   it("explains that operational functionality is not available yet", () => {
     const markup = renderToStaticMarkup(<App />);
 
-    expect(markup).toContain("<h1>Food System</h1>");
+    expect(markup).toContain("<h1>RhemAlice-Food</h1>");
     expect(markup).toContain("Nenhum dado operacional foi cadastrado.");
     expect(markup).toContain("Protótipo com dados fictícios");
     expect(markup).toContain("Tema claro");

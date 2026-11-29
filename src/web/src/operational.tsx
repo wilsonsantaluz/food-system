@@ -180,7 +180,7 @@ export function OperationalApp({ api }: { api: Api }) {
   return <div className="ops">
     <a className="skip-link" href="#ops-content">Ir ao conteúdo</a>
     <header className="topbar ops-top">
-      <strong className="brand">Food System</strong>
+      <strong className="brand">RhemAlice-Food</strong>
       {contexts && <label className="inline">Estabelecimento
         <select value={establishmentId} onChange={event => setEstablishmentId(event.target.value)}>
           {options.map(option => <option key={option.unit.id} value={option.unit.id}>

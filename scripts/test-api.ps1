@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$executable = Join-Path $projectRoot 'build/delphi/FoodSystem.Server.exe'
+$executable = Join-Path $projectRoot 'build/delphi/RhemAliceFood.Server.exe'
 if (!(Test-Path -LiteralPath $executable)) { throw 'Compile com scripts\build-delphi.cmd antes deste teste.' }
-$fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('FoodSystem.Api.Tests.' + [guid]::NewGuid())))
+$fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('RhemAliceFood.Api.Tests.' + [guid]::NewGuid())))
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start()
 $port = $listener.LocalEndpoint.Port
@@ -13,8 +13,8 @@ $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
-$start.EnvironmentVariables['FOOD_SYSTEM_API_PORT'] = [string]$port
-$start.EnvironmentVariables['FOOD_SYSTEM_DATA_DIR'] = $fixtureRoot
+$start.EnvironmentVariables['RHEMALICE_FOOD_API_PORT'] = [string]$port
+$start.EnvironmentVariables['RHEMALICE_FOOD_DATA_DIR'] = $fixtureRoot
 $process = [Diagnostics.Process]::new()
 $process.StartInfo = $start
 $client = $null
@@ -51,13 +51,13 @@ try {
     if ([int]$response.StatusCode -ne 405 -or $body.error -ne 'method_not_allowed' -or
         $response.Content.Headers.Allow -notcontains 'GET') { throw 'Contrato de erro 405 invalido.' }
     $response.Dispose()
-    if (!(Test-Path -LiteralPath (Join-Path $fixtureRoot 'food-system.sqlite3'))) { throw 'Banco nao inicializado.' }
-    $probeStart = [Diagnostics.ProcessStartInfo]::new((Join-Path $projectRoot 'build/delphi/FoodSystem.HttpProbe.exe'))
+    if (!(Test-Path -LiteralPath (Join-Path $fixtureRoot 'rhemalice-food.sqlite3'))) { throw 'Banco nao inicializado.' }
+    $probeStart = [Diagnostics.ProcessStartInfo]::new((Join-Path $projectRoot 'build/delphi/RhemAliceFood.HttpProbe.exe'))
     $probeStart.UseShellExecute = $false
     $probeStart.CreateNoWindow = $true
     $probeStart.RedirectStandardOutput = $true
     $probeStart.RedirectStandardError = $true
-    $probeStart.EnvironmentVariables['FOOD_SYSTEM_API_PORT'] = [string]$port
+    $probeStart.EnvironmentVariables['RHEMALICE_FOOD_API_PORT'] = [string]$port
     $probe = [Diagnostics.Process]::Start($probeStart)
     try {
         if (!$probe.WaitForExit(10000)) { $probe.Kill(); throw 'Timeout do cliente Delphi.' }
@@ -75,6 +75,6 @@ try {
     # Verify the absolute target before deleting this test's unique fixture directory.
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
     if (!$fixtureRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or
-        [IO.Path]::GetFileName($fixtureRoot) -notlike 'FoodSystem.Api.Tests.*') { throw 'Diretorio de fixture inseguro.' }
+        [IO.Path]::GetFileName($fixtureRoot) -notlike 'RhemAliceFood.Api.Tests.*') { throw 'Diretorio de fixture inseguro.' }
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
 }

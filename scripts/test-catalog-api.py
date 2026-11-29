@@ -18,7 +18,7 @@ _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file_
 security = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(security)
 
-MEMBER_PASSWORD = "FoodSystem public member fixture 2026!"
+MEMBER_PASSWORD = "RhemAliceFood public member fixture 2026!"
 
 
 def png(width=2, height=3):
@@ -73,7 +73,7 @@ class CatalogApiTests(unittest.TestCase):
 
     @contextmanager
     def database(self):
-        connection = sqlite3.connect(Path(self.directory.name) / "food-system.sqlite3")
+        connection = sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
         try:
             yield connection
             connection.commit()

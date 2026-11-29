@@ -58,7 +58,7 @@ validacao.
 
 ## Cliente desktop na Etapa 2.1
 
-`FoodSystem.Desktop.dpr` depende somente das units Desktop e bibliotecas Delphi
+`RhemAliceFood.Desktop.dpr` depende somente das units Desktop e bibliotecas Delphi
 de interface/HTTP, sem referencias a FireDAC, SQLite ou infraestrutura do servidor.
 O transporte `System.Net.HttpClient` implementa `IHttpTransport` e o contrato
 `IHealthClient` verifica exclusivamente o health do adaptador Indy preservado.

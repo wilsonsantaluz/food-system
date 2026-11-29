@@ -58,8 +58,8 @@ autenticação funcional de dashboard demonstrativo. Validação ampla de DPI,
 
 ## Arquivos
 
-- Application: `FoodSystem.Application.Security.pas` e contrato de transação.
-- Infrastructure: `FoodSystem.Infrastructure.Identity.pas`, Schema, Database e Sodium.
+- Application: `RhemAliceFood.Application.Security.pas` e contrato de transação.
+- Infrastructure: `RhemAliceFood.Infrastructure.Identity.pas`, Schema, Database e Sodium.
 - API/composição: ApiServer, Server.dpr e novo AdminTool.dpr.
 - Desktop: SessionClient, Access, Main, DPR e registro no runner de testes.
 - Testes: Identity.Tests, SessionClient.Tests, Organization.Tests; scripts de

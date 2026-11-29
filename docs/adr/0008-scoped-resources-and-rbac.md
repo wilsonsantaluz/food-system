@@ -13,7 +13,7 @@ Escrever cada um à mão (como o módulo de organização) multiplicaria código
 
 ## Decisão
 
-- **Domínio** (`FoodSystem.Domain.Resources`): cada cadastro é um `TResourceRule`
+- **Domínio** (`RhemAliceFood.Domain.Resources`): cada cadastro é um `TResourceRule`
   com campos tipados (texto, código, inteiro, dinheiro em centavos, booleano,
   referência, instante UTC, escolha), limites, obrigatoriedade, filtros e permissão.
   Validação pura, sem banco nem HTTP. Regras cruzadas (vigência `fim > início`) ficam ali.

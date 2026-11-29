@@ -75,7 +75,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(set(identifiers)), len(identifiers))
 
     def test_server_is_loopback(self):
-        self.assertEqual("http://127.0.0.1:8080", SPEC["servers"][0]["url"])
+        self.assertEqual("http://127.0.0.1:8090", SPEC["servers"][0]["url"])
 
 
 if __name__ == "__main__":

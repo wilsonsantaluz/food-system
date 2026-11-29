@@ -13,7 +13,7 @@ ao SQLite nem implementar módulos comerciais sem contratos aprovados.
 
 ## Decisão
 
-- Criar `FoodSystem.Desktop.dpr`, executável independente do servidor Indy.
+- Criar `RhemAliceFood.Desktop.dpr`, executável independente do servidor Indy.
   O cliente não referencia Domain, FireDAC, SQLite ou a Infrastructure do servidor.
 - Usar um formulário principal e uma única área de páginas em `TFrame`, sem MDI.
   Manter três páginas demonstrativas instanciadas para preservar filtros e entradas
@@ -30,15 +30,15 @@ ao SQLite nem implementar módulos comerciais sem contratos aprovados.
   Estilo salvo ausente ou ilegível faz fallback nativo com aviso na barra de status.
   Estilos inválidos produzem avisos; erro de gravação nunca é apresentado como sucesso.
 - Persistir somente o nome do estilo por usuário em
-  `%LOCALAPPDATA%\FoodSystem\Desktop\theme.txt`. Permitir caminho absoluto por
-  `FOOD_SYSTEM_DESKTOP_DATA_DIR`. Não usar SQLite para preferências do cliente.
+  `%LOCALAPPDATA%\RhemAliceFood\Desktop\theme.txt`. Permitir caminho absoluto por
+  `RHEMALICE_FOOD_DESKTOP_DATA_DIR`. Não usar SQLite para preferências do cliente.
 - Separar a paleta semântica (`TUiPalette`) do mecanismo de estilos. As superfícies,
   tipografia e cores provisórias seguem a linguagem React; controles nativos seguem
   o estilo instalado. Não criar `.vsf` próprio nem reproduzir a identidade de terceiros.
 - Preparar `IHealthClient` e `IHttpTransport` para testar o contrato sem rede.
   Usar `System.Net.HttpClient` do Delphi instalado no transporte real, com conexão
   de 2s, resposta de 3s e redirecionamentos desativados. Conectar apenas ao loopback
-  e à porta configurada em `FOOD_SYSTEM_API_PORT`, igual à do servidor.
+  e à porta configurada em `RHEMALICE_FOOD_API_PORT`, igual à do servidor.
 - Consultar exclusivamente `GET /health`, validando HTTP, JSON, `status` e request ID.
   Não há autenticação, credenciais nem política de acesso inventada no cliente.
   Verificações são manuais; disponibilidade do processo não transforma dados fictícios

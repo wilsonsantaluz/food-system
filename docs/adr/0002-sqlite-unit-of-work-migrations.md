@@ -16,8 +16,8 @@ sem compartilhar conexoes entre threads e sem depender da internet.
   Futuros repositorios recebem essa conexao por injecao; Domain e UI nao recebem FireDAC.
 - Usar SQLite estaticamente vinculado pelo FireDAC instalado. Nao distribuir DLL
   baixada nem introduzir dependencia comercial adicional.
-- O padrao de dados e `%LOCALAPPDATA%\FoodSystem\food-system.sqlite3`.
-  `FOOD_SYSTEM_DATA_DIR` substitui o diretorio por caminho absoluto. A identidade
+- O padrao de dados e `%LOCALAPPDATA%\RhemAliceFood\rhemalice-food.sqlite3`.
+  `RHEMALICE_FOOD_DATA_DIR` substitui o diretorio por caminho absoluto. A identidade
   Windows que executa o processo determina o perfil; servicos devem configurar
   explicitamente o diretorio e suas permissoes.
 - Inicializar o banco antes de abrir o listener Indy. Falhas abortam a inicializacao

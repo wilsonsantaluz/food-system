@@ -1,0 +1,60 @@
+﻿program RhemAliceFood.Desktop;
+
+uses
+  Winapi.Windows,
+  System.SysUtils,
+  System.IOUtils,
+  Vcl.Forms,
+  RhemAliceFood.Desktop.Theme in 'desktop\RhemAliceFood.Desktop.Theme.pas',
+  RhemAliceFood.Desktop.Http in 'desktop\RhemAliceFood.Desktop.Http.pas',
+  RhemAliceFood.Desktop.SessionClient in 'desktop\RhemAliceFood.Desktop.SessionClient.pas',
+  RhemAliceFood.Desktop.Palette in 'desktop\RhemAliceFood.Desktop.Palette.pas',
+  RhemAliceFood.Desktop.Icons in 'desktop\RhemAliceFood.Desktop.Icons.pas' {IconsModule: TDataModule},
+  RhemAliceFood.Desktop.Api in 'desktop\RhemAliceFood.Desktop.Api.pas',
+  RhemAliceFood.Desktop.Crud in 'desktop\RhemAliceFood.Desktop.Crud.pas',
+  RhemAliceFood.Desktop.Login in 'desktop\RhemAliceFood.Desktop.Login.pas' {LoginForm},
+  RhemAliceFood.Desktop.Dashboard in 'desktop\RhemAliceFood.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
+  RhemAliceFood.Desktop.Organization in 'desktop\RhemAliceFood.Desktop.Organization.pas' {OrganizationFrame: TFrame},
+  RhemAliceFood.Desktop.Users in 'desktop\RhemAliceFood.Desktop.Users.pas' {UsersFrame: TFrame},
+  RhemAliceFood.Desktop.Catalog in 'desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
+  RhemAliceFood.Desktop.Menus in 'desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
+  RhemAliceFood.Desktop.Floor in 'desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},
+  RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
+
+{$R 'RhemAliceFood.Desktop.res'}
+
+var
+  Themes: TThemeManager;
+  HealthClient: IHealthClient;
+  StylesDirectory: string;
+begin
+  try
+    Application.Initialize;
+    Application.MainFormOnTaskbar := True;
+    Application.Title := 'RhemAlice-Food - Administrativo';
+    HealthClient := TApiHealthClient.Create(TApiHealthClient.PortFromEnvironment, TNetHttpTransport.Create);
+    Application.CreateForm(TIconsModule, IconsModule);
+    Application.CreateForm(TMainForm, MainForm);
+    Themes := TThemeManager.Create(TThemeManager.DefaultPreferenceFile);
+    try
+      StylesDirectory := GetEnvironmentVariable('RHEMALICE_FOOD_STYLES_DIR');
+      if StylesDirectory = '' then StylesDirectory := TPath.Combine(ExtractFilePath(ParamStr(0)), 'styles');
+      Themes.LoadInstalledStyles(StylesDirectory);
+    except
+      Themes.Free;
+      raise;
+    end;
+    MainForm.Configure(Themes, HealthClient,
+      TIdentityClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment)),
+      TApiClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment), TApiHealthClient.PortFromEnvironment));
+    // Login antes de exibir o administrativo; após autenticar abre o dashboard.
+    if MainForm.SignInInteractive then
+      Application.Run;
+  except
+    on E: Exception do
+    begin
+      MessageBox(0, PChar(E.ClassName + ': ' + E.Message), 'RhemAlice-Food - erro', MB_OK or MB_ICONERROR);
+      ExitCode := 1;
+    end;
+  end;
+end.

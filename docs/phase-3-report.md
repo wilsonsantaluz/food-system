@@ -36,7 +36,7 @@ ambiente, capacidade opcional, sem estados de ocupação persistidos.
   e logout. Token apenas em memória.
 - OpenAPI atualizado (42 rotas), migrações 005/006 aditivas (001–004 inalteradas).
 - Dados de exemplo como migração versionada separada (`sample_migrations`), aplicada
-  apenas por `FoodSystem.AdminTool sample`; não cria usuários.
+  apenas por `RhemAliceFood.AdminTool sample`; não cria usuários.
 
 ## Testes executados (todos passando nesta máquina)
 

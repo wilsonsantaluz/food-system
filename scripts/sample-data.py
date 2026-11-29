@@ -1,11 +1,11 @@
-"""Generates FoodSystem.Infrastructure.SampleData.pas: synthetic restaurant data as a versioned
-sample migration (history table sample_migrations). Applied only by `FoodSystem.AdminTool sample`.
+"""Generates RhemAliceFood.Infrastructure.SampleData.pas: synthetic restaurant data as a versioned
+sample migration (history table sample_migrations). Applied only by `RhemAliceFood.AdminTool sample`.
 Deterministic UUIDs (uuid5) keep the migration checksum stable. No users or credentials."""
 import pathlib
 import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGET = ROOT / "src/delphi/infrastructure/FoodSystem.Infrastructure.SampleData.pas"
+TARGET = ROOT / "src/delphi/infrastructure/RhemAliceFood.Infrastructure.SampleData.pas"
 NS = uuid.UUID("6f0c1d2e-3b4a-4c5d-8e9f-0a1b2c3d4e5f")
 
 
@@ -92,18 +92,18 @@ for unit_key, rooms in ROOMS.items():
                                      "capacity": capacity, "position": n})
 
 body = ",\n".join(f"    '{r}'" for r in rows)
-TARGET.write_bytes(("﻿" + f"""unit FoodSystem.Infrastructure.SampleData;
+TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.SampleData;
 
 // GERADO por scripts\\sample-data.py - não editar manualmente.
 // Dados SINTÉTICOS de um restaurante de exemplo (empresa, filiais, catálogo, cardápios,
 // preços, ambientes e mesas) como migração versionada de exemplo. Histórico próprio em
 // sample_migrations: nunca interfere nas migrações de produção. Aplicada somente por
-// "FoodSystem.AdminTool sample". Não cria usuários nem credenciais.
+// "RhemAliceFood.AdminTool sample". Não cria usuários nem credenciais.
 
 interface
 
 uses
-  FoodSystem.Infrastructure.Migrations;
+  RhemAliceFood.Infrastructure.Migrations;
 
 type
   TSampleMigrations = class

@@ -164,7 +164,7 @@ abrir conexão no cliente, não migrar durante construção de formulário.
 
 ## Evidências de aceite da primeira fatia
 
-`FoodSystem.Organization.Tests.pas` testa CNPJ numérico/alfanumérico, GUIDs,
+`RhemAliceFood.Organization.Tests.pas` testa CNPJ numérico/alfanumérico, GUIDs,
 hierarquia, nomes, versão, FK/RESTRICT, migração repetida, escrita obsoleta e
 rollback em SQLite real. Isso não significa CRUD protegido ou telas funcionais
 de organização: esses itens pertencem à próxima fatia de segurança/organização.

@@ -1,0 +1,40 @@
+program RhemAliceFood.Desktop.TestRunner;
+
+{$APPTYPE CONSOLE}
+
+uses
+  System.SysUtils, Vcl.Forms,
+  DUnitX.TestFramework, DUnitX.Loggers.Console,
+  RhemAliceFood.SessionClient.Tests in 'RhemAliceFood.SessionClient.Tests.pas',
+  RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',
+  RhemAliceFood.Desktop.Theme in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Theme.pas',
+  RhemAliceFood.Desktop.Http in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Http.pas',
+  RhemAliceFood.Desktop.SessionClient in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.SessionClient.pas',
+  RhemAliceFood.Desktop.Palette in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Palette.pas',
+  RhemAliceFood.Desktop.Icons in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Icons.pas' {IconsModule: TDataModule},
+  RhemAliceFood.Desktop.Api in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Api.pas',
+  RhemAliceFood.Desktop.Crud in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Crud.pas',
+  RhemAliceFood.Desktop.Login in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Login.pas' {LoginForm},
+  RhemAliceFood.Desktop.Dashboard in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
+  RhemAliceFood.Desktop.Organization in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Organization.pas' {OrganizationFrame: TFrame},
+  RhemAliceFood.Desktop.Users in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Users.pas' {UsersFrame: TFrame},
+  RhemAliceFood.Desktop.Catalog in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
+  RhemAliceFood.Desktop.Menus in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
+  RhemAliceFood.Desktop.Floor in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},
+  RhemAliceFood.Desktop.Main in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
+
+var Runner: ITestRunner; Results: IRunResults;
+begin
+  try
+    Application.Initialize;
+    Application.CreateForm(TIconsModule, IconsModule);
+    TDUnitX.CheckCommandLine;
+    Runner := TDUnitX.CreateRunner;
+    Runner.UseRTTI := True;
+    Runner.AddLogger(TDUnitXConsoleLogger.Create);
+    Results := Runner.Execute;
+    if not Results.AllPassed then ExitCode := 1;
+  except
+    on E: Exception do begin WriteLn(ErrOutput, E.ClassName + ': ' + E.Message); ExitCode := 1; end;
+  end;
+end.

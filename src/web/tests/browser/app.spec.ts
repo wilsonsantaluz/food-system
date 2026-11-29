@@ -15,7 +15,7 @@ test("desktop themes, persistence, filter and preview", async ({ page }) => {
   await page.screenshot({ path: resolve(evidence, "react-desktop-light.png"), fullPage: true });
   await page.getByRole("button", { name: /Tema claro/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  expect(await page.evaluate(() => localStorage.getItem("food-system.theme"))).toBe("dark");
+  expect(await page.evaluate(() => localStorage.getItem("rhemalice-food.theme"))).toBe("dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({ path: resolve(evidence, "react-desktop-dark.png"), fullPage: true });

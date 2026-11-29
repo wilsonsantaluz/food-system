@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 // passam; qualquer outro método é recusado aqui. O cabeçalho Origin é removido porque a
 // API Indy rejeita navegadores diretamente. Produção exige HTTPS, cookie HttpOnly e CSRF
 // (pendente de aprovação) - ver docs/security-proposal.md.
-const apiPort = Number(process.env.FOOD_SYSTEM_API_PORT ?? "8080");
+const apiPort = Number(process.env.RHEMALICE_FOOD_API_PORT ?? "8090");
 const allowed = (method: string, url: string) =>
   method === "GET" || (url === "/v1/sessions" && method === "POST") ||
   (url === "/v1/sessions/current" && method === "DELETE");

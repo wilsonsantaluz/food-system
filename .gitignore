@@ -43,3 +43,8 @@ npm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 __pycache__/
+
+# Delphi IDE backups and per-project resources
+__history/
+__recovery/
+src/delphi/*.res

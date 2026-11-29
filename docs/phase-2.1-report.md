@@ -4,7 +4,7 @@ Data: 2026-11-28. Entrega de infraestrutura e demonstração; sem módulos comer
 
 ## Resultado
 
-Projeto VCL independente `src/delphi/FoodSystem.Desktop.dpr`, com formulário principal,
+Projeto VCL independente `src/delphi/RhemAliceFood.Desktop.dpr`, com formulário principal,
 menu recolhível, cabeçalho, área única de frames e barra de status. A referência
 fornecida orientou sidebar, cards, gráfico e mapa; os controles não reproduzem
 uma operação real. Dashboard, listagem e formulário-base permanecem abertos em memória,
@@ -71,12 +71,12 @@ Em janelas menores o dashboard usa rolagem vertical para preservar a leitura.
 
 ## Arquivos desta etapa
 
-- Novo projeto, manifesto e recurso: `src/delphi/FoodSystem.Desktop.dpr` e
-  `src/delphi/desktop/FoodSystem.Desktop.{manifest,rc}`.
-- Novas units Desktop: `FoodSystem.Desktop.Main.pas`, `.Theme.pas`,
+- Novo projeto, manifesto e recurso: `src/delphi/RhemAliceFood.Desktop.dpr` e
+  `src/delphi/desktop/RhemAliceFood.Desktop.{manifest,rc}`.
+- Novas units Desktop: `RhemAliceFood.Desktop.Main.pas`, `.Theme.pas`,
   `.Components.pas`, `.Pages.pas`/`.Pages.dfm` e `.Http.pas`.
-- Testes: `tests/delphi/FoodSystem.Desktop.Tests.pas`,
-  `FoodSystem.Desktop.TestRunner.dpr`, `FoodSystem.HttpProbe.dpr`.
+- Testes: `tests/delphi/RhemAliceFood.Desktop.Tests.pas`,
+  `RhemAliceFood.Desktop.TestRunner.dpr`, `RhemAliceFood.HttpProbe.dpr`.
 - Scripts atualizados: `build-delphi.cmd`, `test-delphi.cmd`, `test-api.ps1`;
   novo `test-desktop.ps1`.
 - Web: `package.json`/lock (Playwright e tipos Node para desenvolvimento), `playwright.config.ts`, `tests/browser/app.spec.ts`,

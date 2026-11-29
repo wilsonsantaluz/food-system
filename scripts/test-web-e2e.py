@@ -41,8 +41,8 @@ class WebOperationalE2E(unittest.TestCase):
         for n in range(1, 7):
             self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4, "position": n})
         env = os.environ.copy()
-        env.update({"FOOD_SYSTEM_API_PORT": str(self.port), "FOOD_SYSTEM_E2E_LOGIN": security.LOGIN,
-                    "FOOD_SYSTEM_E2E_PASSWORD": security.PUBLIC_PASSWORD})
+        env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
+                    "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD})
         npx = "npx.cmd" if sys.platform == "win32" else "npx"
         result = subprocess.run([npx, "playwright", "test"], cwd=WEB, env=env, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=600)

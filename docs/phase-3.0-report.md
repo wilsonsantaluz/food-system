@@ -67,10 +67,10 @@ e capturas React de 768/390px, entre as demais evidências da execução.
 
 ## Arquivos alterados
 
-- `src/delphi/domain/FoodSystem.Domain.Organization.pas`.
-- `src/delphi/infrastructure/FoodSystem.Infrastructure.Schema.pas`.
-- `src/delphi/FoodSystem.Server.dpr`.
-- `tests/delphi/FoodSystem.Organization.Tests.pas` e `FoodSystem.Tests.dpr`.
+- `src/delphi/domain/RhemAliceFood.Domain.Organization.pas`.
+- `src/delphi/infrastructure/RhemAliceFood.Infrastructure.Schema.pas`.
+- `src/delphi/RhemAliceFood.Server.dpr`.
+- `tests/delphi/RhemAliceFood.Organization.Tests.pas` e `RhemAliceFood.Tests.dpr`.
 - `scripts/test-contracts.py`.
 - `docs/openapi.json`, `database-model.md`, `api-contracts.md`, `requirements.md`,
   `business-rules.md`, `security-proposal.md`, `phase-3-planning.md`,

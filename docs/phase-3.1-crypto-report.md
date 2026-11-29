@@ -12,14 +12,14 @@ do lock e ferramenta de medição. Decisão detalhada no ADR-0005.
 `scripts/test-delphi.cmd` compilou seis projetos e passou nos 34 testes core e
 16 desktop (50 no total), incluindo seis novos testes criptográficos. Foram
 verificados vetor independente, salts únicos, rejeição de senha/PHC inválidos,
-Unicode, tokens e bloqueio de biblioteca ausente. `FoodSystem.CryptoProbe.exe`
+Unicode, tokens e bloqueio de biblioteca ausente. `RhemAliceFood.CryptoProbe.exe`
 executou cinco hashes/verificações e gravou tempos sem segredos. Não houve
 alteração do React/API/UI neste incremento; a rodada completa de regressão e
 capturas imediatamente anterior está registrada em `phase-3.0-report.md`.
 
 Arquivos: `dependencies/*`, `scripts/prepare-sodium.ps1`, `scripts/build-delphi.cmd`,
-`FoodSystem.Application.Security.pas`, `FoodSystem.Infrastructure.Sodium.pas`,
-`FoodSystem.Crypto.Tests.pas`, `FoodSystem.CryptoProbe.dpr`, registro no runner,
+`RhemAliceFood.Application.Security.pas`, `RhemAliceFood.Infrastructure.Sodium.pas`,
+`RhemAliceFood.Crypto.Tests.pas`, `RhemAliceFood.CryptoProbe.dpr`, registro no runner,
 ADR-0005, README, atualização de segurança e este relatório.
 
 Limites: executar esse binding não implementa bootstrap, autorização ou sessões.

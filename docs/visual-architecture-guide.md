@@ -1,4 +1,4 @@
-# Food System — Guia visual de arquitetura e roadmap
+# RhemAlice-Food — Guia visual de arquitetura e roadmap
 
 > **Versão 0.1 — 28/11/2026.** Documento de discussão técnica. Requisitos e decisões pendentes não são regras de negócio aprovadas. Consulte também `docs/requirements.md`, `docs/architecture.md`, `docs/business-rules.md`, `docs/database-model.md` e `docs/roadmap.md`.
 
@@ -44,7 +44,7 @@ flowchart TB
 - **Desktop VCL:** interface administrativa; sem regras de negócio e SQL nos formulários.
 - **PWA/KDS:** clientes autenticados via API; sem acesso direto ao arquivo de banco.
 
-**Estado atual do repositório:** servidor Delphi inicial com `GET /health` em `127.0.0.1:8080`, frontend React de apresentação, testes básicos. Não presumir API comercial disponível, exposição segura na LAN ou SQLite operacional. Horse depende de validação de versão/licença; integração ACBr é futura.
+**Estado atual do repositório:** servidor Delphi inicial com `GET /health` em `127.0.0.1:8090`, frontend React de apresentação, testes básicos. Não presumir API comercial disponível, exposição segura na LAN ou SQLite operacional. Horse depende de validação de versão/licença; integração ACBr é futura.
 
 ## 2. Canais e modo quiosque
 

@@ -2,7 +2,7 @@
 
 `python scripts/icons.py svg` writes the SVG sources to src/delphi/desktop/icons.
 `python scripts/icons.py dfm` embeds the PNGs rendered by IconRasterizer into
-FoodSystem.Desktop.Icons.dfm (TImageCollection items, one per color variant).
+RhemAliceFood.Desktop.Icons.dfm (TImageCollection items, one per color variant).
 Run scripts/generate-icons.cmd to do both steps with the Delphi/Skia rasterizer.
 """
 import pathlib
@@ -11,7 +11,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS = ROOT / "src" / "delphi" / "desktop" / "icons"
 PNG = ROOT / "build" / "icons"
-DFM = ROOT / "src" / "delphi" / "desktop" / "FoodSystem.Desktop.Icons.dfm"
+DFM = ROOT / "src" / "delphi" / "desktop" / "RhemAliceFood.Desktop.Icons.dfm"
 
 # name -> SVG body (stroke = currentColor, replaced per variant)
 SHAPES = {

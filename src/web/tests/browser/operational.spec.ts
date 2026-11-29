@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 
 // Executado por scripts/test-web-e2e.py, que inicia a API Indy real com dados sintéticos.
-const login = process.env.FOOD_SYSTEM_E2E_LOGIN ?? "";
-const password = process.env.FOOD_SYSTEM_E2E_PASSWORD ?? "";
+const login = process.env.RHEMALICE_FOOD_E2E_LOGIN ?? "";
+const password = process.env.RHEMALICE_FOOD_E2E_PASSWORD ?? "";
 const evidence = resolve("../../build/evidence");
 
 test.skip(!login, "Requer API local semeada (scripts/test-web-e2e.py).");
