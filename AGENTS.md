@@ -55,3 +55,6 @@
 
 ## Visual reference library
 Before implementing or changing UI, consult `docs/ui-mockups/README.md`, `index.html`, the relevant HTML mock and `design-tokens.css`. Preserve existing VCL Styles and React architecture. Mockups are illustrative, not executable business requirements. Compare actual screenshots in both themes and document deviations; phase-3 implementation and security contracts take precedence.
+
+## Delphi visual designer convention
+Use paired `.pas` and text `.dfm` resources (`{$R *.dfm}`) for static VCL forms and frames, including login, setup, shell and CRUD screens. Keep controls, layout, anchors, alignment, tab order and event bindings editable in the IDE designer. Keep behavior in Pascal and business logic in application services. Dynamic controls are permitted for data-driven collections (tables, products, charts) with documented justification. Preserve ThemeManager and DPI support; avoid constructor-built static layouts. Consult `docs/ui-mockups/login.html` for login; no hardcoded credentials or simulated authentication in production. Validate opening forms in the IDE when possible and report limitations.
