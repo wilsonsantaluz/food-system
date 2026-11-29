@@ -3,7 +3,7 @@ unit FoodSystem.Infrastructure.Sodium;
 interface
 
 uses
-  System.SysUtils, Winapi.Windows, FoodSystem.Application.Security;
+  System.SysUtils, System.SyncObjs, Winapi.Windows, FoodSystem.Application.Security;
 
 type
   ENativeCryptoUnavailable = class(Exception);
@@ -24,6 +24,7 @@ type
     FRandom: TRandom;
     FZero: TZero;
     FVersion: string;
+    FGate: TSemaphore;
     function LoadFunction(const AName: AnsiString): Pointer;
   public
     const MemoryBytes = 64 * 1024 * 1024;
@@ -73,10 +74,12 @@ begin
   FVerify := TVerify(LoadFunction('crypto_pwhash_str_verify'));
   FRandom := TRandom(LoadFunction('randombytes_buf'));
   FZero := TZero(LoadFunction('sodium_memzero'));
+  FGate := TSemaphore.Create(nil, 2, 2, '');
 end;
 
 destructor TSodiumCrypto.Destroy;
 begin
+  FGate.Free;
   if FModule <> 0 then FreeLibrary(FModule);
   inherited;
 end;
@@ -86,6 +89,8 @@ var
   Password: TBytes;
   Buffer: array[0..127] of AnsiChar;
 begin
+  if FGate.WaitFor(0) <> wrSignaled then raise ESecurityBusy.Create('argon2_capacity_reached');
+  try
   Password := TEncoding.UTF8.GetBytes(APassword + #0);
   FillChar(Buffer, SizeOf(Buffer), 0);
   try
@@ -97,6 +102,7 @@ begin
     FZero(@Password[0], Length(Password));
     FZero(@Buffer[0], SizeOf(Buffer));
   end;
+  finally FGate.Release; end;
 end;
 
 function TSodiumCrypto.VerifyPassword(const AHash, APassword: string): Boolean;
@@ -108,6 +114,8 @@ begin
   // must deliberately support and test legacy parameters, not silently weaken them.
   if not AHash.StartsWith('$argon2id$v=19$m=65536,t=3,p=1$') or
     (Length(AHash) >= 128) or (Pos(#0, AHash) > 0) then Exit(False);
+  if FGate.WaitFor(0) <> wrSignaled then raise ESecurityBusy.Create('argon2_capacity_reached');
+  try
   Hash := AnsiString(AHash);
   Password := TEncoding.UTF8.GetBytes(APassword + #0);
   try
@@ -115,6 +123,7 @@ begin
   finally
     FZero(@Password[0], Length(Password));
   end;
+  finally FGate.Release; end;
 end;
 
 function TSodiumCrypto.NewToken: string;

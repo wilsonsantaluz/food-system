@@ -1,0 +1,227 @@
+unit FoodSystem.Identity.Tests;
+
+interface
+
+uses
+  DUnitX.TestFramework, FoodSystem.Application.Security,
+  FoodSystem.Application.Persistence, FoodSystem.Infrastructure.Database;
+
+type
+  TFixtureClock = class(TInterfacedObject, IClock)
+  public
+    Value: Int64;
+    function UnixSeconds: Int64;
+  end;
+
+  {$M+}
+  [TestFixture]
+  TIdentityTests = class
+  private
+    FDirectory: string;
+    FDatabase: TSqliteUnitOfWork;
+    FWork: IUnitOfWork;
+    FHasher: IPasswordHasher;
+    FTokens: ITokenGenerator;
+    FClock: TFixtureClock;
+    FClockOwner: IClock;
+    FService: TSecurityService;
+    function SignIn: TIssuedSession;
+    function Count(const ASql: string): Integer;
+  public
+    [Setup] procedure Setup;
+    [TearDown] procedure TearDown;
+  published
+    [Test] procedure BootstrapCannotBeRepeated;
+    [Test] procedure LoginNormalizesIdentityAndStoresOnlyTokenHash;
+    [Test] procedure UnknownAndWrongCredentialsAreGeneric;
+    [Test] procedure FiveFailuresBlockUntilApprovedBoundary;
+    [Test] procedure SuccessfulLoginClearsFailureWindow;
+    [Test] procedure IdleExpirationIsStrictAtBoundary;
+    [Test] procedure ActivityNeverExtendsAbsoluteExpiration;
+    [Test] procedure LogoutRevokesCurrentSession;
+    [Test] procedure InactiveUserCannotKeepUsingSession;
+    [Test] procedure LocalRecoveryRevokesAllExistingSessions;
+    [Test] procedure AuditFailureRollsBackNewSession;
+    [Test] procedure ExpiredTokenCannotBeResurrectedByClockRollback;
+  end;
+  {$M-}
+
+implementation
+
+uses
+  System.SysUtils, System.IOUtils, System.Hash,
+  FoodSystem.Infrastructure.Identity, FoodSystem.Infrastructure.Sodium,
+  FoodSystem.Infrastructure.Migrations, FoodSystem.Infrastructure.Schema;
+
+const FixturePassword = 'Public unit test fixture password';
+
+function TFixtureClock.UnixSeconds: Int64;
+begin Result := Value; end;
+
+procedure TIdentityTests.Setup;
+var
+  Config: TDatabaseConfig;
+  Crypto: TSodiumCrypto;
+  Policy: TSessionPolicy;
+begin
+  FDirectory := TPath.Combine(TPath.GetTempPath, 'FoodSystem.Identity.Tests.' + GUIDToString(TGUID.NewGuid));
+  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
+  FDatabase := TSqliteUnitOfWork.Create(Config); FWork := FDatabase;
+  TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
+  Crypto := TSodiumCrypto.Create(TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
+  FHasher := Crypto; FTokens := Crypto;
+  FClock := TFixtureClock.Create; FClock.Value := 1700000000; FClockOwner := FClock;
+  Policy.AbsoluteSeconds := 28800; Policy.IdleSeconds := 1800;
+  FService := TSecurityService.Create(FWork, TIdentityRepository.Create(FDatabase.Connection),
+    FHasher, FTokens, FClockOwner, Policy, FHasher.HashPassword(FTokens.NewToken));
+  FService.Bootstrap('fixture.admin', 'Fixture Administrator', FixturePassword, 'fixture-bootstrap');
+end;
+
+procedure TIdentityTests.TearDown;
+begin
+  FreeAndNil(FService); FWork := nil; FDatabase := nil;
+  FHasher := nil; FTokens := nil; FClockOwner := nil; FClock := nil;
+  TDirectory.Delete(FDirectory, True);
+end;
+
+function TIdentityTests.SignIn: TIssuedSession;
+begin Result := FService.SignIn('fixture.admin', FixturePassword, '127.0.0.1', 'fixture-login'); end;
+
+function TIdentityTests.Count(const ASql: string): Integer;
+begin Result := FDatabase.Connection.ExecSQLScalar(ASql); end;
+
+procedure TIdentityTests.BootstrapCannotBeRepeated;
+begin
+  Assert.WillRaise(procedure begin
+    FService.Bootstrap('another.admin', 'Another fixture', FixturePassword, 'fixture-repeat');
+  end, EBootstrapUnavailable);
+  Assert.AreEqual(1, Count('SELECT count(*) FROM users'));
+  Assert.AreEqual(1, Count('SELECT count(*) FROM bootstrap_state'));
+  Assert.AreEqual(1, Count('SELECT count(*) FROM audit_events WHERE action=''security.bootstrap'' AND outcome=''denied'''));
+end;
+
+procedure TIdentityTests.LoginNormalizesIdentityAndStoresOnlyTokenHash;
+var Session: TIssuedSession; Identity: TSessionIdentity;
+begin
+  Session := FService.SignIn(' FIXTURE.ADMIN ', FixturePassword, '127.0.0.1', 'fixture-login');
+  Identity := FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-self');
+  Assert.AreEqual('fixture.admin', Identity.Login);
+  Assert.AreEqual(LowerCase(THashSHA2.GetHashString(Session.Token)),
+    string(FDatabase.Connection.ExecSQLScalar('SELECT token_hash FROM sessions')));
+  Assert.AreEqual(FClock.Value + 28800, Session.ExpiresAt);
+  Assert.AreEqual(1800, Session.IdleSeconds);
+end;
+
+procedure TIdentityTests.UnknownAndWrongCredentialsAreGeneric;
+begin
+  Assert.WillRaise(procedure begin
+    FService.SignIn('fixture.admin', 'Incorrect fixture', '127.0.0.1', 'fixture-wrong');
+  end, ESignInDenied);
+  Assert.WillRaise(procedure begin
+    FService.SignIn('fixture.missing', 'Incorrect fixture', '127.0.0.1', 'fixture-missing');
+  end, ESignInDenied);
+end;
+
+procedure TIdentityTests.FiveFailuresBlockUntilApprovedBoundary;
+var I: Integer;
+begin
+  for I := 1 to 5 do
+    Assert.WillRaise(procedure begin
+      FService.SignIn('fixture.admin', 'Incorrect fixture', '127.0.0.1', 'fixture-wrong');
+    end, ESignInDenied);
+  Assert.WillRaise(procedure begin SignIn; end, ESignInThrottled);
+  Inc(FClock.Value, 899);
+  Assert.WillRaise(procedure begin SignIn; end, ESignInThrottled);
+  Inc(FClock.Value);
+  Assert.IsTrue(SignIn.Token <> '');
+end;
+
+procedure TIdentityTests.SuccessfulLoginClearsFailureWindow;
+begin
+  Assert.WillRaise(procedure begin
+    FService.SignIn('fixture.admin', 'Incorrect fixture', '127.0.0.1', 'fixture-wrong');
+  end, ESignInDenied);
+  Assert.AreEqual(1, Count('SELECT count(*) FROM login_attempts'));
+  SignIn;
+  Assert.AreEqual(0, Count('SELECT count(*) FROM login_attempts'));
+end;
+
+procedure TIdentityTests.IdleExpirationIsStrictAtBoundary;
+var Session: TIssuedSession;
+begin
+  Session := SignIn;
+  Inc(FClock.Value, 1799);
+  FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-active');
+  Inc(FClock.Value, 1800);
+  Assert.WillRaise(procedure begin
+    FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-expired');
+  end, ESessionDenied);
+end;
+
+procedure TIdentityTests.ActivityNeverExtendsAbsoluteExpiration;
+var Session: TIssuedSession; I: Integer;
+begin
+  Session := SignIn;
+  for I := 1 to 28 do
+  begin
+    Inc(FClock.Value, 1000);
+    FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-active');
+  end;
+  Inc(FClock.Value, 800);
+  Assert.WillRaise(procedure begin
+    FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-absolute-expired');
+  end, ESessionDenied);
+end;
+
+procedure TIdentityTests.LogoutRevokesCurrentSession;
+var Session: TIssuedSession;
+begin
+  Session := SignIn;
+  FService.SignOut(Session.Token, '127.0.0.1', 'fixture-logout');
+  Assert.WillRaise(procedure begin
+    FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-revoked');
+  end, ESessionDenied);
+end;
+
+procedure TIdentityTests.InactiveUserCannotKeepUsingSession;
+var Session: TIssuedSession;
+begin
+  Session := SignIn;
+  FDatabase.Connection.ExecSQL('UPDATE users SET active=0 WHERE id=:id', [Session.UserId]);
+  Assert.WillRaise(procedure begin
+    FService.Authenticate(Session.Token, '127.0.0.1', 'fixture-disabled');
+  end, ESessionDenied);
+end;
+
+procedure TIdentityTests.LocalRecoveryRevokesAllExistingSessions;
+var First, Second: TIssuedSession;
+begin
+  First := SignIn; Second := SignIn;
+  FService.RecoverInitialAdministrator('fixture.admin', 'Another public fixture password', 'fixture-recovery');
+  Assert.WillRaise(procedure begin FService.Authenticate(First.Token, '127.0.0.1', 'fixture'); end, ESessionDenied);
+  Assert.WillRaise(procedure begin FService.Authenticate(Second.Token, '127.0.0.1', 'fixture'); end, ESessionDenied);
+  Assert.WillRaise(procedure begin SignIn; end, ESignInDenied);
+  Assert.IsTrue(FService.SignIn('fixture.admin', 'Another public fixture password', '127.0.0.1', 'fixture').Token <> '');
+end;
+
+procedure TIdentityTests.AuditFailureRollsBackNewSession;
+begin
+  FDatabase.Connection.ExecSQL('CREATE TRIGGER fixture_audit_failure BEFORE INSERT ON audit_events ' +
+    'WHEN NEW.action=''security.login'' BEGIN SELECT RAISE(ABORT,''fixture audit failure''); END');
+  Assert.WillRaise(procedure begin SignIn; end);
+  Assert.AreEqual(0, Count('SELECT count(*) FROM sessions'));
+  Assert.IsFalse(FWork.IsActive);
+end;
+
+procedure TIdentityTests.ExpiredTokenCannotBeResurrectedByClockRollback;
+var Session: TIssuedSession;
+begin
+  Session := SignIn; Inc(FClock.Value, 1800);
+  Assert.WillRaise(procedure begin FService.Authenticate(Session.Token, '127.0.0.1', 'fixture'); end, ESessionDenied);
+  Dec(FClock.Value, 1700);
+  Assert.WillRaise(procedure begin FService.Authenticate(Session.Token, '127.0.0.1', 'fixture'); end, ESessionDenied);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TIdentityTests);
+end.

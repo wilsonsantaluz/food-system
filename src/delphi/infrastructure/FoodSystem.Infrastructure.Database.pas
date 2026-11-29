@@ -22,6 +22,7 @@ type
     procedure BeginTransaction;
     procedure Commit;
     procedure Rollback;
+    function IsActive: Boolean;
     // Infrastructure repositories receive this connection, not UI code.
     property Connection: TFDConnection read FConnection;
   end;
@@ -33,6 +34,7 @@ uses
   System.IOUtils,
   FireDAC.Stan.Def,
   FireDAC.Stan.Async,
+  FireDAC.Stan.Option,
   FireDAC.DApt,
   FireDAC.Phys.SQLite,
   FireDAC.Phys.SQLiteDef,
@@ -69,13 +71,26 @@ begin
   inherited Create;
   if not IsAbsoluteDatabasePath(AConfig.DatabasePath) then
     raise EArgumentException.Create('O caminho do banco deve ser absoluto.');
-  TDirectory.CreateDirectory(ExtractFileDir(AConfig.DatabasePath));
+  try
+    TDirectory.CreateDirectory(ExtractFileDir(AConfig.DatabasePath));
+  except
+    on E: EInOutError do
+      // ForceDirectories can lose a creation race. Accept only a verified
+      // directory postcondition; all other IO failures remain errors.
+      if not TDirectory.Exists(ExtractFileDir(AConfig.DatabasePath)) then raise;
+  end;
   FConnection := TFDConnection.Create(nil);
   FConnection.LoginPrompt := False;
   FConnection.Params.DriverID := 'SQLite';
   FConnection.Params.Database := AConfig.DatabasePath;
   FConnection.Params.Values['LockingMode'] := 'Normal';
   FConnection.Params.Values['BusyTimeout'] := '5000';
+  FConnection.Params.Values['Synchronous'] := 'Full';
+  FConnection.Params.Values['JournalMode'] := 'Delete';
+  FConnection.UpdateOptions.LockWait := True;
+  // SQLite BEGIN IMMEDIATE reserves the writer before reading mutable state.
+  // This prevents deferred-read/write-upgrade deadlocks in migration/bootstrap races.
+  FConnection.TxOptions.Isolation := xiSnapshot;
   FConnection.Connected := True;
   FConnection.ExecSQL('PRAGMA foreign_keys = ON');
 end;
@@ -110,6 +125,11 @@ begin
   if not FConnection.InTransaction then
     raise EInvalidOpException.Create('Nao existe transacao ativa.');
   FConnection.Rollback;
+end;
+
+function TSqliteUnitOfWork.IsActive: Boolean;
+begin
+  Result := FConnection.InTransaction;
 end;
 
 end.

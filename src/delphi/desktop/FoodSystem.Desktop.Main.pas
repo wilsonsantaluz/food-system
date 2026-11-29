@@ -5,7 +5,7 @@ interface
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.ComCtrls,
   FoodSystem.Desktop.Theme, FoodSystem.Desktop.Http, FoodSystem.Desktop.Components,
-  FoodSystem.Desktop.Pages;
+  FoodSystem.Desktop.Pages, FoodSystem.Desktop.Access, FoodSystem.Desktop.SessionClient;
 
 type
   THealthCheckThread = class(TThread)
@@ -28,8 +28,8 @@ type
     FMenuButton, FHealthButton: TButton;
     FStyleSelector: TComboBox;
     FStatus: TStatusBar;
-    FPages: array[0..2] of TPageFrame;
-    FNavigation: array[0..2] of TNavigationButton;
+    FPages: array[0..3] of TPageFrame;
+    FNavigation: array[0..3] of TNavigationButton;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FWorker: THealthCheckThread;
@@ -44,7 +44,8 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     // The form owns AThemeManager after configuration; HTTP is interface-managed.
-    procedure Configure(AThemeManager: TThemeManager; const AClient: IHealthClient);
+    procedure Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
+      const AIdentityClient: IIdentityClient = nil);
     procedure ShowPage(const AIndex: Integer);
     property PageIndex: Integer read FPageIndex;
     property MenuCollapsed: Boolean read FCollapsed;
@@ -59,7 +60,7 @@ uses
   System.SysUtils, System.Math, System.UITypes, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs, Winapi.Windows;
 
 const
-  NavigationTitles: array[0..2] of string = ('Dashboard', 'Listagem exemplo', 'Formulário-base');
+  NavigationTitles: array[0..3] of string = ('Dashboard', 'Listagem exemplo', 'Formulário-base', 'Acesso');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -84,7 +85,7 @@ var
   FormPage: TRecordFormFrame;
 begin
   inherited CreateNew(AOwner);
-  Caption := 'Food System - Administrativo | Demonstração';
+  Caption := 'Food System - Administrativo | Etapa 3';
   Name := 'FoodSystemAdmin';
   Position := poScreenCenter;
   ClientWidth := 1240; ClientHeight := 900;
@@ -111,16 +112,16 @@ begin
   FStyleSelector.OnChange := StyleChanged;
   FStyleSelector.Enabled := False;
   FStatus := TStatusBar.Create(Self); FStatus.Parent := Self;
-  FStatus.SimplePanel := True; FStatus.SimpleText := 'API não verificada | Demonstração local - dados fictícios';
+  FStatus.SimplePanel := True; FStatus.SimpleText := 'API não verificada | Dashboard demonstrativo';
   FSidebar := TSurfacePanel.Create(Self); FSidebar.Parent := Self;
   FSidebar.Name := 'MainSidebar';
   FSidebar.Caption := '';
   FSidebar.Align := alLeft; FSidebar.Width := MulDiv(240, CurrentPPI, 96);
-  FSection := AddLabel(Self, FSidebar, 'DEMONSTRAÇÃO', 16, 16, 9);
+  FSection := AddLabel(Self, FSidebar, 'ADMINISTRAÇÃO', 16, 16, 9);
   FSection.Align := alTop; FSection.AutoSize := False; FSection.Height := 48;
   FSection.Layout := tlCenter; FSection.Alignment := taCenter;
   // Insert in reverse order because alTop controls are inserted at the top.
-  for I := 2 downto 0 do
+  for I := High(FNavigation) downto 0 do
   begin
     FNavigation[I] := TNavigationButton.Create(Self);
     FNavigation[I].Parent := FSidebar; FNavigation[I].Top := 100 + I * 56;
@@ -129,7 +130,7 @@ begin
     FNavigation[I].Hint := NavigationTitles[I];
     FNavigation[I].Tag := I; FNavigation[I].OnClick := Navigate;
   end;
-  for I := 0 to 2 do FNavigation[I].TabOrder := I;
+  for I := 0 to High(FPages) do FNavigation[I].TabOrder := I;
   FHost := TSurfacePanel.Create(Self); FHost.Parent := Self; FHost.Align := alClient;
   FPages[0] := TDashboardFrame.Create(Self);
   FPages[0].Parent := FHost;
@@ -143,7 +144,8 @@ begin
   FormPage.AddTextField('Descrição ilustrativa');
   FormPage.AddTextField('Referência ilustrativa');
   FormPage.AddTextField('Observação ilustrativa');
-  for I := 0 to 2 do
+  FPages[3] := TAccessFrame.Create(Self); FPages[3].Parent := FHost;
+  for I := 0 to High(FPages) do
   begin
     FPages[I].Visible := False; FPages[I].Parent := FHost;
   end;
@@ -165,7 +167,8 @@ begin
   inherited;
 end;
 
-procedure TMainForm.Configure(AThemeManager: TThemeManager; const AClient: IHealthClient);
+procedure TMainForm.Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
+  const AIdentityClient: IIdentityClient);
 var
   StyleName, Notice: string;
 begin
@@ -173,6 +176,7 @@ begin
     raise EArgumentNilException.Create('Tema e cliente HTTP são obrigatorios.');
   if FThemeManager <> nil then raise EInvalidOpException.Create('Desktop já configurado.');
   FThemeManager := AThemeManager; FClient := AClient;
+  TAccessFrame(FPages[3]).SetClient(AIdentityClient);
   Notice := FThemeManager.Restore;
   for StyleName in FThemeManager.AvailableStyles do FStyleSelector.Items.Add(StyleName);
   FStyleSelector.ItemIndex := FStyleSelector.Items.IndexOf(TStyleManager.ActiveStyle.Name);
@@ -210,7 +214,7 @@ begin
   if FCollapsed then FSidebar.Width := MulDiv(76, CurrentPPI, 96)
   else FSidebar.Width := MulDiv(240, CurrentPPI, 96);
   FSection.Visible := not FCollapsed;
-  for I := 0 to 2 do
+  for I := 0 to High(FPages) do
     if FCollapsed then FNavigation[I].Caption := IntToStr(I + 1)
     else FNavigation[I].Caption := Format('%d   %s', [I + 1, NavigationTitles[I]]);
 end;
@@ -222,7 +226,7 @@ begin
   Color := TUiPalette.Current.Background;
   FSidebar.Color := TUiPalette.Current.Sidebar;
   FSection.Font.Color := TUiPalette.Current.SidebarText;
-  for I := 0 to 2 do FPages[I].RefreshTheme;
+  for I := 0 to High(FPages) do FPages[I].RefreshTheme;
 end;
 
 procedure TMainForm.StyleChanged(Sender: TObject);
@@ -230,7 +234,7 @@ begin
   if (FThemeManager = nil) or (FStyleSelector.ItemIndex < 0) then Exit;
   try
     FThemeManager.Apply(FStyleSelector.Text);
-    FStatus.SimpleText := 'Tema aplicado e preferência local salva | Dados fictícios';
+    FStatus.SimpleText := 'Tema aplicado e preferência local salva | Dashboard demonstrativo';
   except
     on E: Exception do
       FStatus.SimpleText := 'Falha ao aplicar/salvar tema: ' + E.Message;
@@ -254,7 +258,7 @@ begin
   FPoll.Enabled := False;
   FWorker.WaitFor;
   if FWorker.Error <> '' then FStatus.SimpleText := 'Falha na API: ' + FWorker.Error
-  else FStatus.SimpleText := 'API respondeu /health | ID: ' + FWorker.Health.RequestId + ' | Dados fictícios';
+  else FStatus.SimpleText := 'API respondeu /health | ID: ' + FWorker.Health.RequestId + ' | Dashboard demonstrativo';
   FreeAndNil(FWorker);
   FHealthButton.Enabled := True;
 end;

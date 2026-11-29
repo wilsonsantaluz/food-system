@@ -79,6 +79,31 @@ O botao **Verificar API** consulta somente `/health`, na porta
 para receber resposta; sem ele, o cliente mostra o erro real. Nenhum indicador
 demonstrativo passa a representar dados reais ao conectar a API.
 
+### Primeiro acesso da Etapa 3
+
+Prepare a biblioteca nativa e compile. No mesmo ambiente/caminho de dados do
+servidor, execute `build\delphi\FoodSystem.AdminTool.exe bootstrap` e siga os
+prompts locais para confirmar, informar login/nome e repetir uma senha propria.
+Nao ha credencial padrao. Senhas novas tem minimo de 15 caracteres e maximo de
+1024 bytes UTF-8; nunca passe senha por argumento de comando.
+
+Inicie a API e abra **Acesso** no menu VCL. Login, verificacao da propria sessao
+e logout usam a API real, em segundo plano. O token fica somente em memoria;
+fechar o desktop o descarta, mas nao garante revogacao no servidor em um
+encerramento abrupto. Logout offline informa que a revogacao nao foi confirmada.
+Dashboard/listagem/formulario de exemplo continuam demonstrativos.
+
+Recuperacao emergencial da conta inicial: `build\delphi\FoodSystem.AdminTool.exe recover`.
+Exige permissao Windows sobre o banco e confirmacao local explicita; redefine
+a senha, reativa a conta inicial e revoga suas sessoes. Nao e uma rota publica
+nem substitui a gestao de usuarios/perfis que sera entregue na proxima fatia.
+
+Sessoes: 8h absolutas e 30min ociosas. `FOOD_SYSTEM_SESSION_ABSOLUTE_SECONDS` e
+`FOOD_SYSTEM_SESSION_IDLE_SECONDS` permitem reduzir esses limites (minimo 60s,
+ociosidade menor ou igual ao absoluto), sem exceder os valores aprovados.
+Cinco falhas por identidade/origem em 15min geram espera de 15min. Nenhuma
+integracao browser ou acesso externo foi habilitado nesta fatia.
+
 ## Executar os testes Delphi
 
 ```powershell
@@ -86,6 +111,9 @@ powershell -NoProfile -File scripts\prepare-sodium.ps1
 scripts\test-delphi.cmd
 powershell -NoProfile -File scripts\test-api.ps1
 powershell -NoProfile -File scripts\test-desktop.ps1
+python scripts\test-security-api.py
+powershell -NoProfile -File scripts\test-desktop.ps1 -Security
+python scripts\test-contracts.py
 ```
 
 Consulte [docs/requirements.md](docs/requirements.md) e

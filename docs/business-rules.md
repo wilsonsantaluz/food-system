@@ -61,5 +61,7 @@ Fonte: `phase-3-implementation.md` e autorizacao do responsavel nesta conversa.
 
 As regras tecnicas reversiveis da primeira fatia (nomes de exibicao, GUID canonico,
 versao e erros) estao no ADR-0004 e no modelo de dados. Nomes repetidos nao sao
-proibidos por suposicao; unicidade comercial de CNPJ continua em decisao explicita.
+proibidos por suposicao. O responsavel aprovou posteriormente CNPJ normalizado
+unico em toda a instalacao, inclusive entre empresas e registros inativos; a
+migracao 003 aplica a regra sem editar a 001. CNPJ ausente continua opcional.
 Politicas de sessao e recuperacao aprovadas estao em `security-proposal.md`.

@@ -34,6 +34,7 @@ type
     [Test] procedure SchemaPreservesAlphanumericCnpj;
     [Test] procedure OptimisticUpdateRejectsStaleWriter;
     [Test] procedure FailureRollsBackWholeOrganizationOperation;
+    [Test] procedure CnpjIsUniqueAcrossCompaniesAndInactiveRecords;
   end;
   {$M-}
 
@@ -136,7 +137,7 @@ var Count: Integer;
 begin
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
   Count := FDatabase.Connection.ExecSQLScalar('SELECT count(*) FROM schema_migrations');
-  Assert.AreEqual(1, Count);
+  Assert.AreEqual(3, Count);
 end;
 
 procedure TOrganizationTests.ForeignKeysRejectOrphansAndParentDeletion;
@@ -189,6 +190,22 @@ begin
     end);
   finally FDatabase.Rollback; end;
   Assert.AreEqual(FCompany.Name, string(FDatabase.Connection.ExecSQLScalar('SELECT name FROM companies')));
+end;
+
+procedure TOrganizationTests.CnpjIsUniqueAcrossCompaniesAndInactiveRecords;
+var Company, First, Second: TOrganizationEntity;
+begin
+  Company := TOrganizationEntity.New(okCompany, FGroup.Id, 'Another fixture company', '');
+  FDatabase.Connection.ExecSQL('INSERT INTO companies(id,economic_group_id,name) VALUES (:id,:parent,:name)',
+    [Company.Id, Company.ParentId, Company.Name]);
+  First := TOrganizationEntity.New(okEstablishment, FCompany.Id, 'First fixture', '12ABC34501DE35');
+  Second := TOrganizationEntity.New(okEstablishment, Company.Id, 'Second fixture', '12ABC34501DE35');
+  FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj,active) VALUES (:id,:parent,:name,:cnpj,0)',
+    [First.Id, First.ParentId, First.Name, First.Cnpj.Value]);
+  Assert.WillRaise(procedure begin
+    FDatabase.Connection.ExecSQL('INSERT INTO establishments(id,company_id,name,cnpj) VALUES (:id,:parent,:name,:cnpj)',
+      [Second.Id, Second.ParentId, Second.Name, Second.Cnpj.Value]);
+  end);
 end;
 
 initialization

@@ -32,3 +32,10 @@ Diretriz de implementação solicitada pelo responsável pelo projeto em 28/11/2
   registro em `security-proposal.md`.
 - **Próxima fatia:** qualificação Argon2id e implementação 3.1 por incrementos.
   Catálogo, cardápios/preços, ambientes/mesas e homologação continuam pendentes.
+
+Atualizações posteriores: a qualificação Argon2id foi concluída (ADR-0005 e
+`phase-3.1-crypto-report.md`). Bootstrap local, sessões e página VCL Acesso foram
+entregues no incremento `phase-3.1-auth-report.md`, com 67 testes Delphi e
+integração HTTP/UI real. A aprovação posterior de CNPJ único gerou a migração 003.
+CRUD organizacional e gestão RBAC/vínculos permanecem a próxima fatia; login
+não significa autorização geral nem conclusão da Etapa 3.1 inteira.

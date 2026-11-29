@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Food System — contratos iniciais da Etapa 3",
-    "version": "0.3.0",
-    "description": "Somente /health está implementado neste incremento. Operações planned não estão expostas. Bootstrap será ferramenta de console local, não endpoint público. A autorização da Etapa 3 não aprova regras fiscais. Catálogo, cardápios e salão terão contratos refinados em suas fatias."
+    "version": "0.3.1-auth",
+    "description": "Health, login desktop, consulta da propria sessao e logout implementados. Organizacao permanece planned e sem rotas publicadas. Bootstrap/recuperacao sao console local. BrowserSession ainda nao habilitada."
   },
   "servers": [
     {
@@ -961,7 +961,7 @@
       "post": {
         "operationId": "desktopLogin",
         "summary": "Login desktop local; token permanece somente em memória",
-        "x-implementation-status": "planned",
+        "x-implementation-status": "implemented",
         "security": [],
         "requestBody": {
           "required": true,
@@ -992,6 +992,19 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "415": {
+            "description": "Content-Type application/json obrigatorio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -999,7 +1012,7 @@
     "/v1/sessions/current": {
       "delete": {
         "operationId": "logout",
-        "x-implementation-status": "planned",
+        "x-implementation-status": "implemented",
         "security": [
           {
             "DesktopSession": []
@@ -1008,6 +1021,49 @@
         "responses": {
           "204": {
             "description": "Sessão revogada"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "get": {
+        "operationId": "currentSession",
+        "summary": "Identidade da propria sessao; sem dados de outros usuarios",
+        "x-implementation-status": "implemented",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuario autenticado na propria sessao",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "login",
+                    "display_name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "login": {
+                      "type": "string"
+                    },
+                    "display_name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"

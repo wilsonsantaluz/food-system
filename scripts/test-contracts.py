@@ -25,13 +25,14 @@ class ContractTests(unittest.TestCase):
                     walk(child)
         walk(SPEC)
 
-    def test_only_health_is_marked_implemented(self):
+    def test_implemented_operations_match_current_increment(self):
         implemented = []
         for path, item in SPEC["paths"].items():
             for method, operation in item.items():
                 if method in METHODS and operation["x-implementation-status"] == "implemented":
                     implemented.append((method, path))
-        self.assertEqual([("get", "/health")], implemented)
+        self.assertEqual({("get", "/health"), ("post", "/v1/sessions"),
+                          ("get", "/v1/sessions/current"), ("delete", "/v1/sessions/current")}, set(implemented))
 
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():

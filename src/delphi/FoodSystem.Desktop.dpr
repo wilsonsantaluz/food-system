@@ -9,6 +9,8 @@ uses
   FoodSystem.Desktop.Components in 'desktop\FoodSystem.Desktop.Components.pas',
   FoodSystem.Desktop.Pages in 'desktop\FoodSystem.Desktop.Pages.pas',
   FoodSystem.Desktop.Http in 'desktop\FoodSystem.Desktop.Http.pas',
+  FoodSystem.Desktop.SessionClient in 'desktop\FoodSystem.Desktop.SessionClient.pas',
+  FoodSystem.Desktop.Access in 'desktop\FoodSystem.Desktop.Access.pas',
   FoodSystem.Desktop.Main in 'desktop\FoodSystem.Desktop.Main.pas';
 
 {$R 'FoodSystem.Desktop.res'}
@@ -33,7 +35,7 @@ begin
       Themes.Free;
       raise;
     end;
-    MainForm.Configure(Themes, HealthClient);
+    MainForm.Configure(Themes, HealthClient, TIdentityClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment)));
     Application.Run;
   except
     on E: Exception do

@@ -23,6 +23,8 @@ if not exist "%OUTPUT_DIR%\dcu" mkdir "%OUTPUT_DIR%\dcu"
 pushd "%PROJECT_ROOT%\src\delphi"
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.Server.dpr
 if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.AdminTool.dpr
+if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi\desktop"

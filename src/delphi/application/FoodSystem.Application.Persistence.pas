@@ -8,6 +8,7 @@ type
     procedure BeginTransaction;
     procedure Commit;
     procedure Rollback;
+    function IsActive: Boolean;
   end;
 
 implementation

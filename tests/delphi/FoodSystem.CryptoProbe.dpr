@@ -2,6 +2,7 @@ program FoodSystem.CryptoProbe;
 {$APPTYPE CONSOLE}
 uses
   System.SysUtils, System.IOUtils, System.Diagnostics,
+  FoodSystem.Application.Persistence in '..\..\src\delphi\application\FoodSystem.Application.Persistence.pas',
   FoodSystem.Application.Security in '..\..\src\delphi\application\FoodSystem.Application.Security.pas',
   FoodSystem.Infrastructure.Sodium in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Sodium.pas';
 var

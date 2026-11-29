@@ -4,7 +4,11 @@ program FoodSystem.Server;
 
 uses
   System.SysUtils,
+  System.IOUtils,
   FoodSystem.Application.Persistence in 'application\FoodSystem.Application.Persistence.pas',
+  FoodSystem.Application.Security in 'application\FoodSystem.Application.Security.pas',
+  FoodSystem.Infrastructure.Sodium in 'infrastructure\FoodSystem.Infrastructure.Sodium.pas',
+  FoodSystem.Infrastructure.Identity in 'infrastructure\FoodSystem.Infrastructure.Identity.pas',
   FoodSystem.Infrastructure.Database in 'infrastructure\FoodSystem.Infrastructure.Database.pas',
   FoodSystem.Infrastructure.Migrations in 'infrastructure\FoodSystem.Infrastructure.Migrations.pas',
   FoodSystem.Infrastructure.Schema in 'infrastructure\FoodSystem.Infrastructure.Schema.pas',
@@ -31,6 +35,7 @@ var
   ApiServer: TFoodSystemApiServer;
   Database: TSqliteUnitOfWork;
   Port: Word;
+  SecurityFactory: ISecurityServiceFactory;
 begin
   try
     Port := ReadApiPort;
@@ -41,7 +46,9 @@ begin
     finally
       Database.Free;
     end;
-    ApiServer := TFoodSystemApiServer.Create(Port);
+    SecurityFactory := TIdentityServiceFactory.Create(TDatabaseConfig.FromEnvironment,
+      TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
+    ApiServer := TFoodSystemApiServer.Create(Port, SecurityFactory);
     try
       ApiServer.Run;
     finally

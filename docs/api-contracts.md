@@ -44,6 +44,12 @@ operacao de `planned` ou `implemented`. Neste incremento apenas `/health` esta
 implementado: nenhuma rota comercial foi exposta por documenta-la.
 O futuro bootstrap sera uma ferramenta local de console, nao uma rota publica.
 
+Atualizacao 3.1: POST `/v1/sessions` e GET/DELETE `/v1/sessions/current` estao
+implementados para o desktop, com auditoria e sessao opaca. Somente consulta da
+propria identidade e logout estao liberados apos login; organizacoes continuam
+sem endpoints ate receberem RBAC/escopo. Bootstrap/recuperacao sao comandos locais.
+O OpenAPI indica o estado por operacao. Nao ha autenticacao browser/CORS habilitada.
+
 Organizacoes usam GUID canonico, pagina a partir de 1, tamanho padrao 25/maximo100,
 ETag forte e If-Match nas alteracoes. CRUD depende de sessao e permissao atomica
 no escopo resolvido pelo servidor. Browser cookie/CSRF permanece condicionado a

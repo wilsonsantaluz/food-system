@@ -3,10 +3,12 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $lock = Get-Content (Join-Path $projectRoot 'dependencies/libsodium.lock.json') -Raw | ConvertFrom-Json
 $source = Join-Path $projectRoot 'build/deps/libsodium'
 $output = Join-Path $projectRoot 'build/delphi'
+$freshClone = $false
 if (!(Test-Path -LiteralPath (Join-Path $source '.git'))) {
     New-Item -ItemType Directory -Force (Split-Path -Parent $source) | Out-Null
     & git clone --no-checkout $lock.repository $source
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao obter fonte oficial libsodium.' }
+    $freshClone = $true
 }
 $remote = (& git -C $source remote get-url origin).Trim()
 if ($remote -ne $lock.repository) { throw 'Origem inesperada para libsodium.' }
@@ -16,8 +18,8 @@ if ($LASTEXITCODE -ne 0) {
     if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel obter o commit fixado.' }
 }
 $head = (& git -C $source rev-parse HEAD).Trim()
-if ($head -ne $lock.commit) {
-    if ((& git -C $source status --porcelain)) { throw 'Fonte local modificada; nao sobrescrever.' }
+if ($freshClone -or $head -ne $lock.commit) {
+    if (!$freshClone -and (& git -C $source status --porcelain)) { throw 'Fonte local modificada; nao sobrescrever.' }
     & git -C $source checkout --detach $lock.commit
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao selecionar fonte fixada.' }
 }

@@ -56,8 +56,9 @@ Vendas, cozinha, caixa, financeiro, fiscal e sincronizacao permanecem fora do es
 
 ## Hipoteses e decisoes pendentes
 
-- A hierarquia foi definida pela Etapa 3; transferencia de registros entre pais,
-  unicidade de CNPJ e procedimentos de exclusao/reorganizacao ainda exigem refinamento.
+- A hierarquia foi definida pela Etapa 3. O responsavel aprovou CNPJ unico na
+  instalacao inclusive entre empresas e inativos. Transferencias entre pais e
+  procedimentos de exclusao/reorganizacao ainda exigem refinamento.
 - Ainda nao foram definidas regras de cadastro, exclusao, estados ou campos
   obrigatorios para entidades de negocio.
 - A Etapa 3 define a direcao de autenticacao/autorizacao. Expiracao de sessao,

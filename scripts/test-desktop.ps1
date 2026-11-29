@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([switch]$Security)
+$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
@@ -33,6 +34,13 @@ public static class DesktopProbe {
       if (b.ToString() == value) { found=h; return false; } return true;
     }, IntPtr.Zero);
     return found;
+  }
+  public static IntPtr FindNth(IntPtr root, string className, int index) {
+    int current=0; IntPtr found=IntPtr.Zero;
+    EnumChildWindows(root,(h,d)=>{
+      var b=new StringBuilder(256); GetClassName(h,b,b.Capacity);
+      if(b.ToString()==className && current++==index) {found=h;return false;} return true;
+    },IntPtr.Zero); return found;
   }
   public static string Text(IntPtr hwnd) {
     var b = new StringBuilder(2048); GetWindowText(hwnd,b,b.Capacity); return b.ToString();
@@ -72,9 +80,11 @@ $fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('Fo
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 
-function Start-FixtureProcess($name, $isServer) {
+function Start-FixtureProcess($name, $isServer, $arguments = "") {
     $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $projectRoot "build/delphi/$name.exe"))
     $info.UseShellExecute = $false
+    $info.Arguments = $arguments
+    if ($name -eq "FoodSystem.AdminTool") { $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true }
     $info.CreateNoWindow = $true
     $info.EnvironmentVariables['FOOD_SYSTEM_API_PORT'] = [string]$port
     $info.EnvironmentVariables['FOOD_SYSTEM_DATA_DIR'] = Join-Path $fixtureRoot 'server'
@@ -120,8 +130,39 @@ function Wait-Health($expected) {
     throw "Status esperado '$expected' não recebido. Atual: $status"
 }
 
+function Wait-Enabled($caption, $expected) {
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        if ([DesktopProbe]::IsWindowEnabled((Find-Control $caption)) -eq $expected) { return }
+        Start-Sleep -Milliseconds 100
+    }
+    Capture "vcl-access-failure.png"
+    throw "Estado inesperado do controle: $caption"
+}
+function Set-AccessCredentials {
+    $group = Find-Control 'Identificação'
+    $login = [DesktopProbe]::FindNth($group, 'TEdit', 0)
+    $password = [DesktopProbe]::FindNth($group, 'TEdit', 1)
+    if ($login -eq [IntPtr]::Zero -or $password -eq [IntPtr]::Zero) { throw 'Campos de acesso ausentes.' }
+    if ([DesktopProbe]::SendMessage($login, 0x00D2, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32() -ne 0) {
+        $swap = $login; $login = $password; $password = $swap
+    }
+    [DesktopProbe]::SetText($login, 'fixture.admin')
+    [DesktopProbe]::SetText($password, 'FoodSystem public UI fixture password')
+}
+
 $server = $null; $desktop = $null
 try {
+    if ($Security) {
+        $bootstrap = Start-FixtureProcess 'FoodSystem.AdminTool' $true 'bootstrap'
+        try {
+            foreach ($line in @('CRIAR ADMINISTRADOR', 'fixture.admin', 'Public Fixture Administrator', 'FoodSystem public UI fixture password', 'FoodSystem public UI fixture password')) {
+                $bootstrap.StandardInput.WriteLine($line)
+            }
+            $bootstrap.StandardInput.Close()
+            if (!$bootstrap.WaitForExit(15000)) { $bootstrap.Kill(); throw 'Timeout do bootstrap de teste.' }
+            if ($bootstrap.ExitCode -ne 0) { throw $bootstrap.StandardError.ReadToEnd() }
+        } finally { $bootstrap.Dispose() }
+    }
     $server = Start-FixtureProcess 'FoodSystem.Server' $true
     $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
     for ($attempt = 0; $attempt -lt 70; $attempt++) {
@@ -139,6 +180,17 @@ try {
     $initial = [DesktopProbe]::Status((Find-Control 'TStatusBar' $true))
     if (!$initial.Contains('API não verificada')) { throw "Status inicial incorreto: $initial" }
     Capture 'vcl-dashboard-light.png'
+    if ($Security) {
+        Click-Control '4   Acesso'
+        Capture 'vcl-access-light.png'
+        Set-AccessCredentials
+        Click-Control 'Entrar'
+        Wait-Enabled 'Sair' $true
+        Click-Control 'Verificar sessão'
+        Wait-Enabled 'Sair' $true
+        Capture 'vcl-session-light.png'
+        Click-Control '1   Dashboard'
+    }
     Click-Control 'Verificar API'
     Write-Output (Wait-Health 'API respondeu /health')
     Capture 'vcl-dashboard-api.png'
@@ -154,6 +206,11 @@ try {
     $saved = [IO.File]::ReadAllText((Join-Path $fixtureRoot 'desktop/theme.txt')).Trim()
     if ($saved -ne $darkName) { throw 'Tema selecionado não foi persistido.' }
     Capture 'vcl-dashboard-dark.png'
+    if ($Security) {
+        Click-Control '4   Acesso'
+        Capture 'vcl-session-dark.png'
+        Click-Control '1   Dashboard'
+    }
     $scroll = Find-Control 'TScrollBox' $true
     [void][DesktopProbe]::SendMessage($scroll, 0x0115, [IntPtr]7, [IntPtr]::Zero)
     Start-Sleep -Milliseconds 200
@@ -173,10 +230,23 @@ try {
     Capture 'vcl-listing-dark.png'
     Click-Control '3   Formulário-base'
     Capture 'vcl-form-dark.png'
+    if ($Security) {
+        Click-Control '4   Acesso'
+        Click-Control 'Sair'
+        Wait-Enabled 'Entrar' $true
+        Capture 'vcl-logout-dark.png'
+    }
     $server.StandardInput.WriteLine()
     if (!$server.WaitForExit(5000)) { throw 'Servidor não encerrou.' }
     Click-Control 'Verificar API'
     Write-Output (Wait-Health 'Falha na API:')
+    if ($Security) {
+        Set-AccessCredentials
+        Click-Control 'Entrar'
+        Wait-Enabled 'Entrar' $true
+        if ([DesktopProbe]::IsWindowEnabled((Find-Control 'Sair'))) { throw 'API offline criou sessao local.' }
+        Capture 'vcl-access-offline-dark.png'
+    }
     $desktop.CloseMainWindow() | Out-Null
     if (!$desktop.WaitForExit(7000)) { throw 'Desktop não encerrou.' }
     $desktop.Dispose(); $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
@@ -190,6 +260,13 @@ try {
     $selected = [DesktopProbe]::SendMessage($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
     if ([DesktopProbe]::ComboItem($combo, $selected) -ne $darkName) { throw 'Tema não restaurado ao reabrir.' }
     Capture 'vcl-theme-restored.png'
+    if ($Security) {
+        Click-Control '4   Acesso'
+        if ([DesktopProbe]::IsWindowEnabled((Find-Control 'Sair'))) { throw 'Token persistido apos reabrir.' }
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'desktop') -File)
+        if ($files.Count -ne 1 -or $files[0].Name -ne 'theme.txt') { throw 'Arquivo inesperado na preferencia desktop.' }
+        Write-Output 'VCL seguranca: login real, identidade, logout, offline e ausencia de token persistido passaram.'
+    }
     Write-Output "VCL: navegação, menu, filtro, API online/offline e tema persistido passaram. Estilos: $count."
 } finally {
     if ($null -ne $desktop) {

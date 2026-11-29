@@ -15,6 +15,7 @@ Uma decisao aprovada nao significa que o mecanismo ja foi implementado ou homolo
 | Credenciais padrao | Proibidas; sem recuperacao por email nesta etapa | Diretriz e resposta explicita |
 | Persistencia de token | Apenas hash no servidor; token bruto somente na memoria do desktop | Diretriz da Etapa 3 |
 | Rede | Indy restrito a loopback; nenhum endpoint comercial antes de autenticacao/autorizacao | Diretriz da Etapa 3 |
+| CNPJ | Unico na instalacao, inclusive entre empresas e estabelecimentos inativos | Resposta explicita nesta conversa; migracao 003 |
 
 O mecanismo de recuperacao sera documentado e testado antes de habilitacao. Nenhum
 prazo de retencao de auditoria foi aprovado: nao apagar automaticamente evidencias.
@@ -28,8 +29,9 @@ Compatibilidade Delphi Win32, fonte fixado, vetor independente e medicoes locais
 foram concluidos no incremento `phase-3.1-crypto-report.md`, conforme ADR-0005.
 Usar Argon2id v19, 64 MiB, tres passagens, paralelismo 1; custo observado da ordem
 de 0,1s por operacao neste hardware, sujeito a nova medicao na implantacao.
-Nao substituir por hash rapido se a biblioteca falhar. Bootstrap e sessao ainda
-nao estao implementados apenas por essa qualificacao.
+Nao substituir por hash rapido se a biblioteca falhar. O incremento posterior
+de bootstrap/sessoes usa essa base; o relatorio distingue autenticacao implementada
+dos modulos RBAC/comerciais ainda pendentes.
 
 Fontes primarias: [instalacao](https://doc.libsodium.org/installation),
 [hash de senha](https://doc.libsodium.org/password_hashing/default_phf) e

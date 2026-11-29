@@ -24,7 +24,9 @@ CNPJ é armazenado sem máscara em 14 posições, com 12 posições alfanuméric
 ASCII e dois DVs numéricos. O domínio aceita formato numérico ou alfanumérico,
 valida DV e preserva zeros. SQL valida estrutura; não consulta cadastro fiscal.
 Fonte: [manual oficial de DV da Receita/SERPRO](https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos/cnpj/manual-dv-cnpj.pdf).
-A unicidade comercial de CNPJ foi perguntada ao responsável; não foi presumida.
+A unicidade foi posteriormente aprovada pelo responsável: toda a instalação,
+inclusive entre empresas e registros inativos. A nova migração 003 cria o índice
+único para valores não nulos; não altera o checksum da migração 001.
 
 Nome de exibição é aparado, obrigatório, sem controles e limitado tecnicamente
 a 160 unidades UTF-16 no domínio. Não é razão social ou documento fiscal por
@@ -32,9 +34,15 @@ inferência. Grupo/empresa não recebem o CNPJ do estabelecimento.
 
 ## Modelo de destino das próximas fatias
 
-As tabelas a seguir **ainda não são criadas** pela migração 001. Seus campos e
+As tabelas a seguir **não são criadas** pela migração 001. Seus campos e
 restrições serão adicionados por novas migrações, com testes de upgrade, após
 refinamento da fatia correspondente.
+
+Atualização 3.1: a migração 002 já cria users, sessions, login_attempts,
+bootstrap_state, identity_lock, roles, role_permissions, role_bindings,
+permissions e audit_events. As tabelas RBAC são estrutura sem poderes comerciais
+enquanto os serviços/autorização e endpoints correspondentes não forem entregues.
+Memberships, catálogo, preços e salão continuam modelo de destino.
 
 ```mermaid
 erDiagram
