@@ -17,8 +17,10 @@ type
 
   TMigrationRunner = class
   public
+    // AHistory: 'schema_migrations' (produção) ou 'sample_migrations' (dados de exemplo,
+    // histórico separado para nunca bloquear as próximas migrações de produção).
     class procedure Apply(const AConnection: TFDConnection;
-      const AMigrations: array of TMigration); static;
+      const AMigrations: array of TMigration; const AHistory: string = 'schema_migrations'); static;
   end;
 
 implementation
@@ -52,7 +54,7 @@ begin
 end;
 
 class procedure TMigrationRunner.Apply(const AConnection: TFDConnection;
-  const AMigrations: array of TMigration);
+  const AMigrations: array of TMigration; const AHistory: string);
 var
   Query: TFDQuery;
   I, AppliedCount, PreviousVersion: Integer;
@@ -60,6 +62,8 @@ var
 begin
   if AConnection.InTransaction then
     raise EInvalidOpException.Create('Migracoes exigem uma conexao sem transacao ativa.');
+  if (AHistory <> 'schema_migrations') and (AHistory <> 'sample_migrations') then
+    raise EArgumentException.Create('Tabela de historico de migracao invalida.');
   PreviousVersion := 0;
   for I := 0 to High(AMigrations) do
   begin
@@ -75,10 +79,10 @@ begin
     Query.Connection := AConnection;
     AConnection.StartTransaction;
     try
-      AConnection.ExecSQL('CREATE TABLE IF NOT EXISTS schema_migrations (' +
+      AConnection.ExecSQL('CREATE TABLE IF NOT EXISTS ' + AHistory + ' (' +
         'version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, ' +
         'applied_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'', ''now'')))');
-      Query.Open('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
+      Query.Open('SELECT version, name, checksum FROM ' + AHistory + ' ORDER BY version');
       AppliedCount := 0;
       while not Query.Eof do
       begin
@@ -96,7 +100,7 @@ begin
       begin
         for Statement in AMigrations[I].Statements do
           AConnection.ExecSQL(Statement);
-        Query.SQL.Text := 'INSERT INTO schema_migrations(version, name, checksum) ' +
+        Query.SQL.Text := 'INSERT INTO ' + AHistory + '(version, name, checksum) ' +
           'VALUES (:version, :name, :checksum)';
         Query.ParamByName('version').AsInteger := AMigrations[I].Version;
         Query.ParamByName('name').AsString := AMigrations[I].Name;

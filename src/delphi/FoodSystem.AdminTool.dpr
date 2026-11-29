@@ -1,4 +1,4 @@
-program FoodSystem.AdminTool;
+﻿program FoodSystem.AdminTool;
 {$APPTYPE CONSOLE}
 
 uses
@@ -9,7 +9,8 @@ uses
   FoodSystem.Infrastructure.Migrations in 'infrastructure\FoodSystem.Infrastructure.Migrations.pas',
   FoodSystem.Infrastructure.Schema in 'infrastructure\FoodSystem.Infrastructure.Schema.pas',
   FoodSystem.Infrastructure.Sodium in 'infrastructure\FoodSystem.Infrastructure.Sodium.pas',
-  FoodSystem.Infrastructure.Identity in 'infrastructure\FoodSystem.Infrastructure.Identity.pas';
+  FoodSystem.Infrastructure.Identity in 'infrastructure\FoodSystem.Infrastructure.Identity.pas',
+  FoodSystem.Infrastructure.SampleData in 'infrastructure\FoodSystem.Infrastructure.SampleData.pas';
 
 function ReadPassword: string;
 var Input: THandle; Mode: DWORD; Console: Boolean;
@@ -36,11 +37,29 @@ var
   Command, Expected, Confirmation, Login, DisplayName, Password, Repeated, RequestId: string;
 begin
   try
-    if (ParamCount <> 1) or not ((ParamStr(1) = 'bootstrap') or (ParamStr(1) = 'recover')) then
-      raise ESecurityValidation.Create('Uso: FoodSystem.AdminTool.exe bootstrap|recover. Senhas somente pela entrada padrao.');
+    if (ParamCount <> 1) or not ((ParamStr(1) = 'bootstrap') or (ParamStr(1) = 'recover') or
+      (ParamStr(1) = 'sample')) then
+      raise ESecurityValidation.Create('Uso: FoodSystem.AdminTool.exe bootstrap|recover|sample. Senhas somente pela entrada padrao.');
     Command := ParamStr(1);
     Config := TDatabaseConfig.FromEnvironment;
     WriteLn('Banco local: ' + Config.DatabasePath);
+    if Command = 'sample' then
+    begin
+      // Dados sinteticos de exemplo (restaurante ficticio). Migracao versionada com historico
+      // proprio (sample_migrations); repetir o comando nao duplica nada. Nao cria usuarios.
+      WriteLn('Carrega dados FICTICIOS de exemplo (Restaurante Sabor da Casa) para testes e demonstracao.');
+      WriteLn('Nao use em banco de producao com dados reais.');
+      WriteLn('Para confirmar, digite exatamente: CARREGAR EXEMPLO');
+      ReadLn(Confirmation);
+      if Confirmation <> 'CARREGAR EXEMPLO' then raise ESecurityValidation.Create('confirmation_required');
+      Database := TSqliteUnitOfWork.Create(Config);
+      try
+        TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
+        TMigrationRunner.Apply(Database.Connection, TSampleMigrations.All, 'sample_migrations');
+      finally Database.Free; end;
+      WriteLn('Dados de exemplo disponiveis. Entre com o administrador criado pelo bootstrap.');
+      Exit;
+    end;
     WriteLn('Execute somente como responsavel local, com permissao Windows sobre este diretorio.');
     if Command = 'bootstrap' then Expected := 'CRIAR ADMINISTRADOR'
     else
