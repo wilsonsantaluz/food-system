@@ -1,13 +1,20 @@
 ﻿unit FoodSystem.Desktop.Main;
 
+// Formulário principal do administrativo.
+// Layout, legendas e eventos estão no arquivo .dfm (abra no designer do Delphi).
+// Cada tela é um TFrame com seu próprio .dfm; este formulário apenas as exibe
+// dentro de PanelHost. Não coloque regras de negócio nem acesso a banco aqui.
+
 interface
 
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.ComCtrls,
-  FoodSystem.Desktop.Theme, FoodSystem.Desktop.Http, FoodSystem.Desktop.Components,
-  FoodSystem.Desktop.Pages, FoodSystem.Desktop.Access, FoodSystem.Desktop.SessionClient;
+  FoodSystem.Desktop.Theme, FoodSystem.Desktop.Http, FoodSystem.Desktop.SessionClient,
+  FoodSystem.Desktop.Dashboard, FoodSystem.Desktop.Listing,
+  FoodSystem.Desktop.RecordForm, FoodSystem.Desktop.Access;
 
 type
+  // Consulta GET /health fora da thread principal. Não toca em controles VCL.
   THealthCheckThread = class(TThread)
   private
     FClient: IHealthClient;
@@ -20,35 +27,52 @@ type
   end;
 
   TMainForm = class(TForm)
+    PanelHeader: TPanel;
+    ButtonToggleMenu: TButton;
+    LabelBrand: TLabel;
+    ComboBoxStyle: TComboBox;
+    ButtonCheckApi: TButton;
+    StatusBarMain: TStatusBar;
+    PanelSidebar: TPanel;
+    LabelSection: TLabel;
+    ButtonDashboard: TButton;
+    ButtonListing: TButton;
+    ButtonRecordForm: TButton;
+    ButtonAccess: TButton;
+    PanelHost: TPanel;
+    TimerHealth: TTimer;
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure NavigationButtonClick(Sender: TObject);
+    procedure ButtonToggleMenuClick(Sender: TObject);
+    procedure ComboBoxStyleChange(Sender: TObject);
+    procedure ButtonCheckApiClick(Sender: TObject);
+    procedure TimerHealthTimer(Sender: TObject);
   private
     FThemeManager: TThemeManager;
     FClient: IHealthClient;
-    FHeader, FSidebar, FHost: TSurfacePanel;
-    FBrand, FSection: TLabel;
-    FMenuButton, FHealthButton: TButton;
-    FStyleSelector: TComboBox;
-    FStatus: TStatusBar;
-    FPages: array[0..3] of TPageFrame;
-    FNavigation: array[0..3] of TNavigationButton;
+    FDashboard: TDashboardFrame;
+    FListing: TListingFrame;
+    FRecordForm: TRecordFormFrame;
+    FAccess: TAccessFrame;
+    FPages: array[0..3] of TFrame;
+    FNavigation: array[0..3] of TButton;
     FPageIndex: Integer;
     FCollapsed: Boolean;
+    FExpandedWidth: Integer;
     FWorker: THealthCheckThread;
-    FPoll: TTimer;
-    procedure Navigate(Sender: TObject);
-    procedure ToggleMenu(Sender: TObject);
-    procedure StyleChanged(Sender: TObject);
-    procedure CheckHealth(Sender: TObject);
-    procedure PollHealth(Sender: TObject);
-    procedure RefreshTheme;
+    procedure AddPage(const AIndex: Integer; const APage: TFrame; const AButton: TButton);
   public
-    constructor Create(AOwner: TComponent); override;
-    destructor Destroy; override;
-    // The form owns AThemeManager after configuration; HTTP is interface-managed.
+    // O formulário passa a ser dono de AThemeManager; HTTP é gerenciado por interface.
     procedure Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
       const AIdentityClient: IIdentityClient = nil);
     procedure ShowPage(const AIndex: Integer);
     property PageIndex: Integer read FPageIndex;
     property MenuCollapsed: Boolean read FCollapsed;
+    property Dashboard: TDashboardFrame read FDashboard;
+    property Listing: TListingFrame read FListing;
+    property RecordForm: TRecordFormFrame read FRecordForm;
+    property Access: TAccessFrame read FAccess;
   end;
 
 var
@@ -56,11 +80,10 @@ var
 
 implementation
 
-uses
-  System.SysUtils, System.Math, System.UITypes, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs, Winapi.Windows;
+{$R *.dfm}
 
-const
-  NavigationTitles: array[0..3] of string = ('Dashboard', 'Listagem exemplo', 'Formulário-base', 'Acesso');
+uses
+  System.SysUtils, System.UITypes, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs;
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -78,93 +101,43 @@ begin
   end;
 end;
 
-constructor TMainForm.Create(AOwner: TComponent);
-var
-  I: Integer;
-  Listing: TListingFrame;
-  FormPage: TRecordFormFrame;
+procedure TMainForm.FormCreate(Sender: TObject);
 begin
-  inherited CreateNew(AOwner);
-  Caption := 'Food System - Administrativo | Etapa 3';
-  Name := 'FoodSystemAdmin';
-  Position := poScreenCenter;
-  ClientWidth := 1240; ClientHeight := 900;
-  Constraints.MinWidth := 1024; Constraints.MinHeight := 720;
-  Font.Name := 'Segoe UI'; Font.Size := 10;
-  FHeader := TSurfacePanel.Create(Self); FHeader.Parent := Self;
-  FHeader.Align := alTop; FHeader.Height := 64;
-  FMenuButton := TButton.Create(Self); FMenuButton.Parent := FHeader;
-  FMenuButton.Name := 'ToggleMenu'; FMenuButton.Caption := 'Menu';
-  FMenuButton.SetBounds(12, 10, 64, 44);
-  FMenuButton.Hint := 'Recolher ou expandir navegação'; FMenuButton.ShowHint := True;
-  FMenuButton.OnClick := ToggleMenu;
-  FBrand := AddLabel(Self, FHeader, 'Food System  /  Administrativo', 92, 22, 13);
-  FBrand.Font.Style := [fsBold];
-  FHealthButton := TButton.Create(Self); FHealthButton.Parent := FHeader;
-  FHealthButton.Name := 'CheckApi'; FHealthButton.Caption := 'Verificar API';
-  FHealthButton.SetBounds(ClientWidth - 162, 10, 146, 44);
-  FHealthButton.Anchors := [akTop, akRight]; FHealthButton.OnClick := CheckHealth;
-  FStyleSelector := TComboBox.Create(Self); FStyleSelector.Parent := FHeader;
-  FStyleSelector.Name := 'StyleSelector'; FStyleSelector.Style := csDropDownList;
-  FStyleSelector.SetBounds(ClientWidth - 442, 18, 264, 32);
-  FStyleSelector.Anchors := [akTop, akRight];
-  FStyleSelector.Hint := 'Estilo VCL instalado - preferência local'; FStyleSelector.ShowHint := True;
-  FStyleSelector.OnChange := StyleChanged;
-  FStyleSelector.Enabled := False;
-  FStatus := TStatusBar.Create(Self); FStatus.Parent := Self;
-  FStatus.SimplePanel := True; FStatus.SimpleText := 'API não verificada | Dashboard demonstrativo';
-  FSidebar := TSurfacePanel.Create(Self); FSidebar.Parent := Self;
-  FSidebar.Name := 'MainSidebar';
-  FSidebar.Caption := '';
-  FSidebar.Align := alLeft; FSidebar.Width := MulDiv(240, CurrentPPI, 96);
-  FSection := AddLabel(Self, FSidebar, 'ADMINISTRAÇÃO', 16, 16, 9);
-  FSection.Align := alTop; FSection.AutoSize := False; FSection.Height := 48;
-  FSection.Layout := tlCenter; FSection.Alignment := taCenter;
-  // Insert in reverse order because alTop controls are inserted at the top.
-  for I := High(FNavigation) downto 0 do
-  begin
-    FNavigation[I] := TNavigationButton.Create(Self);
-    FNavigation[I].Parent := FSidebar; FNavigation[I].Top := 100 + I * 56;
-    FNavigation[I].Name := 'Navigate' + IntToStr(I);
-    FNavigation[I].Caption := Format('%d   %s', [I + 1, NavigationTitles[I]]);
-    FNavigation[I].Hint := NavigationTitles[I];
-    FNavigation[I].Tag := I; FNavigation[I].OnClick := Navigate;
-  end;
-  for I := 0 to High(FPages) do FNavigation[I].TabOrder := I;
-  FHost := TSurfacePanel.Create(Self); FHost.Parent := Self; FHost.Align := alClient;
-  FPages[0] := TDashboardFrame.Create(Self);
-  FPages[0].Parent := FHost;
-  Listing := TListingFrame.Create(Self); FPages[1] := Listing;
-  Listing.Parent := FHost;
-  Listing.SetItems([TListingItem.New('EX-001', 'Produto demonstrativo A', 'Dado fictício - sem cadastro'),
+  FExpandedWidth := PanelSidebar.Width;
+  FDashboard := TDashboardFrame.Create(Self);
+  AddPage(0, FDashboard, ButtonDashboard);
+  FListing := TListingFrame.Create(Self);
+  AddPage(1, FListing, ButtonListing);
+  FListing.SetItems([
+    TListingItem.New('EX-001', 'Produto demonstrativo A', 'Dado fictício - sem cadastro'),
     TListingItem.New('EX-002', 'Produto demonstrativo B', 'Dado fictício - sem cadastro'),
     TListingItem.New('EX-003', 'Produto demonstrativo C', 'Dado fictício - sem cadastro')]);
-  FormPage := TRecordFormFrame.Create(Self); FPages[2] := FormPage;
-  FormPage.Parent := FHost;
-  FormPage.AddTextField('Descrição ilustrativa');
-  FormPage.AddTextField('Referência ilustrativa');
-  FormPage.AddTextField('Observação ilustrativa');
-  FPages[3] := TAccessFrame.Create(Self); FPages[3].Parent := FHost;
-  for I := 0 to High(FPages) do
-  begin
-    FPages[I].Visible := False; FPages[I].Parent := FHost;
-  end;
-  FPoll := TTimer.Create(Self); FPoll.Enabled := False;
-  FPoll.Interval := 100; FPoll.OnTimer := PollHealth;
+  FRecordForm := TRecordFormFrame.Create(Self);
+  AddPage(2, FRecordForm, ButtonRecordForm);
+  FAccess := TAccessFrame.Create(Self);
+  AddPage(3, FAccess, ButtonAccess);
   ShowPage(0);
-  RefreshTheme;
 end;
 
-destructor TMainForm.Destroy;
+procedure TMainForm.AddPage(const AIndex: Integer; const APage: TFrame; const AButton: TButton);
 begin
-  if FPoll <> nil then FPoll.Enabled := False;
+  APage.Visible := False;
+  APage.Parent := PanelHost;
+  APage.Align := alClient;
+  FPages[AIndex] := APage;
+  FNavigation[AIndex] := AButton;
+end;
+
+procedure TMainForm.FormDestroy(Sender: TObject);
+begin
+  TimerHealth.Enabled := False;
   if FWorker <> nil then
   begin
-    // No queued UI callbacks capture the form. Wait only for the bounded HTTP request.
-    FWorker.WaitFor; FWorker.Free;
+    // Nenhum callback de UI captura o formulário; aguarda apenas a requisição limitada.
+    FWorker.WaitFor;
+    FreeAndNil(FWorker);
   end;
-  FThemeManager.Free;
-  inherited;
+  FreeAndNil(FThemeManager);
 end;
 
 procedure TMainForm.Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
@@ -173,94 +146,101 @@ var
   StyleName, Notice: string;
 begin
   if (AThemeManager = nil) or (AClient = nil) then
-    raise EArgumentNilException.Create('Tema e cliente HTTP são obrigatorios.');
-  if FThemeManager <> nil then raise EInvalidOpException.Create('Desktop já configurado.');
-  FThemeManager := AThemeManager; FClient := AClient;
-  TAccessFrame(FPages[3]).SetClient(AIdentityClient);
+    raise EArgumentNilException.Create('Tema e cliente HTTP são obrigatórios.');
+  if FThemeManager <> nil then
+    raise EInvalidOpException.Create('Desktop já configurado.');
+  FThemeManager := AThemeManager;
+  FClient := AClient;
+  FAccess.SetClient(AIdentityClient);
   Notice := FThemeManager.Restore;
-  for StyleName in FThemeManager.AvailableStyles do FStyleSelector.Items.Add(StyleName);
-  FStyleSelector.ItemIndex := FStyleSelector.Items.IndexOf(TStyleManager.ActiveStyle.Name);
-  FStyleSelector.Enabled := True;
-  RefreshTheme;
-  if Notice <> '' then FStatus.SimpleText := Notice;
+  for StyleName in FThemeManager.AvailableStyles do
+    ComboBoxStyle.Items.Add(StyleName);
+  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
+  ComboBoxStyle.Enabled := True;
+  if Notice <> '' then
+    StatusBarMain.SimpleText := Notice;
   if FThemeManager.Warnings.Count > 0 then
-    MessageDlg('Alguns estilos não foram carregados:' + sLineBreak + FThemeManager.Warnings.Text, mtWarning, [mbOK], 0);
+    MessageDlg('Alguns estilos não foram carregados:' + sLineBreak + FThemeManager.Warnings.Text,
+      mtWarning, [mbOK], 0);
 end;
 
 procedure TMainForm.ShowPage(const AIndex: Integer);
-var I: Integer;
+var
+  I: Integer;
 begin
-  if (AIndex < 0) or (AIndex > High(FPages)) then
+  if (AIndex < Low(FPages)) or (AIndex > High(FPages)) then
     raise EArgumentOutOfRangeException.Create('Página indisponível.');
-  for I := 0 to High(FPages) do
+  for I := Low(FPages) to High(FPages) do
   begin
     FPages[I].Visible := I = AIndex;
-    FNavigation[I].Font.Style := [];
-    FNavigation[I].Selected := I = AIndex;
+    if I = AIndex then
+      FNavigation[I].Font.Style := [fsBold]
+    else
+      FNavigation[I].Font.Style := [];
   end;
-  FPageIndex := AIndex; FNavigation[AIndex].Font.Style := [fsBold];
+  FPageIndex := AIndex;
   FPages[AIndex].BringToFront;
 end;
 
-procedure TMainForm.Navigate(Sender: TObject);
+procedure TMainForm.NavigationButtonClick(Sender: TObject);
 begin
-  ShowPage(TControl(Sender).Tag);
+  // Cada botão do menu guarda no Tag o índice da página (definido no .dfm).
+  ShowPage(TButton(Sender).Tag);
 end;
 
-procedure TMainForm.ToggleMenu(Sender: TObject);
-var I: Integer;
+procedure TMainForm.ButtonToggleMenuClick(Sender: TObject);
+var
+  I: Integer;
 begin
   FCollapsed := not FCollapsed;
-  if FCollapsed then FSidebar.Width := MulDiv(76, CurrentPPI, 96)
-  else FSidebar.Width := MulDiv(240, CurrentPPI, 96);
-  FSection.Visible := not FCollapsed;
-  for I := 0 to High(FPages) do
-    if FCollapsed then FNavigation[I].Caption := IntToStr(I + 1)
-    else FNavigation[I].Caption := Format('%d   %s', [I + 1, NavigationTitles[I]]);
+  if FCollapsed then
+    PanelSidebar.Width := MulDiv(76, CurrentPPI, 96)
+  else
+    PanelSidebar.Width := FExpandedWidth;
+  LabelSection.Visible := not FCollapsed;
+  // O Hint de cada botão guarda o nome da página; recolhido mostra só o número.
+  for I := Low(FNavigation) to High(FNavigation) do
+    if FCollapsed then
+      FNavigation[I].Caption := IntToStr(I + 1)
+    else
+      FNavigation[I].Caption := Format('%d   %s', [I + 1, FNavigation[I].Hint]);
 end;
 
-procedure TMainForm.RefreshTheme;
-var I: Integer;
+procedure TMainForm.ComboBoxStyleChange(Sender: TObject);
 begin
-  RefreshVisualTree(Self);
-  Color := TUiPalette.Current.Background;
-  FSidebar.Color := TUiPalette.Current.Sidebar;
-  FSection.Font.Color := TUiPalette.Current.SidebarText;
-  for I := 0 to High(FPages) do FPages[I].RefreshTheme;
-end;
-
-procedure TMainForm.StyleChanged(Sender: TObject);
-begin
-  if (FThemeManager = nil) or (FStyleSelector.ItemIndex < 0) then Exit;
+  if (FThemeManager = nil) or (ComboBoxStyle.ItemIndex < 0) then Exit;
   try
-    FThemeManager.Apply(FStyleSelector.Text);
-    FStatus.SimpleText := 'Tema aplicado e preferência local salva | Dashboard demonstrativo';
+    FThemeManager.Apply(ComboBoxStyle.Text);
+    StatusBarMain.SimpleText := 'Tema aplicado e preferência local salva | Dashboard demonstrativo';
   except
     on E: Exception do
-      FStatus.SimpleText := 'Falha ao aplicar/salvar tema: ' + E.Message;
+      StatusBarMain.SimpleText := 'Falha ao aplicar/salvar tema: ' + E.Message;
   end;
-  FStyleSelector.ItemIndex := FStyleSelector.Items.IndexOf(TStyleManager.ActiveStyle.Name);
-  RefreshTheme;
+  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
 end;
 
-procedure TMainForm.CheckHealth(Sender: TObject);
+procedure TMainForm.ButtonCheckApiClick(Sender: TObject);
 begin
   if (FWorker <> nil) or (FClient = nil) then Exit;
-  FHealthButton.Enabled := False;
-  FStatus.SimpleText := 'Verificando API local... | Indicadores continuam fictícios';
+  ButtonCheckApi.Enabled := False;
+  StatusBarMain.SimpleText := 'Verificando API local... | Indicadores continuam fictícios';
   FWorker := THealthCheckThread.Create(FClient);
-  FWorker.Start; FPoll.Enabled := True;
+  FWorker.Start;
+  TimerHealth.Enabled := True;
 end;
 
-procedure TMainForm.PollHealth(Sender: TObject);
+procedure TMainForm.TimerHealthTimer(Sender: TObject);
 begin
   if (FWorker = nil) or not FWorker.Finished then Exit;
-  FPoll.Enabled := False;
+  TimerHealth.Enabled := False;
   FWorker.WaitFor;
-  if FWorker.Error <> '' then FStatus.SimpleText := 'Falha na API: ' + FWorker.Error
-  else FStatus.SimpleText := 'API respondeu /health | ID: ' + FWorker.Health.RequestId + ' | Dashboard demonstrativo';
+  if FWorker.Error <> '' then
+    StatusBarMain.SimpleText := 'Falha na API: ' + FWorker.Error
+  else
+    StatusBarMain.SimpleText := 'API respondeu /health | ID: ' + FWorker.Health.RequestId +
+      ' | Dashboard demonstrativo';
   FreeAndNil(FWorker);
-  FHealthButton.Enabled := True;
+  ButtonCheckApi.Enabled := True;
 end;
 
 end.

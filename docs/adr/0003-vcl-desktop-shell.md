@@ -1,6 +1,7 @@
 # ADR-0003: shell administrativo VCL, páginas em frames e cliente HTTP
 
-- **Status:** Aceito para a infraestrutura visual da Etapa 2.1
+- **Status:** Aceito para a infraestrutura visual da Etapa 2.1; componentes
+  pintados à mão e `TUiPalette` substituídos pelo [ADR-0007](0007-vcl-screens-designed-in-dfm.md).
 - **Data:** 2026-11-28
 - **Origem:** solicitação explícita da Etapa 2.1; não aprova regras comerciais.
 

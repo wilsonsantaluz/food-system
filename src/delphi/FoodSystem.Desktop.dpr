@@ -6,12 +6,13 @@ uses
   System.IOUtils,
   Vcl.Forms,
   FoodSystem.Desktop.Theme in 'desktop\FoodSystem.Desktop.Theme.pas',
-  FoodSystem.Desktop.Components in 'desktop\FoodSystem.Desktop.Components.pas',
-  FoodSystem.Desktop.Pages in 'desktop\FoodSystem.Desktop.Pages.pas',
   FoodSystem.Desktop.Http in 'desktop\FoodSystem.Desktop.Http.pas',
   FoodSystem.Desktop.SessionClient in 'desktop\FoodSystem.Desktop.SessionClient.pas',
-  FoodSystem.Desktop.Access in 'desktop\FoodSystem.Desktop.Access.pas',
-  FoodSystem.Desktop.Main in 'desktop\FoodSystem.Desktop.Main.pas';
+  FoodSystem.Desktop.Dashboard in 'desktop\FoodSystem.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
+  FoodSystem.Desktop.Listing in 'desktop\FoodSystem.Desktop.Listing.pas' {ListingFrame: TFrame},
+  FoodSystem.Desktop.RecordForm in 'desktop\FoodSystem.Desktop.RecordForm.pas' {RecordFormFrame: TFrame},
+  FoodSystem.Desktop.Access in 'desktop\FoodSystem.Desktop.Access.pas' {AccessFrame: TFrame},
+  FoodSystem.Desktop.Main in 'desktop\FoodSystem.Desktop.Main.pas' {MainForm};
 
 {$R 'FoodSystem.Desktop.res'}
 

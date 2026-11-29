@@ -17,7 +17,7 @@ permitir substituicao e evolucao sem acesso direto a detalhes de persistencia.
 - **API Server:** adaptadores HTTP; transforma requisicoes em operacoes da
   aplicacao. O Delphi fornece nesta etapa uma rota de integridade minima.
 - **Desktop:** executavel administrativo VCL independente, com formulario shell,
-  paginas TFrame, componentes visuais, ThemeManager e cliente HTTP de health.
+  paginas TFrame desenhadas em .dfm (ADR-0007), ThemeManager e cliente HTTP de health.
   Formularios nao implementam regras de negocio nem acessam o banco diretamente.
   Nesta etapa as paginas exibem somente dados ficticios e nao persistem cadastros.
 - **Web Clients:** interfaces React/TypeScript e futura PWA; comunicam-se pela

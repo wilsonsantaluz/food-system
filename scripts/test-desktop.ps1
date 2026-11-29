@@ -1,5 +1,8 @@
 ﻿param([switch]$Security)
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1: a UTF-8 console encoding with preamble injects a BOM into
+# the first line written to child processes' stdin (breaking the bootstrap confirmation).
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
@@ -211,11 +214,6 @@ try {
         Capture 'vcl-session-dark.png'
         Click-Control '1   Dashboard'
     }
-    $scroll = Find-Control 'TScrollBox' $true
-    [void][DesktopProbe]::SendMessage($scroll, 0x0115, [IntPtr]7, [IntPtr]::Zero)
-    Start-Sleep -Milliseconds 200
-    Capture 'vcl-tables-dark.png'
-    [void][DesktopProbe]::SendMessage($scroll, 0x0115, [IntPtr]6, [IntPtr]::Zero)
     Click-Control 'Menu'
     [void](Find-Control '1')
     Capture 'vcl-menu-collapsed.png'

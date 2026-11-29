@@ -3,15 +3,9 @@
 interface
 
 uses
-  System.Classes, Vcl.Graphics;
+  System.Classes;
 
 type
-  TUiPalette = record
-    Background, Surface, Text, Muted, Border, Primary, Success, Warning: TColor;
-    Sidebar, SidebarText, SidebarHover, PrimaryText: TColor;
-    class function Current: TUiPalette; static;
-  end;
-
   TThemeManager = class
   private
     FPreferenceFile: string;
@@ -33,32 +27,6 @@ implementation
 uses
   System.SysUtils, System.IOUtils, System.UITypes, Winapi.Windows,
   Vcl.Themes, Vcl.Styles;
-
-class function TUiPalette.Current: TUiPalette;
-var
-  C: COLORREF;
-begin
-  C := ColorToRGB(StyleServices.GetSystemColor(clWindow));
-  if (GetRValue(C) * 299 + GetGValue(C) * 587 + GetBValue(C) * 114) < 128000 then
-  begin
-    Result.Background := $00271811; Result.Surface := $0037291F;
-    Result.Text := $00F6F4F3; Result.Muted := $00C4B2A7;
-    Result.Border := $005A473B; Result.Primary := $00BFD42D;
-    Result.Success := $0080DE4A; Result.Warning := $0024BFFB;
-    Result.PrimaryText := Result.Background;
-  end
-  else
-  begin
-    Result.Background := $00FAF7F5; Result.Surface := clWhite;
-    Result.Text := $00372317; Result.Muted := $00766152;
-    Result.Border := $00EAE3DC; Result.Primary := $006E760F;
-    Result.Success := $00518421; Result.Warning := $000E5492;
-    Result.PrimaryText := clWhite;
-  end;
-  Result.Sidebar := $002D2317;
-  Result.SidebarText := $00FAF7F5;
-  Result.SidebarHover := $00483529;
-end;
 
 constructor TThemeManager.Create(const APreferenceFile: string);
 begin

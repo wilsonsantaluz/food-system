@@ -1,14 +1,19 @@
 ﻿unit FoodSystem.Desktop.Access;
 
+// Tela de acesso administrativo: login, consulta da sessão e logout pela API local.
+// Layout e eventos estão no .dfm. O token fica somente em memória (FToken);
+// nunca grave token ou senha em disco.
+
 interface
 
 uses
-  System.Classes, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Controls,
-  FoodSystem.Desktop.Pages, FoodSystem.Desktop.Components, FoodSystem.Desktop.SessionClient;
+  System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
+  FoodSystem.Desktop.SessionClient;
 
 type
   TAccessAction = (aaSignIn, aaCurrent, aaSignOut);
 
+  // Executa a chamada HTTP fora da thread principal. Não toca em controles VCL.
   TAccessThread = class(TThread)
   private
     FClient: IIdentityClient;
@@ -25,23 +30,33 @@ type
       const ALogin, APassword, AToken: string);
   end;
 
-  TAccessFrame = class(TPageFrame)
+  TAccessFrame = class(TFrame)
+    PanelHeader: TPanel;
+    LabelTitle: TLabel;
+    LabelDescription: TLabel;
+    PanelContent: TPanel;
+    GroupBoxIdentification: TGroupBox;
+    LabelLogin: TLabel;
+    EditLogin: TEdit;
+    LabelPassword: TLabel;
+    EditPassword: TEdit;
+    ButtonSignIn: TButton;
+    ButtonCurrent: TButton;
+    ButtonSignOut: TButton;
+    LabelIdentity: TLabel;
+    LabelMessage: TLabel;
+    TimerPoll: TTimer;
+    procedure ButtonSignInClick(Sender: TObject);
+    procedure ButtonCurrentClick(Sender: TObject);
+    procedure ButtonSignOutClick(Sender: TObject);
+    procedure EditPasswordKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure TimerPollTimer(Sender: TObject);
   private
     FClient: IIdentityClient;
-    FLogin, FPassword: TEdit;
-    FSignIn, FCurrent, FSignOut: TButton;
-    FMessage, FIdentityLabel: TLabel;
-    FLoginLabel, FPasswordLabel: TLabel;
-    FSurface: TSurfacePanel;
-    FGroup: TGroupBox;
     FWorker: TAccessThread;
-    FPoll: TTimer;
     FToken: string;
-    procedure Perform(Sender: TObject);
-    procedure Poll(Sender: TObject);
+    procedure Perform(const AAction: TAccessAction);
     procedure UpdateControls;
-    procedure LayoutContent(Sender: TObject);
-    procedure PasswordKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -51,15 +66,24 @@ type
 
 implementation
 
+{$R *.dfm}
+
 uses
-  System.SysUtils, System.Math, Winapi.Windows;
+  System.SysUtils, Winapi.Windows;
+
+const
+  NoSessionText = 'Nenhuma sessão local.';
 
 constructor TAccessThread.Create(const AClient: IIdentityClient; const AAction: TAccessAction;
   const ALogin, APassword, AToken: string);
 begin
-  inherited Create(True); FreeOnTerminate := False;
-  FClient := AClient; Action := AAction;
-  FLogin := ALogin; FPassword := APassword; FToken := AToken;
+  inherited Create(True);
+  FreeOnTerminate := False;
+  FClient := AClient;
+  Action := AAction;
+  FLogin := ALogin;
+  FPassword := APassword;
+  FToken := AToken;
 end;
 
 procedure TAccessThread.Execute;
@@ -72,150 +96,136 @@ begin
         aaSignOut: FClient.SignOut(FToken);
       end;
     except
-      on E: EAdminApiError do begin Error := E.Message; StatusCode := E.StatusCode; end;
-      on E: Exception do Error := E.Message;
+      on E: EAdminApiError do
+      begin
+        Error := E.Message;
+        StatusCode := E.StatusCode;
+      end;
+      on E: Exception do
+        Error := E.Message;
     end;
-  finally FPassword := ''; FToken := ''; end;
+  finally
+    FPassword := '';
+    FToken := '';
+  end;
 end;
 
 constructor TAccessFrame.Create(AOwner: TComponent);
-var Surface: TSurfacePanel; Group: TGroupBox; LabelControl: TLabel;
 begin
   inherited;
-  SetHeading('Acesso administrativo', 'Esta página usa a API real local. O dashboard permanece demonstrativo. Sem credenciais padrão.');
-  Surface := TSurfacePanel.Create(Self); Surface.Parent := Body;
-  FSurface := Surface;
-  Surface.Align := alTop; Surface.Height := 460;
-  Surface.AlignWithMargins := True; Surface.Margins.SetBounds(24, 16, 24, 16);
-  Group := TGroupBox.Create(Self); Group.Parent := Surface;
-  FGroup := Group;
-  Group.SetBounds(24, 16, 640, 224); Group.Caption := 'Identificação';
-  LabelControl := AddLabel(Self, Group, 'Usuário', 20, 32, 10);
-  FLoginLabel := LabelControl;
-  FLogin := TEdit.Create(Self); FLogin.Parent := Group;
-  FLogin.Name := 'AccessLogin'; FLogin.Text := ''; FLogin.TextHint := 'Login configurado pelo responsável local';
-  FLogin.SetBounds(20, 58, 580, 32); FLogin.MaxLength := 80;
-  LabelControl.FocusControl := FLogin;
-  LabelControl := AddLabel(Self, Group, 'Senha', 20, 106, 10);
-  FPasswordLabel := LabelControl;
-  FPassword := TEdit.Create(Self); FPassword.Parent := Group;
-  FPassword.Name := 'AccessPassword'; FPassword.Text := ''; FPassword.PasswordChar := '*';
-  FPassword.SetBounds(20, 132, 580, 32); FPassword.MaxLength := 1024;
-  LabelControl.FocusControl := FPassword;
-  FPassword.OnKeyDown := PasswordKeyDown;
-  FSignIn := TButton.Create(Self); FSignIn.Parent := Surface;
-  FSignIn.Caption := 'Entrar'; FSignIn.Name := 'SignIn'; FSignIn.SetBounds(24, 260, 130, 44);
-  FSignIn.Tag := Ord(aaSignIn); FSignIn.OnClick := Perform;
-  FCurrent := TButton.Create(Self); FCurrent.Parent := Surface;
-  FCurrent.Caption := 'Verificar sessão'; FCurrent.Name := 'CurrentSession'; FCurrent.SetBounds(170, 260, 190, 44);
-  FCurrent.Tag := Ord(aaCurrent); FCurrent.OnClick := Perform;
-  FSignOut := TButton.Create(Self); FSignOut.Parent := Surface;
-  FSignOut.Caption := 'Sair'; FSignOut.Name := 'SignOut'; FSignOut.SetBounds(376, 260, 130, 44);
-  FSignOut.Tag := Ord(aaSignOut); FSignOut.OnClick := Perform;
-  FIdentityLabel := AddLabel(Self, Surface, 'Nenhuma sessão local.', 24, 324, 11);
-  FMessage := AddLabel(Self, Surface, 'Configure o primeiro administrador pela ferramenta local de console.', 24, 360, 10);
-  FMessage.AutoSize := False; FMessage.WordWrap := True;
-  FMessage.SetBounds(24, 360, 660, 84);
-  FPoll := TTimer.Create(Self); FPoll.Enabled := False; FPoll.Interval := 100; FPoll.OnTimer := Poll;
-  Body.OnResize := LayoutContent; OnResize := LayoutContent;
   UpdateControls;
-end;
-
-procedure TAccessFrame.LayoutContent(Sender: TObject);
-var W, IdentityY, MessageY: Integer;
-  function S(const AValue: Integer): Integer;
-  begin Result := MulDiv(AValue, CurrentPPI, 96); end;
-begin
-  if (Parent = nil) or (FSurface = nil) or (FMessage = nil) then Exit;
-  W := Max(S(360), Body.ClientWidth - S(48));
-  FSurface.Margins.SetBounds(S(24), S(16), S(24), S(16));
-  FGroup.SetBounds(S(24), S(16), W - S(48), S(224));
-  FLoginLabel.SetBounds(S(20), S(32), 100, 24);
-  FPasswordLabel.SetBounds(S(20), S(106), 100, 24);
-  FLogin.SetBounds(S(20), S(58), FGroup.Width - S(40), S(32));
-  FPassword.SetBounds(S(20), S(132), FGroup.Width - S(40), S(32));
-  FSignIn.SetBounds(S(24), S(260), S(130), S(44));
-  FCurrent.SetBounds(S(170), S(260), S(190), S(44));
-  if W < S(560) then
-  begin
-    FSignOut.SetBounds(S(24), S(320), S(130), S(44));
-    IdentityY := S(384); MessageY := S(420); FSurface.Height := S(520);
-  end
-  else
-  begin
-    FSignOut.SetBounds(S(376), S(260), S(130), S(44));
-    IdentityY := S(324); MessageY := S(360); FSurface.Height := S(460);
-  end;
-  FIdentityLabel.Left := S(24); FIdentityLabel.Top := IdentityY;
-  FMessage.SetBounds(S(24), MessageY, W - S(48), S(84));
 end;
 
 destructor TAccessFrame.Destroy;
 begin
-  if FPoll <> nil then FPoll.Enabled := False;
-  if FWorker <> nil then begin FWorker.WaitFor; FWorker.Free; end;
+  TimerPoll.Enabled := False;
+  if FWorker <> nil then
+  begin
+    FWorker.WaitFor;
+    FreeAndNil(FWorker);
+  end;
   FToken := '';
   inherited;
 end;
 
 procedure TAccessFrame.SetClient(const AClient: IIdentityClient);
-begin FClient := AClient; UpdateControls; end;
+begin
+  FClient := AClient;
+  UpdateControls;
+end;
 
 procedure TAccessFrame.UpdateControls;
-var Ready: Boolean;
+var
+  Ready: Boolean;
 begin
   Ready := (FClient <> nil) and (FWorker = nil);
-  FSignIn.Enabled := Ready and (FToken = '');
-  FCurrent.Enabled := Ready and (FToken <> ''); FSignOut.Enabled := FCurrent.Enabled;
-  FLogin.Enabled := Ready and (FToken = ''); FPassword.Enabled := FLogin.Enabled;
+  ButtonSignIn.Enabled := Ready and (FToken = '');
+  ButtonCurrent.Enabled := Ready and (FToken <> '');
+  ButtonSignOut.Enabled := ButtonCurrent.Enabled;
+  EditLogin.Enabled := Ready and (FToken = '');
+  EditPassword.Enabled := EditLogin.Enabled;
 end;
 
-procedure TAccessFrame.PasswordKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+procedure TAccessFrame.ButtonSignInClick(Sender: TObject);
 begin
-  if (Key = VK_RETURN) and FSignIn.Enabled then begin Perform(FSignIn); Key := 0; end;
+  Perform(aaSignIn);
 end;
 
-procedure TAccessFrame.Perform(Sender: TObject);
-var Action: TAccessAction;
+procedure TAccessFrame.ButtonCurrentClick(Sender: TObject);
+begin
+  Perform(aaCurrent);
+end;
+
+procedure TAccessFrame.ButtonSignOutClick(Sender: TObject);
+begin
+  Perform(aaSignOut);
+end;
+
+procedure TAccessFrame.EditPasswordKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and ButtonSignIn.Enabled then
+  begin
+    Perform(aaSignIn);
+    Key := 0;
+  end;
+end;
+
+procedure TAccessFrame.Perform(const AAction: TAccessAction);
 begin
   if (FWorker <> nil) or (FClient = nil) then Exit;
-  Action := TAccessAction(TControl(Sender).Tag);
-  if (Action = aaSignIn) and ((Trim(FLogin.Text) = '') or (FPassword.Text = '')) then
-  begin FMessage.Caption := 'Informe usuário e senha para entrar.'; Exit; end;
-  FWorker := TAccessThread.Create(FClient, Action, FLogin.Text, FPassword.Text, FToken);
-  FPassword.Clear;
-  if Action = aaSignOut then begin FToken := ''; FIdentityLabel.Caption := 'Nenhuma sessão local.'; end;
-  FMessage.Caption := 'Aguardando resposta da API local...';
-  FWorker.Start; FPoll.Enabled := True; UpdateControls;
+  if (AAction = aaSignIn) and ((Trim(EditLogin.Text) = '') or (EditPassword.Text = '')) then
+  begin
+    LabelMessage.Caption := 'Informe usuário e senha para entrar.';
+    Exit;
+  end;
+  FWorker := TAccessThread.Create(FClient, AAction, EditLogin.Text, EditPassword.Text, FToken);
+  EditPassword.Clear;
+  if AAction = aaSignOut then
+  begin
+    FToken := '';
+    LabelIdentity.Caption := NoSessionText;
+  end;
+  LabelMessage.Caption := 'Aguardando resposta da API local...';
+  FWorker.Start;
+  TimerPoll.Enabled := True;
+  UpdateControls;
 end;
 
-procedure TAccessFrame.Poll(Sender: TObject);
+procedure TAccessFrame.TimerPollTimer(Sender: TObject);
 begin
   if (FWorker = nil) or not FWorker.Finished then Exit;
-  FPoll.Enabled := False; FWorker.WaitFor;
+  TimerPoll.Enabled := False;
+  FWorker.WaitFor;
   if FWorker.Error <> '' then
   begin
-    if FWorker.StatusCode = 401 then begin FToken := ''; FIdentityLabel.Caption := 'Nenhuma sessão local.'; end;
-    FMessage.Caption := FWorker.Error;
+    if FWorker.StatusCode = 401 then
+    begin
+      FToken := '';
+      LabelIdentity.Caption := NoSessionText;
+    end;
+    LabelMessage.Caption := FWorker.Error;
     if FWorker.Action = aaSignOut then
-      FMessage.Caption := 'Token local descartado; a API não confirmou a revogação. ' + FWorker.Error;
+      LabelMessage.Caption := 'Token local descartado; a API não confirmou a revogação. ' + FWorker.Error;
   end
   else
     case FWorker.Action of
       aaSignIn:
         begin
           FToken := FWorker.Session.Token;
-          FIdentityLabel.Caption := 'Sessão autenticada. Token somente em memória.';
-          FMessage.Caption := 'Limite absoluto UTC: ' + FWorker.Session.ExpiresAt + '. Use Verificar sessão para consultar sua identidade.';
+          LabelIdentity.Caption := 'Sessão autenticada. Token somente em memória.';
+          LabelMessage.Caption := 'Limite absoluto UTC: ' + FWorker.Session.ExpiresAt +
+            '. Use Verificar sessão para consultar sua identidade.';
         end;
       aaCurrent:
         begin
-          FIdentityLabel.Caption := FWorker.Identity.DisplayName + ' (' + FWorker.Identity.Login + ')';
-          FMessage.Caption := 'Sessão validada pela API. Esta consulta não concede acesso a outros usuários ou empresas.';
+          LabelIdentity.Caption := FWorker.Identity.DisplayName + ' (' + FWorker.Identity.Login + ')';
+          LabelMessage.Caption := 'Sessão validada pela API. Esta consulta não concede acesso a outros usuários ou empresas.';
         end;
-      aaSignOut: FMessage.Caption := 'Sessão revogada pela API. Nenhum token salvo neste terminal.';
+      aaSignOut:
+        LabelMessage.Caption := 'Sessão revogada pela API. Nenhum token salvo neste terminal.';
     end;
-  FreeAndNil(FWorker); UpdateControls;
+  FreeAndNil(FWorker);
+  UpdateControls;
 end;
 
 end.

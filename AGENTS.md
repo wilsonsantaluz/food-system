@@ -16,6 +16,11 @@
   compiler installed for the project.
 - Keep VCL forms free of business rules and database access. Access persistence
   through application services and repository interfaces.
+- Design every VCL form and screen in the Delphi designer (`.pas` + `.dfm`): one
+  `TFrame` unit per screen, standard VCL controls only, layout via Align/Anchors,
+  events wired in the `.dfm`. Do not build screen structure in code nor create
+  custom-painted controls; the project must stay maintainable by beginner Delphi
+  programmers (ADR-0007).
 - Use FireDAC for persistence, parameterized SQL for queries, versioned SQLite
   migrations, and transaction-safe fixed-precision monetary values.
 - Do not add a commercial dependency without approval.

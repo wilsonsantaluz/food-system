@@ -32,6 +32,8 @@ type
     [Test] procedure ShellNavigatesAndCollapses;
     [Test] procedure ListingFiltersExamples;
     [Test] procedure FormFieldsArePresentationOnly;
+    [Test] procedure AccessStartsWithoutSession;
+    [Test] procedure ScreensAreDesignedInDfm;
     [Test] procedure ValidHealthResponse;
     [Test] procedure HttpErrorsAreNotSuccess;
     [Test] procedure InvalidJsonIsNotSuccess;
@@ -47,7 +49,8 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
-  FoodSystem.Desktop.Main, FoodSystem.Desktop.Pages;
+  FoodSystem.Desktop.Main, FoodSystem.Desktop.Listing, FoodSystem.Desktop.RecordForm,
+  FoodSystem.Desktop.Access;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -128,15 +131,18 @@ begin
   Form := TMainForm.Create(nil);
   try
     Assert.AreEqual(0, Form.PageIndex);
-    Form.ShowPage(1); Assert.AreEqual(1, Form.PageIndex);
+    Form.ButtonListing.Click; Assert.AreEqual(1, Form.PageIndex);
+    Assert.IsTrue(Form.Listing.Visible); Assert.IsFalse(Form.Dashboard.Visible);
     Form.ShowPage(2); Assert.AreEqual(2, Form.PageIndex);
-    ExpandedWidth := TWinControl(Form.FindComponent('MainSidebar')).Width;
-    TButton(Form.FindComponent('ToggleMenu')).Click;
+    ExpandedWidth := Form.PanelSidebar.Width;
+    Form.ButtonToggleMenu.Click;
     Assert.IsTrue(Form.MenuCollapsed);
-    Assert.IsTrue(TWinControl(Form.FindComponent('MainSidebar')).Width < ExpandedWidth);
-    TButton(Form.FindComponent('ToggleMenu')).Click;
+    Assert.IsTrue(Form.PanelSidebar.Width < ExpandedWidth);
+    Assert.AreEqual('4', Form.ButtonAccess.Caption);
+    Form.ButtonToggleMenu.Click;
     Assert.IsFalse(Form.MenuCollapsed);
-    Assert.AreEqual(ExpandedWidth, TWinControl(Form.FindComponent('MainSidebar')).Width);
+    Assert.AreEqual(ExpandedWidth, Form.PanelSidebar.Width);
+    Assert.AreEqual('4   Acesso', Form.ButtonAccess.Caption);
     Assert.WillRaise(procedure begin Form.ShowPage(99); end, EArgumentOutOfRangeException);
   finally Form.Free; end;
 end;
@@ -149,27 +155,58 @@ begin
   try
     Page.Parent := Host;
     Page.SetItems([TListingItem.New('1', 'Alpha', 'Fictício'), TListingItem.New('2', 'Beta', 'Fictício')]);
-    Assert.AreEqual(2, Page.List.Items.Count);
-    Page.Filter.Search.Text := 'ALPHA'; Assert.AreEqual(1, Page.List.Items.Count);
-    Page.Filter.Search.Text := 'not found'; Assert.AreEqual(0, Page.List.Items.Count);
-    Page.Filter.Search.Clear; Assert.AreEqual(2, Page.List.Items.Count);
+    Assert.AreEqual(2, Page.ListViewItems.Items.Count);
+    Page.EditFilter.Text := 'ALPHA'; Assert.AreEqual(1, Page.ListViewItems.Items.Count);
+    Page.EditFilter.Text := 'not found'; Assert.AreEqual(0, Page.ListViewItems.Items.Count);
+    Assert.IsTrue(Page.LabelEmpty.Visible);
+    Page.EditFilter.Clear; Assert.AreEqual(2, Page.ListViewItems.Items.Count);
+    Assert.IsFalse(Page.LabelEmpty.Visible);
   finally Page.Free; Host.Free; end;
 end;
 
 procedure TDesktopTests.FormFieldsArePresentationOnly;
-var Page: TRecordFormFrame; FirstField, SecondField: TEdit; Host: TForm;
+var Page: TRecordFormFrame; Host: TForm;
 begin
   Host := TForm.CreateNew(nil);
   Page := TRecordFormFrame.Create(nil);
   try
     Page.Parent := Host;
-    FirstField := Page.AddTextField('Campo fictício');
-    SecondField := Page.AddTextField('Outro campo fictício');
-    FirstField.Text := 'Fixture'; SecondField.Text := 'Fixture 2';
-    Assert.IsFalse(TButton(Page.FindComponent('UnavailableSave')).Enabled);
-    TButton(Page.FindComponent('ClearPreview')).Click;
-    Assert.AreEqual('', FirstField.Text); Assert.AreEqual('', SecondField.Text);
+    Page.EditDescription.Text := 'Fixture'; Page.EditNote.Text := 'Fixture 2';
+    Assert.IsFalse(Page.ButtonSave.Enabled);
+    Page.ButtonClearPreview.Click;
+    Assert.AreEqual('', Page.EditDescription.Text); Assert.AreEqual('', Page.EditNote.Text);
   finally Page.Free; Host.Free; end;
+end;
+
+procedure TDesktopTests.AccessStartsWithoutSession;
+var Page: TAccessFrame; Host: TForm;
+begin
+  Host := TForm.CreateNew(nil);
+  Page := TAccessFrame.Create(nil);
+  try
+    Page.Parent := Host;
+    // Sem cliente configurado nenhuma ação fica disponível.
+    Assert.IsFalse(Page.ButtonSignIn.Enabled);
+    Assert.IsFalse(Page.ButtonSignOut.Enabled);
+    Assert.AreEqual('', Page.SessionToken);
+    Assert.IsTrue(Page.EditLogin.PasswordChar = #0);
+    Assert.IsTrue(Page.EditPassword.PasswordChar = '*');
+  finally Page.Free; Host.Free; end;
+end;
+
+procedure TDesktopTests.ScreensAreDesignedInDfm;
+var Form: TMainForm;
+begin
+  // Os controles e eventos devem vir do .dfm, não de código em tempo de execução.
+  Form := TMainForm.Create(nil);
+  try
+    Assert.IsTrue(Assigned(Form.ButtonCheckApi.OnClick));
+    Assert.IsTrue(Assigned(Form.ComboBoxStyle.OnChange));
+    Assert.AreEqual('Identificação', Form.Access.GroupBoxIdentification.Caption);
+    Assert.IsTrue(Assigned(Form.Access.ButtonSignIn.OnClick));
+    Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
+    Assert.AreEqual(3, Form.Listing.ListViewItems.Columns.Count);
+  finally Form.Free; end;
 end;
 
 function Stub(out ATransport: TStubTransport): IHealthClient;

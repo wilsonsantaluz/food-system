@@ -75,21 +75,21 @@ para a pasta de saida ignorada pelo Git. Foram validados Windows, Windows Modern
 e Windows Modern Dark; estes dois ultimos sao os nomes reais dos metadados locais.
 Nenhum arquivo de estilo foi adicionado ao codigo-fonte versionado.
 
-## Componentes VCL da Etapa 2.1
+## Telas VCL (revisado em 2026-11-29, ADR-0007)
 
 `TThemeManager` administra carregamento, selecao, restauracao e preferencia local.
-`TUiPalette` concentra os papeis semanticos alinhados aos tokens React, usando a
-luminosidade do estilo ativo para escolher a variante clara/escura. Controles
-nativos usam VCL Styles; a paleta nao codifica comportamento comercial.
+Todas as telas sao desenhadas no designer do Delphi (`.pas` + `.dfm`) e usam
+somente controles VCL padrao, coloridos pelo VCL Style ativo. Os componentes
+pintados a mao e a `TUiPalette` da Etapa 2.1 foram removidos.
 
-- `TSurfacePanel`: superficie e tipografia comum.
-- `TNavigationButton`: item de navegacao com estado selecionado, hint, foco,
-  ativacao por mouse, Enter e espaco; titulo por extenso ao expandir o menu.
-- `TPageFrame`: cabecalho, descricao e conteudo com rolagem.
-- `TIndicatorCard`: titulo, valor textual e explicacao, sem calculo de negocio.
-- `TDemoChart` e `TTableMap`: apresentacao de serie e mesas ficticias com texto.
-- `TFilterBar` e `TListingFrame`: pesquisa local, contagem e estado vazio.
-- `TRecordFormFrame`: campos rotulados, limpeza da previa e gravacao indisponivel.
+- `TMainForm` (`FoodSystem.Desktop.Main`): cabecalho, menu lateral com `TButton`
+  (indice no `Tag`, nome no `Hint`), seletor de estilo, barra de status e
+  `PanelHost`, onde as telas sao exibidas.
+- Cada tela e um `TFrame` com `.dfm` proprio: `TDashboardFrame`, `TListingFrame`,
+  `TRecordFormFrame` e `TAccessFrame`. Padrao de cada tela: `PanelHeader` com
+  `LabelTitle`/`LabelDescription`, conteudo abaixo com `Align`/`Anchors`.
+- Indicadores do dashboard: `TGridPanel` com quatro `TPanel` em linha. Grafico
+  e mapa ficticios foram retirados ate existirem dados reais (fatia 3.4+).
 
 O shell tem sidebar de referencia 240px, cabecalho 64px, fonte Segoe UI e barra
 de status. Os controles e o conteudo respondem ao redimensionamento; o dashboard
@@ -101,7 +101,7 @@ aplica o nativo com aviso; falha ao salvar nao gera mensagem de sucesso.
 
 ## Validacao visual executada
 
-Capturas reais VCL claro/escuro, menu recolhido, mapa, listagem e formulario foram
+Capturas reais VCL claro/escuro, menu recolhido, listagem e formulario foram
 geradas e inspecionadas em `build/evidence`. Um teste de processo confirma que
 o estilo escuro retorna apos fechar/reabrir. O mapa usa descricao textual para
 estados, sem depender apenas da cor.
