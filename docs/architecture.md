@@ -24,6 +24,38 @@ permitir substituicao e evolucao sem acesso direto a detalhes de persistencia.
   API, nunca diretamente com SQLite.
 - **Automated Tests:** testes DUnitX para codigo Delphi e Vitest para frontend.
 
+## Estrutura do servidor (`src/delphi`)
+
+Organizada como um projeto ASP.NET + Entity Framework (ADR-0012, ADR-0014). A unit
+segue a pasta (`RhemAliceFood.<Camada>.<Pasta>.<Nome>`):
+
+```
+Domain/
+  Entities/        EconomicGroup, Company, Establishment (mapeadas pelo Trysil, com regras)
+  ValueObjects/    EntityId, DisplayName, Cnpj
+  Exceptions/      erros de regra de negócio (código estável da API)
+  Interfaces/      contratos de repositório (IEconomicGroupRepository, ...)
+  Rules/           regras do motor declarativo de cadastros (ADR-0008, temporário)
+Application/
+  Services/        casos de uso (Organization, Security, Access, Records)
+  DTOs/            entrada/saída dos serviços
+  Interfaces/      UnitOfWork, OrganizationAccess, AuditLog
+Infrastructure/
+  Context/         AppDbContext (Trysil, um por requisição) e Database (FireDAC/SQLite)
+  Migrations/      Runner, Schema (migrações versionadas), SampleData (exemplo)
+  Repositories/    Base (TRepository<T>), EconomicGroup, Company, Establishment, Audit,
+                   Identity, Access, Records
+  Security/        Sodium (Argon2id), OrganizationAccess (autorização)
+Api/
+  Controllers/     EconomicGroups, Companies, Establishments, Sessions, Access, Records
+  Server           roteamento, limites HTTP e tratamento de exceções
+Bootstrap/         DependencyInjection (Composition Root) e Security (autenticação)
+RhemAliceFood.Server.dpr   equivalente ao Program.cs
+```
+
+Fluxo de uma requisição: Server → Controller → Service (transação, autorização,
+regras da entidade) → Repository (Trysil) → AppDbContext → SQLite.
+
 ## Fluxo e persistencia
 
 Clientes -> API/servicos de aplicacao -> dominio e interfaces de repositorio ->

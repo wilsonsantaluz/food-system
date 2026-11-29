@@ -50,3 +50,11 @@ Chaves estrangeiras sao habilitadas em cada conexao, bloqueios aguardam ate 5s.
 Nao ha promessa de backup, criptografia de disco ou recuperacao de desastre.
 Permissoes de filesystem, backup e operacao em multiplos processos precisam
 de validacao na implantacao. Nao colocar bancos, logs ou dados reais no Git.
+
+## Revisoes
+
+- **2026-11-29 — ADR-0013:** a posse da conexao passa ao `TPersistenceContext`
+  (um por requisicao); `IUnitOfWork` permanece como interface de controle
+  transacional desse contexto. Continuam validos: conexoes nao compartilhadas entre
+  threads, rollback ao destruir, `foreign_keys=ON`, espera de 5 s, migracoes
+  imutaveis com checksum. ADR-0012 move a injecao da conexao para o Composition Root.

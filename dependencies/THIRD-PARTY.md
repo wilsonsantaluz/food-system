@@ -24,3 +24,11 @@ substitui a proteção do diretório de instalação por permissões do Windows.
 
 Não há fallback para algoritmo alternativo nem download em runtime. A preparação
 inicial precisa do fonte/cache e do MSBuild/VC instalado; execução posterior é local.
+
+## Trysil (ORM)
+
+- Fonte oficial: https://github.com/davidlastrucci/Trysil
+- Versão/commit: `trysil.lock.json` (v2.1.0, commit fixado).
+- Licença: BSD-3-Clause. `scripts/prepare-trysil.ps1` copia a licença para
+  `build\delphi\Trysil-LICENSE.md`; distribuí-la junto ao servidor.
+- Compilado a partir do fonte nas units do servidor (sem pacotes nem DLL). Decisão: ADR-0014.

@@ -6,12 +6,16 @@ set "DELPHI_BIN=%DELPHI_ROOT%\bin"
 set "DELPHI_LIB=%DELPHI_ROOT%\lib\win32\release"
 set "DELPHI_NAMESPACES=System;System.Win;Winapi;Data;Datasnap;Web;Soap;Xml;Vcl"
 set "PROJECT_ROOT=%~dp0.."
+rem RHEMALICE_FOOD_BUILD_DIR permite compilar fora de build\delphi (por exemplo, com o app aberto).
 set "OUTPUT_DIR=%PROJECT_ROOT%\build\delphi"
+if defined RHEMALICE_FOOD_BUILD_DIR set "OUTPUT_DIR=%RHEMALICE_FOOD_BUILD_DIR%"
 set "DUNITX_SOURCE=%DELPHI_ROOT%\source\DUnitX"
 set "INDY_SOURCE=%DELPHI_ROOT%\source\Indy10\Core"
 set "VTV_SOURCE=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Source"
 set "VTV_DESIGN=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Design"
 set "COMPONENTS=%PROJECT_ROOT%\src\delphi\components"
+set "TRYSIL=%PROJECT_ROOT%\build\deps\Trysil\Trysil"
+set "TRYSIL_UNITS=%TRYSIL%;%TRYSIL%\Data;%TRYSIL%\Data\FireDAC;%TRYSIL%\Data\SqlSyntax"
 
 if not exist "%DELPHI_BIN%\rsvars.bat" (
   echo Delphi 13 nao encontrado em "%DELPHI_BIN%".
@@ -23,13 +27,19 @@ if not exist "%VTV_SOURCE%\VirtualTrees.pas" (
   exit /b 1
 )
 
+if not exist "%TRYSIL%\Trysil.Context.pas" (
+  echo Trysil ausente. Execute: powershell -ExecutionPolicy Bypass -File scripts\prepare-trysil.ps1
+  exit /b 1
+)
+
 call "%DELPHI_BIN%\rsvars.bat"
 if errorlevel 1 exit /b 1
 
 if not exist "%OUTPUT_DIR%\dcu" mkdir "%OUTPUT_DIR%\dcu"
+if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
 if errorlevel 1 goto :compileFailed
@@ -56,7 +66,7 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
 )
 
 pushd "%PROJECT_ROOT%\tests\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%PROJECT_ROOT%\src\delphi\domain" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
 if errorlevel 1 goto :compileFailed

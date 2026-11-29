@@ -329,6 +329,16 @@ Severidade: **Alta** bloqueia os critérios de aceitação ou o crescimento para
 - *Impacto:* arquivo órfão num caminho raro. Não há metadado apontando para ele.
 - *Proposta:* usar `NewImageId` no `except`. Correção de uma linha, em fatia própria.
 
+**A-07 — Autenticação duplicada nas rotas de Organization (Média, acrescentado na Fase 1)**
+- *Local:* `Api.Organization.pas:97-98` e `Application.Organization.pas:118`.
+- *Evidência:* o adaptador cria um `TSecurityService` e chama `Authenticate`; em
+  seguida o serviço autentica de novo. Cada requisição de Organization usa três
+  conexões e três transações `BEGIN IMMEDIATE`, não duas como em A-02.
+- *Impacto:* custo adicional de serialização. A primeira autenticação também define
+  a precedência de erro: um token inválido com corpo inválido responde 401 antes de 400.
+- *Proposta:* preservar até o estágio S3 do ADR-0013, que exige medição e aprovação.
+  A precedência 401 deve ser mantida por teste (RT-10).
+
 ### 5.3 Infraestrutura e persistência
 
 **I-01 — Composição das dependências dentro da Infrastructure (Alta)**
@@ -511,8 +521,8 @@ O piloto Organization permite definir e validar **todos os padrões transversais
 (Shared/IDs, VOs, agregados distintos, repositório sem autorização, política de
 acesso em Application, contexto por requisição, Bootstrap, exceções, verificação de
 dependências) sem antes decidir o destino do motor de cadastros. Os contratos
-`/v1/groups`, `/v1/companies` e `/v1/establishments` e o esquema 001/003 ficam
-inalterados.
+`/v1/economic-groups`, `/v1/companies` e `/v1/establishments` e o esquema 001/003 ficam
+inalterados. (Corrigido na Fase 1: a versão inicial citava `/v1/groups`.)
 
 **Limitação:** o piloto não exercita relacionamentos entre agregados, imagens nem
 dinheiro. O Catalog (Product + Category + Unit + Price) deve ser o primeiro módulo

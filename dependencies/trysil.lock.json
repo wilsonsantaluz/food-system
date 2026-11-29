@@ -1,0 +1,9 @@
+{
+  "name": "Trysil",
+  "source": "https://github.com/davidlastrucci/Trysil",
+  "tag": "v2.1.0",
+  "commit": "5db6fdbc37dc446a7bf4c364fd7dda2e9083e92a",
+  "license": "BSD-3-Clause",
+  "units": ["Trysil", "Trysil\\Data", "Trysil\\Data\\FireDAC", "Trysil\\Data\\SqlSyntax"],
+  "verified_with": "Delphi 13 Florence (dcc32 37.0), Win32"
+}

@@ -48,3 +48,14 @@ Um cadastro novo é uma entrada no catálogo de regras mais uma migração. Regr
 específicas continuam possíveis por ganchos de validação. Listagens retornam no máximo
 100 itens por página; a tela VCL informa quando há mais. Busca textual usa `instr`
 literal (sem curingas). Não há exclusão física de cadastros (inativação).
+
+## Revisões
+
+- **2026-11-29 — ADR-0011:** produtos (com imagens), preços, cardápios e itens de
+  cardápio passam, na Fase 5, a agregados explícitos. O motor declarativo permanece
+  temporariamente para categorias, unidades, disponibilidade, ambientes e mesas.
+  Contratos, escopo pela rota, regras de imagem e de disponibilidade inalterados.
+- **2026-11-29 — target-architecture.md § 5:** a semântica de `TScopedAuthorizer`
+  foi formalizada como política única. A troca de implementação só ocorre depois do
+  teste diferencial de equivalência, e a verificação adicional permissão × vínculo
+  depende da decisão DA-1.

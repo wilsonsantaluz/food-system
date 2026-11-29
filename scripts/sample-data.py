@@ -5,7 +5,7 @@ import pathlib
 import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGET = ROOT / "src/delphi/infrastructure/RhemAliceFood.Infrastructure.SampleData.pas"
+TARGET = ROOT / "src/delphi/Infrastructure/Migrations/RhemAliceFood.Infrastructure.Migrations.SampleData.pas"
 NS = uuid.UUID("6f0c1d2e-3b4a-4c5d-8e9f-0a1b2c3d4e5f")
 
 
@@ -92,7 +92,7 @@ for unit_key, rooms in ROOMS.items():
                                      "capacity": capacity, "position": n})
 
 body = ",\n".join(f"    '{r}'" for r in rows)
-TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.SampleData;
+TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.Migrations.SampleData;
 
 // GERADO por scripts\\sample-data.py - não editar manualmente.
 // Dados SINTÉTICOS de um restaurante de exemplo (empresa, filiais, catálogo, cardápios,
@@ -103,7 +103,7 @@ TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.SampleData;
 interface
 
 uses
-  RhemAliceFood.Infrastructure.Migrations;
+  RhemAliceFood.Infrastructure.Migrations.Runner;
 
 type
   TSampleMigrations = class

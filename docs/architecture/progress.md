@@ -48,7 +48,7 @@ transações de autenticação.
 - `scripts\build-delphi.cmd` usa um diretório de saída fixo e falha com o app aberto (T-03).
 - Pedidos/pagamentos/fiscal/estoque não têm regras aprovadas (D9); NFEServer sem contrato (D10).
 
-### Próxima tarefa
+### Próxima tarefa (registrada na Fase 0; executada na Fase 1, abaixo)
 
 **Fase 1 — arquitetura alvo e decisões**, após resposta às decisões D1–D6:
 
@@ -59,3 +59,169 @@ transações de autenticação.
 3. Script de verificação de dependências entre camadas (T-02) e teste que congela
    os checksums das migrações publicadas (I-05). Ambos sem alterar comportamento.
 4. Plano detalhado do piloto Organization (Fase 3).
+
+## Fase 1 — Arquitetura alvo e decisões arquiteturais (2026-11-29) — concluída
+
+### Decisões aprovadas pelo responsável e onde estão registradas
+
+| # | Decisão | Registro |
+|---|---|---|
+| D1 | Híbrida: agregados para Product, Price, Menu (e MenuItem); motor só para cadastros simples; contratos preservados | ADR-0011; revisão anotada no ADR-0008 |
+| D2 | Organization é o piloto | `organization-refactoring-plan.md` |
+| D3 | Contexto de persistência por requisição como objetivo; transações continuam curtas e separadas | ADR-0013 (estágios S0–S3); revisão anotada no ADR-0002 |
+| D4 | Políticas de autenticação, sessão, auditoria e concorrência intactas; testes de carga antes de propor mudança | ADR-0013 § 4 e § 7; ADR-0006 inalterado |
+| D5 | PoC: Trysil, mORMot 2, FireDAC + mapeadores; Win32; esquema, IDs, otimista, FKs compostas, gatilhos e transações preservados | escopo da Fase 2 (abaixo) |
+| D6 | Composition Root explícito, sem container | ADR-0012 |
+| D7 | Refatoração gradual | ADR-0012 § 5; plano por passos |
+| D8 | Migrações imutáveis; mudanças compatíveis; dados de demonstração preservados | `target-architecture.md` § 6.3; RT-30 |
+| D9 | Sem pedidos, pagamentos ou estoque | ADR-0011 § 4 |
+| D10 | NFEServer independente; integração após o contrato REST | ADR-0013 § 6 (Outbox como restrição) |
+| D11 | Identificadores em inglês | `target-architecture.md` § 1 |
+
+### Decisões técnicas novas que dependem de confirmação
+
+| # | Ponto | Quando decidir |
+|---|---|---|
+| DA-1 | Aplicar também a Records/Access a verificação permissão × vínculo (hoje só Organization a faz; resultado idêntico para dados gravados pela API) | Fase 5, ao migrar Records/Access para a política única |
+| DA-2 | Unificar os dois formatos de auditoria de negação (`organization.access` × `authorization.<perm>`, `actor_id`, `resource_id` concatenado) | depois do piloto; exige ajuste de testes de API |
+| DA-3 | Remover de `Infrastructure.Organization` os predicados de sessão/concessão embutidos em cada SQL (equivalência por `BEGIN IMMEDIATE`) | gate do passo P4 |
+| DA-4 | Remover o código morto `RhemAliceFood.Domain.pas`/`Domain.Tests.pas` (colide com o nome do novo agregado `TCompany`) | passo P1 |
+
+### Trabalho concluído
+
+- Três ADRs, desenho dos contratos compartilhados, plano do piloto e matriz de riscos.
+- Formalização da semântica de autorização a partir das duas implementações SQL
+  atuais (`TScopedAuthorizer.GrantSql` e `Infrastructure.Organization.Grant`), incluindo
+  o comportamento não óbvio de que um vínculo de instalação não exige empresa/filial ativa.
+- Levantamento dos contratos observados de Organization (C-01…C-14). Achados novos:
+  - a autenticação duplicada no adaptador (A-07, acrescentado à auditoria);
+  - os códigos de erro próprios do módulo (`json_required` 400, `invalid_field` 400);
+  - a precedência 401 antes de 400.
+- Correção na auditoria: rota `/v1/economic-groups` (não `/v1/groups`).
+
+### Arquivos alterados
+
+- Novos: `docs/adr/0011-hybrid-domain-architecture.md`,
+  `docs/adr/0012-composition-root.md`,
+  `docs/adr/0013-request-persistence-context-and-transactions.md`,
+  `docs/architecture/target-architecture.md`,
+  `docs/architecture/organization-refactoring-plan.md`,
+  `docs/architecture/risk-and-regression-matrix.md`.
+- Alterados: `docs/adr/0002-sqlite-unit-of-work-migrations.md` (seção Revisões),
+  `docs/adr/0008-scoped-resources-and-rbac.md` (seção Revisões),
+  `docs/architecture/assessment.md` (A-07 e correção de rota),
+  `docs/architecture/progress.md`.
+
+Nenhum código de produção, script, projeto Delphi, migração ou banco foi alterado.
+
+### Testes executados
+
+Nenhum teste automatizado foi executado nesta fase: só documentação foi alterada, e
+a linha de base da Fase 0 continua válida para o mesmo commit (`8973a8d`). As
+afirmações sobre comportamento foram conferidas por leitura do código
+(`Api.Organization.pas`, `Application.Organization.pas`,
+`Infrastructure.Organization.pas`, `Infrastructure.Records.pas`) e dos testes que
+inspecionam `audit_events`.
+
+### Problemas pendentes
+
+- DA-1…DA-4 (acima).
+- `AGENTS.md` ainda diz "Delphi 13 Athens" (T-04). É arquivo de instruções do
+  projeto; a correção para "Florence" aguarda confirmação do responsável.
+- Contrato REST do NFEServer (D10) não disponível.
+
+### Próxima tarefa
+
+**Fase 2 — prova de conceito de ORM** (D5), isolada, sem tocar o banco principal
+nem os projetos do produto:
+
+1. Verificar, nas fontes oficiais, licença, releases, manutenção e suporte declarado
+   ao Delphi 13 Win32 de Trysil e mORMot 2.
+2. Projeto de PoC separado (`poc/orm/`, fora dos `.dpr` do produto), com cópia do
+   esquema 001–006 aplicada pelo `TMigrationRunner` em banco temporário.
+3. Mesmo cenário para as três alternativas, mapeando records no formato do desenho
+   alvo (cópias locais na PoC, já que os tipos do produto só nascem no piloto) sem
+   adaptá-los ao ORM: `TEstablishment` (ID texto, FK composta, CNPJ único, `version`) e
+   `Price` (gatilho de sobreposição, `amount_cents` Int64). Itens:
+   - CRUD com `UPDATE ... WHERE version`;
+   - transação com dois repositórios e rollback;
+   - listagem paginada e ordenada;
+   - consulta com SQL parametrizado próprio;
+   - tradução de erros de FK, unicidade e gatilho.
+4. Medições: SQL gerado (capturado), alocação/liberação de objetos, tempo por operação.
+5. Resultado em `docs/architecture/orm-evaluation.md`, com recomendação. Nenhuma
+   integração antes da aprovação.
+
+Em paralelo à Fase 2 ou antes da Fase 3, pode ser executado o passo **P0** do plano
+do piloto (rede de segurança: checksums, verificador de dependências, caracterização
+e linha de base de carga), porque ele não altera código de produção.
+
+## Fase 2 — ORM: Trysil adotado (2026-11-29) — concluída
+
+Por decisão do responsável, a avaliação comparativa foi interrompida e o Trysil foi
+adotado diretamente (ADR-0014). mORMot 2 não foi avaliado além da verificação inicial:
+licença MPL/GPL/LGPL, `ID` Int64 obrigatório e binários SQLite estáticos à parte.
+
+### Trabalho concluído
+
+- Spike isolado (banco temporário, migrações 001–006 reais) comprovou, com execução,
+  inserção com UUID + `rowid`, busca parametrizada, UPDATE com versão (1→2), versão
+  obsoleta rejeitada (`ETConcurrentUpdateException`), FK (`ekFKViolated`), rollback
+  conjunto Trysil + SQL próprio, paginação/ordenação/contagem.
+- CRUD de grupos, empresas e estabelecimentos reescrito com Trysil.
+
+### Arquivos alterados
+
+- Novos: `src/delphi/infrastructure/RhemAliceFood.Infrastructure.Persistence.Trysil.pas`,
+  `dependencies/trysil.lock.json`, `scripts/prepare-trysil.ps1`, `docs/adr/0014-trysil-orm.md`.
+- Alterados: `src/delphi/infrastructure/RhemAliceFood.Infrastructure.Organization.pas`,
+  `src/delphi/RhemAliceFood.Server.dpr`, `RhemAliceFood.Server.dproj`,
+  `tests/delphi/RhemAliceFood.Tests.dpr`, `scripts/build-delphi.cmd` (caminhos do Trysil,
+  saída configurável por `RHEMALICE_FOOD_BUILD_DIR`), `scripts/test-delphi.cmd`,
+  `dependencies/THIRD-PARTY.md`, este arquivo.
+
+### Testes executados (saída isolada, app do usuário em execução)
+
+- `scripts\test-delphi.cmd`: Server, AdminTool, Desktop, Tests compilam, 0 erros e 0 avisos;
+  DUnitX core 59/59, desktop 38/38.
+- Python contra o novo `Server.exe`: organization 8/8, security 8/8, catalog 12/12,
+  sample-data 1/1, contracts 6/6.
+
+### Próxima tarefa
+
+Migrar para o Trysil, pelo mesmo padrão, o próximo módulo que for alterado
+(Catalog: produtos, categorias e unidades), mantendo os testes de API como contrato.
+
+## Reestruturação no estilo Entity Framework (2026-11-29) — concluída
+
+Pedido do responsável: pastas e camadas como nos projetos C#/EF, sem arquivos soltos
+nem SQL escrito à mão nos repositórios.
+
+### Trabalho concluído
+
+- Server reorganizado em `Domain/{Entities,ValueObjects,Exceptions,Interfaces,Rules}`,
+  `Application/{Services,DTOs,Interfaces}`, `Infrastructure/{Context,Migrations,Repositories,Security}`,
+  `Api/Controllers`, `Bootstrap` (mapa em `docs/architecture.md`). Units renomeadas pela
+  pasta, com `git mv` (histórico preservado).
+- Organization no padrão completo: entidades Trysil com regras, interfaces de repositório
+  no Domain, `TRepository<T>` genérico sem SQL, `TAppDbContext` por requisição,
+  serviço sobre interfaces, três controllers e `SessionsController` extraído do servidor.
+- Composition Root (`Bootstrap.DependencyInjection`) instancia controllers, serviços e
+  repositórios; factories saíram da Infrastructure.
+- Código morto removido: `RhemAliceFood.Domain.pas` e seu teste (DA-4).
+- Contratos HTTP, esquema, migrações, checksums e dados de exemplo inalterados.
+
+### Testes executados
+
+- `scripts\test-delphi.cmd`: todos os projetos compilam, 0 erros e 0 avisos;
+  DUnitX core 65/65 (inclui 8 novos de repositório Trysil em SQLite temporário),
+  desktop 38/38.
+- Python: organization 8/8, security 8/8, catalog 12/12, sample-data 1/1, contracts 6/6.
+- `scripts/sample-data.py` com o novo destino gera arquivo idêntico ao versionado.
+
+### Ainda com SQL próprio (próximas migrações para entidades, um módulo por vez)
+
+- `Repositories.Records` (motor declarativo: categorias, unidades, produtos, cardápios,
+  preços, ambientes, mesas) — próximo: Catalog (Category, Unit, Product).
+- `Repositories.Access` e `Repositories.Identity` (usuários, perfis, sessões).
+- `Repositories.Audit` e `Security.OrganizationAccess` ficam em SQL por decisão (ADR-0014).
