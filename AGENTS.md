@@ -43,3 +43,6 @@
 - Preserve the current Indy HTTP adapter; do not require Horse unless its installation, license, and decision have been validated.
 - Implement themeable UI: central theme selection for VCL Styles (only installed styles), CSS design tokens with light/dark variants for React, and semantic component styling independent of business rules.
 - Treat color tokens, UI mockups, and business modules in the phase-2 plan as provisional until validated; do not claim operational functionality from static demonstrations.
+
+## Visual reference library
+Before implementing or changing UI, consult `docs/ui-mockups/README.md`, `index.html`, the relevant HTML mock and `design-tokens.css`. Preserve existing VCL Styles and React architecture. Mockups are illustrative, not executable business requirements. Compare actual screenshots in both themes and document deviations; phase-3 implementation and security contracts take precedence.
