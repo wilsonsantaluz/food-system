@@ -13,6 +13,9 @@ comerciais que as satisfazem.
 
 ## Regras ainda nao especificadas
 
+As definicoes abaixo devem ser lidas junto com a autorizacao da Etapa 3 registrada
+a seguir. Onde houver definicao expressa mais recente, ela substitui a hipotese antiga.
+
 Nao foram determinados campos obrigatorios, restricoes cadastrais, numeracao de
 documentos, estados de pedidos, controle de estoque, precificacao, gorjetas,
 tributacao, formas de pagamento, abertura ou fechamento de caixa, cancelamentos,
@@ -33,3 +36,30 @@ comerciais aprovadas. Registrar a origem de cada regra antes de implementa-la.
   conflitos de sincronizacao?
 - Que requisitos de protecao de dados, disponibilidade, backup e retencao se
   aplicam?
+
+## Baseline autorizada da Etapa 3 — 2026-11-28
+
+Fonte: `phase-3-implementation.md` e autorizacao do responsavel nesta conversa.
+
+- **BR-3-01:** um grupo agrega empresas e cada empresa agrega estabelecimentos.
+  Identificadores sao globais; CNPJ e atributo opcional do estabelecimento.
+- **BR-3-02:** CNPJ informado tem formato/DV validado, preserva zeros iniciais e
+  aceita o formato alfanumerico. Isso nao consulta nem certifica situacao cadastral.
+- **BR-3-03:** catalogo pertence a empresa; disponibilidade e oferta pertencem
+  ao estabelecimento. Nao compartilhar catalogos automaticamente entre empresas.
+- **BR-3-04:** usuarios possuem identidade local e vinculos explicitos. Nenhuma
+  permissao e inferida de um ID enviado pelo cliente ou de um nome de perfil.
+- **BR-3-05:** alteracoes referenciadas preservam integridade e historico. Contrato
+  inicial usa `active` para inativacao e nao publica DELETE de organizacoes.
+- **BR-3-06:** pais nao sao alteraveis no contrato inicial. Transferencia entre
+  grupos/empresas nao e uma simples edicao de campo e aguarda caso de uso proprio.
+- **BR-3-07:** mesas pertencem a ambientes, que pertencem a estabelecimentos;
+  identificacao de mesa e unica por ambiente. Ocupacao, reserva e atendimento nao
+  fazem parte desse cadastro.
+- **BR-3-08:** produto nao e duplicado para variar preco. Resolver oferta por
+  produto/estabelecimento/canal/vigencia, sem sobreposicoes ambiguas e sem float.
+
+As regras tecnicas reversiveis da primeira fatia (nomes de exibicao, GUID canonico,
+versao e erros) estao no ADR-0004 e no modelo de dados. Nomes repetidos nao sao
+proibidos por suposicao; unicidade comercial de CNPJ continua em decisao explicita.
+Politicas de sessao e recuperacao aprovadas estao em `security-proposal.md`.

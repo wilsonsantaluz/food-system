@@ -21,3 +21,14 @@ Diretriz de implementação solicitada pelo responsável pelo projeto em 28/11/2
 - Implementar uma fatia vertical por vez (domínio, aplicação, repositório, migração, HTTP, VCL, testes); primeiro organização e segurança, depois catálogo, cardápio e mesas. Commits pequenos; parar diante de bloqueio real, documentar e pedir decisão, sem inventar aprovação.
 - Testar isolamento cruzado, IDs adulterados, permissões, sessão expirada/revogada, bootstrap repetido, concorrência, integridade, rollback, precisão monetária, imagens inválidas, API offline e UI. Executar scripts Delphi/API/Desktop, Vitest, build e Playwright desktop/tablet/celular. Capturas reais claro/escuro e relatório por incremento; não afirmar testes não executados.
 - Tratar alertas npm audit em tarefa separada, sem atualização major automática. Manter fora de escopo vendas, caixa, fiscal, cozinha, delivery operacional, sincronização, acesso remoto e publicação pública.
+
+## Registro de execução
+
+- **3.0, primeiro incremento:** tipos e migração de organização, modelo relacional
+  de destino, contrato OpenAPI inicial, integridade e concorrência. Ver
+  `phase-3.0-report.md` e ADR-0004. Nenhum CRUD comercial foi exposto.
+- **Decisões de segurança:** sessões de 8h/30min, tentativas 5/15min com espera de
+  15min e recuperação local assistida aprovadas explicitamente pelo responsável;
+  registro em `security-proposal.md`.
+- **Próxima fatia:** qualificação Argon2id e implementação 3.1 por incrementos.
+  Catálogo, cardápios/preços, ambientes/mesas e homologação continuam pendentes.

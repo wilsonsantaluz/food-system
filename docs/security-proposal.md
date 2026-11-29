@@ -1,7 +1,37 @@
-# Proposta de seguranca — pendente de aprovacao
+# Seguranca — diretrizes e decisoes da Etapa 3
 
-Este documento e proposta de refinamento, nao autenticacao implementada.
-Nenhuma rota de negocio ou tabela de usuarios foi adicionada.
+As propostas originais abaixo sao historicas. A direcao de seguranca foi autorizada
+por `phase-3-implementation.md`; a tabela a seguir registra as decisoes posteriores.
+Uma decisao aprovada nao significa que o mecanismo ja foi implementado ou homologado.
+
+## Aprovacoes do responsavel em 2026-11-28
+
+| Tema | Decisao aprovada | Origem |
+|---|---|---|
+| Sessao absoluta | 8 horas, configuravel sem renovacao da expiracao absoluta | Resposta explicita nesta conversa |
+| Sessao ociosa | 30 minutos; atividade autorizada pode atualizar o instante de uso | Resposta explicita nesta conversa |
+| Tentativas | Ate 5 falhas por identidade/origem em 15 minutos; espera de 15 minutos ao atingir limite | Resposta explicita nesta conversa |
+| Recuperacao | Local e assistida, por administrador autenticado; perda do ultimo administrador requer ferramenta local com confirmacao explicita e revogacao de sessoes | Resposta explicita nesta conversa |
+| Credenciais padrao | Proibidas; sem recuperacao por email nesta etapa | Diretriz e resposta explicita |
+| Persistencia de token | Apenas hash no servidor; token bruto somente na memoria do desktop | Diretriz da Etapa 3 |
+| Rede | Indy restrito a loopback; nenhum endpoint comercial antes de autenticacao/autorizacao | Diretriz da Etapa 3 |
+
+O mecanismo de recuperacao sera documentado e testado antes de habilitacao. Nenhum
+prazo de retencao de auditoria foi aprovado: nao apagar automaticamente evidencias.
+Producao depende da definicao de retencao, operacao e protecao dos arquivos locais.
+
+## Validacao criptografica em andamento
+
+Candidato: libsodium, Argon2id explicito (nao algoritmo default sujeito a mudanca).
+A documentacao oficial confirma API C e builds Win32; a licenca do repositorio e ISC.
+Compatibilidade Delphi, proveniencia fixada, vetores e medicoes locais ainda precisam
+ser concluidos antes de autenticar usuarios. Nao substituir por hash rapido se falhar.
+
+Fontes primarias: [instalacao](https://doc.libsodium.org/installation),
+[hash de senha](https://doc.libsodium.org/password_hashing/default_phf) e
+[licenca](https://github.com/jedisct1/libsodium/blob/master/LICENSE).
+
+## Propostas originais e pontos a refinar
 
 ## Limites e ameacas a considerar
 

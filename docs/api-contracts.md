@@ -36,3 +36,18 @@ limites de paginacao, filtros, ordenacao, politica de versao, esquema de erro,
 requisitos de idempotencia, autenticacao, papeis, permissoes e codigos HTTP.
 
 Nenhuma rota `POST`, `PUT`, `PATCH` ou `DELETE` operacional esta implementada.
+
+## Contrato inicial da Etapa 3
+
+`openapi.json` versiona os contratos de organizacao e sessao, com indicacao por
+operacao de `planned` ou `implemented`. Neste incremento apenas `/health` esta
+implementado: nenhuma rota comercial foi exposta por documenta-la.
+O futuro bootstrap sera uma ferramenta local de console, nao uma rota publica.
+
+Organizacoes usam GUID canonico, pagina a partir de 1, tamanho padrao 25/maximo100,
+ETag forte e If-Match nas alteracoes. CRUD depende de sessao e permissao atomica
+no escopo resolvido pelo servidor. Browser cookie/CSRF permanece condicionado a
+same-origin controlado e HTTPS; desktop guardara token opaco somente em memoria.
+Ver ADR-0004 e `database-model.md`. Execute `python scripts/test-contracts.py`
+para verificar referencias, seguranca declarada, precondicoes e IDs de operacao.
+Esse verificador e de consistencia do projeto; nao substitui validador OpenAPI completo.

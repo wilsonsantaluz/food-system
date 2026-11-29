@@ -18,9 +18,22 @@ projetos e registra o levantamento; nao implementa os modulos operacionais.
 - **RF-04 — Integridade:** disponibilizar uma verificacao HTTP de integridade
   para monitoramento local.
 
-Os modulos de empresas e filiais, usuarios, produtos, cardapios, salao,
-cozinha, caixa, financeiro e demais dominios previstos estao registrados em
-`roadmap.md`; seus comportamentos ainda nao foram especificados.
+As diretrizes atuais da Etapa 3 estao em `phase-3-implementation.md`, autorizadas
+pelo responsavel em 2026-11-28. Elas prevalecem sobre as hipoteses anteriores
+somente nos pontos expressamente definidos; implementacao e contrato nao sao sinonimos.
+
+- **RF-05 — Hierarquia:** grupo economico 1:N empresas 1:N estabelecimentos,
+  com GUIDs globais e CNPJ opcional do estabelecimento separado da chave.
+- **RF-06 — Acesso:** identidade local a instalacao, vinculos explicitos,
+  RBAC configuravel, auditoria e isolamento no servidor antes de CRUD comercial.
+- **RF-07 — Catalogo:** compartilhado somente dentro da empresa; disponibilidade
+  e precos especificos por estabelecimento/canal/vigencia.
+- **RF-08 — Salao:** ambientes por estabelecimento e mesas identificadas por
+  ambiente, sem confundir cadastro fisico com estados de atendimento.
+- **RF-09 — Clientes:** VCL e o administrativo principal; React prioriza consultas
+  e interfaces operacionais autorizadas para tablets, celulares e cardapios.
+
+Vendas, cozinha, caixa, financeiro, fiscal e sincronizacao permanecem fora do escopo.
 
 ## Requisitos nao funcionais conhecidos
 
@@ -43,12 +56,13 @@ cozinha, caixa, financeiro e demais dominios previstos estao registrados em
 
 ## Hipoteses e decisoes pendentes
 
-- O vinculo e a cardinalidade entre empresa, filial e grupos economicos nao
-  foram definidos.
+- A hierarquia foi definida pela Etapa 3; transferencia de registros entre pais,
+  unicidade de CNPJ e procedimentos de exclusao/reorganizacao ainda exigem refinamento.
 - Ainda nao foram definidas regras de cadastro, exclusao, estados ou campos
   obrigatorios para entidades de negocio.
-- Autenticacao, autorizacao, ciclo de vida de sessao e politica de credenciais
-  aguardam definicao. A verificacao `/health` nao fornece autenticacao nem
+- A Etapa 3 define a direcao de autenticacao/autorizacao. Expiracao de sessao,
+  limites de tentativa e recuperacao foram aprovados nesta conversa e registrados
+  em `security-proposal.md`. A verificacao `/health` nao fornece autenticacao nem
   acesso a dados comerciais.
 - Nenhum prazo de retencao de dados, meta de disponibilidade ou volume de
   operacoes foi informado.

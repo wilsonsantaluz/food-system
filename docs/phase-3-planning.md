@@ -2,6 +2,12 @@
 
 **Status: planejamento para validação; implementação comercial não autorizada por este documento.**
 
+Atualização em 2026-11-28: `phase-3-implementation.md` e a solicitação do
+responsável autorizam o avanço incremental. Este documento permanece como histórico
+de refinamento; a autorização nova e as aprovações registradas em `security-proposal.md`
+prevalecem nos pontos já definidos. Consultar os relatórios de cada incremento para
+distinguir contrato planejado de comportamento efetivamente implementado.
+
 ## Base confirmada
 
 O produto deve preparar múltiplas empresas e estabelecimentos, inicialmente com

@@ -7,6 +7,7 @@ uses
   FoodSystem.Application.Persistence in 'application\FoodSystem.Application.Persistence.pas',
   FoodSystem.Infrastructure.Database in 'infrastructure\FoodSystem.Infrastructure.Database.pas',
   FoodSystem.Infrastructure.Migrations in 'infrastructure\FoodSystem.Infrastructure.Migrations.pas',
+  FoodSystem.Infrastructure.Schema in 'infrastructure\FoodSystem.Infrastructure.Schema.pas',
   FoodSystem.ApiServer in 'api\FoodSystem.ApiServer.pas';
 
 function ReadApiPort: Word;
@@ -35,8 +36,8 @@ begin
     Port := ReadApiPort;
     Database := TSqliteUnitOfWork.Create(TDatabaseConfig.FromEnvironment);
     try
-      // No business schema is approved yet. Bootstrap the migration ledger only.
-      TMigrationRunner.Apply(Database.Connection, []);
+      // Apply approved organization foundations; no commercial HTTP routes are enabled yet.
+      TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
     finally
       Database.Free;
     end;

@@ -1,0 +1,73 @@
+"""Offline consistency checks for the versioned OpenAPI contract (stdlib only)."""
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+SPEC = json.loads((ROOT / "docs/openapi.json").read_text(encoding="utf-8"))
+METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
+
+
+class ContractTests(unittest.TestCase):
+    def test_local_references_resolve(self):
+        def walk(value):
+            if isinstance(value, dict):
+                if "$ref" in value:
+                    reference = value["$ref"]
+                    self.assertTrue(reference.startswith("#/"))
+                    current = SPEC
+                    for part in reference[2:].split("/"):
+                        current = current[part.replace("~1", "/").replace("~0", "~")]
+                for child in value.values():
+                    walk(child)
+            elif isinstance(value, list):
+                for child in value:
+                    walk(child)
+        walk(SPEC)
+
+    def test_only_health_is_marked_implemented(self):
+        implemented = []
+        for path, item in SPEC["paths"].items():
+            for method, operation in item.items():
+                if method in METHODS and operation["x-implementation-status"] == "implemented":
+                    implemented.append((method, path))
+        self.assertEqual([("get", "/health")], implemented)
+
+    def test_business_operations_require_authentication_and_permission(self):
+        for path, item in SPEC["paths"].items():
+            if path == "/health" or path.startswith("/v1/sessions"):
+                continue
+            for method, operation in item.items():
+                if method not in METHODS:
+                    continue
+                with self.subTest(path=path, method=method):
+                    security = operation.get("security", SPEC["security"])
+                    self.assertTrue(security)
+                    self.assertTrue(all(requirement for requirement in security))
+                    self.assertIn("x-permission", operation)
+                    if method in {"post", "put", "patch", "delete"}:
+                        for requirement in security:
+                            if "BrowserSession" in requirement:
+                                self.assertIn("CsrfToken", requirement)
+
+    def test_updates_require_optimistic_precondition(self):
+        for item in SPEC["paths"].values():
+            if "put" in item:
+                operation = item["put"]
+                matches = [p for p in operation["parameters"] if p["name"] == "If-Match"]
+                self.assertEqual(1, len(matches))
+                self.assertTrue(matches[0]["required"])
+                self.assertIn("412", operation["responses"])
+                self.assertIn("428", operation["responses"])
+
+    def test_operation_ids_are_unique(self):
+        identifiers = [operation["operationId"] for item in SPEC["paths"].values()
+                       for method, operation in item.items() if method in METHODS]
+        self.assertEqual(len(set(identifiers)), len(identifiers))
+
+    def test_server_is_loopback(self):
+        self.assertEqual("http://127.0.0.1:8080", SPEC["servers"][0]["url"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
