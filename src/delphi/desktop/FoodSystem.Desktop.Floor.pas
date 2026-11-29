@@ -85,6 +85,8 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
+    // Atalho do dashboard: abre a aba e inicia um novo registro.
+    procedure StartNewTable;
   end;
 
 implementation
@@ -378,6 +380,13 @@ end;
 procedure TFloorFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if Selected then Controller(Sender).SelectionChanged;
+end;
+
+procedure TFloorFrame.StartNewTable;
+begin
+  PageControlMain.ActivePage := TabTable;
+  PageControlMainChange(nil);
+  FTables.NewRecord;
 end;
 
 end.

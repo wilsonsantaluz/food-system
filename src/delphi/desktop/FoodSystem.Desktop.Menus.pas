@@ -106,6 +106,8 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
+    // Atalho do dashboard: abre a aba e inicia um novo registro.
+    procedure StartNewMenu;
   end;
 
 function ChannelCode(const AIndex: Integer): string;
@@ -465,6 +467,13 @@ end;
 procedure TMenusFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if Selected then Controller(Sender).SelectionChanged;
+end;
+
+procedure TMenusFrame.StartNewMenu;
+begin
+  PageControlMain.ActivePage := TabMenu;
+  PageControlMainChange(nil);
+  FMenus.NewRecord;
 end;
 
 end.

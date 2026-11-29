@@ -115,6 +115,8 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
+    // Atalho do dashboard: abre a aba e inicia um novo registro.
+    procedure StartNewProduct;
   end;
 
 implementation
@@ -487,6 +489,13 @@ end;
 procedure TCatalogFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if Selected then Controller(Sender).SelectionChanged;
+end;
+
+procedure TCatalogFrame.StartNewProduct;
+begin
+  PageControlMain.ActivePage := TabProduct;
+  PageControlMainChange(nil);
+  FProducts.NewRecord;
 end;
 
 end.

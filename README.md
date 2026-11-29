@@ -56,28 +56,26 @@ As capturas e o relatorio ficam em `build/evidence`, fora do versionamento.
 
 ```powershell
 scripts\build-delphi.cmd
-build\delphi\FoodSystem.Desktop.exe
+build\delphi\FoodSystem.AdminTool.exe bootstrap   # uma vez: cria o primeiro administrador
+build\delphi\FoodSystem.AdminTool.exe sample      # opcional: dados FICTICIOS de exemplo
+build\delphi\FoodSystem.Server.exe                # API local (porta FOOD_SYSTEM_API_PORT, padrao 8080)
+build\delphi\FoodSystem.Desktop.exe               # tela de acesso -> dashboard
 ```
 
-O projeto-fonte e `src/delphi/FoodSystem.Desktop.dpr`. O script compila tambem o
-manifesto Windows em `build/delphi/FoodSystem.Desktop.res`, necessario ao projeto;
-na IDE, preserve esse diretorio no caminho de recursos e compile o manifesto
-antes de compilar o DPR. O executavel usa paginas TFrame, sem MDI ou acesso SQLite.
-O menu recolhe/expande; dashboard, listagem e formulario sao demonstracoes ficticias.
+O projeto-fonte e `src/delphi/FoodSystem.Desktop.dpr`. Todas as telas sao formularios
+ou frames com `.dfm` (abra no designer); os frames ficam embutidos em `PanelHost` do
+formulario principal. Os icones ficam em `FoodSystem.Desktop.Icons.dfm`
+(`scripts\generate-icons.cmd` regenera a partir de `scripts\icons.py`).
+O script de build compila o manifesto em `build/delphi/FoodSystem.Desktop.res`;
+na IDE, preserve esse diretorio no caminho de recursos.
 
-O seletor no cabecalho aplica os VCL Styles disponiveis. A compilacao copia os
-arquivos WindowsModern/WindowsModernDark encontrados no Redist Delphi instalado
-para `build/delphi/styles`; quando ausentes, o estilo nativo continua disponivel.
-`FOOD_SYSTEM_STYLES_DIR` permite outro diretorio local de estilos validos.
-A preferencia fica em `%LOCALAPPDATA%\FoodSystem\Desktop\theme.txt`;
-`FOOD_SYSTEM_DESKTOP_DATA_DIR` permite substituir o diretorio por caminho absoluto.
-Estilo salvo ausente faz fallback nativo com aviso. Esses arquivos locais nao
-devem ser versionados.
+O comando `sample` carrega um restaurante de exemplo (empresa, 2 filiais, catalogo,
+cardapios de salao/delivery, precos, ambientes e mesas) como migracao versionada com
+historico proprio (`sample_migrations`). Repetir nao duplica. Nao cria usuarios.
 
-O botao **Verificar API** consulta somente `/health`, na porta
-`FOOD_SYSTEM_API_PORT` (padrao 8080) em `127.0.0.1`. Inicie o servidor separadamente
-para receber resposta; sem ele, o cliente mostra o erro real. Nenhum indicador
-demonstrativo passa a representar dados reais ao conectar a API.
+Estilos: Glow (padrao), Windows Modern e Windows Modern Dark sao copiados do Redist do
+Delphi para `build/delphi/styles`. O botao de tema alterna claro/escuro; o combo aplica
+qualquer estilo instalado. A preferencia fica em `%LOCALAPPDATA%\FoodSystem\Desktop	heme.txt`.
 
 ### Primeiro acesso da Etapa 3
 

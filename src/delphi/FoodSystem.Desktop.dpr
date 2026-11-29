@@ -8,10 +8,12 @@ uses
   FoodSystem.Desktop.Theme in 'desktop\FoodSystem.Desktop.Theme.pas',
   FoodSystem.Desktop.Http in 'desktop\FoodSystem.Desktop.Http.pas',
   FoodSystem.Desktop.SessionClient in 'desktop\FoodSystem.Desktop.SessionClient.pas',
+  FoodSystem.Desktop.Palette in 'desktop\FoodSystem.Desktop.Palette.pas',
+  FoodSystem.Desktop.Icons in 'desktop\FoodSystem.Desktop.Icons.pas' {IconsModule: TDataModule},
   FoodSystem.Desktop.Api in 'desktop\FoodSystem.Desktop.Api.pas',
   FoodSystem.Desktop.Crud in 'desktop\FoodSystem.Desktop.Crud.pas',
+  FoodSystem.Desktop.Login in 'desktop\FoodSystem.Desktop.Login.pas' {LoginForm},
   FoodSystem.Desktop.Dashboard in 'desktop\FoodSystem.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
-  FoodSystem.Desktop.Access in 'desktop\FoodSystem.Desktop.Access.pas' {AccessFrame: TFrame},
   FoodSystem.Desktop.Organization in 'desktop\FoodSystem.Desktop.Organization.pas' {OrganizationFrame: TFrame},
   FoodSystem.Desktop.Users in 'desktop\FoodSystem.Desktop.Users.pas' {UsersFrame: TFrame},
   FoodSystem.Desktop.Catalog in 'desktop\FoodSystem.Desktop.Catalog.pas' {CatalogFrame: TFrame},
@@ -31,6 +33,7 @@ begin
     Application.MainFormOnTaskbar := True;
     Application.Title := 'Food System - Administrativo';
     HealthClient := TApiHealthClient.Create(TApiHealthClient.PortFromEnvironment, TNetHttpTransport.Create);
+    Application.CreateForm(TIconsModule, IconsModule);
     Application.CreateForm(TMainForm, MainForm);
     Themes := TThemeManager.Create(TThemeManager.DefaultPreferenceFile);
     try
@@ -44,7 +47,9 @@ begin
     MainForm.Configure(Themes, HealthClient,
       TIdentityClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment)),
       TApiClient.Create(TNetAdminTransport.Create(TApiHealthClient.PortFromEnvironment), TApiHealthClient.PortFromEnvironment));
-    Application.Run;
+    // Login antes de exibir o administrativo; após autenticar abre o dashboard.
+    if MainForm.SignInInteractive then
+      Application.Run;
   except
     on E: Exception do
     begin

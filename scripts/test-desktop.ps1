@@ -66,6 +66,29 @@ public static class DesktopProbe {
       VirtualFreeEx(process,remote,UIntPtr.Zero,0x8000); CloseHandle(process);
     }
   }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  public static IntPtr TopWindow(int processId, string className) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h,d) => {
+      uint pid; GetWindowThreadProcessId(h,out pid);
+      var b = new StringBuilder(256); GetClassName(h,b,b.Capacity);
+      if (pid == (uint)processId && b.ToString() == className && IsWindowVisible(h)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static string StatusPanel(IntPtr hwnd, int index) {
+    uint pid; GetWindowThreadProcessId(hwnd,out pid);
+    var process = OpenProcess(0x0438,false,pid);
+    var remote = VirtualAllocEx(process,IntPtr.Zero,new UIntPtr(8192),0x3000,4);
+    try {
+      SendMessage(hwnd,0x040D,new IntPtr(index),remote);
+      var bytes = new byte[8192]; UIntPtr read;
+      if (!ReadProcessMemory(process,remote,bytes,new UIntPtr(8192),out read)) throw new Exception("Status read failed");
+      return Encoding.Unicode.GetString(bytes).Split('\0')[0];
+    } finally { VirtualFreeEx(process,remote,UIntPtr.Zero,0x8000); CloseHandle(process); }
+  }
   public static string ComboItem(IntPtr hwnd, int index) {
     var b = new StringBuilder(1024); TextMessage(hwnd,0x0148,new IntPtr(index),b); return b.ToString();
   }
@@ -245,6 +268,58 @@ function Set-AccessCredentials {
     [DesktopProbe]::SetText($password, 'FoodSystem public UI fixture password')
 }
 
+function Click-Panel($text) {
+    # Itens do menu lateral são TPanel com Caption invisível: clique por mensagens de mouse.
+    $handle = Find-Control $text
+    [void][DesktopProbe]::SendMessage($handle, 0x0201, [IntPtr]1, [IntPtr]0x000A000A)
+    [void][DesktopProbe]::SendMessage($handle, 0x0202, [IntPtr]::Zero, [IntPtr]0x000A000A)
+    Start-Sleep -Milliseconds 900
+}
+function Status-Panel($index) {
+    return [DesktopProbe]::StatusPanel((Find-Control 'TStatusBar' $true), $index)
+}
+function Wait-Status($index, $expected) {
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        $text = Status-Panel $index
+        if ($text.Contains($expected)) { return $text }
+        Start-Sleep -Milliseconds 100
+    }
+    Capture 'vcl-status-failure.png'
+    throw "Status esperado '$expected' não recebido. Atual: $text"
+}
+function Window-Class($handle) {
+    $b = New-Object Text.StringBuilder 256; [void][DesktopProbe]::GetClassName($handle, $b, 256); return $b.ToString()
+}
+function Wait-Window($class) {
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        $handle = [DesktopProbe]::TopWindow($desktop.Id, $class)
+        if ($handle -ne [IntPtr]::Zero) { $script:window = $handle; return }
+        if ($desktop.HasExited) { throw 'Desktop encerrou.' }
+        Start-Sleep -Milliseconds 100
+    }
+    throw "Janela $class não apareceu."
+}
+function Resize-Window($width, $height) {
+    [void][DesktopProbe]::ShowWindow($script:window, 9)
+    [void][DesktopProbe]::SetWindowPos($script:window, [IntPtr]::Zero, 0, 0, $width, $height, 0x0004)
+    Start-Sleep -Milliseconds 700
+}
+function Sign-In {
+    Wait-Window 'TLoginForm'
+    Resize-Window 1000 760
+    $login = [DesktopProbe]::FindNth($script:window, 'TEdit', 0)
+    $password = [DesktopProbe]::FindNth($script:window, 'TEdit', 1)
+    if ([DesktopProbe]::SendMessage($login, 0x00D2, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32() -ne 0) {
+        $swap = $login; $login = $password; $password = $swap
+    }
+    [DesktopProbe]::SetText($login, 'fixture.admin')
+    [DesktopProbe]::SetText($password, 'FoodSystem public UI fixture password')
+    Start-Sleep -Milliseconds 600
+    Capture 'vcl-login.png'
+    Click-Control 'Entrar no sistema'
+    Wait-Window 'TMainForm'
+}
+
 $server = $null; $desktop = $null
 try {
     if ($Security) {
@@ -262,132 +337,118 @@ try {
     for ($attempt = 0; $attempt -lt 50; $attempt++) {
         try { [void](Invoke-RestMethod "http://127.0.0.1:$port/health" -UseBasicParsing); break } catch { Start-Sleep -Milliseconds 100 }
     }
-    if ($Security) { Seed-Data }
+    if (!$Security) {
+        # Sem administrador configurado: só a tela de acesso pode ser validada.
+        $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
+        Wait-Window 'TLoginForm'
+        Resize-Window 1000 760
+        Start-Sleep -Milliseconds 800
+        Capture 'vcl-login-no-admin.png'
+        Write-Output 'VCL: tela de acesso exibida (sem administrador configurado neste modo).'
+        return
+    }
+    Seed-Data
     $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
-    for ($attempt = 0; $attempt -lt 70; $attempt++) {
-        $desktop.Refresh(); $script:window = $desktop.MainWindowHandle
-        if ($script:window -ne [IntPtr]::Zero -and
-            [DesktopProbe]::Find($script:window, 'TStatusBar', $true) -ne [IntPtr]::Zero -and
-            [DesktopProbe]::Find($script:window, 'TComboBox', $true) -ne [IntPtr]::Zero) { break }
-        if ($desktop.HasExited) { throw 'Desktop encerrou na inicializacao.' }
-        Start-Sleep -Milliseconds 100
+    Sign-In
+    Resize-Window 1366 768
+    # Com VCL Style o texto do rodapé é desenhado pelo estilo; o contexto carregado é
+    # confirmado pelo combo de empresa (texto do controle nativo).
+    $contextLoaded = $false
+    for ($attempt = 0; $attempt -lt 60 -and !$contextLoaded; $attempt++) {
+        for ($i = 0; $i -lt 300; $i++) {
+            $combo = [DesktopProbe]::FindNth($script:window, 'TComboBox', $i)
+            if ($combo -eq [IntPtr]::Zero) { break }
+            $selected = [DesktopProbe]::SendMessage($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero).ToInt64()
+            if ($selected -ge 0 -and $selected -lt 10000 -and [DesktopProbe]::ComboItem($combo, [int]$selected) -eq 'Restaurante Exemplo') { $contextLoaded = $true; break }
+        }
+        if (!$contextLoaded) { Start-Sleep -Milliseconds 100 }
     }
-    if ($script:window -eq [IntPtr]::Zero) { throw 'Janela VCL não encontrada.' }
-    [void][DesktopProbe]::ShowWindow($script:window, 9)
-    [void][DesktopProbe]::SetWindowPos($script:window, [IntPtr]::Zero, 20, 20, 1280, 1000, 0x0004)
-    Start-Sleep -Milliseconds 400
-    $initial = [DesktopProbe]::Status((Find-Control 'TStatusBar' $true))
-    if (!$initial.Contains('API não verificada')) { throw "Status inicial incorreto: $initial" }
-    Capture 'vcl-dashboard-light.png'
-    if ($Security) {
-        Click-Control '2   Acesso'
-        Capture 'vcl-access-light.png'
-        Set-AccessCredentials
-        Click-Control 'Entrar'
-        Wait-Enabled 'Sair' $true
-        Write-Output (Wait-Health 'Conectado como')
-        Click-Control 'Verificar sessão'
-        Wait-Enabled 'Sair' $true
-        Capture 'vcl-session-light.png'
-        Click-Control '1   Dashboard'
-        Start-Sleep -Milliseconds 1200
-        Capture 'vcl-dashboard-real-light.png'
-        # Cadastros reais pela interface: categoria criada pela tela, lida de volta da API.
-        $catalog = Open-Page '5   Catálogo' 'TCatalogFrame' 'vcl-catalog-categories-light.png'
-        $tab = Find-In $catalog 'Categorias'
-        $before = List-Count $tab
-        if ($before -ne 2) { throw "Categorias semeadas não listadas: $before" }
-        Click-In $tab 'Novo'
-        $editor = Find-In $tab 'Dados da categoria'
-        $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 0)
-        if ([DesktopProbe]::Text($nameEdit) -eq '0') { $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 1) }
-        [DesktopProbe]::SetText($nameEdit, 'Sobremesas')
-        Click-In $tab 'Salvar'
-        for ($attempt = 0; $attempt -lt 40 -and (List-Count $tab) -ne 3; $attempt++) { Start-Sleep -Milliseconds 100 }
-        if ((List-Count $tab) -ne 3) { throw 'Categoria criada pela interface não apareceu na lista.' }
-        Capture 'vcl-catalog-saved-light.png'
-        Open-Tab $catalog 2 'vcl-catalog-products-light.png'
-        $menus = Open-Page '6   Cardápios e preços' 'TMenusFrame' 'vcl-menus-light.png'
-        Open-Tab $menus 2 'vcl-prices-light.png'
-        Open-Tab $menus 3 'vcl-menu-preview-light.png'
-        $floor = Open-Page '7   Salão e mesas' 'TFloorFrame' $null
-        Open-Tab $floor 1 'vcl-tables-light.png'
-        Open-Tab $floor 2 'vcl-floor-map-light.png'
-        $users = Open-Page '4   Usuários e perfis' 'TUsersFrame' 'vcl-users-light.png'
-        Open-Tab $users 1 'vcl-roles-light.png'
-        [void](Open-Page '3   Organização' 'TOrganizationFrame' 'vcl-organization-light.png')
-        Click-Control '1   Dashboard'
+    if (!$contextLoaded) { Capture 'vcl-context-failure.png'; throw 'Contexto da empresa não carregado após o login.' }
+    Write-Output 'Contexto carregado: Restaurante Exemplo'
+    Start-Sleep -Milliseconds 1000
+    Capture 'vcl-dashboard-1366-glow.png'
+    Click-Control 'Modo demonstração'
+    Start-Sleep -Milliseconds 600
+    Capture 'vcl-dashboard-demo-1366-glow.png'
+    foreach ($size in @(@(1280, 720), @(1920, 1080), @(2560, 1440))) {
+        Resize-Window $size[0] $size[1]
+        Capture ("vcl-dashboard-demo-{0}x{1}-glow.png" -f $size[0], $size[1])
     }
-    Click-Control 'Verificar API'
-    Write-Output (Wait-Health 'API respondeu /health')
-    Capture 'vcl-dashboard-api.png'
+    Click-Control 'Modo demonstração'
+    Resize-Window 1366 768
+    # Cadastro real pela interface: categoria criada na tela e lida de volta da API.
+    Click-Panel 'Catálogo'
+    $catalog = Find-Control 'TCatalogFrame' $true
+    Capture 'vcl-catalog-categories-glow.png'
+    $tab = Find-In $catalog 'Categorias'
+    if ((List-Count $tab) -ne 2) { throw "Categorias semeadas não listadas: $(List-Count $tab)" }
+    Click-In $tab 'Novo'
+    $editor = Find-In $tab 'Dados da categoria'
+    $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 0)
+    if ([DesktopProbe]::Text($nameEdit) -eq '0') { $nameEdit = [DesktopProbe]::FindNth($editor, 'TEdit', 1) }
+    [DesktopProbe]::SetText($nameEdit, 'Sobremesas')
+    Click-In $tab 'Salvar'
+    for ($attempt = 0; $attempt -lt 40 -and (List-Count $tab) -ne 3; $attempt++) { Start-Sleep -Milliseconds 100 }
+    if ((List-Count $tab) -ne 3) { throw 'Categoria criada pela interface não apareceu na lista.' }
+    Open-Tab $catalog 2 'vcl-catalog-products-glow.png'
+    Click-Panel 'Cardápios e preços'
+    Open-Tab (Find-Control 'TMenusFrame' $true) 3 'vcl-menu-preview-glow.png'
+    Click-Panel 'Salão e mesas'
+    Open-Tab (Find-Control 'TFloorFrame' $true) 2 'vcl-floor-map-glow.png'
+    Click-Panel 'Usuários e perfis'
+    Capture 'vcl-users-glow.png'
+    Click-Panel 'Organização'
+    Capture 'vcl-organization-glow.png'
+    Click-Panel 'Recolher menu'
+    Capture 'vcl-menu-collapsed-glow.png'
+    Click-Panel 'Expandir menu'
+    Click-Panel 'Dashboard'
+    # Troca de tema em runtime: claro e escuro alternativo.
     $combo = Find-StyleCombo
     $count = [DesktopProbe]::SendMessage($combo, 0x0146, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
-    $darkIndex = -1; $darkName = ''
+    $lightIndex = -1; $darkIndex = -1; $darkName = ''
     for ($index = 0; $index -lt $count; $index++) {
         $styleName = [DesktopProbe]::ComboItem($combo, $index)
+        if ($styleName -eq 'Windows Modern') { $lightIndex = $index }
         if ($styleName -like '*Dark*') { $darkIndex = $index; $darkName = $styleName }
     }
-    if ($darkIndex -lt 0) { throw 'Estilo escuro não instalado neste ambiente de validacao.' }
+    if ($lightIndex -lt 0 -or $darkIndex -lt 0) { throw 'Estilos claro/escuro não instalados neste ambiente.' }
+    Set-Style $lightIndex
+    Start-Sleep -Milliseconds 800
+    Capture 'vcl-dashboard-1366-light.png'
+    Click-Control 'Modo demonstração'
+    Start-Sleep -Milliseconds 500
+    Capture 'vcl-dashboard-demo-1366-light.png'
+    Click-Control 'Modo demonstração'
+    Click-Panel 'Catálogo'
+    Open-Tab (Find-Control 'TCatalogFrame' $true) 2 'vcl-catalog-products-light.png'
+    Click-Panel 'Dashboard'
     Set-Style $darkIndex
     $saved = [IO.File]::ReadAllText((Join-Path $fixtureRoot 'desktop/theme.txt')).Trim()
     if ($saved -ne $darkName) { throw 'Tema selecionado não foi persistido.' }
-    Capture 'vcl-dashboard-dark.png'
-    if ($Security) {
-        Start-Sleep -Milliseconds 800
-        Capture 'vcl-dashboard-real-dark.png'
-        $catalog = Open-Page '5   Catálogo' 'TCatalogFrame' $null
-        Open-Tab $catalog 2 'vcl-catalog-products-dark.png'
-        $floor = Open-Page '7   Salão e mesas' 'TFloorFrame' $null
-        Open-Tab $floor 2 'vcl-floor-map-dark.png'
-        $menus = Open-Page '6   Cardápios e preços' 'TMenusFrame' $null
-        Open-Tab $menus 3 'vcl-menu-preview-dark.png'
-        Click-Control '2   Acesso'
-        Capture 'vcl-session-dark.png'
-        Click-Control '1   Dashboard'
-    }
-    Click-Control 'Menu'
-    [void](Find-Control '1')
-    Capture 'vcl-menu-collapsed.png'
-    Click-Control 'Menu'
-    if ($Security) {
-        Click-Control '2   Acesso'
-        Click-Control 'Sair'
-        Wait-Enabled 'Entrar' $true
-        Capture 'vcl-logout-dark.png'
-    }
-    $server.StandardInput.WriteLine()
-    if (!$server.WaitForExit(5000)) { throw 'Servidor não encerrou.' }
-    Click-Control 'Verificar API'
-    Write-Output (Wait-Health 'Falha na API:')
-    if ($Security) {
-        Set-AccessCredentials
-        Click-Control 'Entrar'
-        Wait-Enabled 'Entrar' $true
-        if ([DesktopProbe]::IsWindowEnabled((Find-Control 'Sair'))) { throw 'API offline criou sessao local.' }
-        Capture 'vcl-access-offline-dark.png'
-    }
-    $desktop.CloseMainWindow() | Out-Null
+    Capture 'vcl-dashboard-1366-dark.png'
+    # Reabertura: tema restaurado, token NÃO persistido (pede login de novo).
+    [void][DesktopProbe]::SendMessage($script:window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
     if (!$desktop.WaitForExit(7000)) { throw 'Desktop não encerrou.' }
     $desktop.Dispose(); $desktop = Start-FixtureProcess 'FoodSystem.Desktop' $false
-    for ($attempt = 0; $attempt -lt 70; $attempt++) {
-        $desktop.Refresh(); $script:window = $desktop.MainWindowHandle
-        if ($script:window -ne [IntPtr]::Zero -and
-            [DesktopProbe]::Find($script:window, 'TComboBox', $true) -ne [IntPtr]::Zero) { break }
-        Start-Sleep -Milliseconds 100
-    }
-    $combo = Find-StyleCombo
-    $selected = [DesktopProbe]::SendMessage($combo, 0x0147, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()
-    if ([DesktopProbe]::ComboItem($combo, $selected) -ne $darkName) { throw 'Tema não restaurado ao reabrir.' }
-    Capture 'vcl-theme-restored.png'
-    if ($Security) {
-        Click-Control '2   Acesso'
-        if ([DesktopProbe]::IsWindowEnabled((Find-Control 'Sair'))) { throw 'Token persistido apos reabrir.' }
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'desktop') -File)
-        if ($files.Count -ne 1 -or $files[0].Name -ne 'theme.txt') { throw 'Arquivo inesperado na preferencia desktop.' }
-        Write-Output 'VCL seguranca: login real, identidade, logout, offline e ausencia de token persistido passaram.'
-    }
-    Write-Output "VCL: navegação, menu, cadastros, API online/offline e tema persistido passaram. Estilos: $count."
+    Wait-Window 'TLoginForm'
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'desktop') -File)
+    if ($files.Count -ne 1 -or $files[0].Name -ne 'theme.txt') { throw 'Arquivo inesperado na preferencia desktop.' }
+    Resize-Window 1000 760
+    Start-Sleep -Milliseconds 600
+    Capture 'vcl-login-dark.png'
+    # API offline: o login informa a falha e continua na tela de acesso.
+    $server.StandardInput.WriteLine()
+    if (!$server.WaitForExit(5000)) { throw 'Servidor não encerrou.' }
+    $login = [DesktopProbe]::FindNth($script:window, 'TEdit', 0)
+    $password = [DesktopProbe]::FindNth($script:window, 'TEdit', 1)
+    [DesktopProbe]::SetText($login, 'fixture.admin'); [DesktopProbe]::SetText($password, 'qualquer senha de teste')
+    Click-Control 'Entrar no sistema'
+    Start-Sleep -Milliseconds 3500
+    if ([DesktopProbe]::TopWindow($desktop.Id, 'TMainForm') -ne [IntPtr]::Zero) { throw 'API offline permitiu entrar.' }
+    Capture 'vcl-login-offline-dark.png'
+    Write-Output 'VCL seguranca: login real, contexto, cadastro pela interface, offline e ausencia de token persistido passaram.'
+    Write-Output "VCL: dashboard, menu recolhido, janelas 1366x768-2560x1440 (minimo 1180x680 logicos), temas Glow/claro/escuro passaram. Estilos: $count."
 } finally {
     if ($null -ne $desktop) {
         if (!$desktop.HasExited) {

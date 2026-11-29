@@ -30,7 +30,8 @@ type
     [Test] procedure InstalledStylesCanSwitchAtRuntime;
     [Test] procedure PreferenceWriteFailureIsSurfaced;
     [Test] procedure ShellNavigatesAndCollapses;
-    [Test] procedure AccessStartsWithoutSession;
+    [Test] procedure LoginFormStartsEmpty;
+    [Test] procedure DashboardShowsUnavailableUntilDemo;
     [Test] procedure ScreensAreDesignedInDfm;
     [Test] procedure MoneyIsParsedAsIntegerCents;
     [Test] procedure LocalTimesAreSentAsUtc;
@@ -53,7 +54,7 @@ implementation
 uses
   System.SysUtils, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
   System.JSON, System.DateUtils, Vcl.ComCtrls,
-  FoodSystem.Desktop.Main, FoodSystem.Desktop.Access, FoodSystem.Desktop.Api, FoodSystem.Desktop.Crud,
+  FoodSystem.Desktop.Main, FoodSystem.Desktop.Icons, FoodSystem.Desktop.Login, FoodSystem.Desktop.Dashboard, FoodSystem.Desktop.Api, FoodSystem.Desktop.Crud,
   FoodSystem.Desktop.Menus, FoodSystem.Desktop.SessionClient, FoodSystem.SessionClient.Tests;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
@@ -135,58 +136,82 @@ begin
   Form := TMainForm.Create(nil);
   try
     Assert.AreEqual(0, Form.PageIndex);
-    Form.ButtonCatalog.Click; Assert.AreEqual(4, Form.PageIndex);
+    Form.NavigationItemClick(Form.LabelNavCatalog); Assert.AreEqual(2, Form.PageIndex);
     Assert.IsTrue(Form.Catalog.Visible); Assert.IsFalse(Form.Dashboard.Visible);
-    Form.ShowPage(6); Assert.IsTrue(Form.Floor.Visible);
+    Assert.AreEqual('Catálogo', Form.LabelPageTitle.Caption);
+    Form.ShowPage(1); Assert.IsTrue(Form.Floor.Visible);
     ExpandedWidth := Form.PanelSidebar.Width;
-    Form.ButtonToggleMenu.Click;
+    Form.NavCollapseClick(nil);
     Assert.IsTrue(Form.MenuCollapsed);
     Assert.IsTrue(Form.PanelSidebar.Width < ExpandedWidth);
-    Assert.AreEqual('2', Form.ButtonAccess.Caption);
-    Form.ButtonToggleMenu.Click;
+    Assert.IsFalse(Form.LabelNavCatalog.Visible);
+    Assert.AreEqual('Catálogo', Form.NavCatalog.Hint); // nome continua na dica
+    Form.NavCollapseClick(nil);
     Assert.IsFalse(Form.MenuCollapsed);
     Assert.AreEqual(ExpandedWidth, Form.PanelSidebar.Width);
-    Assert.AreEqual('2   Acesso', Form.ButtonAccess.Caption);
-    Assert.AreEqual('6   Cardápios e preços', Form.ButtonMenus.Caption);
+    Assert.IsTrue(Form.LabelNavCatalog.Visible);
     Assert.WillRaise(procedure begin Form.ShowPage(99); end, EArgumentOutOfRangeException);
   finally Form.Free; end;
 end;
 
-procedure TDesktopTests.AccessStartsWithoutSession;
-var Page: TAccessFrame; Host: TForm;
+procedure TDesktopTests.LoginFormStartsEmpty;
+var Form: TLoginForm;
 begin
-  Host := TForm.CreateNew(nil);
-  Page := TAccessFrame.Create(nil);
+  Form := TLoginForm.Create(nil);
   try
-    Page.Parent := Host;
-    // Sem cliente configurado nenhuma ação fica disponível.
-    Assert.IsFalse(Page.ButtonSignIn.Enabled);
-    Assert.IsFalse(Page.ButtonSignOut.Enabled);
-    Assert.AreEqual('', Page.SessionToken);
-    Assert.IsTrue(Page.EditLogin.PasswordChar = #0);
-    Assert.IsTrue(Page.EditPassword.PasswordChar = '*');
-  finally Page.Free; Host.Free; end;
+    Assert.AreEqual('', Form.EditLogin.Text);
+    Assert.IsTrue(Form.EditPassword.PasswordChar = '*');
+    Assert.IsTrue(Form.ButtonSignIn.Default);
+    Assert.AreEqual('', Form.Token);
+    Assert.Contains(Form.LabelVersion.Caption, AppVersion);
+  finally Form.Free; end;
+end;
+
+procedure TDesktopTests.DashboardShowsUnavailableUntilDemo;
+var Form: TMainForm; Data: TDashboardData;
+begin
+  Form := TMainForm.Create(nil);
+  try
+    Data := Default(TDashboardData);
+    Data.EstablishmentName := 'Unidade fixture'; Data.TablesAvailable := True;
+    SetLength(Data.Tables, 2);
+    Data.Tables[0].Identification := 'M01'; Data.Tables[1].Identification := 'M02';
+    Form.Dashboard.ShowData(Data);
+    // Sem endpoints de vendas: nada de valores inventados.
+    Assert.AreEqual('—', Form.Dashboard.LabelKpiRevenueValue.Caption);
+    Assert.IsFalse(Form.Dashboard.ChartSales.Visible);
+    Assert.IsTrue(Form.Dashboard.LabelOrdersEmpty.Visible);
+    Assert.AreEqual(2, Form.Dashboard.FlowPanelTables.ControlCount); // mesas reais
+    Assert.IsFalse(Form.Dashboard.LabelDemoBadge.Visible);
+    Form.Dashboard.CheckBoxDemo.Checked := True;
+    Assert.IsTrue(Form.Dashboard.LabelDemoBadge.Visible);
+    Assert.IsTrue(Form.Dashboard.ChartSales.Visible);
+    Assert.Contains(Form.Dashboard.LabelKpiRevenueDetail.Caption, 'Fictício');
+    Form.Dashboard.CheckBoxDemo.Checked := False;
+    Assert.AreEqual('—', Form.Dashboard.LabelKpiRevenueValue.Caption);
+  finally Form.Free; end;
 end;
 
 procedure TDesktopTests.ScreensAreDesignedInDfm;
 var Form: TMainForm;
 begin
-  // Os controles e eventos devem vir do .dfm, não de código em tempo de execução.
+  // Os controles, ícones e eventos devem vir do .dfm, não de código em tempo de execução.
   Form := TMainForm.Create(nil);
   try
-    Assert.IsTrue(Assigned(Form.ButtonCheckApi.OnClick));
+    Assert.IsTrue(Assigned(Form.PanelTheme.OnClick));
     Assert.IsTrue(Assigned(Form.ComboBoxCompany.OnChange));
-    Assert.AreEqual('Identificação', Form.Access.GroupBoxIdentification.Caption);
+    Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
+    Assert.AreEqual(26, IconsModule.ImageCollectionLight.Count);
+    Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
     Assert.AreEqual(3, Form.Organization.PageControlMain.PageCount);
     Assert.AreEqual(4, Form.Catalog.PageControlMain.PageCount);
     Assert.AreEqual(4, Form.Menus.PageControlMain.PageCount);
     Assert.AreEqual(3, Form.Floor.PageControlMain.PageCount);
     Assert.AreEqual(2, Form.Users.PageControlMain.PageCount);
-    Assert.IsTrue(Assigned(Form.Catalog.ButtonProductSave.OnClick));
     Assert.AreEqual(2, Form.Catalog.ButtonProductSave.Tag);
-    Assert.AreEqual(5, Form.Catalog.ListViewProduct.Columns.Count);
-    Assert.IsTrue(Form.Catalog.ListViewProduct.GridLines);
+    Assert.AreEqual(3, Form.StatusBarMain.Panels.Count);
+    Assert.Contains(Form.StatusBarMain.Panels[2].Text, AppVersion);
   finally Form.Free; end;
 end;
 

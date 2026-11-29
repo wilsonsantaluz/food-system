@@ -1,17 +1,20 @@
 ﻿unit FoodSystem.Desktop.Main;
 
-// Formulário principal do administrativo.
-// Layout, legendas e eventos estão no arquivo .dfm (abra no designer do Delphi).
-// Cada tela é um TFrame com seu próprio .dfm, colocado dentro de PanelHost no
-// designer deste formulário (frames "inline"); este formulário apenas as alterna, guarda a sessão (token em memória) e o contexto escolhido
-// (empresa/estabelecimento). Não coloque regras de negócio nem acesso a banco aqui.
+// Formulário principal do administrativo (layout no .dfm, abra no designer).
+//  - Menu lateral agrupado (Principal, Gestão, Sistema) com ícones e dicas;
+//    os itens aparecem conforme as permissões do usuário (RBAC).
+//  - Cabeçalho: página atual, empresa/estabelecimento, estilo, tema, notificações, usuário.
+//  - Área central: telas (TFrame) colocadas "inline" em PanelHost no designer.
+//  - Rodapé: estado real da API local e versão.
+// Sem regras de negócio nem acesso a banco aqui.
 
 interface
 
 uses
-  System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.ComCtrls,
-  FoodSystem.Desktop.Theme, FoodSystem.Desktop.Http, FoodSystem.Desktop.SessionClient,
-  FoodSystem.Desktop.Api, FoodSystem.Desktop.Dashboard, FoodSystem.Desktop.Access,
+  System.Classes, System.JSON, System.SysUtils, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
+  Vcl.ComCtrls, Vcl.BaseImageCollection, Vcl.ImageCollection, Vcl.VirtualImage, Vcl.ImgList,
+  Vcl.VirtualImageList, Vcl.Buttons, FoodSystem.Desktop.Theme, FoodSystem.Desktop.Http, FoodSystem.Desktop.SessionClient,
+  FoodSystem.Desktop.Api, FoodSystem.Desktop.Palette, FoodSystem.Desktop.Dashboard,
   FoodSystem.Desktop.Organization, FoodSystem.Desktop.Users, FoodSystem.Desktop.Catalog,
   FoodSystem.Desktop.Menus, FoodSystem.Desktop.Floor;
 
@@ -29,84 +32,122 @@ type
   end;
 
   TMainForm = class(TForm)
+    PanelSidebar: TPanel;
+    PanelBrand: TPanel;
+    PanelBrandLogo: TPanel;
+    VirtualImageBrand: TVirtualImage;
+    LabelBrandName: TLabel;
+    LabelBrandTag: TLabel;
+    LabelGroup0: TLabel;
+    NavDashboard: TPanel;
+    VirtualImageNavDashboard: TVirtualImage;
+    LabelNavDashboard: TLabel;
+    NavFloor: TPanel;
+    VirtualImageNavFloor: TVirtualImage;
+    LabelNavFloor: TLabel;
+    LabelGroup1: TLabel;
+    NavCatalog: TPanel;
+    VirtualImageNavCatalog: TVirtualImage;
+    LabelNavCatalog: TLabel;
+    NavMenus: TPanel;
+    VirtualImageNavMenus: TVirtualImage;
+    LabelNavMenus: TLabel;
+    LabelGroup2: TLabel;
+    NavOrganization: TPanel;
+    VirtualImageNavOrganization: TVirtualImage;
+    LabelNavOrganization: TLabel;
+    NavUsers: TPanel;
+    VirtualImageNavUsers: TVirtualImage;
+    LabelNavUsers: TLabel;
+    NavLogout: TPanel;
+    VirtualImageNavLogout: TVirtualImage;
+    LabelNavLogout: TLabel;
+    NavCollapse: TPanel;
+    VirtualImageNavCollapse: TVirtualImage;
+    LabelNavCollapse: TLabel;
+    PanelContent: TPanel;
     PanelHeader: TPanel;
-    LabelBrand: TLabel;
-    ButtonToggleMenu: TButton;
+    LabelPageTitle: TLabel;
+    LabelPageContext: TLabel;
     LabelCompany: TLabel;
     ComboBoxCompany: TComboBox;
     LabelEstablishment: TLabel;
     ComboBoxEstablishment: TComboBox;
     LabelStyle: TLabel;
     ComboBoxStyle: TComboBox;
-    ButtonCheckApi: TButton;
+    PanelTheme: TPanel;
+    VirtualImageTheme: TVirtualImage;
+    PanelNotifications: TPanel;
+    VirtualImageNotifications: TVirtualImage;
+    VirtualImageUser: TVirtualImage;
+    LabelUserName: TLabel;
+    LabelUserRole: TLabel;
     StatusBarMain: TStatusBar;
-    PanelSidebar: TPanel;
-    LabelSection: TLabel;
-    ButtonDashboard: TButton;
-    ButtonAccess: TButton;
-    ButtonOrganization: TButton;
-    ButtonUsers: TButton;
-    ButtonCatalog: TButton;
-    ButtonMenus: TButton;
-    ButtonFloor: TButton;
     PanelHost: TPanel;
     DashboardFrame: TDashboardFrame;
-    AccessFrame: TAccessFrame;
-    OrganizationFrame: TOrganizationFrame;
-    UsersFrame: TUsersFrame;
+    FloorFrame: TFloorFrame;
     CatalogFrame: TCatalogFrame;
     MenusFrame: TMenusFrame;
-    FloorFrame: TFloorFrame;
+    OrganizationFrame: TOrganizationFrame;
+    UsersFrame: TUsersFrame;
     TimerHealth: TTimer;
+    TimerApiMonitor: TTimer;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
-    procedure NavigationButtonClick(Sender: TObject);
-    procedure ButtonToggleMenuClick(Sender: TObject);
-    procedure ComboBoxStyleChange(Sender: TObject);
-    procedure ButtonCheckApiClick(Sender: TObject);
-    procedure TimerHealthTimer(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure NavigationItemClick(Sender: TObject);
+    procedure NavigationItemEnter(Sender: TObject);
+    procedure NavigationItemLeave(Sender: TObject);
+    procedure NavLogoutClick(Sender: TObject);
+    procedure NavCollapseClick(Sender: TObject);
     procedure ComboBoxCompanyChange(Sender: TObject);
     procedure ComboBoxEstablishmentChange(Sender: TObject);
+    procedure ComboBoxStyleChange(Sender: TObject);
+    procedure ButtonThemeClick(Sender: TObject);
+    procedure ButtonNotificationsClick(Sender: TObject);
+    procedure TimerHealthTimer(Sender: TObject);
+    procedure TimerApiMonitorTimer(Sender: TObject);
   private
     FThemeManager: TThemeManager;
-    FClient: IHealthClient;
+    FHealthClient: IHealthClient;
+    FIdentityClient: IIdentityClient;
     FSession: TDesktopSession;
     FSessionRunner, FDashboardRunner: TApiRunner;
-    FDashboard: TDashboardFrame;
-    FAccess: TAccessFrame;
-    FOrganization: TOrganizationFrame;
-    FUsers: TUsersFrame;
-    FCatalog: TCatalogFrame;
-    FMenus: TMenusFrame;
-    FFloor: TFloorFrame;
-    FPages: array[0..6] of TFrame;
-    FNavigation: array[0..6] of TButton;
+    FPages: array[0..5] of TFrame;
+    FNavItems: array[0..5] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FExpandedWidth: Integer;
     FWorker: THealthCheckThread;
     FCompanyIds, FEstablishmentIds: TStringList;
-    procedure AddPage(const AIndex: Integer; const APage: TFrame; const AButton: TButton);
-    procedure SignedIn(AToken: string);
-    procedure SignedOut;
+    FPalette: TUiPalette;
+    function NavPanel(Sender: TObject): TPanel;
+    procedure PaintNavItem(const AItem: TPanel; const AHover: Boolean);
+    procedure SignedIn(const AToken: string);
     procedure FillContextCombos;
     procedure NotifyPages;
+    procedure ApplyPermissions;
     procedure RefreshDashboard;
+    procedure ApplyPalette;
+    procedure CheckApi;
+    procedure Shortcut(AShortcut: Integer);
+    procedure SetApiStatus(const AText: string);
   public
     // O formulário passa a ser dono de AThemeManager e de AApiClient.
     procedure Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
       const AIdentityClient: IIdentityClient = nil; AApiClient: TApiClient = nil);
+    // Mostra a tela de acesso; True quando autenticado (abre o dashboard).
+    function SignInInteractive(const AMessage: string = ''): Boolean;
     procedure ShowPage(const AIndex: Integer);
     property PageIndex: Integer read FPageIndex;
     property MenuCollapsed: Boolean read FCollapsed;
     property Session: TDesktopSession read FSession;
-    property Dashboard: TDashboardFrame read FDashboard;
-    property Access: TAccessFrame read FAccess;
-    property Organization: TOrganizationFrame read FOrganization;
-    property Users: TUsersFrame read FUsers;
-    property Catalog: TCatalogFrame read FCatalog;
-    property Menus: TMenusFrame read FMenus;
-    property Floor: TFloorFrame read FFloor;
+    property Dashboard: TDashboardFrame read DashboardFrame;
+    property Organization: TOrganizationFrame read OrganizationFrame;
+    property Users: TUsersFrame read UsersFrame;
+    property Catalog: TCatalogFrame read CatalogFrame;
+    property Menus: TMenusFrame read MenusFrame;
+    property Floor: TFloorFrame read FloorFrame;
   end;
 
 var
@@ -117,7 +158,12 @@ implementation
 {$R *.dfm}
 
 uses
-  System.SysUtils, System.UITypes, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs;
+  System.UITypes, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
+  FoodSystem.Desktop.Icons, FoodSystem.Desktop.Login;
+
+const
+  PageTitles: array[0..5] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -135,6 +181,8 @@ begin
   end;
 end;
 
+{ ---------- criação e destruição ---------- }
+
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
   FExpandedWidth := PanelSidebar.Width;
@@ -142,48 +190,34 @@ begin
   FEstablishmentIds := TStringList.Create;
   FSessionRunner := TApiRunner.Create(Self);
   FDashboardRunner := TApiRunner.Create(Self);
-  // As telas já foram criadas pelo .dfm; aqui só associamos cada uma ao seu botão.
-  FDashboard := DashboardFrame;
-  AddPage(0, FDashboard, ButtonDashboard);
-  FAccess := AccessFrame;
-  AddPage(1, FAccess, ButtonAccess);
-  FOrganization := OrganizationFrame;
-  AddPage(2, FOrganization, ButtonOrganization);
-  FUsers := UsersFrame;
-  AddPage(3, FUsers, ButtonUsers);
-  FCatalog := CatalogFrame;
-  AddPage(4, FCatalog, ButtonCatalog);
-  FMenus := MenusFrame;
-  AddPage(5, FMenus, ButtonMenus);
-  FFloor := FloorFrame;
-  AddPage(6, FFloor, ButtonFloor);
-  // Login e logout na tela Acesso atualizam a sessão do formulário.
-  FAccess.OnSignedIn := SignedIn;
-  FAccess.OnSignedOut := SignedOut;
+  // Índice da página = Tag do item de menu (definido no .dfm).
+  FPages[0] := DashboardFrame; FNavItems[0] := NavDashboard;
+  FPages[1] := FloorFrame; FNavItems[1] := NavFloor;
+  FPages[2] := CatalogFrame; FNavItems[2] := NavCatalog;
+  FPages[3] := MenusFrame; FNavItems[3] := NavMenus;
+  FPages[4] := OrganizationFrame; FNavItems[4] := NavOrganization;
+  FPages[5] := UsersFrame; FNavItems[5] := NavUsers;
+  DashboardFrame.OnShortcut := Shortcut;
+  StatusBarMain.Panels[2].Text := 'Food System v' + AppVersion;
+  SetApiStatus('API não verificada');
+  ApplyPalette;
   ShowPage(0);
-end;
-
-procedure TMainForm.AddPage(const AIndex: Integer; const APage: TFrame; const AButton: TButton);
-begin
-  FPages[AIndex] := APage;
-  FNavigation[AIndex] := AButton;
 end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
   TimerHealth.Enabled := False;
+  TimerApiMonitor.Enabled := False;
   if FWorker <> nil then
   begin
-    // Nenhum callback de UI captura o formulário; aguarda apenas a requisição limitada.
     FWorker.WaitFor;
     FreeAndNil(FWorker);
   end;
-  // As telas (e seus runners) são destruídas antes da sessão que elas usam.
+  // As telas (e suas chamadas em andamento) terminam antes da sessão que usam.
   FreeAndNil(FSessionRunner);
   FreeAndNil(FDashboardRunner);
-  FreeAndNil(FOrganization); FreeAndNil(FUsers); FreeAndNil(FCatalog);
-  FreeAndNil(FMenus); FreeAndNil(FFloor);
-  OrganizationFrame := nil; UsersFrame := nil; CatalogFrame := nil; MenusFrame := nil; FloorFrame := nil;
+  FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
+  FreeAndNil(MenusFrame); FreeAndNil(FloorFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -202,8 +236,8 @@ begin
   if FThemeManager <> nil then
     raise EInvalidOpException.Create('Desktop já configurado.');
   FThemeManager := AThemeManager;
-  FClient := AClient;
-  FAccess.SetClient(AIdentityClient);
+  FHealthClient := AClient;
+  FIdentityClient := AIdentityClient;
   if AApiClient <> nil then
   begin
     FSession := TDesktopSession.Create(AApiClient);
@@ -215,41 +249,187 @@ begin
     ComboBoxStyle.Items.Add(StyleName);
   ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
   ComboBoxStyle.Enabled := True;
-  FDashboard.ApplyThemeColors;
-  if Notice <> '' then
-    StatusBarMain.SimpleText := Notice;
+  ApplyPalette;
+  if Notice <> '' then StatusBarMain.Panels[1].Text := Notice;
   if FThemeManager.Warnings.Count > 0 then
     MessageDlg('Alguns estilos não foram carregados:' + sLineBreak + FThemeManager.Warnings.Text,
       mtWarning, [mbOK], 0);
+  TimerApiMonitor.Enabled := True;
+  CheckApi;
 end;
 
-procedure TMainForm.SignedIn(AToken: string);
+{ ---------- autenticação ---------- }
+
+function TMainForm.SignInInteractive(const AMessage: string): Boolean;
+var Token: string;
+begin
+  Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, AMessage);
+  if Result then SignedIn(Token);
+end;
+
+procedure TMainForm.SignedIn(const AToken: string);
 var Client: TApiClient;
 begin
   if FSession = nil then Exit;
   Client := FSession.Client;
-  StatusBarMain.SimpleText := 'Sessão iniciada. Carregando empresas e permissões...';
+  StatusBarMain.Panels[1].Text := 'Carregando empresas e permissões...';
   FSessionRunner.Run(
     function: TJSONValue begin Result := Client.Get(AToken, '/v1/me/contexts'); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      if AError <> '' then begin StatusBarMain.SimpleText := 'Contextos não carregados: ' + AError; Exit; end;
+      if AError <> '' then begin StatusBarMain.Panels[1].Text := 'Contextos não carregados: ' + AError; Exit; end;
       FSession.SignedIn(AToken, TJSONObject(AResult.Clone));
+      LabelUserName.Caption := JsonText(FSession.Contexts, 'display_name');
+      if JsonBool(FSession.Contexts, 'installation') then LabelUserRole.Caption := 'Administrador'
+      else LabelUserRole.Caption := JsonText(FSession.Contexts, 'login');
       FillContextCombos;
-      StatusBarMain.SimpleText := 'Conectado como ' + JsonText(FSession.Contexts, 'display_name') +
-        ' | Empresa: ' + FSession.CompanyName;
+      ApplyPermissions;
+      ShowPage(0); // após autenticar, abre o dashboard
       NotifyPages;
     end);
 end;
 
-procedure TMainForm.SignedOut;
+procedure TMainForm.NavLogoutClick(Sender: TObject);
+var Token: string; Client: TApiClient;
 begin
-  if FSession = nil then Exit;
+  if (FSession = nil) or (FSession.Token = '') then Exit;
+  if MessageDlg('Encerrar a sessão?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Token := FSession.Token; Client := FSession.Client;
   FSession.SignedOut;
+  // Revoga na API em segundo plano; o token local é descartado imediatamente.
+  FSessionRunner.Run(
+    function: TJSONValue begin Client.Delete(Token, '/v1/sessions/current'); Result := nil; end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer) begin end);
+  LabelUserName.Caption := ''; LabelUserRole.Caption := '';
   FillContextCombos;
-  StatusBarMain.SimpleText := 'Sessão encerrada. Token descartado da memória.';
   NotifyPages;
+  Hide;
+  if not SignInInteractive('Sessão encerrada.') then Close
+  else Show;
 end;
+
+{ ---------- navegação ---------- }
+
+function TMainForm.NavPanel(Sender: TObject): TPanel;
+begin
+  if Sender is TPanel then Result := TPanel(Sender)
+  else Result := TPanel(TControl(Sender).Parent);
+end;
+
+procedure TMainForm.PaintNavItem(const AItem: TPanel; const AHover: Boolean);
+var I: Integer; Selected: Boolean;
+begin
+  Selected := (AItem.Tag >= Low(FNavItems)) and (AItem.Tag <= High(FNavItems)) and
+    (FNavItems[AItem.Tag] = AItem) and (AItem.Tag = FPageIndex);
+  if Selected then AItem.Color := FPalette.SidebarActive
+  else if AHover then AItem.Color := FPalette.SidebarHover
+  else AItem.Color := FPalette.Sidebar;
+  for I := 0 to AItem.ControlCount - 1 do
+    if AItem.Controls[I] is TLabel then
+    begin
+      TLabel(AItem.Controls[I]).Font.Color := FPalette.SidebarText;
+      if Selected then
+      begin
+        TLabel(AItem.Controls[I]).Font.Color := clWhite;
+        TLabel(AItem.Controls[I]).Font.Style := [fsBold];
+      end
+      else TLabel(AItem.Controls[I]).Font.Style := [];
+    end;
+end;
+
+procedure TMainForm.NavigationItemClick(Sender: TObject);
+begin
+  ShowPage(TComponent(Sender).Tag);
+end;
+
+procedure TMainForm.NavigationItemEnter(Sender: TObject);
+begin
+  PaintNavItem(NavPanel(Sender), True);
+end;
+
+procedure TMainForm.NavigationItemLeave(Sender: TObject);
+begin
+  PaintNavItem(NavPanel(Sender), False);
+end;
+
+procedure TMainForm.ShowPage(const AIndex: Integer);
+var I: Integer;
+begin
+  if (AIndex < Low(FPages)) or (AIndex > High(FPages)) then
+    raise EArgumentOutOfRangeException.Create('Página indisponível.');
+  FPageIndex := AIndex;
+  for I := Low(FPages) to High(FPages) do
+  begin
+    FPages[I].Visible := I = AIndex;
+    PaintNavItem(FNavItems[I], False);
+  end;
+  FPages[AIndex].BringToFront;
+  LabelPageTitle.Caption := PageTitles[AIndex];
+end;
+
+procedure TMainForm.NavCollapseClick(Sender: TObject);
+var I: Integer; Item: TPanel;
+begin
+  FCollapsed := not FCollapsed;
+  if FCollapsed then PanelSidebar.Width := MulDiv(64, CurrentPPI, 96)
+  else PanelSidebar.Width := FExpandedWidth;
+  LabelBrandName.Visible := not FCollapsed; LabelBrandTag.Visible := not FCollapsed;
+  LabelGroup0.Visible := not FCollapsed;
+  LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
+  LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
+  // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
+  for Item in [NavDashboard, NavFloor, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
+    for I := 0 to Item.ControlCount - 1 do
+      if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
+  if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';
+  NavCollapse.Caption := LabelNavCollapse.Caption; // nome acessível do item
+  NavCollapse.Hint := LabelNavCollapse.Caption;
+end;
+
+procedure TMainForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  // Teclado: Ctrl+1..6 abre as telas; Ctrl+B recolhe/expande o menu.
+  if not (ssCtrl in Shift) then Exit;
+  if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavItems[Key - Ord('1')].Visible then
+  begin
+    ShowPage(Key - Ord('1')); Key := 0;
+  end
+  else if Key = Ord('B') then
+  begin
+    NavCollapseClick(nil); Key := 0;
+  end;
+end;
+
+procedure TMainForm.ApplyPermissions;
+var Has: TFunc<string, Boolean>;
+begin
+  Has := function(ACode: string): Boolean
+    begin
+      Result := (FSession <> nil) and FSession.HasPermission(ACode);
+    end;
+  // Somente módulos existentes e permitidos ficam visíveis.
+  NavFloor.Visible := Has('floor.read');
+  NavCatalog.Visible := Has('catalog.read');
+  NavMenus.Visible := Has('menus.read') or Has('prices.read');
+  NavOrganization.Visible := Has('companies.read') or Has('groups.read') or Has('establishments.read');
+  NavUsers.Visible := Has('users.read') or Has('roles.read');
+  LabelGroup0.Visible := not FCollapsed;
+  LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
+  LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
+  DashboardFrame.SetShortcuts(Has('catalog.write'), Has('floor.write'), Has('menus.write'), Has('users.write'));
+end;
+
+procedure TMainForm.Shortcut(AShortcut: Integer);
+begin
+  case AShortcut of
+    0: begin ShowPage(2); CatalogFrame.StartNewProduct; end;
+    1: begin ShowPage(1); FloorFrame.StartNewTable; end;
+    2: begin ShowPage(3); MenusFrame.StartNewMenu; end;
+    3: begin ShowPage(5); UsersFrame.StartNewUser; end;
+  end;
+end;
+
+{ ---------- contexto ---------- }
 
 procedure TMainForm.FillContextCombos;
 var Companies, Units: TJSONArray; Item: TJSONValue; Company: TJSONObject;
@@ -257,6 +437,7 @@ begin
   ComboBoxCompany.Items.Clear; FCompanyIds.Clear;
   ComboBoxEstablishment.Items.Clear; FEstablishmentIds.Clear;
   ComboBoxCompany.Enabled := False; ComboBoxEstablishment.Enabled := False;
+  LabelPageContext.Caption := '';
   if (FSession = nil) or (FSession.Contexts = nil) then Exit;
   Companies := FSession.Contexts.GetValue('companies') as TJSONArray;
   Company := nil;
@@ -268,26 +449,31 @@ begin
   end;
   ComboBoxCompany.ItemIndex := FCompanyIds.IndexOf(FSession.CompanyId);
   ComboBoxCompany.Enabled := ComboBoxCompany.Items.Count > 0;
-  if Company = nil then Exit;
-  Units := Company.GetValue('establishments') as TJSONArray;
-  for Item in Units do
+  LabelPageContext.Caption := FSession.CompanyName;
+  if Company <> nil then
   begin
-    ComboBoxEstablishment.Items.Add(JsonText(Item as TJSONObject, 'name'));
-    FEstablishmentIds.Add(JsonText(Item as TJSONObject, 'id'));
+    Units := Company.GetValue('establishments') as TJSONArray;
+    for Item in Units do
+    begin
+      ComboBoxEstablishment.Items.Add(JsonText(Item as TJSONObject, 'name'));
+      FEstablishmentIds.Add(JsonText(Item as TJSONObject, 'id'));
+    end;
+    ComboBoxEstablishment.ItemIndex := FEstablishmentIds.IndexOf(FSession.EstablishmentId);
+    ComboBoxEstablishment.Enabled := ComboBoxEstablishment.Items.Count > 0;
+    if FSession.EstablishmentName <> '' then
+      LabelPageContext.Caption := FSession.CompanyName + ' · ' + FSession.EstablishmentName;
   end;
-  ComboBoxEstablishment.ItemIndex := FEstablishmentIds.IndexOf(FSession.EstablishmentId);
-  ComboBoxEstablishment.Enabled := ComboBoxEstablishment.Items.Count > 0;
+  StatusBarMain.Panels[1].Text := 'Conectado como ' + JsonText(FSession.Contexts, 'display_name') + ' | ' +
+    LabelPageContext.Caption;
 end;
 
 procedure TMainForm.ComboBoxCompanyChange(Sender: TObject);
-var Companies, Units: TJSONArray; Item: TJSONValue; CompanyId, EstablishmentId: string;
+var Units: TJSONArray; Item: TJSONValue; CompanyId, EstablishmentId: string;
 begin
   if (FSession = nil) or (ComboBoxCompany.ItemIndex < 0) then Exit;
   CompanyId := FCompanyIds[ComboBoxCompany.ItemIndex];
   EstablishmentId := '';
-  // Ao trocar de empresa, seleciona a primeira filial acessível dela.
-  Companies := FSession.Contexts.GetValue('companies') as TJSONArray;
-  for Item in Companies do
+  for Item in FSession.Contexts.GetValue('companies') as TJSONArray do
     if JsonText(Item as TJSONObject, 'id') = CompanyId then
     begin
       Units := (Item as TJSONObject).GetValue('establishments') as TJSONArray;
@@ -302,6 +488,7 @@ procedure TMainForm.ComboBoxEstablishmentChange(Sender: TObject);
 begin
   if (FSession = nil) or (ComboBoxEstablishment.ItemIndex < 0) then Exit;
   FSession.SelectContext(FSession.CompanyId, FEstablishmentIds[ComboBoxEstablishment.ItemIndex]);
+  FillContextCombos;
   NotifyPages;
 end;
 
@@ -309,46 +496,32 @@ procedure TMainForm.NotifyPages;
 var I: Integer; Page: IDesktopPage;
 begin
   for I := Low(FPages) to High(FPages) do
-    if (FPages[I] <> FAccess) and Supports(FPages[I], IDesktopPage, Page) then Page.SessionChanged;
+    if Supports(FPages[I], IDesktopPage, Page) then Page.SessionChanged;
   RefreshDashboard;
 end;
 
 procedure TMainForm.RefreshDashboard;
-var Token, CompanyId, EstablishmentId, CompanyName: string; Client: TApiClient;
-  Companies, Establishments: Integer; Item: TJSONValue;
+var Token, EstablishmentId, EstablishmentName: string; Client: TApiClient; CanReadFloor: Boolean;
 begin
-  if (FSession = nil) or (FSession.Token = '') or (FSession.CompanyId = '') then
+  if (FSession = nil) or (FSession.Token = '') then
   begin
-    FDashboard.ShowSignedOut;
+    DashboardFrame.ShowSignedOut;
     Exit;
   end;
-  Companies := 0; Establishments := 0;
-  for Item in FSession.Contexts.GetValue('companies') as TJSONArray do
-  begin
-    Inc(Companies);
-    Inc(Establishments, ((Item as TJSONObject).GetValue('establishments') as TJSONArray).Count);
-  end;
-  Token := FSession.Token; Client := FSession.Client; CompanyName := FSession.CompanyName;
-  CompanyId := FSession.CompanyId; EstablishmentId := FSession.EstablishmentId;
+  Token := FSession.Token; Client := FSession.Client;
+  EstablishmentId := FSession.EstablishmentId; EstablishmentName := FSession.EstablishmentName;
+  CanReadFloor := FSession.HasPermission('floor.read') and (EstablishmentId <> '');
   FDashboardRunner.Run(
     function: TJSONValue
     var Data: TJSONObject;
     begin
       Data := TJSONObject.Create;
       try
-        // Consultas independentes: sem permissão em uma, as outras continuam visíveis.
-        try
-          Data.AddPair('summary', Client.Get(Token, '/v1/companies/' + CompanyId + '/catalog-summary'));
-        except
-          on EApiError do Data.AddPair('summary_denied', TJSONBool.Create(True));
+        if CanReadFloor then
+        begin
+          Data.AddPair('rooms', Client.Get(Token, '/v1/establishments/' + EstablishmentId + '/rooms?page_size=100&active=true'));
+          Data.AddPair('tables', Client.Get(Token, '/v1/establishments/' + EstablishmentId + '/tables?page_size=100&active=true'));
         end;
-        if EstablishmentId <> '' then
-          try
-            Data.AddPair('tables', Client.Get(Token, '/v1/establishments/' + EstablishmentId +
-              '/tables?page_size=1&active=true'));
-          except
-            on EApiError do Data.AddPair('tables_denied', TJSONBool.Create(True));
-          end;
       except
         Data.Free;
         raise;
@@ -356,77 +529,62 @@ begin
       Result := Data;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Summary: TDashboardSummary; Data, Part: TJSONObject; Items: TJSONArray; I: Integer;
+    var Info: TDashboardData; Rooms, Tables: TJSONArray; Item, Room: TJSONValue; Count: Integer;
     begin
-      if AError <> '' then begin StatusBarMain.SimpleText := AError; Exit; end;
-      Data := TJSONObject(AResult);
-      Summary := Default(TDashboardSummary);
-      Summary.CompanyName := CompanyName;
-      Summary.Companies := Companies; Summary.Establishments := Establishments;
-      Summary.Products := -1; Summary.Tables := -1;
-      Part := Data.GetValue('summary') as TJSONObject;
-      if Part <> nil then
+      Info := Default(TDashboardData);
+      Info.EstablishmentName := EstablishmentName;
+      if AError <> '' then
       begin
-        Summary.Products := JsonInt(Part, 'active_products');
-        Items := Part.GetValue('products_by_category') as TJSONArray;
-        SetLength(Summary.ProductsByCategory, Items.Count);
-        for I := 0 to Items.Count - 1 do
+        StatusBarMain.Panels[1].Text := AError;
+        DashboardFrame.ShowData(Info);
+        Exit;
+      end;
+      Info.TablesAvailable := TJSONObject(AResult).GetValue('tables') <> nil;
+      if Info.TablesAvailable then
+      begin
+        Rooms := (TJSONObject(AResult).GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray;
+        Tables := (TJSONObject(AResult).GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray;
+        SetLength(Info.Tables, Tables.Count); Count := 0;
+        for Item in Tables do
         begin
-          Summary.ProductsByCategory[I].Name := JsonText(Items.Items[I] as TJSONObject, 'category');
-          Summary.ProductsByCategory[I].Count := JsonInt(Items.Items[I] as TJSONObject, 'count');
+          Info.Tables[Count].Identification := JsonText(Item as TJSONObject, 'identification');
+          Info.Tables[Count].Capacity := JsonInt(Item as TJSONObject, 'capacity');
+          for Room in Rooms do
+            if JsonText(Room as TJSONObject, 'id') = JsonText(Item as TJSONObject, 'room_id') then
+              Info.Tables[Count].RoomName := JsonText(Room as TJSONObject, 'name');
+          Inc(Count);
         end;
       end;
-      Part := Data.GetValue('tables') as TJSONObject;
-      if Part <> nil then Summary.Tables := JsonInt(Part.GetValue('meta') as TJSONObject, 'total');
-      FDashboard.ShowSummary(Summary);
+      DashboardFrame.ShowData(Info);
     end);
 end;
 
-procedure TMainForm.ShowPage(const AIndex: Integer);
-var
-  I: Integer;
-begin
-  if (AIndex < Low(FPages)) or (AIndex > High(FPages)) then
-    raise EArgumentOutOfRangeException.Create('Página indisponível.');
-  for I := Low(FPages) to High(FPages) do
-  begin
-    FPages[I].Visible := I = AIndex;
-    if I = AIndex then
-      FNavigation[I].Font.Style := [fsBold]
-    else
-      FNavigation[I].Font.Style := [];
-  end;
-  FPageIndex := AIndex;
-  FPages[AIndex].BringToFront;
-end;
+{ ---------- tema e cores ---------- }
 
-procedure TMainForm.NavigationButtonClick(Sender: TObject);
+procedure TMainForm.ApplyPalette;
+var I: Integer; Item: TPanel;
 begin
-  // Cada botão do menu guarda no Tag o índice da página (definido no .dfm).
-  ShowPage(TButton(Sender).Tag);
-end;
-
-procedure TMainForm.ButtonToggleMenuClick(Sender: TObject);
-var
-  I: Integer;
-  Title: string;
-begin
-  FCollapsed := not FCollapsed;
-  if FCollapsed then
-    PanelSidebar.Width := MulDiv(76, CurrentPPI, 96)
-  else
-    PanelSidebar.Width := FExpandedWidth;
-  LabelSection.Visible := not FCollapsed;
-  // O Hint de cada botão começa com o nome da página; recolhido mostra só o número.
-  for I := Low(FNavigation) to High(FNavigation) do
+  FPalette := TUiPalette.Current;
+  PaintSurface(PanelContent, FPalette.Background);
+  PaintSurface(PanelHeader, FPalette.Surface);
+  PaintSurface(PanelHost, FPalette.Background);
+  PaintSurface(PanelSidebar, FPalette.Sidebar);
+  PaintSurface(PanelBrand, FPalette.Sidebar);
+  for I := Low(FNavItems) to High(FNavItems) do PaintNavItem(FNavItems[I], False);
+  for Item in [NavLogout, NavCollapse] do PaintNavItem(Item, False);
+  LabelPageContext.StyleElements := []; LabelPageContext.Font.Color := FPalette.Muted;
+  LabelUserRole.StyleElements := []; LabelUserRole.Font.Color := FPalette.Muted;
+  PaintSurface(PanelTheme, FPalette.Surface);
+  PaintSurface(PanelNotifications, FPalette.Surface);
+  if IconsModule <> nil then
   begin
-    Title := FNavigation[I].Hint;
-    if Pos(':', Title) > 0 then Title := Copy(Title, 1, Pos(':', Title) - 1);
-    if FCollapsed then
-      FNavigation[I].Caption := IntToStr(I + 1)
-    else
-      FNavigation[I].Caption := Format('%d   %s', [I + 1, Title]);
+    VirtualImageTheme.ImageCollection := IconsModule.ForSurface(FPalette.Dark);
+    VirtualImageNotifications.ImageCollection := IconsModule.ForSurface(FPalette.Dark);
   end;
+  // Ícone mostra o tema de destino: sol no escuro, lua no claro.
+  if FPalette.Dark then VirtualImageTheme.ImageName := 'sun' else VirtualImageTheme.ImageName := 'moon';
+  VirtualImageNotifications.ImageName := 'bell';
+  DashboardFrame.ApplyPalette(FPalette);
 end;
 
 procedure TMainForm.ComboBoxStyleChange(Sender: TObject);
@@ -434,23 +592,58 @@ begin
   if (FThemeManager = nil) or (ComboBoxStyle.ItemIndex < 0) then Exit;
   try
     FThemeManager.Apply(ComboBoxStyle.Text);
-    StatusBarMain.SimpleText := 'Tema aplicado e preferência local salva';
+    StatusBarMain.Panels[1].Text := 'Tema aplicado e preferência local salva';
   except
-    on E: Exception do
-      StatusBarMain.SimpleText := 'Falha ao aplicar/salvar tema: ' + E.Message;
+    on E: Exception do StatusBarMain.Panels[1].Text := 'Falha ao aplicar/salvar tema: ' + E.Message;
   end;
   ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
-  FDashboard.ApplyThemeColors;
+  ApplyPalette;
 end;
 
-procedure TMainForm.ButtonCheckApiClick(Sender: TObject);
+procedure TMainForm.ButtonThemeClick(Sender: TObject);
+var Target, Candidate: string;
 begin
-  if (FWorker <> nil) or (FClient = nil) then Exit;
-  ButtonCheckApi.Enabled := False;
-  StatusBarMain.SimpleText := 'Verificando API local...';
-  FWorker := THealthCheckThread.Create(FClient);
+  if FThemeManager = nil then Exit;
+  // Alterna entre o estilo escuro aprovado (Glow) e o primeiro estilo claro instalado.
+  Target := '';
+  if TUiPalette.IsDarkStyle then
+  begin
+    for Candidate in LightStyleNames do
+      if (Target = '') and (ComboBoxStyle.Items.IndexOf(Candidate) >= 0) then Target := Candidate;
+  end
+  else if ComboBoxStyle.Items.IndexOf(DarkStyleName) >= 0 then Target := DarkStyleName;
+  if Target = '' then
+  begin
+    StatusBarMain.Panels[1].Text := 'Estilo alternativo não instalado.';
+    Exit;
+  end;
+  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(Target);
+  ComboBoxStyleChange(nil);
+end;
+
+procedure TMainForm.ButtonNotificationsClick(Sender: TObject);
+begin
+  StatusBarMain.Panels[1].Text := 'Nenhuma notificação: o módulo de notificações ainda não está disponível.';
+end;
+
+{ ---------- estado da API ---------- }
+
+procedure TMainForm.SetApiStatus(const AText: string);
+begin
+  StatusBarMain.Panels[0].Text := AText;
+end;
+
+procedure TMainForm.CheckApi;
+begin
+  if (FWorker <> nil) or (FHealthClient = nil) then Exit;
+  FWorker := THealthCheckThread.Create(FHealthClient);
   FWorker.Start;
   TimerHealth.Enabled := True;
+end;
+
+procedure TMainForm.TimerApiMonitorTimer(Sender: TObject);
+begin
+  CheckApi;
 end;
 
 procedure TMainForm.TimerHealthTimer(Sender: TObject);
@@ -458,12 +651,9 @@ begin
   if (FWorker = nil) or not FWorker.Finished then Exit;
   TimerHealth.Enabled := False;
   FWorker.WaitFor;
-  if FWorker.Error <> '' then
-    StatusBarMain.SimpleText := 'Falha na API: ' + FWorker.Error
-  else
-    StatusBarMain.SimpleText := 'API respondeu /health | ID: ' + FWorker.Health.RequestId;
+  if FWorker.Error <> '' then SetApiStatus('API local indisponível: ' + FWorker.Error)
+  else SetApiStatus('Servidor local conectado | API respondeu /health');
   FreeAndNil(FWorker);
-  ButtonCheckApi.Enabled := True;
 end;
 
 end.

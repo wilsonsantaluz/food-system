@@ -76,4 +76,16 @@ Fonte: respostas explicitas do responsavel nesta conversa.
   estabelecimento, canal e vigencia, sem faixas adicionais de almoco/jantar.
 - Vigencias sem sobreposicoes para a mesma chave; ausencia de preco nao gera fallback.
 
-Essas aprovacoes orientam as fatias 3.2/3.3, ainda nao implementadas neste registro.
+Essas aprovacoes foram implementadas nas fatias 3.2/3.3 (ver `phase-3-report.md`).
+
+## Regras tecnicas reversiveis da Etapa 3 (aguardam validacao comercial)
+
+- Disponibilidade: sem registro, o produto esta disponivel na filial; registro ativo com
+  `available = false` o retira do cardapio daquela filial.
+- Vigencia de preco semiaberta `[inicio, fim)`, em UTC; sem preco vigente o item aparece
+  sem valor (nunca preco padrao). Delivery e salao tem precos proprios.
+- Usuarios vinculados a uma filial podem consultar (nao alterar) o catalogo da empresa.
+- Cadastros nao sao excluidos fisicamente: inativacao. Novos vinculos a registros
+  inativos sao recusados; vinculos existentes sao preservados.
+- Imagens: PNG/JPEG ate 512 KiB e 4096 px, ate 5 por produto.
+- Dados de exemplo (`AdminTool sample`) sao ficticios e nunca entram nas migracoes de producao.

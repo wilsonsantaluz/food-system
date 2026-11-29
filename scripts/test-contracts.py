@@ -31,8 +31,14 @@ class ContractTests(unittest.TestCase):
             for method, operation in item.items():
                 if method in METHODS and operation["x-implementation-status"] == "implemented":
                     implemented.append((method, path))
-        self.assertEqual({("get", "/health"), ("post", "/v1/sessions"),
-                          ("get", "/v1/sessions/current"), ("delete", "/v1/sessions/current")}, set(implemented))
+        core = {("get", "/health"), ("post", "/v1/sessions"), ("get", "/v1/sessions/current"),
+                ("delete", "/v1/sessions/current"), ("get", "/v1/me/contexts"),
+                ("post", "/v1/companies/{company_id}/products"), ("get", "/v1/establishments/{establishment_id}/menu-view")}
+        self.assertTrue(core <= set(implemented), core - set(implemented))
+        for path, item in SPEC["paths"].items():
+            for method, operation in item.items():
+                if method in METHODS:
+                    self.assertIn(operation["x-implementation-status"], {"implemented", "planned"}, (method, path))
 
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():
@@ -55,6 +61,8 @@ class ContractTests(unittest.TestCase):
         for item in SPEC["paths"].values():
             if "put" in item:
                 operation = item["put"]
+                if operation.get("x-precondition", "").startswith("not-required:"):
+                    continue  # exceção documentada com justificativa no próprio contrato
                 matches = [p for p in operation["parameters"] if p["name"] == "If-Match"]
                 self.assertEqual(1, len(matches))
                 self.assertTrue(matches[0]["required"])

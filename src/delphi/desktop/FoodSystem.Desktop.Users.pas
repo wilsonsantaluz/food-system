@@ -93,6 +93,8 @@ type
     destructor Destroy; override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
+    // Atalho do dashboard: abre a aba e inicia um novo registro.
+    procedure StartNewUser;
   end;
 
 function PermissionCaption(const ACode: string): string;
@@ -459,6 +461,13 @@ end;
 procedure TUsersFrame.ListViewSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
   if Selected then Controller(Sender).SelectionChanged;
+end;
+
+procedure TUsersFrame.StartNewUser;
+begin
+  PageControlMain.ActivePage := TabUser;
+  PageControlMainChange(nil);
+  FUsers.NewRecord;
 end;
 
 end.

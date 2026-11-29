@@ -39,3 +39,7 @@ entregues no incremento `phase-3.1-auth-report.md`, com 67 testes Delphi e
 integração HTTP/UI real. A aprovação posterior de CNPJ único gerou a migração 003.
 CRUD organizacional e gestão RBAC/vínculos permanecem a próxima fatia; login
 não significa autorização geral nem conclusão da Etapa 3.1 inteira.
+
+Atualização 2026-11-29: fatias 3.1 (gestão RBAC/usuários), 3.2, 3.3, 3.4 e 3.5 entregues;
+ver `phase-3-report.md`, ADR-0007, ADR-0008 e ADR-0009. Limitações e decisões pendentes
+estão listadas no relatório.
