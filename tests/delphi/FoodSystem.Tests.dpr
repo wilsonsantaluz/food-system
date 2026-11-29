@@ -6,6 +6,8 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   DUnitX.Loggers.Console,
+  FoodSystem.Application.Organization in '..\..\src\delphi\application\FoodSystem.Application.Organization.pas',
+  FoodSystem.Infrastructure.Organization in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Organization.pas',
   FoodSystem.Identity.Tests in 'FoodSystem.Identity.Tests.pas',
   FoodSystem.Infrastructure.Identity in '..\..\src\delphi\infrastructure\FoodSystem.Infrastructure.Identity.pas',
   FoodSystem.Crypto.Tests in 'FoodSystem.Crypto.Tests.pas',

@@ -109,7 +109,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertRegex(body["token"], "^[0-9a-f]{64}$")
         return body["token"]
 
-    def test_unauthenticated_self_and_closed_commercial_routes(self):
+    def test_unauthenticated_self_and_protected_commercial_routes(self):
         status, headers, body = self.request("GET", "/v1/sessions/current")
         self.assertEqual(401, status)
         self.assertEqual("invalid_session", body["error"])
@@ -117,7 +117,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual("no-store", headers["Cache-Control"])
         for path in ["/v1/economic-groups", "/v1/companies", "/v1/establishments", "/v1/bootstrap"]:
             with self.subTest(path=path):
-                self.assertEqual(404, self.request("GET", path)[0])
+                self.assertEqual(404 if path == "/v1/bootstrap" else 401, self.request("GET", path)[0])
 
     def test_login_self_logout_and_hashed_storage(self):
         token = self.sign_in()

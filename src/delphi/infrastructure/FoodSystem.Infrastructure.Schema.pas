@@ -84,6 +84,14 @@ begin
       'FOREIGN KEY(establishment_id,company_id) REFERENCES establishments(id,company_id) ON DELETE RESTRICT)'
   ]), TMigration.New(3, '003_unique_establishment_cnpj', [
     'CREATE UNIQUE INDEX ux_establishments_cnpj ON establishments(cnpj) WHERE cnpj IS NOT NULL'
+  ]), TMigration.New(4, '004_organization_permissions', [
+    'INSERT INTO permissions(code,scope_kind) VALUES ' +
+      '(''groups.read'',''installation''),(''groups.write'',''installation''),' +
+      '(''companies.read'',''installation''),(''companies.write'',''installation''),' +
+      '(''establishments.read'',''installation''),(''establishments.write'',''installation'')',
+    'INSERT INTO role_permissions(role_id,permission_code) SELECT b.installation_role_id,p.code ' +
+      'FROM bootstrap_state b CROSS JOIN permissions p WHERE p.code IN ' +
+      '(''groups.read'',''groups.write'',''companies.read'',''companies.write'',''establishments.read'',''establishments.write'')'
   ])];
 end;
 

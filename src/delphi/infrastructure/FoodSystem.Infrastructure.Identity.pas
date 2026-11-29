@@ -123,6 +123,8 @@ begin
     [BindingId, AUserId, InitialRoleId, 'installation']);
   FConnection.ExecSQL('INSERT INTO bootstrap_state(id,initial_administrator_id,installation_role_id,initialized_at) ' +
     'VALUES (1,:user,:role,:now)', [AUserId, InitialRoleId, ANow]);
+  FConnection.ExecSQL('INSERT INTO role_permissions(role_id,permission_code) ' +
+    'SELECT :role,code FROM permissions WHERE scope_kind=''installation''', [InitialRoleId]);
 end;
 
 function TIdentityRepository.InitialAdministratorId: string;

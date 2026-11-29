@@ -6,13 +6,15 @@ uses
   IdHeaderList,
   IdContext,
   IdCustomHTTPServer,
-  FoodSystem.Application.Security;
+  FoodSystem.Application.Security, FoodSystem.Application.Organization,
+  FoodSystem.Api.Organization;
 
 type
   TFoodSystemApiServer = class
   private
     FPort: Word;
     FSecurityFactory: ISecurityServiceFactory;
+    FOrganizationAdapter: TOrganizationHttpAdapter;
     procedure ParseAuthentication(AContext: TIdContext; const AAuthType, AAuthData: string;
       var VUsername, VPassword: string; var VHandled: Boolean);
     procedure HeadersAvailable(AContext: TIdContext; const AUri: string;
@@ -24,7 +26,9 @@ type
       AResponseInfo: TIdHTTPResponseInfo);
 
   public
-    constructor Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory = nil);
+    constructor Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory = nil;
+      const AOrganizationFactory: IOrganizationServiceFactory = nil);
+    destructor Destroy; override;
     procedure Run;
   end;
 
@@ -35,6 +39,7 @@ uses
   System.Classes,
   System.DateUtils,
   System.JSON,
+  FoodSystem.Domain.Organization,
   IdHTTPServer;
 
 procedure TFoodSystemApiServer.HandleGet(
@@ -95,6 +100,7 @@ begin
       end;
       Exit;
     end;
+    if (FOrganizationAdapter <> nil) and FOrganizationAdapter.Handle(ARequestInfo, AResponseInfo, RequestId) then Exit;
     if (ARequestInfo.Document <> '/v1/sessions') and
       (ARequestInfo.Document <> '/v1/sessions/current') then
     begin WriteError(404, 'not_found'); Exit; end;
@@ -196,6 +202,13 @@ begin
       WriteError(503, 'security_busy');
     end;
     on E: ESecurityValidation do WriteError(422, E.Message);
+    on E: EOrganizationValidation do WriteError(422, E.Message);
+    on E: EOrganizationForbidden do WriteError(403, E.Message);
+    on E: EOrganizationNotFound do WriteError(404, 'not_found');
+    on E: EOrganizationDuplicate do WriteError(409, E.Message);
+    on E: EOrganizationConflict do WriteError(412, E.Message);
+    on E: EOrganizationBadRequest do WriteError(400, E.Message);
+    on E: EOrganizationPreconditionRequired do WriteError(428, E.Message);
     on E: Exception do
     begin
       // Do not log request bodies, credentials, or database contents.
@@ -205,7 +218,8 @@ begin
   end;
 end;
 
-constructor TFoodSystemApiServer.Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory);
+constructor TFoodSystemApiServer.Create(const APort: Word; const ASecurityFactory: ISecurityServiceFactory;
+  const AOrganizationFactory: IOrganizationServiceFactory);
 begin
   inherited Create;
   if APort = 0 then
@@ -213,7 +227,12 @@ begin
 
   FPort := APort;
   FSecurityFactory := ASecurityFactory;
+  if AOrganizationFactory <> nil then
+    FOrganizationAdapter := TOrganizationHttpAdapter.Create(AOrganizationFactory, ASecurityFactory, APort);
 end;
+
+destructor TFoodSystemApiServer.Destroy;
+begin FOrganizationAdapter.Free; inherited; end;
 
 procedure TFoodSystemApiServer.ParseAuthentication(AContext: TIdContext;
   const AAuthType, AAuthData: string; var VUsername, VPassword: string; var VHandled: Boolean);

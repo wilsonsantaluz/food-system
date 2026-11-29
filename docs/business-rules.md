@@ -65,3 +65,15 @@ proibidos por suposicao. O responsavel aprovou posteriormente CNPJ normalizado
 unico em toda a instalacao, inclusive entre empresas e registros inativos; a
 migracao 003 aplica a regra sem editar a 001. CNPJ ausente continua opcional.
 Politicas de sessao e recuperacao aprovadas estao em `security-proposal.md`.
+
+## Aprovacoes adicionais de catalogo e precos
+
+Fonte: respostas explicitas do responsavel nesta conversa.
+
+- Categoria e unidade de medida obrigatorias no produto; codigo unico por empresa,
+  sem distinguir maiusculas/minusculas.
+- Precos iniciais em BRL, centavos inteiros nao negativos, por produto,
+  estabelecimento, canal e vigencia, sem faixas adicionais de almoco/jantar.
+- Vigencias sem sobreposicoes para a mesma chave; ausencia de preco nao gera fallback.
+
+Essas aprovacoes orientam as fatias 3.2/3.3, ainda nao implementadas neste registro.
