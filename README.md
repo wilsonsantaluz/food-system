@@ -82,6 +82,7 @@ demonstrativo passa a representar dados reais ao conectar a API.
 ## Executar os testes Delphi
 
 ```powershell
+powershell -NoProfile -File scripts\prepare-sodium.ps1
 scripts\test-delphi.cmd
 powershell -NoProfile -File scripts\test-api.ps1
 powershell -NoProfile -File scripts\test-desktop.ps1
@@ -105,3 +106,9 @@ das migracoes e seus limites, [design system](docs/design-system.md) para temas 
 [proposta de seguranca](docs/security-proposal.md) para as decisoes pendentes.
 O [relatorio da Etapa 2.1](docs/phase-2.1-report.md) registra evidencias e limitacoes;
 o [plano da Etapa 3](docs/phase-3-planning.md) prepara o refinamento dos cadastros.
+
+A Etapa 3 adiciona testes Argon2id. Prepare a libsodium uma vez antes da suite:
+o script usa Git e MSBuild/VC v143 ja instalado, verifica o commit oficial fixado
+e compila a DLL Win32 em `build/delphi`, com licenca e manifesto de build.
+Nao baixa bibliotecas em runtime. Veja [dependencias nativas](dependencies/THIRD-PARTY.md).
+`build/delphi/FoodSystem.CryptoProbe.exe` mede o custo local sem imprimir segredos.

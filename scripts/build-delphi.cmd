@@ -52,6 +52,8 @@ if errorlevel 1 goto :compileFailed
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" FoodSystem.CryptoProbe.dpr
+if errorlevel 1 goto :compileFailed
 popd
 
 echo Compilacao Delphi concluida: "%OUTPUT_DIR%".

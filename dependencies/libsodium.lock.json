@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/jedisct1/libsodium.git",
+  "commit": "05de1ce8088d4281a6264800070baf4ddf17b6a4",
+  "version": "1.0.22",
+  "license": "ISC",
+  "platform": "Win32",
+  "configuration": "ReleaseDLL",
+  "toolset": "v143",
+  "project": "builds/msvc/vs2022/libsodium/libsodium.vcxproj"
+}

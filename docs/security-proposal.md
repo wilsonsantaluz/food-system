@@ -20,12 +20,16 @@ O mecanismo de recuperacao sera documentado e testado antes de habilitacao. Nenh
 prazo de retencao de auditoria foi aprovado: nao apagar automaticamente evidencias.
 Producao depende da definicao de retencao, operacao e protecao dos arquivos locais.
 
-## Validacao criptografica em andamento
+## Validacao criptografica concluida para o ambiente de desenvolvimento
 
 Candidato: libsodium, Argon2id explicito (nao algoritmo default sujeito a mudanca).
 A documentacao oficial confirma API C e builds Win32; a licenca do repositorio e ISC.
-Compatibilidade Delphi, proveniencia fixada, vetores e medicoes locais ainda precisam
-ser concluidos antes de autenticar usuarios. Nao substituir por hash rapido se falhar.
+Compatibilidade Delphi Win32, fonte fixado, vetor independente e medicoes locais
+foram concluidos no incremento `phase-3.1-crypto-report.md`, conforme ADR-0005.
+Usar Argon2id v19, 64 MiB, tres passagens, paralelismo 1; custo observado da ordem
+de 0,1s por operacao neste hardware, sujeito a nova medicao na implantacao.
+Nao substituir por hash rapido se a biblioteca falhar. Bootstrap e sessao ainda
+nao estao implementados apenas por essa qualificacao.
 
 Fontes primarias: [instalacao](https://doc.libsodium.org/installation),
 [hash de senha](https://doc.libsodium.org/password_hashing/default_phf) e
