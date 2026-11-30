@@ -334,7 +334,8 @@ todas as suítes passam.
 O responsável pediu paridade com o módulo de pedidos e caixa do Consumer. O estudo e o plano
 em 8 fases estão em `docs/proposals/consumer-orders-study.md`.
 
-Próxima ação exata: fase 1 (caixa) do estudo: migração 009, API e testes; depois formas de
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 1, caixa), uma sessão por fase.
+Plano anterior (mantido para histórico): fase 1 (caixa) do estudo: migração 009, API e testes; depois formas de
 pagamento cadastráveis e fiado. Em seguida, emissão, consulta, retransmissão, cancelamento e
 inutilização da NFC-e (provider ACBr já fixado; referência de preenchimento: `AlimentarNFCe`
 do exemplo oficial r49437).

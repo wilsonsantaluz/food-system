@@ -4,6 +4,8 @@ As instruções permanentes do projeto estão em [AGENTS.md](AGENTS.md) e valem 
 Pontos de entrada:
 
 - Arquitetura: `docs/architecture.md`; progresso e próxima ação: `docs/architecture/progress.md`.
+- **Retomada por fases (pedidos, caixa, fiscal): `docs/architecture/phase-handoff.md`** —
+  uma sessão nova por fase.
 - Novo módulo: `docs/architecture/module-development-guide.md`.
 - Stack: Delphi 13 Florence (Win32), Horse 3 + HTTP.sys (ADR-0015), Trysil + FireDAC,
   Firebird 5 Embedded (ADR-0016), React/TypeScript.
