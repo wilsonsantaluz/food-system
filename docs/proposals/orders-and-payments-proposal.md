@@ -181,15 +181,27 @@ Marque cada item: **[A]** aprova como recomendado · **[X]** alternativa (indica
 | IT-04 | Quantidade inteira na v1 | |
 | IT-07 | Cancelamento após envio com permissão e motivo | |
 | PR-02 | Setor de produção por categoria | |
-| PR-03 | Impressão por setor na v1? (impressora térmica existente) | |
-| FC-02 | Taxa de serviço 10% opcional, configurável | |
+| PR-03 | Impressão por setor na v1? (impressora térmica existente) | A (opcional por estabelecimento) |
+| FC-02 | Taxa de serviço 10% opcional, configurável | A |
 | FC-04 | Limite de desconto por perfil + autorização acima | |
 | FC-05 | Divisão igual da conta | |
 | PG-01 | Formas: dinheiro, Pix, débito, crédito, vale-refeição | |
 | PG-02 | Sem TEF na v1 (registro manual) | |
 | CX-01..05 | Caixa obrigatório para receber; fechamento cego; dia de operação | |
-| FI-01..03 | NFC-e via NFEServer após quitação; emissão automática ou a pedido? | |
+| FI-01..03 | NFC-e via NFEServer após quitação; emissão automática ou a pedido? | Alterado: ver 12.1 |
 | OP-02 | Sem lançamento offline na v1 | |
+
+## 12.1 Respostas do responsável (2026-11-30)
+
+- **PR-03:** impressão por setor **opcional**, configurável por estabelecimento (há clientes
+  com impressora térmica por setor e clientes sem impressora).
+- **FC-02:** taxa de serviço **aprovada** (o cliente usa).
+- **FI-01..03 (substitui D10):** o NFEServer **não** será usado como serviço separado; a
+  emissão fiscal é incorporada a este projeto como provider da Infrastructure
+  (`fiscal-integration-plan.md`). NFC-e **parametrizável por estabelecimento**; quando
+  ativada, é emitida **imediatamente** ao quitar a comanda. CPF é opcional: sem CPF a nota
+  sai para consumidor final.
+- Demais itens da tabela: aguardam marcação.
 
 ## 13. Ordem de implementação sugerida (após aprovação)
 
