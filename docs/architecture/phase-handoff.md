@@ -236,8 +236,10 @@ empresa.
 
 - `RhemAliceFood.Server.dproj` sem os caminhos do ACBr: compilar pela IDE falha; pelo script
   funciona.
-- Build oficial em `build\delphi` desatualizado desde o ACBr; o banco real
-  (`%LOCALAPPDATA%\RhemAliceFood`) ainda está na migração 007 (com o cardápio do Consumer
-  importado e backup `rhemalice-food.pre-consumer.fdb.bak`).
+- Build oficial (`build\delphi`) refeito e banco real (`%LOCALAPPDATA%\RhemAliceFood`)
+  migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia. Backups:
+  `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
+  **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
+  (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
 - Taxa de serviço por filial (`establishments.service_fee_bps`) ainda sem tela ou rota de edição.
 - IBS/CBS ainda não entra no XML (o perfil já tem os campos).
