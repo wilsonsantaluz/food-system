@@ -298,5 +298,7 @@ Próxima ação exata:
 3. (feito 2026-11-30, backup `rhemalice-food.pre-consumer.fdb.bak`) No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`
    (confirmação `IMPORTAR CONSUMER`). O servidor antigo não abre o banco depois da migração 007:
    usar o build novo.
-4. (C1–C5 registrados na proposta.) Próximo: Desktop/React para os
-   parâmetros fiscais; depois ACBr (etapa 1 do plano fiscal) e emissão NFC-e em homologação.
+4. (feito) Aba "Fiscal (NFC-e)" em Organização no Desktop (filial do cabeçalho; CSC e PFX só
+   de escrita). Web não recebe a tela: é só operacional. Próximo: conferir a aba visualmente,
+   depois ACBr fixado (etapa 1 do plano fiscal) e emissão NFC-e em homologação (precisa do
+   certificado A1 de teste e do CSC de homologação do responsável).

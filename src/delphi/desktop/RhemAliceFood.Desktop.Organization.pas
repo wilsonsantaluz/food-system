@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
-  Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels,
+  Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.Dialogs,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
@@ -101,6 +101,63 @@ type
     MenuEstablishmentEdit: TMenuItem;
     MenuEstablishmentDeactivate: TMenuItem;
     MenuEstablishmentActivate: TMenuItem;
+    CardFiscal: TCard;
+    FiscalBody: TRhemCard;
+    FiscalActions: TRhemCard;
+    ButtonFiscalSave: TRhemButton;
+    ButtonCertificateSend: TRhemButton;
+    ButtonFiscalReload: TRhemButton;
+    ScrollFiscal: TScrollBox;
+    LabelCertificate: TLabel;
+    FlowFiscal: TFlowPanel;
+    FieldLegalName: TRhemFormField;
+    EditLegalName: TEdit;
+    FieldTradeName: TRhemFormField;
+    EditTradeName: TEdit;
+    FieldStateRegistration: TRhemFormField;
+    EditStateRegistration: TEdit;
+    FieldMunicipalRegistration: TRhemFormField;
+    EditMunicipalRegistration: TEdit;
+    FieldTaxRegime: TRhemFormField;
+    ComboTaxRegime: TComboBox;
+    FieldZipCode: TRhemFormField;
+    EditZipCode: TEdit;
+    FieldStreet: TRhemFormField;
+    EditStreet: TEdit;
+    FieldStreetNumber: TRhemFormField;
+    EditStreetNumber: TEdit;
+    FieldComplement: TRhemFormField;
+    EditComplement: TEdit;
+    FieldDistrict: TRhemFormField;
+    EditDistrict: TEdit;
+    FieldCity: TRhemFormField;
+    EditCity: TEdit;
+    FieldCityCode: TRhemFormField;
+    EditCityCode: TEdit;
+    FieldState: TRhemFormField;
+    EditState: TEdit;
+    FieldPhone: TRhemFormField;
+    EditPhone: TEdit;
+    FieldEnvironment: TRhemFormField;
+    ComboEnvironment: TComboBox;
+    FieldNfceSeries: TRhemFormField;
+    EditNfceSeries: TEdit;
+    FieldNfceNextNumber: TRhemFormField;
+    EditNfceNextNumber: TEdit;
+    FieldCscId: TRhemFormField;
+    EditCscId: TEdit;
+    FieldCscToken: TRhemFormField;
+    EditCscToken: TEdit;
+    CheckNfceEnabled: TCheckBox;
+    FieldCertificateFile: TRhemFormField;
+    EditCertificateFile: TEdit;
+    FieldCertificatePassword: TRhemFormField;
+    EditCertificatePassword: TEdit;
+    OpenCertificate: TOpenDialog;
+    procedure ButtonFiscalSaveClick(Sender: TObject);
+    procedure ButtonFiscalReloadClick(Sender: TObject);
+    procedure ButtonCertificateSendClick(Sender: TObject);
+    procedure EditCertificateFileClick(Sender: TObject);
     procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
@@ -122,6 +179,13 @@ type
     FGroups, FCompanies, FEstablishments: TGridCrudController;
     FNames: TDictionary<string, string>;
     FCompanyCounts, FEstablishmentCounts: TDictionary<string, Integer>;
+    FFiscalRunner: TApiRunner;
+    FFiscalVersion: Integer;
+    FFiscalEstablishment: string;
+    procedure LoadFiscal;
+    procedure ShowFiscal(const AData: TJSONObject);
+    procedure SetFiscalEnabled(const AReadable: Boolean);
+    function FiscalPath: string;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
     procedure InjectCount(const AGrid: TRhemDataGrid; const AField: string; const ACounts: TDictionary<string, Integer>);
@@ -135,6 +199,9 @@ type
 implementation
 
 {$R *.dfm}
+
+uses
+  System.IOUtils;
 
 function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
   const ANewTitle, AEditTitle: string): TGridCrudController;
@@ -274,6 +341,10 @@ begin
     end;
   FEstablishments.OnSaved := procedure begin LoadLookups; end;
   FScreen.Add(2, FEstablishments, 'Novo estabelecimento', EditEstablishmentName);
+
+  // Aba 3: parâmetros fiscais (NFC-e) da filial selecionada no cabeçalho
+  FFiscalRunner := TApiRunner.Create(Self);
+  FScreen.AddView(3, LoadFiscal);
 end;
 
 destructor TOrganizationFrame.Destroy;
@@ -298,6 +369,201 @@ end;
 procedure TOrganizationFrame.SessionChanged;
 begin
   LoadLookups;
+  if TabsMain.TabIndex = 3 then LoadFiscal;
+end;
+
+{ ---------- aba Fiscal (NFC-e) ---------- }
+
+const
+  // Ordem dos campos de texto da aba Fiscal = nomes JSON da API.
+  FiscalTextFields: array[0..13] of string = ('legal_name', 'trade_name', 'state_registration',
+    'municipal_registration', 'zip_code', 'street', 'street_number', 'complement', 'district', 'city',
+    'city_code', 'state', 'phone', 'csc_id');
+
+function TOrganizationFrame.FiscalPath: string;
+begin
+  Result := '/v1/establishments/' + FFiscalEstablishment + '/fiscal-settings';
+end;
+
+procedure TOrganizationFrame.SetFiscalEnabled(const AReadable: Boolean);
+var CanWrite: Boolean;
+begin
+  CanWrite := AReadable and (FSession <> nil) and FSession.HasPermission('fiscal.write');
+  FlowFiscal.Enabled := CanWrite;
+  ButtonFiscalSave.Enabled := CanWrite;
+  ButtonCertificateSend.Enabled := CanWrite and (FFiscalVersion > 0);
+  ButtonFiscalReload.Enabled := AReadable;
+end;
+
+procedure TOrganizationFrame.ShowFiscal(const AData: TJSONObject);
+var Edits: array[0..13] of TEdit; I: Integer; Certificate: TJSONValue; Info: TJSONObject;
+begin
+  Edits[0] := EditLegalName; Edits[1] := EditTradeName; Edits[2] := EditStateRegistration;
+  Edits[3] := EditMunicipalRegistration; Edits[4] := EditZipCode; Edits[5] := EditStreet;
+  Edits[6] := EditStreetNumber; Edits[7] := EditComplement; Edits[8] := EditDistrict; Edits[9] := EditCity;
+  Edits[10] := EditCityCode; Edits[11] := EditState; Edits[12] := EditPhone; Edits[13] := EditCscId;
+  EditCscToken.Clear; EditCertificateFile.Clear; EditCertificatePassword.Clear;
+  if AData = nil then
+  begin
+    // Filial ainda sem parâmetros: formulário vazio, a primeira gravação cria.
+    for I := Low(Edits) to High(Edits) do Edits[I].Clear;
+    ComboTaxRegime.ItemIndex := -1; ComboEnvironment.ItemIndex := 0; CheckNfceEnabled.Checked := False;
+    EditNfceSeries.Text := '1'; EditNfceNextNumber.Text := '1';
+    FFiscalVersion := 0;
+    EditCscToken.TextHint := 'Não configurado';
+    LabelCertificate.Caption := 'Certificado: salve os parâmetros e depois envie o arquivo .pfx.';
+    Exit;
+  end;
+  for I := Low(Edits) to High(Edits) do Edits[I].Text := JsonText(AData, FiscalTextFields[I]);
+  ComboTaxRegime.ItemIndex := JsonInt(AData, 'tax_regime') - 1;
+  if JsonText(AData, 'environment') = 'production' then ComboEnvironment.ItemIndex := 1
+  else ComboEnvironment.ItemIndex := 0;
+  CheckNfceEnabled.Checked := JsonBool(AData, 'nfce_enabled');
+  EditNfceSeries.Text := IntToStr(JsonInt(AData, 'nfce_series', 1));
+  EditNfceNextNumber.Text := IntToStr(JsonInt(AData, 'nfce_next_number', 1));
+  if JsonBool(AData, 'csc_configured') then EditCscToken.TextHint := 'Configurado (em branco mantém)'
+  else EditCscToken.TextHint := 'Não configurado';
+  FFiscalVersion := JsonInt(AData, 'version');
+  Certificate := AData.GetValue('certificate');
+  if Certificate is TJSONObject then
+  begin
+    Info := TJSONObject(Certificate);
+    LabelCertificate.Caption := Format('Certificado: %s · CNPJ %s · válido até %s',
+      [JsonText(Info, 'subject'), JsonText(Info, 'document'), Copy(JsonText(Info, 'expires_at'), 1, 10)]);
+  end
+  else LabelCertificate.Caption := 'Certificado: não enviado.';
+end;
+
+procedure TOrganizationFrame.LoadFiscal;
+var Token, Path: string; Client: TApiClient;
+begin
+  FFiscalVersion := 0;
+  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') or
+    not FSession.HasPermission('fiscal.read') then
+  begin
+    ShowFiscal(nil);
+    SetFiscalEnabled(False);
+    if (FSession <> nil) and (FSession.Token <> '') and (FSession.EstablishmentId = '') then
+      ShowStatus('Selecione uma filial no cabeçalho para configurar a NFC-e.')
+    else if (FSession <> nil) and (FSession.Token <> '') then
+      ShowStatus('Seu perfil não tem permissão para consultar os parâmetros fiscais.');
+    Exit;
+  end;
+  FFiscalEstablishment := FSession.EstablishmentId;
+  FiscalBody.Title := 'Parâmetros fiscais — ' + FSession.EstablishmentName;
+  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath;
+  SetFiscalEnabled(False);
+  ShowStatus('Carregando parâmetros fiscais...');
+  FFiscalRunner.Run(
+    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AStatus = 404 then
+      begin
+        ShowFiscal(nil); SetFiscalEnabled(True);
+        ShowStatus('Filial ainda sem parâmetros fiscais: preencha e salve.');
+        Exit;
+      end;
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
+      ShowStatus('Parâmetros fiscais carregados.');
+    end);
+end;
+
+procedure TOrganizationFrame.ButtonFiscalReloadClick(Sender: TObject);
+begin
+  LoadFiscal;
+end;
+
+procedure TOrganizationFrame.ButtonFiscalSaveClick(Sender: TObject);
+var Body: TJSONObject; Edits: array[0..13] of TEdit; I, Series, Next, Version: Integer;
+  Token, Path, Json: string; Client: TApiClient;
+begin
+  if (FSession = nil) or (FFiscalEstablishment = '') then Exit;
+  if not TryStrToInt(Trim(EditNfceSeries.Text), Series) or not TryStrToInt(Trim(EditNfceNextNumber.Text), Next) then
+  begin
+    ShowStatus('Série e próximo número da NFC-e devem ser numéricos.');
+    Exit;
+  end;
+  Edits[0] := EditLegalName; Edits[1] := EditTradeName; Edits[2] := EditStateRegistration;
+  Edits[3] := EditMunicipalRegistration; Edits[4] := EditZipCode; Edits[5] := EditStreet;
+  Edits[6] := EditStreetNumber; Edits[7] := EditComplement; Edits[8] := EditDistrict; Edits[9] := EditCity;
+  Edits[10] := EditCityCode; Edits[11] := EditState; Edits[12] := EditPhone; Edits[13] := EditCscId;
+  Body := TJSONObject.Create;
+  try
+    for I := Low(Edits) to High(Edits) do
+      if Trim(Edits[I].Text) = '' then Body.AddPair(FiscalTextFields[I], TJSONNull.Create)
+      else Body.AddPair(FiscalTextFields[I], Trim(Edits[I].Text));
+    if ComboTaxRegime.ItemIndex < 0 then Body.AddPair('tax_regime', TJSONNull.Create)
+    else Body.AddPair('tax_regime', TJSONNumber.Create(ComboTaxRegime.ItemIndex + 1));
+    if ComboEnvironment.ItemIndex = 1 then Body.AddPair('environment', 'production')
+    else Body.AddPair('environment', 'homologation');
+    Body.AddPair('nfce_enabled', TJSONBool.Create(CheckNfceEnabled.Checked));
+    Body.AddPair('nfce_series', TJSONNumber.Create(Series));
+    Body.AddPair('nfce_next_number', TJSONNumber.Create(Next));
+    // Ausente mantém o CSC gravado; só é enviado quando digitado.
+    if EditCscToken.Text <> '' then Body.AddPair('csc_token', EditCscToken.Text);
+    Json := Body.ToJSON;
+  finally
+    Body.Free;
+  end;
+  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath; Version := FFiscalVersion;
+  if not FFiscalRunner.Run(
+    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Json, Version); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
+      ShowStatus('Parâmetros fiscais salvos.');
+    end) then
+    ShowStatus('Aguarde a operação em andamento.');
+end;
+
+procedure TOrganizationFrame.EditCertificateFileClick(Sender: TObject);
+begin
+  if OpenCertificate.Execute then EditCertificateFile.Text := OpenCertificate.FileName;
+end;
+
+procedure TOrganizationFrame.ButtonCertificateSendClick(Sender: TObject);
+const MaxPfxBytes = 48 * 1024; // em base64 precisa caber no limite de 64 KB da API
+var Pfx: TBytes; Body: TJSONObject; Token, Path, Json: string; Client: TApiClient;
+begin
+  if (FSession = nil) or (FFiscalEstablishment = '') then Exit;
+  if (EditCertificateFile.Text = '') or not FileExists(EditCertificateFile.Text) then
+  begin
+    EditCertificateFileClick(nil);
+    if EditCertificateFile.Text = '' then Exit;
+  end;
+  if EditCertificatePassword.Text = '' then
+  begin
+    ShowStatus('Informe a senha do certificado.');
+    Exit;
+  end;
+  Pfx := TFile.ReadAllBytes(EditCertificateFile.Text);
+  if Length(Pfx) > MaxPfxBytes then
+  begin
+    ShowStatus('Arquivo grande demais para um certificado A1.');
+    Exit;
+  end;
+  Body := TJSONObject.Create;
+  try
+    Body.AddPair('pfx_base64', EncodeBase64(Pfx));
+    Body.AddPair('password', EditCertificatePassword.Text);
+    Json := Body.ToJSON;
+  finally
+    Body.Free;
+  end;
+  EditCertificatePassword.Clear;
+  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath + '/certificate';
+  if not FFiscalRunner.Run(
+    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Json, 0); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
+      ShowStatus('Certificado validado e gravado cifrado.');
+    end) then
+    ShowStatus('Aguarde a operação em andamento.');
 end;
 
 procedure TOrganizationFrame.InjectCount(const AGrid: TRhemDataGrid; const AField: string;

@@ -38,6 +38,8 @@ type
     function Put(const AToken, APath: string; const ABody: string; const AVersion: Integer): TJSONObject;
     procedure Delete(const AToken, APath: string);
     procedure PutNoContent(const AToken, APath, ABody: string);
+    // PUT que cria (AVersion = 0, sem If-Match) ou altera (If-Match com a versão).
+    function PutUpsert(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
     function GetBytes(const AToken, APath: string): TBytes;
   end;
 
@@ -145,6 +147,13 @@ begin
   else if ACode.StartsWith('invalid_field') then Result := 'Valor inválido no campo: ' + Field + '.'
   else if ACode.StartsWith('inactive_reference') then Result := 'O item selecionado em ' + Field + ' está inativo.'
   else if ACode.StartsWith('invalid_reference') then Result := 'Referência inválida ou de outro escopo: ' + Field + '.'
+  else if ACode.StartsWith('fiscal_required') then Result := 'Para emitir NFC-e, informe: ' + Field + '.'
+  else if ACode = 'invalid_certificate_password' then Result := 'Senha do certificado incorreta.'
+  else if ACode = 'invalid_certificate' then Result := 'O arquivo não é um certificado A1 (.pfx) válido.'
+  else if ACode = 'certificate_without_cnpj' then Result := 'O certificado não identifica um CNPJ (padrão ICP-Brasil).'
+  else if ACode = 'certificate_document_mismatch' then Result := 'O CNPJ do certificado é diferente do CNPJ da filial.'
+  else if ACode = 'certificate_expired' then Result := 'O certificado está vencido.'
+  else if ACode = 'if_match_required' then Result := 'Recarregue os parâmetros antes de alterar.'
   else if ACode = 'invalid_cnpj' then Result := 'CNPJ inválido.'
   else if ACode = 'invalid_establishment' then Result := 'Selecione um estabelecimento da empresa do perfil.'
   else if ACode = 'establishment_not_allowed_for_role' then Result := 'Este perfil não é de estabelecimento; não informe filial.'
@@ -275,6 +284,12 @@ end;
 procedure TApiClient.PutNoContent(const AToken, APath, ABody: string);
 begin
   Send('PUT', APath, AToken, ABody, '', 204);
+end;
+
+function TApiClient.PutUpsert(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
+begin
+  if AVersion = 0 then Result := Send('PUT', APath, AToken, ABody, '', 200)
+  else Result := Put(AToken, APath, ABody, AVersion);
 end;
 
 function TApiClient.GetBytes(const AToken, APath: string): TBytes;

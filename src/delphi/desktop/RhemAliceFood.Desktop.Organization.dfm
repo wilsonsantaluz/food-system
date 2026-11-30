@@ -141,7 +141,8 @@ object OrganizationFrame: TOrganizationFrame
       TabIcons.Strings = (
           'layers'
           'organization'
-          'store')
+          'store'
+          'shield')
       CardPanel = CardPanelMain
       TabOrder = 2
       OnChange = TabsMainChange
@@ -1232,6 +1233,650 @@ object OrganizationFrame: TOrganizationFrame
           end
         end
       end
+      object CardFiscal: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Fiscal (NFC-e)'
+        CardIndex = 3
+        TabOrder = 3
+        object FiscalBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 20
+          Padding.Top = 16
+          Padding.Right = 20
+          Padding.Bottom = 16
+          Title = 'Par'#226'metros fiscais da filial selecionada'
+          Description = 'Emitente da NFC-e. A filial '#233' a escolhida no cabe'#231'alho. Certificado e CSC s'#227'o gravados cifrados.'
+          TabOrder = 0
+          object FiscalActions: TRhemCard
+            Left = 20
+            Top = 414
+            Width = 1032
+            Height = 40
+            Align = alBottom
+            Padding.Left = 0
+            Padding.Top = 0
+            Padding.Right = 0
+            Padding.Bottom = 0
+            Variant = cvTransparent
+            TabOrder = 1
+            object ButtonFiscalSave: TRhemButton
+              Left = 864
+              Top = 0
+              Width = 160
+              Height = 40
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 8
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Kind = bkPrimary
+              IconName = 'save'
+              Caption = 'Salvar par'#226'metros'
+              Enabled = False
+              Hint = 'Gravar os par'#226'metros fiscais na API'
+              TabOrder = 2
+              OnClick = ButtonFiscalSaveClick
+            end
+            object ButtonCertificateSend: TRhemButton
+              Left = 686
+              Top = 0
+              Width = 170
+              Height = 40
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 8
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Kind = bkSecondary
+              IconName = 'shield'
+              Caption = 'Enviar certificado'
+              Enabled = False
+              Hint = 'Validar e gravar o certificado A1 selecionado'
+              TabOrder = 1
+              OnClick = ButtonCertificateSendClick
+            end
+            object ButtonFiscalReload: TRhemButton
+              Left = 548
+              Top = 0
+              Width = 130
+              Height = 40
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 8
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Kind = bkGhost
+              IconName = 'refresh'
+              Caption = 'Recarregar'
+              Enabled = False
+              Hint = 'Descartar altera'#231#245'es e ler da API'
+              TabOrder = 0
+              OnClick = ButtonFiscalReloadClick
+            end
+          end
+          object ScrollFiscal: TScrollBox
+            Left = 20
+            Top = 76
+            Width = 1032
+            Height = 338
+            Align = alClient
+            BorderStyle = bsNone
+            VertScrollBar.Tracking = True
+            TabOrder = 0
+            object LabelCertificate: TLabel
+              AlignWithMargins = True
+              Left = 0
+              Top = 0
+              Width = 1015
+              Height = 20
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Align = alTop
+              AutoSize = False
+              Caption = 'Certificado: n'#227'o enviado.'
+              Font.Charset = DEFAULT_CHARSET
+              Font.Color = clWindowText
+              Font.Height = -12
+              Font.Name = 'Segoe UI'
+              Font.Style = [fsBold]
+              ParentFont = False
+              Layout = tlCenter
+            end
+            object FlowFiscal: TFlowPanel
+              Left = 0
+              Top = 28
+              Width = 1015
+              Height = 600
+              Align = alTop
+              AutoSize = True
+              BevelOuter = bvNone
+              ParentBackground = True
+              TabOrder = 0
+              object FieldLegalName: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Raz'#227'o social'
+                Required = True
+                TabOrder = 0
+                object EditLegalName: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                  TextHint = 'Empresa Exemplo Ltda'
+                end
+              end
+              object FieldTradeName: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Nome fantasia'
+                TabOrder = 1
+                object EditTradeName: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                  TextHint = 'Sabor da Casa'
+                end
+              end
+              object FieldStateRegistration: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Inscri'#231#227'o estadual'
+                Required = True
+                TabOrder = 2
+                object EditStateRegistration: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 14
+                  TabOrder = 0
+                  TextHint = 'Somente n'#250'meros ou ISENTO'
+                end
+              end
+              object FieldMunicipalRegistration: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Inscri'#231#227'o municipal'
+                TabOrder = 3
+                object EditMunicipalRegistration: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 15
+                  TabOrder = 0
+                end
+              end
+              object FieldTaxRegime: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Regime tribut'#225'rio (CRT)'
+                Required = True
+                TabOrder = 4
+                object ComboTaxRegime: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 320
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                  Items.Strings = (
+                    '1 - Simples Nacional'
+                    '2 - Simples Nacional (excesso de sublimite)'
+                    '3 - Regime normal'
+                    '4 - MEI')
+                end
+              end
+              object FieldZipCode: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'CEP'
+                Required = True
+                TabOrder = 5
+                object EditZipCode: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 8
+                  TabOrder = 0
+                  TextHint = '00000000'
+                end
+              end
+              object FieldStreet: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Logradouro'
+                Required = True
+                TabOrder = 6
+                object EditStreet: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                end
+              end
+              object FieldStreetNumber: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'N'#250'mero'
+                Required = True
+                TabOrder = 7
+                object EditStreetNumber: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                end
+              end
+              object FieldComplement: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Complemento'
+                TabOrder = 8
+                object EditComplement: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                end
+              end
+              object FieldDistrict: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Bairro'
+                Required = True
+                TabOrder = 9
+                object EditDistrict: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                end
+              end
+              object FieldCity: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Munic'#237'pio'
+                Required = True
+                TabOrder = 10
+                object EditCity: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 60
+                  TabOrder = 0
+                end
+              end
+              object FieldCityCode: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'C'#243'digo IBGE do munic'#237'pio'
+                Required = True
+                TabOrder = 11
+                object EditCityCode: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 7
+                  TabOrder = 0
+                  TextHint = '3550308'
+                end
+              end
+              object FieldState: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'UF'
+                Required = True
+                TabOrder = 12
+                object EditState: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 2
+                  TabOrder = 0
+                  TextHint = 'SP'
+                end
+              end
+              object FieldPhone: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Telefone'
+                TabOrder = 13
+                object EditPhone: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 14
+                  TabOrder = 0
+                end
+              end
+              object FieldEnvironment: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Ambiente SEFAZ'
+                Required = True
+                TabOrder = 14
+                object ComboEnvironment: TComboBox
+                  Left = 0
+                  Top = 27
+                  Width = 320
+                  Height = 25
+                  Style = csDropDownList
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Segoe UI'
+                  Font.Style = []
+                  ParentFont = False
+                  TabOrder = 0
+                  Items.Strings = (
+                    'Homologa'#231#227'o (testes)'
+                    'Produ'#231#227'o')
+                end
+              end
+              object FieldNfceSeries: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'S'#233'rie da NFC-e'
+                Required = True
+                TabOrder = 15
+                object EditNfceSeries: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 3
+                  TabOrder = 0
+                  TextHint = '1'
+                end
+              end
+              object FieldNfceNextNumber: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Pr'#243'ximo n'#250'mero da NFC-e'
+                Required = True
+                TabOrder = 16
+                object EditNfceNextNumber: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 9
+                  TabOrder = 0
+                  TextHint = '1'
+                end
+              end
+              object FieldCscId: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Identificador do CSC (ID token)'
+                TabOrder = 17
+                object EditCscId: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 6
+                  TabOrder = 0
+                  TextHint = '000001'
+                end
+              end
+              object FieldCscToken: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 78
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'CSC (c'#243'digo de seguran'#231'a)'
+                Description = 'Em branco mant'#233'm o CSC gravado; nunca '#233' exibido.'
+                TabOrder = 18
+                object EditCscToken: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 36
+                  PasswordChar = '*'
+                  TabOrder = 0
+                end
+              end
+              object CheckNfceEnabled: TCheckBox
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 24
+                Margins.Left = 0
+                Margins.Top = 30
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Emitir NFC-e nesta filial'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 19
+              end
+              object FieldCertificateFile: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 58
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Certificado A1 (.pfx)'
+                TabOrder = 20
+                object EditCertificateFile: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 260
+                  ReadOnly = True
+                  OnClick = EditCertificateFileClick
+                  TabOrder = 0
+                  TextHint = 'Selecione o arquivo .pfx'
+                end
+              end
+              object FieldCertificatePassword: TRhemFormField
+                AlignWithMargins = True
+                Left = 0
+                Top = 0
+                Width = 320
+                Height = 78
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 16
+                Margins.Bottom = 12
+                Caption = 'Senha do certificado'
+                Description = 'Usada s'#243' para validar e gravar cifrada.'
+                TabOrder = 21
+                object EditCertificatePassword: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 296
+                  Height = 21
+                  MaxLength = 64
+                  PasswordChar = '*'
+                  TabOrder = 0
+                end
+              end
+            end
+          end
+        end
+      end
     end
   end
   object PopupGroupActions: TPopupMenu
@@ -1290,5 +1935,12 @@ object OrganizationFrame: TOrganizationFrame
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end
+  end
+  object OpenCertificate: TOpenDialog
+    Filter = 'Certificado A1 (*.pfx;*.p12)|*.pfx;*.p12'
+    Options = [ofHideReadOnly, ofFileMustExist, ofEnableSizing]
+    Title = 'Selecionar certificado A1'
+    Left = 1000
+    Top = 200
   end
 end

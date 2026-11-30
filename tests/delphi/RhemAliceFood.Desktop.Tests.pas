@@ -205,7 +205,7 @@ begin
     Assert.AreEqual(59, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
-    Assert.AreEqual(3, Form.Organization.CardPanelMain.CardCount);
+    Assert.AreEqual(4, Form.Organization.CardPanelMain.CardCount); // grupos, empresas, filiais, fiscal
     Assert.AreEqual(4, Form.Catalog.CardPanelMain.CardCount);
     Assert.IsTrue(Assigned(Form.Catalog.PickerProduct.OnImageSelected));
     Assert.AreEqual(4, Form.Menus.CardPanelMain.CardCount);
