@@ -133,7 +133,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 106
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Dashboard'
       Align = alTop
@@ -150,7 +150,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavDashboard: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -165,7 +165,7 @@ object MainForm: TMainForm
       end
       object LabelNavDashboard: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Dashboard'
@@ -193,7 +193,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 150
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Sal'#227'o e mesas'
       Align = alTop
@@ -210,7 +210,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavFloor: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -225,7 +225,7 @@ object MainForm: TMainForm
       end
       object LabelNavFloor: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Sal'#227'o e mesas'
@@ -253,7 +253,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 193
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Pedidos'
       Align = alTop
@@ -270,7 +270,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavOrders: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -285,7 +285,7 @@ object MainForm: TMainForm
       end
       object LabelNavOrders: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Pedidos'
@@ -313,7 +313,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 192
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Caixa'
       Align = alTop
@@ -330,7 +330,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavCash: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -345,7 +345,7 @@ object MainForm: TMainForm
       end
       object LabelNavCash: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Caixa'
@@ -357,6 +357,66 @@ object MainForm: TMainForm
         ParentFont = False
         StyleElements = []
         Tag = 6
+        Cursor = crHandPoint
+        Font.Color = $00E1D5CB
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
+    object NavPrinting: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 2
+      Margins.Right = 10
+      Margins.Bottom = 2
+      Tag = 8
+      Left = 10
+      Top = 193
+      Width = 212
+      Height = 36
+      Cursor = crHandPoint
+      Hint = 'Impress'#227'o'
+      Align = alTop
+      Caption = 'Impress'#227'o'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 20
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavPrinting: TVirtualImage
+        Left = 12
+        Top = 8
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'printer'
+        Tag = 8
+        Hint = 'Impress'#227'o'
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavPrinting: TLabel
+        Left = 44
+        Top = 9
+        Width = 160
+        Height = 19
+        Caption = 'Impress'#227'o'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Tag = 8
         Cursor = crHandPoint
         Font.Color = $00E1D5CB
         OnClick = NavigationItemClick
@@ -396,7 +456,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 236
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Cat'#225'logo'
       Align = alTop
@@ -413,7 +473,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavCatalog: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -428,7 +488,7 @@ object MainForm: TMainForm
       end
       object LabelNavCatalog: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Cat'#225'logo'
@@ -456,7 +516,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 280
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Card'#225'pios e pre'#231'os'
       Align = alTop
@@ -473,7 +533,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavMenus: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -488,7 +548,7 @@ object MainForm: TMainForm
       end
       object LabelNavMenus: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Card'#225'pios e pre'#231'os'
@@ -539,7 +599,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 366
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Organiza'#231#227'o'
       Align = alTop
@@ -556,7 +616,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavOrganization: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -571,7 +631,7 @@ object MainForm: TMainForm
       end
       object LabelNavOrganization: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Organiza'#231#227'o'
@@ -599,7 +659,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 410
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Usu'#225'rios e perfis'
       Align = alTop
@@ -616,7 +676,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavUsers: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -631,7 +691,7 @@ object MainForm: TMainForm
       end
       object LabelNavUsers: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Usu'#225'rios e perfis'
@@ -658,7 +718,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 700
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Sair'
       Align = alBottom
@@ -675,7 +735,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavLogout: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -688,7 +748,7 @@ object MainForm: TMainForm
       end
       object LabelNavLogout: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Sair'
@@ -713,7 +773,7 @@ object MainForm: TMainForm
       Left = 10
       Top = 656
       Width = 212
-      Height = 40
+      Height = 36
       Cursor = crHandPoint
       Hint = 'Recolher menu'
       Align = alBottom
@@ -730,7 +790,7 @@ object MainForm: TMainForm
       StyleElements = [seFont, seBorder]
       object VirtualImageNavCollapse: TVirtualImage
         Left = 12
-        Top = 10
+        Top = 8
         Width = 20
         Height = 20
         ImageCollection = IconsModule.ImageCollectionLight
@@ -743,7 +803,7 @@ object MainForm: TMainForm
       end
       object LabelNavCollapse: TLabel
         Left = 44
-        Top = 11
+        Top = 9
         Width = 160
         Height = 19
         Caption = 'Recolher menu'
@@ -1164,6 +1224,15 @@ object MainForm: TMainForm
         Height = 673
         Align = alClient
         TabOrder = 7
+        Visible = False
+      end
+      inline PrintingFrame: TPrintingFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 8
         Visible = False
       end
     end

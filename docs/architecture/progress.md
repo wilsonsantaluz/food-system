@@ -406,5 +406,22 @@ Testes (build isolado): DUnitX núcleo 85/85 (7 novos), Desktop 38/38; Python co
 security, organization, catalog, sample-data, server-infra, fiscal, orders, cash, customers e
 delivery (novo, 3 testes) OK.
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 5, complementos e
-perguntas), uma sessão por fase.
+Próxima ação (cumprida): Fase 5, complementos e perguntas (ver `../phase-5-report.md`).
+As telas da Fase 5 foram depois trocadas para os componentes Rhem (commit "Telas da Fase 5 no
+padrao").
+
+## Pedidos/caixa — Fase 6: impressão por setor (2026-11-30)
+
+Feito: migração 014 (`production_sectors`, `sector_categories`, `print_jobs`, permissões
+`production_sectors.*` e `print_jobs.*`); recursos declarativos `production-sectors` e
+`sector-categories`; o envio à produção gera um trabalho por setor (só com setor ativo na filial);
+rotas `print-jobs` (listar, ler, resultado, reimprimir) e `orders/{id}/print` (produção, pré-conta,
+comprovante). Desktop: tela Impressão (fila com prévia, F5, automático; setores; categorias) e
+ESC/POS por spooler ou rede. Migração 015 corrige `utc_now()` (gravava hora local com Z).
+Testes (build isolado): DUnitX núcleo 94/94 (4 novos), Desktop 39/39 (1 novo); Python contracts,
+security, organization, catalog, sample-data, server-infra, fiscal, orders, cash, customers,
+delivery, options e printing (novo, 2 testes) OK; capturas em dois temas.
+Banco real e build oficial **não** atualizados (014 e 015 pendentes; ver `phase-handoff.md`).
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 7, rachar conta e senha),
+uma sessão por fase.

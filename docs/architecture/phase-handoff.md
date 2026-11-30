@@ -25,8 +25,8 @@ faça commit.
 | Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | feito, falta conferir o visual e o uso real | commit "Tela de Pedidos" |
 | 5 Complementos e perguntas | feito; migracao 013, API, Desktop e capturas em dois temas (ver `../phase-5-report.md`) | commit "Complementos e perguntas (Fase 5)" |
 | Fase 5, telas no padrão: aba Complementos e "Personalizar" dos Pedidos com `TRhemCard`/`TRhemDataGrid`/`TRhemButton` (sem `TStringGrid`/`TGroupBox`); ícone `minus` | feito | commit "Telas da Fase 5 no padrão" |
-| 6 Impressão por setor | **proxima** | |
-| 7 Rachar conta e senha | pendente | |
+| 6 Impressão por setor | feito; migrações 014 (impressão) e 015 (correção do `utc_now`), API, tela Impressão no Desktop, capturas | commit "Impressão por setor (Fase 6)" |
+| 7 Rachar conta e senha | **próxima** | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
 | Telas: React (garçom) | pendente | |
 
@@ -42,7 +42,7 @@ faça commit.
   Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
   (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
-- `test-sample-data.py` confere o número da última migração. Atualize a cada migração nova.
+- `test-sample-data.py` confere o número da última migração (15). Atualize a cada migração nova.
 - Banco do Consumer, para consulta: copie
   `%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB` para o scratchpad e consulte com
   `scripts/fbdb.py` (usa o `RhemAliceFood.DbProbe.exe` do build). Nunca abra o original.
@@ -297,6 +297,51 @@ empresa.
 - `Send` gera um job por setor. O Desktop do caixa consulta e imprime em ESC/POS (F5); sem
   impressora, mostra a prévia como no Consumer.
 
+**Feito (como ficou):**
+- Migração 014: `production_sectors` (filial: `name` único na filial, `printer_name` do Windows,
+  `printer_host` + `printer_port` para rede, `paper_columns` 32..64, padrão 48), `sector_categories`
+  (filial: categoria → setor; índice único "uma categoria ativa por filial"), `print_jobs` (pedido,
+  `kind production|bill|receipt`, `origin auto|manual`, `status pending|printed|failed`, `reprint`,
+  `reprint_of`, setor e nome do setor congelados, colunas, `content` em BLOB de texto UTF-8,
+  `attempts`, `last_error`, quem e quando criou e imprimiu; `rowid` dá a ordem). Permissões
+  `production_sectors.read|write` e `print_jobs.read|write` (escopo filial). O tipo `fiscal` ficou
+  para a Fase 8 (o DANFE NFC-e entra como novo `kind`).
+- Recursos declarativos `production-sectors` e `sector-categories` (filial).
+- Regras puras em `Domain.Rules.Printing` (`TPrintRules.Build`: texto de largura fixa; produção sem
+  valores, com adicionais `+` e inclusos `=` recuados; pré-conta e comprovante com subtotal, taxas,
+  desconto, total, pagamentos, troco, "Falta pagar" e "NÃO É DOCUMENTO FISCAL"; marca
+  "*** REIMPRESSÃO ***"). Testes em `tests/delphi/RhemAliceFood.Printing.Tests.pas`.
+- `Application.Services.Printing`: `TProductionQueue` implementa `IOrderPrintQueue`, declarada no
+  serviço de pedidos (sem dependência circular) e injetada no `TOrderService` pela composição. O
+  `Send` chama a fila na mesma transação com os itens principais que estavam pendentes. **Sem setor
+  ativo na filial, nada é gerado** (PR-03). Item cuja categoria não tem setor vai num trabalho
+  "Produção" sem setor (impressora do caixa). O texto usa a hora local do servidor.
+- Rotas: `GET .../print-jobs[?status=open|pending|printed|failed&order_id=&limit=1..200]` (`open` =
+  pendentes + falhas, mais antigos primeiro; demais, mais novos primeiro), `GET .../print-jobs/{id}`,
+  `POST .../print-jobs/{id}/result {status: printed|failed, error?}` (impresso é final: 409
+  `job_already_printed`), `POST .../print-jobs/{id}/reprint` (cópia manual com a marca, uma só vez),
+  `POST .../orders/{id}/print {kind}`: `production` reimprime tudo o que foi enviado, por setor
+  (409 `nothing_sent`), `bill` (pré-conta; 409 `order_cancelled`) e `receipt` (409 `nothing_paid`).
+  A resposta traz a impressora atual do setor (`printer_name`, `printer_host`, `printer_port`).
+- Desktop: tela **Impressão** (`Desktop/RhemAliceFood.Desktop.Printing.pas/.dfm`, página 8, grupo
+  Gestão, visível com `print_jobs.read` ou `production_sectors.read`), abas Fila, Setores e
+  Categorias. Fila com prévia (TMemo em Consolas), Imprimir (F5), Impresso (marca sem imprimir) e
+  Reimprimir; "Automático" consulta a fila a cada 5 s e imprime um pendente por vez. Impressora do
+  caixa (pré-conta, comprovante e itens sem setor) e o "Automático" ficam em
+  `%LOCALAPPDATA%\RhemAliceFood\Desktop\printing.txt`. `Desktop.EscPos`: ESC @, página 850, texto,
+  avanço e corte; envio RAW pelo spooler do Windows ou TCP (`System.Net.Socket`, 5 s). O `.dfm` foi
+  gerado por script, mas é texto normal. Captura: `python scripts/test-printing-desktop.py`
+  (`build/evidence/printing`).
+- Migração 015: `utc_now()` devolvia a hora **local** com sufixo Z (o `CAST` para `TIMESTAMP` sem
+  fuso desfazia o `AT TIME ZONE 'UTC'`). Todo `created_at`/`updated_at` preenchido por gatilho desde
+  a 001 estava adiantado/atrasado pelo fuso (−3 h aqui). A 015 corrige a função; **os registros já
+  gravados não foram convertidos** (bancos beta). O teste de impressão compara com o UTC real.
+- Não testado com impressora física (nem rede nem spooler): só prévia e o envio ESC/POS em teste de
+  unidade dos bytes. Não há tela para pedir pré-conta/comprovante a partir de Pedidos (só pela API);
+  fica para a próxima rodada de telas.
+- **Para a Fase 8:** `kind` `fiscal` (DANFE NFC-e) entra na mesma fila; ampliar o CHECK de
+  `print_jobs.kind` numa migração nova.
+
 ### Fase 7 — Rachar conta e senha
 - Pagamento vinculado a itens (`payment_items`), divisão igual (FC-05), senha do pedido.
 
@@ -335,7 +380,8 @@ empresa.
   do canal (`menu-view`), cancelar item (motivo se enviado), enviar, mudar etapa, fechar com
   desconto e taxa de serviço, reabrir, receber (fiado usa o cliente do pedido) e cancelar. O
   `.dfm` foi gerado por script (`scratchpad`), mas é texto normal e abre no designer.
-  Não tem: edição de `details` depois de aberto, entregador, transferência de mesa, pessoas.
+  Não tem: edição de `details` depois de aberto, entregador, transferência de mesa, pessoas,
+  botões de pré-conta/comprovante (a API `POST .../orders/{id}/print` já existe).
   Complementos (Fase 5): card "Personalizar" com `TRhemDataGrid` (pergunta, escolha, adicional,
   qtde.); Adicionar/Retirar (ou duplo clique) mudam a quantidade da escolha focada, até o
   `max_quantity` da pergunta. O servidor valida mínimos e máximos no lançamento.
@@ -355,6 +401,7 @@ recriar o banco. Não cria usuários: o primeiro acesso pede o administrador.
   migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia, e para a 011 no mesmo
   dia (bancos ainda são beta). A 012 (Fase 4) foi aplicada no banco real em 2026-11-30, sem backup (pedido do responsável; banco beta). Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
   `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
+  **013, 014 e 015 ainda não foram aplicadas no banco real** (build oficial não refeito nesta rodada).
   **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
   (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
 - Taxa de serviço por filial (`establishments.service_fee_bps`) ainda sem tela ou rota de edição.

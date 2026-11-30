@@ -275,7 +275,20 @@ begin
       'description', [
       F('description', fkText, True, 80),
       F('fee_cents', fkMoney, True, 0, 0, 999999),
-      F('estimated_minutes', fkInteger, False, 0, 0, 1440, 0)])];
+      F('estimated_minutes', fkInteger, False, 0, 0, 1440, 0)]),
+    // Fase 6: setores de produção da filial, com impressora opcional (nome no Windows ou IP e porta),
+    // e o destino de cada categoria (PR-02).
+    R('production-sectors', 'production_sectors', 'production_sectors', 'setor de produção', rsEstablishment,
+      'name', 'name', [
+      F('name', fkText, True, 60),
+      F('printer_name', fkText, False, 120),
+      F('printer_host', fkText, False, 120),
+      F('printer_port', fkInteger, False, 0, 0, 65535, 0),
+      F('paper_columns', fkInteger, False, 0, 32, 64, 48)]),
+    R('sector-categories', 'sector_categories', 'production_sectors', 'categoria do setor', rsEstablishment, '',
+      'production_sector_id, category_id', [
+      F('category_id', fkReference, True, 0, 0, 0, 0, 'categories', '', True),
+      F('production_sector_id', fkReference, True, 0, 0, 0, 0, 'production-sectors', '', True)])];
 end;
 
 class function TResourceCatalog.Find(const AScope: TResourceScope; const ARoute: string;

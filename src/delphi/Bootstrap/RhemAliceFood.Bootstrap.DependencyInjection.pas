@@ -35,6 +35,9 @@ uses
   RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Application.Services.Access,
   RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Printing,
+  RhemAliceFood.Infrastructure.Repositories.Printing,
+  RhemAliceFood.Api.Controllers.Printing,
   RhemAliceFood.Infrastructure.Context.AppDbContext,
   RhemAliceFood.Infrastructure.Repositories.EconomicGroup,
   RhemAliceFood.Infrastructure.Repositories.Company,
@@ -145,6 +148,17 @@ type
     function CreateCashService: TCashService;
   end;
 
+  TPrintServiceFactory = class(TInterfacedObject, IPrintServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer);
+    function CreatePrintService: TPrintService;
+  end;
+
   TCustomerServiceFactory = class(TInterfacedObject, ICustomerServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -155,6 +169,36 @@ type
       const AIdleSeconds: Integer);
     function CreateCustomerService: TCustomerService;
   end;
+
+{ TPrintServiceFactory }
+
+constructor TPrintServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+  const AIdleSeconds: Integer);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+end;
+
+function TPrintServiceFactory.CreatePrintService: TPrintService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TPrintService.Create(Work, TPrintRepository.Create(Database.Connection),
+      TOrderRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
 
 { TCustomerServiceFactory }
 
@@ -239,7 +283,7 @@ begin
     Work := Database;
     Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security);
+      Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)));
   except
     Security.Free;
     raise;
@@ -391,6 +435,7 @@ var
   Orders: IOrderServiceFactory;
   Cash: ICashServiceFactory;
   Customers: ICustomerServiceFactory;
+  Printing: IPrintServiceFactory;
   Policy: TApiPolicy;
   Pipeline: TApiPipeline;
 begin
@@ -405,6 +450,7 @@ begin
   Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
 
   Policy.Port := ASettings.Port;
   Policy.AllowedHosts := ASettings.AllowedHosts;
@@ -455,6 +501,11 @@ begin
         begin
           Result := Customers.CreateCustomerService;
         end);
+      ARequest.Services.AddFactory(TPrintService,
+        function: TObject
+        begin
+          Result := Printing.CreatePrintService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
@@ -467,7 +518,8 @@ begin
     TFiscalController.Create,
     TOrdersController.Create,
     TCashController.Create,
-    TCustomersController.Create]);
+    TCustomersController.Create,
+    TPrintingController.Create]);
 end;
 
 end.

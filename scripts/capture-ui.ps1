@@ -227,6 +227,15 @@ try {
             }
         }
         if ($Pages -contains 'orders') { Click-Panel 'Pedidos'; Capture "orders-options-$tag.png" }
+        if ($Pages -contains 'printing') {
+            Click-Panel 'Impressão'
+            $frame = Find-Control 'TPrintingFrame' $true
+            for ($tab = 0; $tab -lt 3; $tab++) {
+                Select-Tab $frame $tab
+                Select-GridRow $frame $tab 0
+                Capture "printing-$tab-$tag.png"
+            }
+        }
         if ($Pages -contains 'dashboard') { Click-Panel 'Dashboard'; Capture "dashboard-$tag.png" }
     }
 } finally {

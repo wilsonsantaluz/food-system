@@ -150,10 +150,18 @@ type
     procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
   end;
 
+  // Fase 6: fila de impressão da produção. O envio chama OrderSent na mesma transação, com os
+  // itens principais que acabaram de ir para a produção (Application.Services.Printing).
+  IOrderPrintQueue = interface
+    ['{7D2E4B91-5A03-4C8F-A6E1-0B9C3D7F2E58}']
+    procedure OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string);
+  end;
+
   TOrderService = class
   private
     FWork: IUnitOfWork;
     FRepository: IOrderRepository;
+    FPrintQueue: IOrderPrintQueue;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
     FSecurity: TSecurityService;
@@ -171,7 +179,8 @@ type
     procedure AddStage(var AOrder: TOrder; const AStage: TOrderStage; const AUserId: string);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const APrintQueue: IOrderPrintQueue = nil);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
       const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
@@ -242,11 +251,13 @@ begin
 end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+  const APrintQueue: IOrderPrintQueue);
 begin
   inherited Create;
   FWork := AWork;
   FRepository := ARepository;
+  FPrintQueue := APrintQueue;
   FRecords := ARecords;
   FAuthorizer := AAuthorizer;
   FSecurity := ASecurity;
@@ -809,14 +820,23 @@ function TOrderService.Send(const AToken, AEstablishmentId, AId, ARequestId, AOr
 var
   Context: TAccessContext;
   Order: TOrder;
+  Item: TOrderItem;
+  Pending: TArray<string>;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
   try
     Order := LockOrder(Context, AId);
     if Order.Status <> osOpen then
       raise EOrderConflict.Create('order_not_open');
+    Pending := nil;
+    for Item in Order.Items do
+      if (Item.Kind = 'product') and (Item.Status = isPending) then
+        Pending := Pending + [Item.Id];
     if FRepository.MarkSent(Order.Id, UtcNowText) = 0 then
       raise EOrderConflict.Create('nothing_to_send');
+    // Fase 6: comanda de produção por setor (só com setor ativo na filial).
+    if (FPrintQueue <> nil) and (Length(Pending) > 0) then
+      FPrintQueue.OrderSent(Order, Pending, Context.Identity.UserId);
     Result := Finish(Context, Order, 'orders.send');
   except
     on E: Exception do

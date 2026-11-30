@@ -34,6 +34,7 @@ type
     [Test] procedure DashboardShowsUnavailableUntilDemo;
     [Test] procedure ScreensAreDesignedInDfm;
     [Test] procedure MoneyIsParsedAsIntegerCents;
+    [Test] procedure EscPosEncodesPortugueseAndCuts;
     [Test] procedure LocalTimesAreSentAsUtc;
     [Test] procedure ApiErrorsBecomeFriendlyMessages;
     [Test] procedure ApiClientSendsBearerAndIfMatch;
@@ -56,7 +57,7 @@ uses
   System.JSON, System.DateUtils, Vcl.ComCtrls,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
-  RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -216,7 +217,7 @@ begin
     Assert.IsTrue(Assigned(Form.PanelTheme.OnClick));
     Assert.IsTrue(Assigned(Form.ComboBoxCompany.OnChange));
     Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
-    Assert.AreEqual(60, IconsModule.ImageCollectionLight.Count);
+    Assert.AreEqual(61, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
     Assert.AreEqual(4, Form.Organization.CardPanelMain.CardCount); // grupos, empresas, filiais, fiscal
@@ -229,10 +230,31 @@ begin
     Assert.IsTrue(Assigned(Form.Floor.ButtonRoomSave.OnClick));
     Assert.IsTrue(Assigned(Form.Floor.ButtonHeaderNew.OnClick));
     Assert.AreEqual(2, Form.Users.CardPanelMain.CardCount);
+    // Fase 6: fila, setores e categorias; F5 imprime o trabalho selecionado.
+    Assert.AreEqual(3, Form.Printing.CardPanelMain.CardCount);
+    Assert.IsTrue(Form.Printing.GridSector.SearchBox = Form.Printing.SearchSector);
+    Assert.IsTrue(Assigned(Form.Printing.ButtonPrint.OnClick));
+    Assert.IsTrue(Assigned(Form.Printing.TimerQueue.OnTimer));
+    Assert.IsFalse(Form.Printing.TimerQueue.Enabled and not Form.Printing.CheckAutoPrint.Checked);
     Assert.AreEqual(0, Form.Catalog.ButtonProductSave.Tag);
     Assert.AreEqual(3, Form.StatusBarMain.Panels.Count);
     Assert.Contains(Form.StatusBarMain.Panels[2].Text, AppVersion);
   finally Form.Free; end;
+end;
+
+procedure TDesktopTests.EscPosEncodesPortugueseAndCuts;
+var Data: TBytes;
+begin
+  // ESC @, ESC t 2 (página 850), texto com acento em CP850 (ç = $87, ã = $C6), LF e corte GS V 66 0.
+  Data := TEscPos.Encode('Açaí'#13#10'Pão');
+  Assert.AreEqual(Integer($1B), Integer(Data[0])); Assert.AreEqual(Integer($40), Integer(Data[1]));
+  Assert.AreEqual(Integer($74), Integer(Data[3])); Assert.AreEqual(2, Integer(Data[4]));
+  Assert.AreEqual(Integer($87), Integer(Data[6]));
+  Assert.AreEqual(10, Integer(Data[9]));
+  Assert.AreEqual(Integer($C6), Integer(Data[11]));
+  Assert.AreEqual(Integer($1D), Integer(Data[Length(Data) - 4]));
+  Assert.AreEqual(0, Integer(Data[Length(Data) - 1]));
+  Assert.AreEqual(Length(Data) - 4, Length(TEscPos.Encode('Açaí'#13#10'Pão', False)));
 end;
 
 procedure TDesktopTests.MoneyIsParsedAsIntegerCents;

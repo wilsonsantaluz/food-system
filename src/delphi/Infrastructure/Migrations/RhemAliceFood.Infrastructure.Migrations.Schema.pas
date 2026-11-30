@@ -362,6 +362,69 @@ begin
   ];
 end;
 
+function Migration014: TArray<string>;
+begin
+  Result := [
+    // Fase 6: setores de produção da filial (cozinha, bar...). Impressora opcional (PR-03):
+    // nome da impressora do Windows ou IP e porta (ESC/POS em rede). Sem nenhuma, o Desktop
+    // mostra a prévia. paper_columns: caracteres por linha da bobina (32 = 58 mm, 48 = 80 mm).
+    'CREATE TABLE production_sectors (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, ' +
+      'name VARCHAR(60) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 60), ' +
+      'printer_name VARCHAR(120), printer_host VARCHAR(120), ' +
+      'printer_port INTEGER DEFAULT 0 NOT NULL CHECK (printer_port BETWEEN 0 AND 65535), ' +
+      'paper_columns INTEGER DEFAULT 48 NOT NULL CHECK (paper_columns BETWEEN 32 AND 64), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('production_sectors'),
+    'CREATE UNIQUE INDEX ux_production_sectors_name ON production_sectors COMPUTED BY ' +
+      '(establishment_id || ''|'' || LOWER(name))',
+    // PR-02: destino da produção por categoria, em cada filial (a categoria é da empresa).
+    'CREATE TABLE sector_categories (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, category_id VARCHAR(36) NOT NULL, ' +
+      'production_sector_id VARCHAR(36) NOT NULL REFERENCES production_sectors(id), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (category_id, company_id) REFERENCES categories(id, company_id))',
+    StampTrigger('sector_categories'),
+    'CREATE UNIQUE INDEX ux_sector_categories_category ON sector_categories COMPUTED BY ' +
+      '(IIF(active = 1, establishment_id || ''|'' || category_id, NULL))',
+    // Fila de impressão: o servidor monta o texto; o Desktop imprime e informa o resultado.
+    'CREATE SEQUENCE seq_print_jobs',
+    'CREATE TABLE print_jobs (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'company_id VARCHAR(36) NOT NULL, establishment_id VARCHAR(36) NOT NULL, ' +
+      'order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'kind VARCHAR(12) NOT NULL CHECK (kind IN (''production'',''bill'',''receipt'')), ' +
+      'origin VARCHAR(6) NOT NULL CHECK (origin IN (''auto'',''manual'')), ' +
+      'status VARCHAR(8) DEFAULT ''pending'' NOT NULL CHECK (status IN (''pending'',''printed'',''failed'')), ' +
+      'reprint SMALLINT DEFAULT 0 NOT NULL CHECK (reprint IN (0,1)), ' +
+      'reprint_of VARCHAR(36) REFERENCES print_jobs(id), ' +
+      'production_sector_id VARCHAR(36) REFERENCES production_sectors(id), ' +
+      'sector_name VARCHAR(60), paper_columns INTEGER DEFAULT 48 NOT NULL, ' +
+      'content BLOB SUB_TYPE TEXT CHARACTER SET UTF8 NOT NULL, ' +
+      'attempts INTEGER DEFAULT 0 NOT NULL, last_error VARCHAR(250), ' +
+      'created_by VARCHAR(36) NOT NULL REFERENCES users(id), created_at VARCHAR(24) NOT NULL, ' +
+      'printed_by VARCHAR(36) REFERENCES users(id), printed_at VARCHAR(24), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('print_jobs', False, True),
+    'CREATE INDEX ix_print_jobs_queue ON print_jobs (establishment_id, status, rowid)',
+    'CREATE INDEX ix_print_jobs_order ON print_jobs (order_id, rowid)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''production_sectors.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''production_sectors.write'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''print_jobs.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''print_jobs.write'', ''establishment'')',
+    GrantToInstallationRole(['production_sectors.read', 'production_sectors.write', 'print_jobs.read',
+      'print_jobs.write'])];
+end;
+
+function Migration015: TArray<string>;
+begin
+  Result := [
+    // Correção: a 001 convertia o instante UTC para TIMESTAMP sem fuso, o que o Firebird devolve
+    // na hora local da sessão; o created_at dos gatilhos saía com a hora local e o sufixo Z.
+    // O texto do TIMESTAMP WITH TIME ZONE já em UTC ('AAAA-MM-DD hh:mm:ss.ssss UTC') não converte.
+    'ALTER FUNCTION utc_now RETURNS VARCHAR(24) AS BEGIN RETURN REPLACE(SUBSTRING(CAST(' +
+      'CURRENT_TIMESTAMP AT TIME ZONE ''UTC'' AS VARCHAR(50)) FROM 1 FOR 23), '' '', ''T'') || ''Z''; END'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -730,7 +793,9 @@ begin
   ]), TMigration.New(10, '010_payment_methods', Migration010),
     TMigration.New(11, '011_customers', Migration011),
     TMigration.New(12, '012_delivery_and_pickup', Migration012),
-    TMigration.New(13, '013_order_options', Migration013)];
+    TMigration.New(13, '013_order_options', Migration013),
+    TMigration.New(14, '014_printing', Migration014),
+    TMigration.New(15, '015_utc_now_fix', Migration015)];
 end;
 
 end.

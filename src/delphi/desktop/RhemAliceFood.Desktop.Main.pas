@@ -16,7 +16,8 @@ uses
   Vcl.VirtualImageList, Vcl.Buttons, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.SessionClient,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Dashboard,
   RhemAliceFood.Desktop.Organization, RhemAliceFood.Desktop.Users, RhemAliceFood.Desktop.Catalog,
-  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor, RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders;
+  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor, RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders,
+  RhemAliceFood.Desktop.Printing;
 
 type
   // Consulta GET /health fora da thread principal. Não toca em controles VCL.
@@ -46,6 +47,9 @@ type
     VirtualImageNavFloor: TVirtualImage;
     LabelNavFloor: TLabel;
     NavCash: TPanel;
+    NavPrinting: TPanel;
+    VirtualImageNavPrinting: TVirtualImage;
+    LabelNavPrinting: TLabel;
     VirtualImageNavOrders: TVirtualImage;
     LabelNavOrders: TLabel;
     NavOrders: TPanel;
@@ -103,6 +107,7 @@ type
     UsersFrame: TUsersFrame;
     CashFrame: TCashFrame;
     OrdersFrame: TOrdersFrame;
+    PrintingFrame: TPrintingFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
     procedure FormCreate(Sender: TObject);
@@ -126,8 +131,8 @@ type
     FIdentityClient: IIdentityClient;
     FSession: TDesktopSession;
     FSessionRunner, FDashboardRunner: TApiRunner;
-    FPages: array[0..7] of TFrame;
-    FNavItems: array[0..7] of TPanel;
+    FPages: array[0..8] of TFrame;
+    FNavItems: array[0..8] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FExpandedWidth: Integer;
@@ -163,6 +168,7 @@ type
     property Floor: TFloorFrame read FloorFrame;
     property Cash: TCashFrame read CashFrame;
     property Orders: TOrdersFrame read OrdersFrame;
+    property Printing: TPrintingFrame read PrintingFrame;
   end;
 
 var
@@ -177,11 +183,12 @@ uses
   RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login;
 
 const
-  PageTitles: array[0..7] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos');
+  // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
+  PageTitles: array[0..8] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..7] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema',
-    'Principal', 'Principal');
+  PageGroups: array[0..8] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema',
+    'Principal', 'Principal', 'Gestão');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -217,6 +224,7 @@ begin
   FPages[5] := UsersFrame; FNavItems[5] := NavUsers;
   FPages[6] := CashFrame; FNavItems[6] := NavCash;
   FPages[7] := OrdersFrame; FNavItems[7] := NavOrders;
+  FPages[8] := PrintingFrame; FNavItems[8] := NavPrinting;
   DashboardFrame.OnShortcut := Shortcut;
   StatusBarMain.Panels[2].Text := 'RhemAlice-Food v' + AppVersion;
   SetApiStatus('API não verificada');
@@ -238,6 +246,7 @@ begin
   FreeAndNil(FDashboardRunner);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
+  FreeAndNil(PrintingFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -399,7 +408,7 @@ begin
   LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
   LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
   // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
-  for Item in [NavDashboard, NavFloor, NavOrders, NavCash, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
+  for Item in [NavDashboard, NavFloor, NavOrders, NavCash, NavPrinting, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
     for I := 0 to Item.ControlCount - 1 do
       if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
   if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';
@@ -409,7 +418,11 @@ end;
 
 procedure TMainForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  // Teclado: Ctrl+1..6 abre as telas; Ctrl+B recolhe/expande o menu.
+  // Teclado: Ctrl+1..6 abre as telas; Ctrl+B recolhe/expande o menu; F5 na Impressão imprime.
+  if (Key = VK_F5) and (Shift = []) and PrintingFrame.Visible then
+  begin
+    PrintingFrame.PrintSelected; Key := 0; Exit;
+  end;
   if not (ssCtrl in Shift) then Exit;
   if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavItems[Key - Ord('1')].Visible then
   begin
@@ -432,6 +445,7 @@ begin
   NavFloor.Visible := Has('floor.read');
   NavCash.Visible := Has('cash.operate');
   NavOrders.Visible := Has('orders.read');
+  NavPrinting.Visible := Has('print_jobs.read') or Has('production_sectors.read');
   NavCatalog.Visible := Has('catalog.read');
   NavMenus.Visible := Has('menus.read') or Has('prices.read');
   NavOrganization.Visible := Has('companies.read') or Has('groups.read') or Has('establishments.read');
