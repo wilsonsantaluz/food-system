@@ -147,6 +147,13 @@ begin
     Assert.IsTrue(Assigned(Form.Cash.ButtonOpen.OnClick) and Assigned(Form.Cash.ButtonClose.OnClick) and
       Assigned(Form.Cash.ButtonMovement.OnClick));
     Assert.IsTrue(Form.Cash.OpenCard.Visible); Assert.IsFalse(Form.Cash.SessionBody.Visible);
+    // Pedidos (página 7): abas de pedidos e ações ligadas no .dfm; sem pedido, o corpo some.
+    Form.ShowPage(7); Assert.IsTrue(Form.Orders.Visible);
+    Assert.AreEqual('Principal  /  Pedidos', Form.LabelPageTitle.Caption);
+    Assert.IsTrue(Assigned(Form.Orders.TabsOrders.OnChange) and Assigned(Form.Orders.ButtonPay.OnClick) and
+      Assigned(Form.Orders.ButtonCreate.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
+    Assert.IsFalse(Form.Orders.OrderBody.Visible); Assert.IsFalse(Form.Orders.NewCard.Visible);
+    Assert.AreEqual(4, Form.Orders.ComboChannel.Items.Count);
     Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);

@@ -243,6 +243,66 @@ object MainForm: TMainForm
         OnMouseEnter = NavigationItemEnter
       end
     end
+    object NavOrders: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 2
+      Margins.Right = 10
+      Margins.Bottom = 2
+      Tag = 7
+      Left = 10
+      Top = 193
+      Width = 212
+      Height = 40
+      Cursor = crHandPoint
+      Hint = 'Pedidos'
+      Align = alTop
+      Caption = 'Pedidos'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 3
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavOrders: TVirtualImage
+        Left = 12
+        Top = 10
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'orders'
+        Tag = 7
+        Hint = 'Pedidos'
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavOrders: TLabel
+        Left = 44
+        Top = 11
+        Width = 160
+        Height = 19
+        Caption = 'Pedidos'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Tag = 7
+        Cursor = crHandPoint
+        Font.Color = $00E1D5CB
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
     object NavCash: TPanel
       AlignWithMargins = True
       Margins.Left = 10
@@ -1095,6 +1155,15 @@ object MainForm: TMainForm
         Height = 673
         Align = alClient
         TabOrder = 6
+        Visible = False
+      end
+      inline OrdersFrame: TOrdersFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 7
         Visible = False
       end
     end

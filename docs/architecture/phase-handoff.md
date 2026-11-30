@@ -22,8 +22,8 @@ faça commit.
 | 3 Clientes (inclui fechar o fiado) | feito | commit "Clientes e fiado (Fase 3)" |
 | 4 Delivery e retirada | feito | commit "Delivery e retirada (Fase 4)" |
 | Telas antes da Fase 5 (pedido do responsável, 2026-11-30): Desktop Caixa | feito, falta conferir o visual | commit "Tela de Caixa" |
-| Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | **próxima** | |
-| 5 Complementos e perguntas | pendente | |
+| Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | feito, falta conferir o visual e o uso real | commit "Tela de Pedidos" |
+| 5 Complementos e perguntas | **próxima** | |
 | 6 Impressão por setor | pendente | |
 | 7 Rachar conta e senha | pendente | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
@@ -327,9 +327,21 @@ empresa.
   `TStringGrid` (uma linha por forma ativa que não é fiado; em branco conta zero) e, depois de
   fechar, mostra esperado, contado e diferença por forma. `TApiClient.PostAction` faz POST de
   ação com If-Match e resposta 200. Ctrl+1..6 não cobre a página 6.
-- **Pedidos em abas** (próxima): seguir o mesmo padrão (frame inline em `Main.dfm`, página nova,
-  `IDesktopPage`, `TApiRunner`). API pronta: `/orders` (abrir, itens, enviar, fechar, pagar,
-  `details`, `stage`), `/delivery-zones`, `/customers`, `/customer-addresses`.
+- **Pedidos** (`Desktop/RhemAliceFood.Desktop.Orders.pas/.dfm`, página 7, visível com
+  `orders.read`): um `TTabControl` com uma aba por pedido em andamento (abertos, em fechamento e
+  retirada/entrega pagas que não terminaram). Novo pedido (tipo, mesa, cliente buscado por
+  nome/telefone, endereço, região, observação, "finalizar ao pagar"); lançar itens do cardápio
+  do canal (`menu-view`), cancelar item (motivo se enviado), enviar, mudar etapa, fechar com
+  desconto e taxa de serviço, reabrir, receber (fiado usa o cliente do pedido) e cancelar. O
+  `.dfm` foi gerado por script (`scratchpad`), mas é texto normal e abre no designer.
+  Não tem: edição de `details` depois de aberto, entregador, transferência de mesa, pessoas.
+
+## Dados de demonstração
+
+`build\delphi\RhemAliceFood.AdminTool.exe sample` (confirmar digitando `CARREGAR EXEMPLO`)
+carrega o restaurante fictício "Sabor da Casa" (empresa, 2 filiais, catálogo, cardápios, preços,
+mesas) pela migração `Infrastructure.Migrations.SampleData`, com histórico próprio. Use depois de
+recriar o banco. Não cria usuários: o primeiro acesso pede o administrador.
 
 ## Pendências conhecidas (fora das fases)
 

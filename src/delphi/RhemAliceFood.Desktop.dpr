@@ -24,6 +24,7 @@ uses
   RhemAliceFood.Desktop.Menus in 'desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
   RhemAliceFood.Desktop.Floor in 'desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},
   RhemAliceFood.Desktop.Cash in 'desktop\RhemAliceFood.Desktop.Cash.pas' {CashFrame: TFrame},
+  RhemAliceFood.Desktop.Orders in 'desktop\RhemAliceFood.Desktop.Orders.pas' {OrdersFrame: TFrame},
   RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
 
 {$R 'RhemAliceFood.Desktop.res'}
