@@ -50,6 +50,11 @@ uses
   RhemAliceFood.Api.Controllers.Access,
   RhemAliceFood.Api.Controllers.Records,
   RhemAliceFood.Api.Controllers.Sessions,
+  RhemAliceFood.Api.Controllers.Fiscal,
+  RhemAliceFood.Application.Services.FiscalSettings,
+  RhemAliceFood.Infrastructure.Repositories.FiscalSettings,
+  RhemAliceFood.Infrastructure.Security.Dpapi,
+  RhemAliceFood.Infrastructure.Fiscal.Certificate,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -91,6 +96,52 @@ type
       const AIdleSeconds: Integer);
     function CreateRecordService: TRecordService;
   end;
+
+  // Parâmetros fiscais (SQL próprio: segredos cifrados em BLOB).
+  TFiscalServiceFactory = class(TInterfacedObject, IFiscalServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+    FVault: ISecretVault;
+    FInspector: ICertificateInspector;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer);
+    function CreateFiscalSettingsService: TFiscalSettingsService;
+  end;
+
+{ TFiscalServiceFactory }
+
+constructor TFiscalServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+  const AIdleSeconds: Integer);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+  FVault := TDpapiVault.Create;
+  FInspector := TWindowsCertificateInspector.Create;
+end;
+
+function TFiscalServiceFactory.CreateFiscalSettingsService: TFiscalSettingsService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TFiscalSettingsService.Create(Work, TFiscalSettingsRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+      Security, FVault, FInspector);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
 
 { TOrganizationServiceFactory }
 
@@ -200,6 +251,7 @@ var
   Organization: IOrganizationServiceFactory;
   Access: IAccessServiceFactory;
   Records: IRecordServiceFactory;
+  Fiscal: IFiscalServiceFactory;
   Policy: TApiPolicy;
   Pipeline: TApiPipeline;
 begin
@@ -210,6 +262,7 @@ begin
     Identity.Policy.IdleSeconds);
   Access := TAccessServiceFactory.Create(Config, Security, Identity.Clock, Identity.Policy.IdleSeconds);
   Records := TRecordServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Fiscal := TFiscalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
 
   Policy.Port := ASettings.Port;
   Policy.AllowedHosts := ASettings.AllowedHosts;
@@ -240,6 +293,11 @@ begin
         begin
           Result := Records.CreateRecordService;
         end);
+      ARequest.Services.AddFactory(TFiscalSettingsService,
+        function: TObject
+        begin
+          Result := Fiscal.CreateFiscalSettingsService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
@@ -248,7 +306,8 @@ begin
     TCompaniesController.Create,
     TEstablishmentsController.Create,
     TAccessController.Create,
-    TRecordsController.Create]);
+    TRecordsController.Create,
+    TFiscalController.Create]);
 end;
 
 end.

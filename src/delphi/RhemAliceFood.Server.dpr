@@ -1,4 +1,4 @@
-﻿program RhemAliceFood.Server;
+program RhemAliceFood.Server;
 
 // Equivalente ao Program.cs: escolhe o modo de execução e delega ao host compartilhado.
 //   RhemAliceFood.Server.exe             modo console (desenvolvimento/debug; Enter encerra)
@@ -23,6 +23,7 @@ uses
   RhemAliceFood.Domain.Interfaces.EstablishmentRepository in 'Domain\Interfaces\RhemAliceFood.Domain.Interfaces.EstablishmentRepository.pas',
   RhemAliceFood.Domain.Rules.Resources in 'Domain\Rules\RhemAliceFood.Domain.Rules.Resources.pas',
   RhemAliceFood.Domain.Rules.Images in 'Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas',
+  RhemAliceFood.Domain.Entities.FiscalSettings in 'Domain\Entities\RhemAliceFood.Domain.Entities.FiscalSettings.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',
@@ -32,6 +33,7 @@ uses
   RhemAliceFood.Application.Services.Organization in 'Application\Services\RhemAliceFood.Application.Services.Organization.pas',
   RhemAliceFood.Application.Services.Access in 'Application\Services\RhemAliceFood.Application.Services.Access.pas',
   RhemAliceFood.Application.Services.Records in 'Application\Services\RhemAliceFood.Application.Services.Records.pas',
+  RhemAliceFood.Application.Services.FiscalSettings in 'Application\Services\RhemAliceFood.Application.Services.FiscalSettings.pas',
   RhemAliceFood.Infrastructure.Context.Database in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas',
   RhemAliceFood.Infrastructure.Context.AppDbContext in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.AppDbContext.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
@@ -46,6 +48,9 @@ uses
   RhemAliceFood.Infrastructure.Repositories.Records in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Records.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
   RhemAliceFood.Infrastructure.Security.OrganizationAccess in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.OrganizationAccess.pas',
+  RhemAliceFood.Infrastructure.Repositories.FiscalSettings in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.FiscalSettings.pas',
+  RhemAliceFood.Infrastructure.Security.Dpapi in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Dpapi.pas',
+  RhemAliceFood.Infrastructure.Fiscal.Certificate in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Certificate.pas',
   RhemAliceFood.Infrastructure.Logging.FileLog in 'Infrastructure\Logging\RhemAliceFood.Infrastructure.Logging.FileLog.pas',
   RhemAliceFood.Api.Common in 'Api\RhemAliceFood.Api.Common.pas',
   RhemAliceFood.Api.RequestContext in 'Api\RhemAliceFood.Api.RequestContext.pas',
@@ -57,6 +62,7 @@ uses
   RhemAliceFood.Api.Controllers.Establishments in 'Api\Controllers\RhemAliceFood.Api.Controllers.Establishments.pas',
   RhemAliceFood.Api.Controllers.Access in 'Api\Controllers\RhemAliceFood.Api.Controllers.Access.pas',
   RhemAliceFood.Api.Controllers.Records in 'Api\Controllers\RhemAliceFood.Api.Controllers.Records.pas',
+  RhemAliceFood.Api.Controllers.Fiscal in 'Api\Controllers\RhemAliceFood.Api.Controllers.Fiscal.pas',
   RhemAliceFood.Api.Controllers.Sessions in 'Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas',
   RhemAliceFood.Api.Server in 'Api\RhemAliceFood.Api.Server.pas',
   RhemAliceFood.Bootstrap.Settings in 'Bootstrap\RhemAliceFood.Bootstrap.Settings.pas',

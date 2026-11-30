@@ -10,6 +10,7 @@ uses
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
   RhemAliceFood.Infrastructure.Migrations.SampleData in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SampleData.pas',
+  RhemAliceFood.Infrastructure.Migrations.ConsumerImport in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.ConsumerImport.pas',
   RhemAliceFood.Infrastructure.Migrations.SqliteImport in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SqliteImport.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
   RhemAliceFood.Infrastructure.Repositories.Identity in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Identity.pas',
@@ -39,16 +40,36 @@ var
   Service: TSecurityService;
   Command, Expected, Confirmation, Login, DisplayName, Password, Repeated, RequestId, Source: string;
   Imported: TImportSummary;
+  Consumer: TConsumerImportSummary;
 begin
   try
     if (ParamCount < 1) or (ParamCount > 2) or not ((ParamStr(1) = 'bootstrap') or (ParamStr(1) = 'recover') or
-      (ParamStr(1) = 'sample') or (ParamStr(1) = 'import-sqlite')) or
-      ((ParamCount = 2) and (ParamStr(1) <> 'import-sqlite')) then
-      raise ESecurityValidation.Create('Uso: RhemAliceFood.AdminTool.exe bootstrap|recover|sample|import-sqlite [arquivo]. ' +
+      (ParamStr(1) = 'sample') or (ParamStr(1) = 'import-sqlite') or (ParamStr(1) = 'import-consumer')) or
+      ((ParamCount = 2) and (ParamStr(1) <> 'import-sqlite') and (ParamStr(1) <> 'import-consumer')) then
+      raise ESecurityValidation.Create('Uso: RhemAliceFood.AdminTool.exe bootstrap|recover|sample|import-sqlite [arquivo]|import-consumer <CONSUMER.FDB>. ' +
         'Senhas somente pela entrada padrao.');
     Command := ParamStr(1);
     Config := TDatabaseConfig.FromEnvironment;
     WriteLn('Banco local: ' + Config.DatabasePath);
+    if Command = 'import-consumer' then
+    begin
+      // Cardápio do Consumer para a empresa de exemplo (decisão C1): SUBSTITUI o catálogo dela.
+      if ParamCount <> 2 then raise ESecurityValidation.Create('consumer_file_required');
+      WriteLn('Importa o cardapio de ' + ParamStr(2) + ' (copia lida; o arquivo nao e alterado)');
+      WriteLn('e SUBSTITUI todo o catalogo da empresa ' + SampleCompanyId + '.');
+      WriteLn('Para confirmar, digite exatamente: IMPORTAR CONSUMER');
+      ReadLn(Confirmation);
+      if Confirmation <> 'IMPORTAR CONSUMER' then raise ESecurityValidation.Create('confirmation_required');
+      Database := TDbUnitOfWork.Create(Config);
+      try TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
+      finally Database.Free; end;
+      Consumer := TConsumerImporter.Import(ParamStr(2), SampleCompanyId, Config);
+      WriteLn(Format('Importacao concluida: %d categorias, %d unidades, %d produtos (%d com dados fiscais), ' +
+        '%d precos, %d cardapios; %d itens sem equivalente ignorados; %d imagens antigas removidas.',
+        [Consumer.Categories, Consumer.Units, Consumer.Products, Consumer.FiscalRecords, Consumer.Prices,
+         Consumer.Menus, Consumer.Skipped, Consumer.RemovedImages]));
+      Exit;
+    end;
     if Command = 'import-sqlite' then
     begin
       // Migração única do banco SQLite anterior para o Firebird (ADR-0016). O SQLite não é alterado.

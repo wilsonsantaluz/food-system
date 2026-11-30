@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Middlewares;
+﻿unit RhemAliceFood.Api.Middlewares;
 
 // Pipeline HTTP sobre o Horse (equivalente ao app.Use... do ASP.NET Core). Ordem:
 //   1. Context   — contexto da requisição (Request ID, IP) e cabeçalhos comuns;
@@ -59,7 +59,8 @@ uses
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
-  RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Controllers.Organization;
+  RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Controllers.Organization,
+  RhemAliceFood.Api.Controllers.Fiscal, RhemAliceFood.Application.Services.FiscalSettings;
 
 constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);
 begin
@@ -181,6 +182,7 @@ begin
   else if E is ERecordConflict then Fail(412, 'version_conflict')
   else if E is EApiBadRequest then Fail(400, E.Message)
   else if E is EApiPreconditionRequired then Fail(428, E.Message)
+  else if E is EFiscalPreconditionRequired then Fail(428, E.Message)
   else if E is EApiUnsupportedMedia then Fail(415, E.Message)
   else if E is EApiMethodNotAllowed then Fail(405, E.Message)
   else if E is EApiPayloadTooLarge then Fail(413, E.Message)
@@ -232,6 +234,8 @@ begin
   Path := Req.RawWebRequest.PathInfo;
   if Path.StartsWith('/v1/companies/') and Path.EndsWith('/images') then
     Limit := MaxImageUploadBytes;
+  if Path.StartsWith('/v1/establishments/') and Path.EndsWith('/fiscal-settings/certificate') then
+    Limit := MaxCertificateUploadBytes;
   LengthText := Header(Req, 'Content-Length');
   if (LengthText <> '') and (not TryStrToInt64(LengthText, Size) or (Size < 0)) then
     raise EApiBadRequest.Create('invalid_body');

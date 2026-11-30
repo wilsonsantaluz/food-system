@@ -254,6 +254,36 @@ begin
       'FOREIGN KEY (room_id, establishment_id) REFERENCES rooms(id, establishment_id))',
     StampTrigger('dining_tables'),
     'CREATE UNIQUE INDEX ux_tables_identification ON dining_tables COMPUTED BY (room_id || ''|'' || LOWER(identification))'
+  ]), TMigration.New(7, '007_fiscal_settings_and_product_fiscal', [
+    // Parâmetros fiscais da filial (emitente da NFC-e). Segredos (CSC, certificado A1 e senha)
+    // ficam cifrados (DPAPI da máquina) em BLOB; a API nunca os devolve.
+    'CREATE TABLE establishment_fiscal (establishment_id VARCHAR(36) NOT NULL PRIMARY KEY, ' +
+      'company_id VARCHAR(36) NOT NULL, legal_name VARCHAR(160), trade_name VARCHAR(160), ' +
+      'state_registration VARCHAR(14), municipal_registration VARCHAR(20), ' +
+      'tax_regime SMALLINT CHECK (tax_regime IS NULL OR tax_regime BETWEEN 1 AND 4), ' +
+      'zip_code VARCHAR(8), street VARCHAR(120), street_number VARCHAR(20), complement VARCHAR(60), ' +
+      'district VARCHAR(60), city VARCHAR(60), city_code VARCHAR(7), state VARCHAR(2), phone VARCHAR(20), ' +
+      'environment SMALLINT DEFAULT 2 NOT NULL CHECK (environment IN (1,2)), ' +
+      'nfce_enabled SMALLINT DEFAULT 0 NOT NULL CHECK (nfce_enabled IN (0,1)), ' +
+      'nfce_series INTEGER DEFAULT 1 NOT NULL CHECK (nfce_series BETWEEN 0 AND 999), ' +
+      'nfce_next_number INTEGER DEFAULT 1 NOT NULL CHECK (nfce_next_number BETWEEN 1 AND 999999999), ' +
+      'csc_id VARCHAR(6), csc_token BLOB SUB_TYPE BINARY, certificate BLOB SUB_TYPE BINARY, ' +
+      'certificate_password BLOB SUB_TYPE BINARY, certificate_subject VARCHAR(255), ' +
+      'certificate_document VARCHAR(14), certificate_expires_at VARCHAR(24), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('establishment_fiscal'),
+    // Dados fiscais por produto (motor declarativo, rota product-fiscal).
+    'CREATE TABLE product_fiscal (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, product_id VARCHAR(36) NOT NULL, ' +
+      'ncm VARCHAR(8) NOT NULL, cest VARCHAR(7), cfop VARCHAR(4) NOT NULL, origin VARCHAR(1) NOT NULL, ' +
+      'icms_cst VARCHAR(3) NOT NULL, pis_cst VARCHAR(2), cofins_cst VARCHAR(2), ibs_cbs_cst VARCHAR(3), ' +
+      'ibs_cbs_class VARCHAR(6), service_fee_exempt SMALLINT DEFAULT 0 NOT NULL CHECK (service_fee_exempt IN (0,1)), ' +
+      Common + ', FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_product_fiscal UNIQUE (company_id, product_id))',
+    StampTrigger('product_fiscal'),
+    'INSERT INTO permissions(code, scope_kind) VALUES (''fiscal.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''fiscal.write'', ''company'')',
+    GrantToInstallationRole(['fiscal.read', 'fiscal.write'])
   ])];
 end;
 

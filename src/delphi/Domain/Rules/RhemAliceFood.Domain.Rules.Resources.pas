@@ -15,7 +15,8 @@ type
   EResourceValidation = class(Exception);
 
   TResourceScope = (rsCompany, rsEstablishment);
-  TFieldKind = (fkText, fkCode, fkInteger, fkMoney, fkBoolean, fkReference, fkInstant, fkChoice);
+  // fkDigits: texto só com dígitos, comprimento entre MinValue e MaxValue (NCM, CFOP, CST...).
+  TFieldKind = (fkText, fkCode, fkInteger, fkMoney, fkBoolean, fkReference, fkInstant, fkChoice, fkDigits);
 
   TFieldRule = record
     Name: string;
@@ -169,7 +170,21 @@ begin
       F('room_id', fkReference, True, 0, 0, 0, 0, 'rooms', '', True),
       F('identification', fkCode, True, 20),
       F('capacity', fkInteger, False, 0, 1, 999),
-      F('position', fkInteger, False, 0, 0, 9999, 0)])];
+      F('position', fkInteger, False, 0, 0, 9999, 0)]),
+    // Dados fiscais do produto (um registro por produto; NFC-e, ADR-0016/plano fiscal).
+    // Recurso separado para que editar o produto não apague os dados fiscais.
+    R('product-fiscal', 'product_fiscal', 'catalog', 'dados fiscais do produto', rsCompany, '', 'product_id', [
+      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('ncm', fkDigits, True, 0, 8, 8),
+      F('cest', fkDigits, False, 0, 7, 7),
+      F('cfop', fkDigits, True, 0, 4, 4),
+      F('origin', fkChoice, True, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
+      F('icms_cst', fkDigits, True, 0, 2, 3),
+      F('pis_cst', fkDigits, False, 0, 2, 2),
+      F('cofins_cst', fkDigits, False, 0, 2, 2),
+      F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),
+      F('ibs_cbs_class', fkDigits, False, 0, 6, 6),
+      F('service_fee_exempt', fkBoolean, False, 0, 0, 0, 0)])];
 end;
 
 class function TResourceCatalog.Find(const AScope: TResourceScope; const ARoute: string;
@@ -272,6 +287,15 @@ begin
           if Field.Kind = fkCode then
             for C in Value.Text do
               if CharInSet(C, [' ', '/', '\']) then raise EResourceValidation.Create('invalid_field:' + Field.Name);
+        end;
+      fkDigits:
+        begin
+          if not Raw.IsString then raise EResourceValidation.Create('invalid_field:' + Field.Name);
+          Value.Text := Trim(Raw.Text);
+          if (Length(Value.Text) < Field.MinValue) or (Length(Value.Text) > Field.MaxValue) then
+            raise EResourceValidation.Create('invalid_field:' + Field.Name);
+          for C in Value.Text do
+            if not CharInSet(C, ['0'..'9']) then raise EResourceValidation.Create('invalid_field:' + Field.Name);
         end;
       fkInteger, fkMoney:
         begin

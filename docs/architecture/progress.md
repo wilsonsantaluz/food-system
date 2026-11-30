@@ -279,3 +279,23 @@ autenticação sem lock global e `last_used_at` a cada 60 s, Linux/Docker futuro
    `module-development-guide.md`, depois de aprovadas as regras de negócio (D9).
 2. Em paralelo, quando tocados: Product/Price/Menu do motor declarativo para entidades
    Trysil (ADR-0011), começando por Category (cadastro simples de referência).
+
+## Fiscal (etapa 2) e importação do Consumer (2026-11-30) — em andamento
+
+Feito (commit abaixo): migração 007 (`establishment_fiscal`, `product_fiscal`, permissões
+`fiscal.read/write`); recurso `product-fiscal` (tipo `fkDigits`); parâmetros fiscais da filial
+(`GET|PUT /v1/establishments/{id}/fiscal-settings`, `PUT .../certificate`) com CSC, PFX e senha
+cifrados por DPAPI e certificado validado pelo crypt32; `AdminTool import-consumer <FDB>`
+(substitui o catálogo da empresa de exemplo; lê só uma cópia do arquivo).
+Testes: build isolado OK; DUnitX core 65/65, desktop 38/38; `test-fiscal-api.py` 3/3; importação
+validada em banco descartável (136 produtos, 540 preços, 136 fiscais, repetível; menu-view OK).
+
+Próxima ação exata:
+1. Rodar as suítes Python com `RHEMALICE_FOOD_BUILD_DIR` (contracts, security, organization,
+   catalog, sample-data, server-infra, fiscal) e corrigir o que falhar.
+2. Fechar o Desktop, rodar `scripts\test-delphi.cmd` (build oficial em `build\delphi`).
+3. No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`
+   (confirmação `IMPORTAR CONSUMER`). O servidor antigo não abre o banco depois da migração 007:
+   usar o build novo.
+4. Registrar C1–C5 e meio a meio = média na proposta de comandas; Desktop/React para os
+   parâmetros fiscais; depois ACBr (etapa 1 do plano fiscal) e emissão NFC-e em homologação.
