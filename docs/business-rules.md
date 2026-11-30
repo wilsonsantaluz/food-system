@@ -1,4 +1,4 @@
-# Regras de negocio e pontos de validacao
+﻿# Regras de negocio e pontos de validacao
 
 ## Regras confirmadas
 
@@ -92,3 +92,27 @@ Essas aprovacoes foram implementadas nas fatias 3.2/3.3 (ver `phase-3-report.md`
   inativos sao recusados; vinculos existentes sao preservados.
 - Imagens: PNG/JPEG ate 512 KiB e 4096 px, ate 5 por produto.
 - Dados de exemplo (`AdminTool sample`) sao ficticios e nunca entram nas migracoes de producao.
+
+## Complementos e perguntas - Fase 5 (2026-11-30)
+
+Origem: `proposals/consumer-orders-study.md`, item 5, e
+`architecture/phase-handoff.md`, Fase 5; media dos sabores: resposta C4 registrada
+na proposta de pedidos. A fase adiciona perguntas por produto, limites de respostas
+e quantidade, escolhas pagas ou inclusas e subitens congelados no pedido.
+
+Detalhes tecnicos reversiveis desta implementacao:
+- A quantidade de cada escolha e por unidade do produto principal. Respostas sao
+  opcoes distintas; a soma das quantidades atende aos limites da pergunta.
+- O preco adicional e cadastrado na escolha, em centavos. Um produto referenciado
+  na escolha deve estar ativo. Escolha inclusa nao tem valor adicional.
+- No grupo `average`, os produtos escolhidos precisam de preco vigente no cardapio
+  do canal. A media e ponderada pelas quantidades escolhidas, arredondada para o
+  centavo mais proximo (meio centavo para cima), sem ponto flutuante. Substitui o
+  preco do principal; as linhas de sabores ficam inclusas. Um unico grupo de media
+  pode compor o item. Nao existe fallback para sabor sem preco.
+- Cancelar o principal cancela todos os subitens atomicamente. O subitem nao e
+  cancelado separadamente; o motivo e a permissao para item enviado continuam exigidos.
+- O subtotal soma principal e adicionais uma unica vez. A taxa respeita a isencao
+  do produto do adicional; escolhas de texto herdam a isencao do principal.
+- Inativar/editar a pergunta ou escolha nao altera pedidos ja lancados. Novas
+  escolhas usam apenas vinculos, grupos e opcoes ativos da mesma empresa.

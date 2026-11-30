@@ -10,7 +10,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.Graphics,
-  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
+  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud, RhemAliceFood.Desktop.Options,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.ImagePicker;
 
 type
@@ -103,6 +103,8 @@ type
     PagerUnit: TRhemPagination;
     GridUnit: TRhemDataGrid;
     // Disponibilidade
+    CardOptions: TCard;
+    OptionsEditor: TOptionsFrame;
     CardAvailability: TCard;
     AvailabilityBody: TRhemCard;
     AvailabilityEditor: TRhemCard;
@@ -271,6 +273,7 @@ begin
     end;
   FProducts.OnSaved := procedure begin LoadLookups; end;
   FProducts.OnRowsLoaded := procedure begin UpdateMetrics; LoadThumbnails; end;
+  FScreen.AddView(4, procedure begin OptionsEditor.RefreshClick(nil); end);
   FScreen.Add(0, FProducts, 'Novo produto', EditProductDescription);
 
   // Aba 1: categorias
@@ -399,12 +402,14 @@ end;
 procedure TCatalogFrame.AttachSession(ASession: TDesktopSession);
 begin
   FSession := ASession;
+  OptionsEditor.AttachSession(ASession);
   FCategories.Session := ASession; FUnits.Session := ASession;
   FProducts.Session := ASession; FAvailability.Session := ASession;
 end;
 
 procedure TCatalogFrame.SessionChanged;
 begin
+  OptionsEditor.SessionChanged;
   FThumbs.Clear; FNoImage.Clear;
   LoadLookups;
 end;

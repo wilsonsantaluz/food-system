@@ -142,7 +142,8 @@ object CatalogFrame: TCatalogFrame
           'catalog'
           'tag'
           'ruler'
-          'store')
+          'store'
+          'tag')
       CardPanel = CardPanelMain
       TabOrder = 2
       OnChange = TabsMainChange
@@ -1707,6 +1708,23 @@ object CatalogFrame: TCatalogFrame
                 end>
             end
           end
+        end
+      end
+      object CardOptions: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 488
+        Caption = 'Complementos'
+        CardIndex = 4
+        TabOrder = 4
+        inline OptionsEditor: TOptionsFrame
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 488
+          Align = alClient
+          TabOrder = 0
         end
       end
     end

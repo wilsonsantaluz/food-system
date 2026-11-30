@@ -1,4 +1,5 @@
 object OrdersFrame: TOrdersFrame
+  OnResize = GridOptionsResize
   Left = 0
   Top = 0
   Width = 1120
@@ -393,236 +394,247 @@ object OrdersFrame: TOrdersFrame
       Padding.Bottom = 0
       Variant = cvTransparent
       TabOrder = 3
-      object ActionsCard: TRhemCard
-        Left = 0
+      object ActionsScroll: TScrollBox
+        Left = 756
         Top = 0
         Width = 300
         Height = 500
         Align = alRight
-        AlignWithMargins = True
-        Margins.Left = 16
-        Margins.Top = 0
-        Margins.Right = 0
-        Margins.Bottom = 0
-        Padding.Left = 16
-        Padding.Top = 44
-        Padding.Right = 16
-        Padding.Bottom = 8
-        Title = 'Etapa, fechamento e pagamento'
+        BorderStyle = bsNone
+        ParentBackground = False
+        StyleElements = [seFont, seBorder]
         TabOrder = 1
-        object FieldStage: TRhemFormField
+        object ActionsCard: TRhemCard
           Left = 0
           Top = 0
-          Width = 268
-          Height = 56
+          Width = 300
+          Height = 1040
           Align = alTop
           AlignWithMargins = True
-          Margins.Left = 0
+          Margins.Left = 16
           Margins.Top = 0
           Margins.Right = 0
-          Margins.Bottom = 6
-          Caption = 'Etapa'
-          TabOrder = 0
-          object ComboStage: TComboBox
-            Left = 12
-            Top = 29
-            Width = 244
-            Height = 21
-            Anchors = [akLeft, akTop, akRight]
-            Style = csDropDownList
-            TabOrder = 0
-          end
-        end
-        object ButtonStage: TRhemButton
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 36
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 8
-          Margins.Bottom = 2
-          IconName = 'check'
-          Caption = 'Mudar etapa'
+          Margins.Bottom = 0
+          Padding.Left = 16
+          Padding.Top = 44
+          Padding.Right = 16
+          Padding.Bottom = 8
+          Title = 'Etapa, fechamento e pagamento'
           TabOrder = 1
-          OnClick = ButtonStageClick
-        end
-        object FieldDiscount: TRhemFormField
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 56
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 0
-          Margins.Bottom = 6
-          Caption = 'Desconto (R$)'
-          TabOrder = 2
-          object EditDiscount: TEdit
-            Left = 12
-            Top = 29
-            Width = 244
-            Height = 21
-            Anchors = [akLeft, akTop, akRight]
-            MaxLength = 15
+          object FieldStage: TRhemFormField
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 56
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 6
+            Caption = 'Etapa'
             TabOrder = 0
+            object ComboStage: TComboBox
+              Left = 12
+              Top = 29
+              Width = 244
+              Height = 21
+              Anchors = [akLeft, akTop, akRight]
+              Style = csDropDownList
+              TabOrder = 0
+            end
           end
-        end
-        object FieldDiscountReason: TRhemFormField
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 56
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 0
-          Margins.Bottom = 6
-          Caption = 'Motivo do desconto'
-          TabOrder = 3
-          object EditDiscountReason: TEdit
-            Left = 12
-            Top = 29
-            Width = 244
-            Height = 21
-            Anchors = [akLeft, akTop, akRight]
-            MaxLength = 140
-            TabOrder = 0
+          object ButtonStage: TRhemButton
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 36
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 8
+            Margins.Bottom = 2
+            IconName = 'check'
+            Caption = 'Mudar etapa'
+            TabOrder = 1
+            OnClick = ButtonStageClick
           end
-        end
-        object CheckServiceFee: TCheckBox
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 24
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 4
-          Margins.Right = 12
-          Margins.Bottom = 4
-          Caption = 'Cobrar taxa de servi'#231'o'
-          Checked = True
-          State = cbChecked
-          TabOrder = 4
-        end
-        object ButtonCloseOrder: TRhemButton
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 36
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 8
-          Margins.Bottom = 2
-          Kind = bkPrimary
-          IconName = 'check'
-          Caption = 'Fechar conta'
-          TabOrder = 5
-          OnClick = ButtonCloseOrderClick
-        end
-        object ButtonReopen: TRhemButton
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 36
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 4
-          Margins.Right = 8
-          Margins.Bottom = 2
-          IconName = 'refresh'
-          Caption = 'Reabrir'
-          TabOrder = 6
-          OnClick = ButtonReopenClick
-        end
-        object FieldMethod: TRhemFormField
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 56
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 0
-          Margins.Bottom = 6
-          Caption = 'Forma de pagamento'
-          TabOrder = 7
-          object ComboMethod: TComboBox
-            Left = 12
-            Top = 29
-            Width = 244
-            Height = 21
-            Anchors = [akLeft, akTop, akRight]
-            Style = csDropDownList
-            TabOrder = 0
+          object FieldDiscount: TRhemFormField
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 56
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 6
+            Caption = 'Desconto (R$)'
+            TabOrder = 2
+            object EditDiscount: TEdit
+              Left = 12
+              Top = 29
+              Width = 244
+              Height = 21
+              Anchors = [akLeft, akTop, akRight]
+              MaxLength = 15
+              TabOrder = 0
+            end
           end
-        end
-        object FieldPayAmount: TRhemFormField
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 56
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 0
-          Margins.Bottom = 6
-          Caption = 'Valor (R$)'
-          TabOrder = 8
-          object EditPayAmount: TEdit
-            Left = 12
-            Top = 29
-            Width = 244
-            Height = 21
-            Anchors = [akLeft, akTop, akRight]
-            MaxLength = 15
-            TabOrder = 0
+          object FieldDiscountReason: TRhemFormField
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 56
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 6
+            Caption = 'Motivo do desconto'
+            TabOrder = 3
+            object EditDiscountReason: TEdit
+              Left = 12
+              Top = 29
+              Width = 244
+              Height = 21
+              Anchors = [akLeft, akTop, akRight]
+              MaxLength = 140
+              TabOrder = 0
+            end
           end
-        end
-        object ButtonPay: TRhemButton
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 36
-          Align = alTop
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 0
-          Margins.Right = 8
-          Margins.Bottom = 2
-          Kind = bkPrimary
-          IconName = 'save'
-          Caption = 'Receber'
-          TabOrder = 9
-          OnClick = ButtonPayClick
-        end
-        object ButtonCancelOrder: TRhemButton
-          Left = 0
-          Top = 0
-          Width = 268
-          Height = 36
-          Align = alBottom
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 4
-          Margins.Right = 8
-          Margins.Bottom = 2
-          Kind = bkDangerGhost
-          IconName = 'x'
-          Caption = 'Cancelar pedido'
-          TabOrder = 10
-          OnClick = ButtonCancelOrderClick
+          object CheckServiceFee: TCheckBox
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 24
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 4
+            Margins.Right = 12
+            Margins.Bottom = 4
+            Caption = 'Cobrar taxa de servi'#231'o'
+            Checked = True
+            State = cbChecked
+            TabOrder = 4
+          end
+          object ButtonCloseOrder: TRhemButton
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 36
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 8
+            Margins.Bottom = 2
+            Kind = bkPrimary
+            IconName = 'check'
+            Caption = 'Fechar conta'
+            TabOrder = 5
+            OnClick = ButtonCloseOrderClick
+          end
+          object ButtonReopen: TRhemButton
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 36
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 4
+            Margins.Right = 8
+            Margins.Bottom = 2
+            IconName = 'refresh'
+            Caption = 'Reabrir'
+            TabOrder = 6
+            OnClick = ButtonReopenClick
+          end
+          object FieldMethod: TRhemFormField
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 56
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 6
+            Caption = 'Forma de pagamento'
+            TabOrder = 7
+            object ComboMethod: TComboBox
+              Left = 12
+              Top = 29
+              Width = 244
+              Height = 21
+              Anchors = [akLeft, akTop, akRight]
+              Style = csDropDownList
+              TabOrder = 0
+            end
+          end
+          object FieldPayAmount: TRhemFormField
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 56
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 6
+            Caption = 'Valor (R$)'
+            TabOrder = 8
+            object EditPayAmount: TEdit
+              Left = 12
+              Top = 29
+              Width = 244
+              Height = 21
+              Anchors = [akLeft, akTop, akRight]
+              MaxLength = 15
+              TabOrder = 0
+            end
+          end
+          object ButtonPay: TRhemButton
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 36
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 0
+            Margins.Right = 8
+            Margins.Bottom = 2
+            Kind = bkPrimary
+            IconName = 'save'
+            Caption = 'Receber'
+            TabOrder = 9
+            OnClick = ButtonPayClick
+          end
+          object ButtonCancelOrder: TRhemButton
+            Left = 0
+            Top = 0
+            Width = 268
+            Height = 36
+            Align = alBottom
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 4
+            Margins.Right = 8
+            Margins.Bottom = 2
+            Kind = bkDangerGhost
+            IconName = 'x'
+            Caption = 'Cancelar pedido'
+            TabOrder = 10
+            OnClick = ButtonCancelOrderClick
+          end
         end
       end
       object MainCard: TRhemCard
@@ -652,7 +664,7 @@ object OrdersFrame: TOrdersFrame
         end
         object ItemsRow: TRhemCard
           Left = 0
-          Top = 0
+          Top = 96
           Width = 756
           Height = 64
           Align = alTop
@@ -688,6 +700,7 @@ object OrdersFrame: TOrdersFrame
               Anchors = [akLeft, akTop, akRight]
               Style = csDropDownList
               TabOrder = 0
+              OnChange = ComboProductChange
             end
           end
           object FieldQuantity: TRhemFormField
@@ -731,6 +744,17 @@ object OrdersFrame: TOrdersFrame
             TabOrder = 2
             OnClick = ButtonAddItemClick
           end
+        end
+        object ItemsActions: TPanel
+          Left = 0
+          Top = 160
+          Width = 756
+          Height = 44
+          Align = alTop
+          BevelOuter = bvNone
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          TabOrder = 2
           object ButtonCancelItem: TRhemButton
             Left = 0
             Top = 0
@@ -739,7 +763,7 @@ object OrdersFrame: TOrdersFrame
             Align = alLeft
             AlignWithMargins = True
             Margins.Left = 0
-            Margins.Top = 18
+            Margins.Top = 4
             Margins.Right = 8
             Margins.Bottom = 2
             Kind = bkDangerGhost
@@ -756,7 +780,7 @@ object OrdersFrame: TOrdersFrame
             Align = alLeft
             AlignWithMargins = True
             Margins.Left = 0
-            Margins.Top = 18
+            Margins.Top = 4
             Margins.Right = 8
             Margins.Bottom = 2
             IconName = 'download'
@@ -765,6 +789,31 @@ object OrdersFrame: TOrdersFrame
             ShowHint = True
             TabOrder = 4
             OnClick = ButtonSendClick
+          end
+        end
+        object OptionsBox: TGroupBox
+          Left = 0
+          Top = 204
+          Width = 756
+          Height = 165
+          Align = alTop
+          Caption = 'Personalizar: informe a quantidade por unidade do produto'
+          TabOrder = 2
+          Visible = False
+          object GridOptions: TStringGrid
+            Left = 2
+            Top = 15
+            Width = 752
+            Height = 148
+            Align = alClient
+            ColCount = 4
+            DefaultColWidth = 170
+            DefaultRowHeight = 26
+            FixedCols = 3
+            RowCount = 2
+            Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goTabs]
+            TabOrder = 0
+            OnSelectCell = GridOptionsSelectCell
           end
         end
         object GridItems: TRhemDataGrid

@@ -319,6 +319,49 @@ begin
     GrantToInstallationRole(['delivery_zones.read', 'delivery_zones.write'])];
 end;
 
+function Migration013: TArray<string>;
+begin
+  Result := [
+    'CREATE TABLE option_groups (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'question VARCHAR(160) NOT NULL, min_answers INTEGER DEFAULT 0 NOT NULL, max_answers INTEGER NOT NULL, ' +
+      'min_quantity INTEGER DEFAULT 0 NOT NULL, max_quantity INTEGER NOT NULL, ' +
+      'pricing VARCHAR(10) DEFAULT ''additional'' NOT NULL CHECK (pricing IN (''additional'',''average'')), ' +
+      Common + ', UNIQUE(id, company_id), CHECK (min_answers >= 0 AND max_answers BETWEEN 1 AND 100 ' +
+      'AND min_answers <= max_answers AND min_quantity >= 0 AND max_quantity BETWEEN 1 AND 9999 ' +
+      'AND min_quantity <= max_quantity))',
+    StampTrigger('option_groups'),
+    'CREATE TABLE option_group_items (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'option_group_id VARCHAR(36) NOT NULL, product_id VARCHAR(36), description VARCHAR(160) NOT NULL, ' +
+      'additional_cents BIGINT DEFAULT 0 NOT NULL CHECK (additional_cents BETWEEN 0 AND 99999999999), ' +
+      'included SMALLINT DEFAULT 0 NOT NULL CHECK (included IN (0,1)), ' +
+      '"POSITION" INTEGER DEFAULT 0 NOT NULL CHECK ("POSITION" BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'UNIQUE(id, company_id), FOREIGN KEY (option_group_id, company_id) REFERENCES option_groups(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CHECK (included = 0 OR additional_cents = 0))',
+    StampTrigger('option_group_items'),
+    'CREATE TABLE product_option_groups (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, option_group_id VARCHAR(36) NOT NULL, ' +
+      '"POSITION" INTEGER DEFAULT 0 NOT NULL CHECK ("POSITION" BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'FOREIGN KEY (option_group_id, company_id) REFERENCES option_groups(id, company_id), ' +
+      'UNIQUE(product_id, option_group_id))',
+    StampTrigger('product_option_groups'),
+    'ALTER TABLE order_items ALTER product_id DROP NOT NULL',
+    'ALTER TABLE order_items ADD parent_item_id VARCHAR(36)',
+    'ALTER TABLE order_items ADD kind VARCHAR(10) DEFAULT ''product'' NOT NULL ' +
+      'CHECK (kind IN (''product'',''addon'',''included''))',
+    'ALTER TABLE order_items ADD option_id VARCHAR(36)',
+    'ALTER TABLE order_items ADD CONSTRAINT uq_order_items_parent UNIQUE(id, order_id)',
+    'ALTER TABLE order_items ADD CONSTRAINT fk_order_items_parent FOREIGN KEY(parent_item_id, order_id) ' +
+      'REFERENCES order_items(id, order_id)',
+    'ALTER TABLE order_items ADD CONSTRAINT fk_order_items_option FOREIGN KEY(option_id, company_id) ' +
+      'REFERENCES option_group_items(id, company_id)',
+    'ALTER TABLE order_items ADD CONSTRAINT ck_order_items_kind CHECK ' +
+      '((kind = ''product'' AND parent_item_id IS NULL AND product_id IS NOT NULL AND option_id IS NULL) OR ' +
+      '(kind IN (''addon'',''included'') AND parent_item_id IS NOT NULL AND option_id IS NOT NULL))'
+  ];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -686,7 +729,8 @@ begin
     GrantToInstallationRole(['cash.operate', 'cash.manage'])
   ]), TMigration.New(10, '010_payment_methods', Migration010),
     TMigration.New(11, '011_customers', Migration011),
-    TMigration.New(12, '012_delivery_and_pickup', Migration012)];
+    TMigration.New(12, '012_delivery_and_pickup', Migration012),
+    TMigration.New(13, '013_order_options', Migration013)];
 end;
 
 end.

@@ -37,6 +37,7 @@ uses
 type
   TOrdersController = class(TApiController)
   private
+    procedure ProductOptions(Req: THorseRequest; Res: THorseResponse);
     procedure ListOrders(Req: THorseRequest; Res: THorseResponse);
     procedure OpenOrder(Req: THorseRequest; Res: THorseResponse);
     procedure ReadOrder(Req: THorseRequest; Res: THorseResponse);
@@ -63,7 +64,7 @@ var
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
 
 const
@@ -224,7 +225,10 @@ begin
     Line := TJSONObject.Create;
     Line.AddPair('id', Item.Id);
     Line.AddPair('line', TJSONNumber.Create(Item.LineNumber));
-    Line.AddPair('product_id', Item.ProductId);
+    Line.AddPair('product_id', Nullable(Item.ProductId));
+    Line.AddPair('parent_item_id', Nullable(Item.ParentItemId));
+    Line.AddPair('kind', Item.Kind);
+    Line.AddPair('option_id', Nullable(Item.OptionId));
     Line.AddPair('code', Item.Code);
     Line.AddPair('description', Item.Description);
     Line.AddPair('unit_code', Item.UnitCode);
@@ -281,6 +285,7 @@ end;
 
 procedure TOrdersController.RegisterRoutes;
 begin
+  THorse.Get('/v1/establishments/:establishment_id/order-options/:product_id', ProductOptions);
   THorse.Get(Base, ListOrders);
   THorse.Post(Base, OpenOrder);
   THorse.Get(Base + '/:order_id', ReadOrder);
@@ -341,19 +346,90 @@ begin
     Context.RequestId, Context.RemoteIp));
 end;
 
+function ReadOptions(const ABody: TJSONObject): TArray<TOptionSelection>;
+var Value, Entry: TJSONValue; Row: TJSONObject; Selection: TOptionSelection; Quantity: Int64;
+begin
+  Result := nil;
+  Value := ABody.GetValue('options');
+  if Value = nil then Exit;
+  if not (Value is TJSONArray) then raise EResourceValidation.Create('invalid_field:options');
+  if TJSONArray(Value).Count > 100 then raise EResourceValidation.Create('invalid_field:options');
+  for Entry in TJSONArray(Value) do
+  begin
+    if not (Entry is TJSONObject) then raise EResourceValidation.Create('invalid_field:options');
+    Row := TJSONObject(Entry);
+    RequireOnlyFields(Row, ['option_id', 'quantity']);
+    Selection := Default(TOptionSelection);
+    Selection.OptionId := LowerCase(TextField(Row, 'option_id'));
+    if not IsCanonicalId(Selection.OptionId) then
+      raise EResourceValidation.Create('invalid_reference:option_id');
+    Quantity := OptionalInt(Row, 'quantity', 1);
+    if (Quantity < 1) or (Quantity > 9999) then
+      raise EResourceValidation.Create('invalid_field:options.quantity');
+    Selection.Quantity := Quantity;
+    Result := Result + [Selection];
+  end;
+end;
+
+procedure TOrdersController.ProductOptions(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Group: TOptionGroup;
+  Option: TOptionDefinition;
+  Groups, Choices: TJSONArray;
+  Row, Choice, Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := TJSONObject.Create;
+  try
+    Groups := TJSONArray.Create;
+    Body.AddPair('data', Groups);
+    for Group in Service(Req).Options(BearerToken(Req), Req.Params['establishment_id'],
+      Req.Params['product_id'], Context.RequestId, Context.RemoteIp) do
+    begin
+      Row := TJSONObject.Create;
+      Groups.AddElement(Row);
+      Row.AddPair('id', Group.Id);
+      Row.AddPair('question', Group.Question);
+      Row.AddPair('pricing', Group.Pricing);
+      Row.AddPair('min_answers', TJSONNumber.Create(Group.MinAnswers));
+      Row.AddPair('max_answers', TJSONNumber.Create(Group.MaxAnswers));
+      Row.AddPair('min_quantity', TJSONNumber.Create(Group.MinQuantity));
+      Row.AddPair('max_quantity', TJSONNumber.Create(Group.MaxQuantity));
+      Choices := TJSONArray.Create;
+      Row.AddPair('options', Choices);
+      for Option in Group.Options do
+      begin
+        Choice := TJSONObject.Create;
+        Choices.AddElement(Choice);
+        Choice.AddPair('id', Option.Id);
+        Choice.AddPair('product_id', Nullable(Option.ProductId));
+        Choice.AddPair('description', Option.Description);
+        Choice.AddPair('additional_cents', TJSONNumber.Create(Option.AdditionalCents));
+        Choice.AddPair('included', TJSONBool.Create(Option.Included));
+      end;
+    end;
+    WriteJson(Res, 200, TJSONValue(Body.Clone));
+  finally Body.Free; end;
+end;
+
 procedure TOrdersController.AddItem(Req: THorseRequest; Res: THorseResponse);
 var
   Context: TApiRequestContext;
   Body: TJSONObject;
   Order: TOrder;
+  Quantity: Int64;
 begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['product_id', 'quantity', 'note']);
+    RequireOnlyFields(Body, ['product_id', 'quantity', 'note', 'options']);
+    Quantity := OptionalInt(Body, 'quantity', 1);
+    if (Quantity < 1) or (Quantity > 9999) then
+      raise EResourceValidation.Create('invalid_field:quantity');
     Order := Service(Req).AddItem(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
-      TextField(Body, 'product_id'), OptionalInt(Body, 'quantity', 1), OptionalText(Body, 'note'),
-      Context.RequestId, Context.RemoteIp);
+      TextField(Body, 'product_id'), Integer(Quantity), OptionalText(Body, 'note'),
+      Context.RequestId, Context.RemoteIp, ReadOptions(Body));
   finally
     Body.Free;
   end;

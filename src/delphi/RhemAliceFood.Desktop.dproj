@@ -152,6 +152,10 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.Options.pas">
+            <Form>OptionsFrame</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
         <DCCReference Include="desktop\RhemAliceFood.Desktop.Theme.pas"/>
         <DCCReference Include="desktop\RhemAliceFood.Desktop.Http.pas"/>
         <DCCReference Include="desktop\RhemAliceFood.Desktop.SessionClient.pas"/>

@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
 
 type
   TOrderRepository = class(TInterfacedObject, IOrderRepository)
@@ -30,6 +30,7 @@ type
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
+    function OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
     function MarkSent(const AOrderId, AAt: string): Integer;
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
     function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
@@ -310,7 +311,7 @@ var
 begin
   AOrder.Items := nil;
   AOrder.Payments := nil;
-  Q := NewQuery('SELECT id, line_number, product_id, code, description, unit_code, quantity, unit_price_cents, ' +
+  Q := NewQuery('SELECT id, parent_item_id, kind, option_id, line_number, product_id, code, description, unit_code, quantity, unit_price_cents, ' +
     'total_cents, note, status, service_fee_exempt, created_by, sent_at, cancelled_at, cancel_reason, created_at ' +
     'FROM order_items WHERE order_id = :id ORDER BY line_number');
   try
@@ -321,6 +322,9 @@ begin
       Item := Default(TOrderItem);
       Item.Id := Q.FieldByName('id').AsString;
       Item.LineNumber := Q.FieldByName('line_number').AsInteger;
+      Item.ParentItemId := Q.FieldByName('parent_item_id').AsString;
+      Item.Kind := Q.FieldByName('kind').AsString;
+      Item.OptionId := Q.FieldByName('option_id').AsString;
       Item.ProductId := Q.FieldByName('product_id').AsString;
       Item.Code := Q.FieldByName('code').AsString;
       Item.Description := Q.FieldByName('description').AsString;
@@ -509,17 +513,20 @@ var
 begin
   // A comanda está travada pelo chamador: MAX(line_number) + 1 não disputa com outro garçom.
   Q := NewQuery('INSERT INTO order_items (id, order_id, line_number, company_id, product_id, code, description, ' +
-    'unit_code, quantity, unit_price_cents, total_cents, note, status, service_fee_exempt, created_by) ' +
+    'unit_code, quantity, unit_price_cents, total_cents, note, status, service_fee_exempt, created_by, parent_item_id, kind, option_id) ' +
     'VALUES (:id, :order_id, (SELECT COALESCE(MAX(line_number), 0) + 1 FROM order_items WHERE order_id = :order_id2), ' +
     ':company, :product, :code, :description, :unit_code, :quantity, :unit_price, :total, :note, ''pending'', ' +
-    ':exempt, :created_by)');
+    ':exempt, :created_by, :parent, :kind, :option_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := AItem.Id;
     Q.ParamByName('order_id').AsString := AOrderId;
     Q.ParamByName('order_id2').AsString := AOrderId;
     Q.ParamByName('company').AsString := ACompanyId;
-    Q.ParamByName('product').AsString := AItem.ProductId;
+    Q.ParamByName('product').Value := Nullable(AItem.ProductId);
+    Q.ParamByName('parent').Value := Nullable(AItem.ParentItemId);
+    Q.ParamByName('kind').AsString := AItem.Kind;
+    Q.ParamByName('option_id').Value := Nullable(AItem.OptionId);
     Q.ParamByName('code').AsString := AItem.Code;
     Q.ParamByName('description').AsString := AItem.Description;
     Q.ParamByName('unit_code').AsString := AItem.UnitCode;
@@ -540,7 +547,7 @@ var
   Q: TFDQuery;
 begin
   Q := NewQuery('UPDATE order_items SET status = ''cancelled'', cancelled_by = :user_id, cancelled_at = :at, ' +
-    'cancel_reason = :reason, updated_at = utc_now() WHERE id = :id AND order_id = :order_id');
+    'cancel_reason = :reason, updated_at = utc_now() WHERE (id = :id OR parent_item_id = :id) AND order_id = :order_id');
   try
     Q.Prepare;
     Q.ParamByName('user_id').AsString := AUserId;
@@ -552,6 +559,54 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+function TOrderRepository.OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
+var Q, Items: TFDQuery; Group: TOptionGroup; Option: TOptionDefinition;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT g.* FROM product_option_groups l JOIN option_groups g ON ' +
+    'g.id = l.option_group_id AND g.company_id = l.company_id WHERE l.company_id = :c ' +
+    'AND l.product_id = :p AND l.active = 1 AND g.active = 1 ORDER BY l."POSITION", g.id');
+  try
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('p').AsString := AProductId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Group := Default(TOptionGroup);
+      Group.Id := Q.FieldByName('id').AsString;
+      Group.Question := Q.FieldByName('question').AsString;
+      Group.Pricing := Q.FieldByName('pricing').AsString;
+      Group.MinAnswers := Q.FieldByName('min_answers').AsInteger;
+      Group.MaxAnswers := Q.FieldByName('max_answers').AsInteger;
+      Group.MinQuantity := Q.FieldByName('min_quantity').AsInteger;
+      Group.MaxQuantity := Q.FieldByName('max_quantity').AsInteger;
+      Items := NewQuery('SELECT i.* FROM option_group_items i LEFT JOIN products p ON ' +
+        'p.id = i.product_id AND p.company_id = i.company_id WHERE i.company_id = :c AND ' +
+        'i.option_group_id = :g AND i.active = 1 AND (i.product_id IS NULL OR p.active = 1) ' +
+        'ORDER BY i."POSITION", i.id');
+      try
+        Items.ParamByName('c').AsString := ACompanyId;
+        Items.ParamByName('g').AsString := Group.Id;
+        Items.Open;
+        while not Items.Eof do
+        begin
+          Option := Default(TOptionDefinition);
+          Option.Id := Items.FieldByName('id').AsString;
+          Option.GroupId := Group.Id;
+          Option.ProductId := Items.FieldByName('product_id').AsString;
+          Option.Description := Items.FieldByName('description').AsString;
+          Option.AdditionalCents := Items.FieldByName('additional_cents').AsLargeInt;
+          Option.Included := Items.FieldByName('included').AsInteger = 1;
+          Group.Options := Group.Options + [Option];
+          Items.Next;
+        end;
+      finally Items.Free; end;
+      Result := Result + [Group];
+      Q.Next;
+    end;
+  finally Q.Free; end;
 end;
 
 function TOrderRepository.MarkSent(const AOrderId, AAt: string): Integer;

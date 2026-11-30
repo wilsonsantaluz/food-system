@@ -1,4 +1,4 @@
-# Retomada por fases: pedidos, caixa e fiscal
+﻿# Retomada por fases: pedidos, caixa e fiscal
 
 Documento de passagem entre sessões. Cada fase do plano
 (`docs/proposals/consumer-orders-study.md`) deve ser feita em **uma sessão nova** do Claude
@@ -23,8 +23,8 @@ faça commit.
 | 4 Delivery e retirada | feito | commit "Delivery e retirada (Fase 4)" |
 | Telas antes da Fase 5 (pedido do responsável, 2026-11-30): Desktop Caixa | feito, falta conferir o visual | commit "Tela de Caixa" |
 | Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | feito, falta conferir o visual e o uso real | commit "Tela de Pedidos" |
-| 5 Complementos e perguntas | **próxima** | |
-| 6 Impressão por setor | pendente | |
+| 5 Complementos e perguntas | feito; migracao 013, API, Desktop e capturas em dois temas (ver `../phase-5-report.md`) | commit "Complementos e perguntas (Fase 5)" |
+| 6 Impressão por setor | **proxima** | |
 | 7 Rachar conta e senha | pendente | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
 | Telas: React (garçom) | pendente | |
@@ -34,10 +34,10 @@ faça commit.
 - Build isolado, sem fechar o app do usuário. No Git Bash:
   `export RHEMALICE_FOOD_BUILD_DIR="<scratchpad>\full"` e depois `cmd //c "scripts\\build-delphi.cmd"`.
   O build oficial (`scripts\test-delphi.cmd` sem a variável) exige o Desktop fechado.
-- DUnitX: `scripts\test-delphi.cmd` (núcleo 85, Desktop 38).
+- DUnitX: `scripts\test-delphi.cmd` (núcleo 90, Desktop 38; reexecutar apos alteracoes).
 - API (Python, com a mesma variável): `scripts/test-*.py`: contracts, security-api,
   organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api,
-  customers-api, delivery-api.
+  customers-api, delivery-api, options-api.
   Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
   (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.

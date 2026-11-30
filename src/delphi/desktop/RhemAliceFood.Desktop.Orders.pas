@@ -10,7 +10,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  Vcl.ComCtrls, RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  Vcl.ComCtrls, Vcl.Grids, RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TOrdersFrame = class(TFrame, IDesktopPage)
@@ -41,6 +41,8 @@ type
     ButtonCreate: TRhemButton;
     ButtonCancelNew: TRhemButton;
     OrderBody: TRhemCard;
+    ActionsScroll: TScrollBox;
+    ItemsActions: TPanel;
     ActionsCard: TRhemCard;
     FieldStage: TRhemFormField;
     ComboStage: TComboBox;
@@ -68,9 +70,14 @@ type
     ButtonAddItem: TRhemButton;
     ButtonCancelItem: TRhemButton;
     ButtonSend: TRhemButton;
+    OptionsBox: TGroupBox;
+    GridOptions: TStringGrid;
     GridItems: TRhemDataGrid;
     FooterBar: TRhemCard;
     LabelMessage: TLabel;
+    procedure GridOptionsResize(Sender: TObject);
+    procedure ComboProductChange(Sender: TObject);
+    procedure GridOptionsSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
     procedure ButtonNewClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure TabsOrdersChange(Sender: TObject);
@@ -93,6 +100,10 @@ type
     // Listas "id=texto" dos combos (o índice do combo é o índice da lista).
     FTabIds, FTables, FZones, FMethods, FCustomers, FAddresses, FSalonMenu, FDeliveryMenu, FProducts,
       FStages: TStringList;
+    FOptionIds: TStringList;
+    FOptionProduct: string;
+    FOptionsGeneration: Integer;
+    FOptionsRunner: TApiRunner;
     FOnAccount: TStringList; // ids das formas de fiado
     FOrder: TJSONObject;
     FSelectId: string;
@@ -113,6 +124,7 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure ApplyTheme;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
   end;
@@ -122,7 +134,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.NetEncoding, Vcl.Dialogs;
+  System.NetEncoding, Vcl.Dialogs, RhemAliceFood.Desktop.Palette;
 
 const
   Channels: array[0..3] of string = ('salon', 'counter', 'pickup', 'delivery');
@@ -162,6 +174,12 @@ var
   I: Integer;
 begin
   inherited;
+  FOptionsRunner := TApiRunner.Create(Self);
+  FOptionIds := TStringList.Create;
+  GridOptions.Cells[0, 0] := 'Pergunta / limites';
+  GridOptions.Cells[1, 0] := 'Escolha';
+  GridOptions.Cells[2, 0] := 'Adicional (R$)';
+  GridOptions.Cells[3, 0] := 'Qtde.';
   FRunner := TApiRunner.Create(Self);
   FListRunner := TApiRunner.Create(Self);
   FLookupRunner := TApiRunner.Create(Self);
@@ -188,10 +206,19 @@ end;
 
 destructor TOrdersFrame.Destroy;
 begin
+  FOptionIds.Free;
   FOrder.Free;
   FTabIds.Free; FTables.Free; FZones.Free; FMethods.Free; FCustomers.Free; FAddresses.Free;
   FSalonMenu.Free; FDeliveryMenu.Free; FProducts.Free; FStages.Free; FOnAccount.Free;
   inherited;
+end;
+
+procedure TOrdersFrame.ApplyTheme;
+var Palette: TUiPalette;
+begin
+  Palette := TUiPalette.Current;
+  ItemsActions.Color := Palette.Background;
+  ActionsScroll.Color := Palette.Background;
 end;
 
 procedure TOrdersFrame.AttachSession(ASession: TDesktopSession);
@@ -247,6 +274,9 @@ end;
 
 procedure TOrdersFrame.SessionChanged;
 begin
+  FOptionProduct := '';
+  Inc(FOptionsGeneration);
+  OptionsBox.Visible := False;
   FreeAndNil(FOrder);
   FTabIds.Clear;
   TabsOrders.Tabs.Clear;
@@ -504,6 +534,7 @@ begin
   else
     FProducts.Assign(FSalonMenu);
   FillCombo(ComboProduct, FProducts);
+  ComboProductChange(nil);
   // Etapas seguintes do canal.
   FStages.Clear;
   if Staged then
@@ -728,10 +759,86 @@ begin
     end);
 end;
 
+procedure TOrdersFrame.GridOptionsResize(Sender: TObject);
+var Width: Integer;
+begin
+  if GridOptions = nil then Exit;
+  Width := GridOptions.ClientWidth - 12;
+  if Width < 80 then Exit;
+  GridOptions.ColWidths[0] := Width div 2;
+  GridOptions.ColWidths[1] := Width div 5;
+  GridOptions.ColWidths[2] := Width * 15 div 100;
+  GridOptions.ColWidths[3] := Width * 15 div 100;
+end;
+
+procedure TOrdersFrame.GridOptionsSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
+begin
+  CanSelect := (ACol = 3) and (ARow > 0) and (ARow <= FOptionIds.Count);
+end;
+
+procedure TOrdersFrame.ComboProductChange(Sender: TObject);
+var
+  Product, Token, Path: string;
+  Client: TApiClient;
+  Generation: Integer;
+begin
+  Inc(FOptionsGeneration);
+  Generation := FOptionsGeneration;
+  FOptionProduct := '';
+  FOptionIds.Clear;
+  GridOptions.RowCount := 2;
+  GridOptions.Rows[1].Clear;
+  OptionsBox.Visible := False;
+  ButtonAddItem.Enabled := False;
+  Product := SelectedId(ComboProduct, FProducts);
+  if (Product = '') or (FSession = nil) or (FOrder = nil) then Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  Path := '/v1/establishments/' + FSession.EstablishmentId + '/order-options/' + Product;
+  FOptionsRunner.Run(
+    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var GroupValue, OptionValue: TJSONValue; Group, Option: TJSONObject; Row: Integer;
+    begin
+      if FOrder = nil then Exit;
+      if Generation <> FOptionsGeneration then
+      begin
+        ComboProductChange(nil);
+        Exit;
+      end;
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      for GroupValue in ArrayOf(AResult as TJSONObject, 'data') do
+      begin
+        Group := GroupValue as TJSONObject;
+        for OptionValue in Group.GetValue('options') as TJSONArray do
+        begin
+          Option := OptionValue as TJSONObject;
+          FOptionIds.Add(JsonText(Option, 'id'));
+          Row := FOptionIds.Count;
+          GridOptions.RowCount := Row + 1;
+          GridOptions.Cells[0, Row] := Format('%s (%d a %d respostas; %d a %d un.)', [
+            JsonText(Group, 'question'), JsonInt(Group, 'min_answers'), JsonInt(Group, 'max_answers'),
+            JsonInt(Group, 'min_quantity'), JsonInt(Group, 'max_quantity')]);
+          GridOptions.Cells[1, Row] := JsonText(Option, 'description');
+          if JsonText(Group, 'pricing') = 'average' then
+            GridOptions.Cells[2, Row] := 'Media dos sabores'
+          else
+            GridOptions.Cells[2, Row] := FormatCents(JsonInt(Option, 'additional_cents'));
+          GridOptions.Cells[3, Row] := '0';
+        end;
+      end;
+      OptionsBox.Visible := FOptionIds.Count > 0;
+      GridOptionsResize(nil);
+      FOptionProduct := Product;
+      ButtonAddItem.Enabled := JsonText(FOrder, 'status') = 'open';
+    end);
+end;
+
 procedure TOrdersFrame.ButtonAddItemClick(Sender: TObject);
 var
-  Quantity: Integer;
-  Body: TJSONObject;
+  Quantity, I, Chosen: Integer;
+  Body, Option: TJSONObject;
+  Options: TJSONArray;
 begin
   if FOrder = nil then
     Exit;
@@ -745,8 +852,24 @@ begin
     ShowStatus('Quantidade inválida.');
     Exit;
   end;
+  if FOptionProduct <> SelectedId(ComboProduct, FProducts) then Exit;
   Body := TJSONObject.Create;
   try
+    Options := TJSONArray.Create;
+    Body.AddPair('options', Options);
+    for I := 0 to FOptionIds.Count - 1 do
+    begin
+      if not TryStrToInt(GridOptions.Cells[3, I + 1], Chosen) or (Chosen < 0) then
+      begin
+        ShowStatus('Informe quantidades inteiras nas escolhas (zero para nao selecionar).');
+        Exit;
+      end;
+      if Chosen = 0 then Continue;
+      Option := TJSONObject.Create;
+      Options.AddElement(Option);
+      Option.AddPair('option_id', FOptionIds[I]);
+      Option.AddPair('quantity', TJSONNumber.Create(Chosen));
+    end;
     Body.AddPair('product_id', SelectedId(ComboProduct, FProducts));
     Body.AddPair('quantity', TJSONNumber.Create(Quantity));
     Act('POST', OrderPath('/items'), Body.ToJSON, -1, 'Item lançado.');

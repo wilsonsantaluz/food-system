@@ -1,4 +1,4 @@
-# Levantamento inicial de requisitos
+﻿# Levantamento inicial de requisitos
 
 ## Contexto e escopo
 
@@ -73,3 +73,13 @@ Vendas, cozinha, caixa, financeiro, fiscal e sincronizacao permanecem fora do es
   nao foram especificados.
 
 Nenhuma dessas hipoteses deve ser tratada como regra de negocio aprovada.
+
+## Atualizacao de escopo operacional - 2026-11-30
+
+A exclusao de vendas/caixa/fiscal acima descreve a baseline da Etapa 3. O plano
+posterior `proposals/consumer-orders-study.md`, detalhado em
+`architecture/phase-handoff.md`, autoriza a implementacao incremental de pedidos,
+caixa, clientes, delivery, complementos, impressao, divisao de conta e NFC-e.
+A solicitacao atual e continuar esse plano. Integracoes externas, estoque e
+sincronizacao continuam fora dele. Implementar uma fase nao comprova homologacao
+operacional ou fiscal de todas as demais.

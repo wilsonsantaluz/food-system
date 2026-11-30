@@ -23,6 +23,7 @@ uses
   RhemAliceFood.Desktop.Dashboard in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
   RhemAliceFood.Desktop.Organization in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Organization.pas' {OrganizationFrame: TFrame},
   RhemAliceFood.Desktop.Users in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Users.pas' {UsersFrame: TFrame},
+  RhemAliceFood.Desktop.Options in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Options.pas' {OptionsFrame: TFrame},
   RhemAliceFood.Desktop.Catalog in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
   RhemAliceFood.Desktop.Menus in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
   RhemAliceFood.Desktop.Floor in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},

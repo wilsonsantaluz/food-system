@@ -198,6 +198,7 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Options.pas"/>
         <DCCReference Include="Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas"/>
         <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.EntityId.pas"/>
         <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.DisplayName.pas"/>

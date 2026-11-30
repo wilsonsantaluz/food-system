@@ -20,6 +20,7 @@ uses
   RhemAliceFood.Desktop.Dashboard in 'desktop\RhemAliceFood.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
   RhemAliceFood.Desktop.Organization in 'desktop\RhemAliceFood.Desktop.Organization.pas' {OrganizationFrame: TFrame},
   RhemAliceFood.Desktop.Users in 'desktop\RhemAliceFood.Desktop.Users.pas' {UsersFrame: TFrame},
+  RhemAliceFood.Desktop.Options in 'desktop\RhemAliceFood.Desktop.Options.pas' {OptionsFrame: TFrame},
   RhemAliceFood.Desktop.Catalog in 'desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
   RhemAliceFood.Desktop.Menus in 'desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
   RhemAliceFood.Desktop.Floor in 'desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},

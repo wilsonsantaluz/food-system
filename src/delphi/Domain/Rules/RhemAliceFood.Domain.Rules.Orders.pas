@@ -68,7 +68,9 @@ class function TOrderRules.ServiceFee(const ABaseCents: Int64; const ABps: Integ
 begin
   if (ABaseCents < 0) or (ABps < 0) or (ABps > 10000) then
     raise EOrderRule.Create('invalid_service_fee');
-  Result := (ABaseCents * ABps + 5000) div 10000;
+  // Evita overflow intermediario com grandes quantidades e adicionais.
+  Result := (ABaseCents div 10000) * ABps +
+    ((ABaseCents mod 10000) * ABps + 5000) div 10000;
 end;
 
 class function TOrderRules.Total(const ASubtotal, AServiceFee, ADeliveryFee, ADiscount: Int64): Int64;

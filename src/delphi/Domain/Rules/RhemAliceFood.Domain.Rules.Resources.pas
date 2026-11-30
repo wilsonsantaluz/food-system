@@ -251,6 +251,26 @@ begin
       F('reference', fkText, False, 120),
       F('is_primary', fkBoolean, False, 0, 0, 0, 0)])),
     // Regiões de entrega da filial (Fase 4): taxa (até R$ 9.999,99) e tempo estimado em minutos.
+    R('option-groups', 'option_groups', 'catalog', 'pergunta', rsCompany, 'question', 'question', [
+      F('question', fkText, True, 160),
+      F('min_answers', fkInteger, False, 0, 0, 100, 0),
+      F('max_answers', fkInteger, True, 0, 1, 100),
+      F('min_quantity', fkInteger, False, 0, 0, 9999, 0),
+      F('max_quantity', fkInteger, True, 0, 1, 9999),
+      F('pricing', fkChoice, True, 0, 0, 0, 0, '', 'additional,average')]),
+    R('option-group-items', 'option_group_items', 'catalog', 'opcao', rsCompany, 'description',
+      'option_group_id, position, description', [
+      F('option_group_id', fkReference, True, 0, 0, 0, 0, 'option-groups', '', True),
+      F('product_id', fkReference, False, 0, 0, 0, 0, 'products', '', True),
+      F('description', fkText, True, 160),
+      F('additional_cents', fkMoney, False, 0, 0, MaxMoneyCents, 0),
+      F('included', fkBoolean, False, 0, 0, 0, 0),
+      F('position', fkInteger, False, 0, 0, 9999, 0)]),
+    R('product-option-groups', 'product_option_groups', 'catalog', 'pergunta do produto', rsCompany, '',
+      'product_id, position', [
+      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('option_group_id', fkReference, True, 0, 0, 0, 0, 'option-groups', '', True),
+      F('position', fkInteger, False, 0, 0, 9999, 0)]),
     R('delivery-zones', 'delivery_zones', 'delivery_zones', 'região de entrega', rsEstablishment, 'description',
       'description', [
       F('description', fkText, True, 80),
@@ -429,6 +449,16 @@ begin
       raise EResourceValidation.Create('invalid_field:valid_until');
   end;
   // Fase 2: fiado não recebe em dinheiro, então não gera troco.
+  if ARule.Route = 'option-groups' then
+  begin
+    if ValueOf(Result, 'min_answers').Number > ValueOf(Result, 'max_answers').Number then
+      raise EResourceValidation.Create('invalid_field:max_answers');
+    if ValueOf(Result, 'min_quantity').Number > ValueOf(Result, 'max_quantity').Number then
+      raise EResourceValidation.Create('invalid_field:max_quantity');
+  end;
+  if (ARule.Route = 'option-group-items') and (ValueOf(Result, 'included').Number = 1) and
+    (ValueOf(Result, 'additional_cents').Number <> 0) then
+    raise EResourceValidation.Create('invalid_field:additional_cents');
   if (ARule.Route = 'payment-methods') and (ValueOf(Result, 'on_account').Number = 1) and
     (ValueOf(Result, 'allows_change').Number = 1) then
     raise EResourceValidation.Create('invalid_field:allows_change');

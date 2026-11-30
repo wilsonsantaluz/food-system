@@ -11,11 +11,12 @@ interface
 uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery;
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery;
 
 type
   TOrderItem = record
     Id, ProductId, Code, Description, UnitCode, Note, CreatedBy, SentAt, CancelledAt, CancelReason, CreatedAt: string;
+    ParentItemId, Kind, OptionId: string;
     LineNumber, Quantity: Integer;
     UnitPriceCents, TotalCents: Int64;
     Status: TItemStatus;
@@ -125,6 +126,7 @@ type
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
+    function OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
     function MarkSent(const AOrderId, AAt: string): Integer;
     // CX-01: trava e devolve o caixa aberto do operador na filial ('' se não houver).
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
@@ -161,6 +163,8 @@ type
     function Load(const AContext: TAccessContext; const AId: string): TOrder;
     procedure CheckVersion(const AOrder: TOrder; const AExpected: Integer);
     procedure Recalculate(var AOrder: TOrder);
+    procedure AddOptions(const AContext: TAccessContext; var AOrder: TOrder; var AItem: TOrderItem;
+      const AMenu: TArray<TMenuViewItem>; const ASelections: TArray<TOptionSelection>);
     function Finish(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string): TOrder;
     function UserReference(const AId, AField: string): string;
     procedure ApplyDetails(var AOrder: TOrder; const ADetails: TOrderDetails);
@@ -180,8 +184,9 @@ type
     function ChangeStage(const AToken, AEstablishmentId, AId, AStage: string; const ACourierGiven: Boolean;
       const ACourierId, ARequestId, AOrigin: string): TOrder;
     function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TOrder;
+    function Options(const AToken, AEstablishmentId, AProductId, ARequestId, AOrigin: string): TArray<TOptionGroup>;
     function AddItem(const AToken, AEstablishmentId, AId, AProductId: string; const AQuantity: Integer;
-      const ANote, ARequestId, AOrigin: string): TOrder;
+      const ANote, ARequestId, AOrigin: string; const AOptions: TArray<TOptionSelection> = nil): TOrder;
     function CancelItem(const AToken, AEstablishmentId, AId, AItemId, AReason, ARequestId, AOrigin: string): TOrder;
     function Send(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TOrder;
     function Transfer(const AToken, AEstablishmentId, AId, ATableId: string; const AExpectedVersion: Integer;
@@ -580,8 +585,24 @@ begin
   end;
 end;
 
+function TOrderService.Options(const AToken, AEstablishmentId, AProductId, ARequestId,
+  AOrigin: string): TArray<TOptionGroup>;
+var Context: TAccessContext; Product: TRecordRow;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AProductId)) or not FRecords.Find(
+      TResourceCatalog.ByRoute('products'), Context.Scope, LowerCase(AProductId), Product) or not Product.Active then
+      raise ERecordNotFound.Create('not_found');
+    Result := FRepository.OptionGroups(Context.Scope.CompanyId, LowerCase(AProductId));
+    FWork.Commit;
+  except
+    on E: Exception do begin Fail(E); raise; end;
+  end;
+end;
+
 function TOrderService.AddItem(const AToken, AEstablishmentId, AId, AProductId: string; const AQuantity: Integer;
-  const ANote, ARequestId, AOrigin: string): TOrder;
+  const ANote, ARequestId, AOrigin: string; const AOptions: TArray<TOptionSelection>): TOrder;
 var
   Context: TAccessContext;
   Order: TOrder;
@@ -618,6 +639,7 @@ begin
           raise EDomainValidation.Create('product_without_price');
         Item := Default(TOrderItem);
         Item.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+        Item.Kind := 'product';
         Item.ProductId := Product;
         Item.Code := Entry.Code;
         Item.Description := Entry.Description;
@@ -633,8 +655,7 @@ begin
       end;
     if not Found then
       raise EDomainValidation.Create('product_not_in_menu');
-    FRepository.InsertItem(Order.Id, Order.CompanyId, Item);
-    Order.Items := Order.Items + [Item];
+    AddOptions(Context, Order, Item, Menu, AOptions);
     Recalculate(Order);
     Result := Finish(Context, Order, 'orders.item.add');
   except
@@ -643,6 +664,97 @@ begin
       Fail(E);
       raise;
     end;
+  end;
+end;
+
+procedure TOrderService.AddOptions(const AContext: TAccessContext; var AOrder: TOrder;
+  var AItem: TOrderItem; const AMenu: TArray<TMenuViewItem>; const ASelections: TArray<TOptionSelection>);
+var
+  Groups: TArray<TOptionGroup>;
+  Group: TOptionGroup;
+  Option: TOptionDefinition;
+  Selection: TOptionSelection;
+  Child: TOrderItem;
+  Children: TArray<TOrderItem>;
+  Entry: TMenuViewItem;
+  Prices: TArray<Int64>;
+  Quantities: TArray<Integer>;
+  Price: Int64;
+  Found, HasAverage: Boolean;
+begin
+  Groups := FRepository.OptionGroups(AOrder.CompanyId, AItem.ProductId);
+  try
+    TOptionRules.Validate(Groups, ASelections);
+  except
+    on E: EOptionRule do raise EDomainValidation.Create(E.Message);
+  end;
+  HasAverage := False;
+  Children := nil;
+  for Group in Groups do
+  begin
+    Prices := nil; Quantities := nil;
+    for Selection in ASelections do
+      for Option in Group.Options do
+        if Option.Id = Selection.OptionId then
+        begin
+          Child := Default(TOrderItem);
+          Child.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+          Child.ParentItemId := AItem.Id;
+          Child.OptionId := Option.Id;
+          Child.ProductId := Option.ProductId;
+          Child.Description := Option.Description;
+          Child.Code := AItem.Code;
+          Child.UnitCode := AItem.UnitCode;
+          Child.Kind := 'addon';
+          Child.Status := isPending;
+          Child.CreatedBy := AContext.Identity.UserId;
+          // Quantidade da escolha por unidade do produto principal.
+          if Int64(AItem.Quantity) * Selection.Quantity > 9999 then
+            raise EDomainValidation.Create('invalid_field:options.quantity');
+          Child.Quantity := AItem.Quantity * Selection.Quantity;
+          Child.ServiceFeeExempt := AItem.ServiceFeeExempt;
+          if Option.ProductId <> '' then
+            Child.ServiceFeeExempt := FRepository.ServiceFeeExempt(AOrder.CompanyId, Option.ProductId);
+          if Group.Pricing = 'average' then
+          begin
+            Found := False; Price := 0;
+            for Entry in AMenu do
+              if Entry.ProductId = Option.ProductId then
+              begin
+                Found := Entry.HasPrice;
+                Price := Entry.AmountCents;
+                Break;
+              end;
+            if not Found then raise EDomainValidation.Create('flavor_without_price');
+            Prices := Prices + [Price];
+            Quantities := Quantities + [Selection.Quantity];
+            Child.Kind := 'included';
+          end
+          else if Option.Included then
+            Child.Kind := 'included'
+          else
+            Child.UnitPriceCents := Option.AdditionalCents;
+          Child.TotalCents := Child.UnitPriceCents * Child.Quantity;
+          Children := Children + [Child];
+        end;
+    if Length(Prices) > 0 then
+    begin
+      if HasAverage then raise EDomainValidation.Create('multiple_flavor_groups');
+      HasAverage := True;
+      try
+        AItem.UnitPriceCents := TOptionRules.Average(Prices, Quantities);
+      except
+        on E: EOptionRule do raise EDomainValidation.Create(E.Message);
+      end;
+      AItem.TotalCents := AItem.UnitPriceCents * AItem.Quantity;
+    end;
+  end;
+  FRepository.InsertItem(AOrder.Id, AOrder.CompanyId, AItem);
+  AOrder.Items := AOrder.Items + [AItem];
+  for Child in Children do
+  begin
+    FRepository.InsertItem(AOrder.Id, AOrder.CompanyId, Child);
+    AOrder.Items := AOrder.Items + [Child];
   end;
 end;
 
@@ -664,6 +776,8 @@ begin
         Index := I;
     if Index < 0 then
       raise ERecordNotFound.Create('not_found');
+    if Order.Items[Index].ParentItemId <> '' then
+      raise EOrderConflict.Create('cancel_parent_item');
     if Order.Items[Index].Status = isCancelled then
       raise EOrderConflict.Create('item_already_cancelled');
     // IT-07: item já enviado à produção exige permissão própria e motivo.
@@ -677,6 +791,9 @@ begin
       raise EDomainValidation.Create('invalid_field:reason');
     FRepository.CancelItem(Order.Id, Order.Items[Index].Id, Context.Identity.UserId, Trim(AReason), UtcNowText);
     Order.Items[Index].Status := isCancelled;
+    for I := 0 to High(Order.Items) do
+      if Order.Items[I].ParentItemId = Order.Items[Index].Id then
+        Order.Items[I].Status := isCancelled;
     Recalculate(Order);
     Result := Finish(Context, Order, 'orders.item.cancel');
   except

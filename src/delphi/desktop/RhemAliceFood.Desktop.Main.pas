@@ -608,6 +608,8 @@ begin
   if FPalette.Dark then VirtualImageTheme.ImageName := 'sun' else VirtualImageTheme.ImageName := 'moon';
   VirtualImageNotifications.ImageName := 'bell';
   DashboardFrame.ApplyPalette(FPalette);
+  Catalog.OptionsEditor.ApplyTheme;
+  Orders.ApplyTheme;
 end;
 
 procedure TMainForm.ComboBoxStyleChange(Sender: TObject);

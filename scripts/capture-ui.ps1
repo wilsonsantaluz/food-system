@@ -73,6 +73,8 @@ public static class UiProbe {
 [void][UiProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
 
 $root = Split-Path -Parent $PSScriptRoot
+$buildDirectory = Join-Path $root 'build\delphi'
+if ($env:RHEMALICE_FOOD_BUILD_DIR) { $buildDirectory = $env:RHEMALICE_FOOD_BUILD_DIR }
 if (!$Output) { $Output = Join-Path $root 'build\evidence\ui' }
 New-Item -ItemType Directory -Force $Output | Out-Null
 $credFile = Join-Path $DataDir 'demo-credentials.txt'
@@ -80,7 +82,7 @@ if (!(Test-Path $credFile)) { throw 'Base de demonstração inexistente: execute
 $cred = @{}; foreach ($l in Get-Content $credFile -Encoding UTF8) { if ($l -match '^(\w+)=(.*)$') { $cred[$Matches[1]] = $Matches[2] } }
 
 function Start-App([string]$exe, [switch]$Server) {
-    $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $root "build\delphi\$exe"))
+    $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $buildDirectory $exe))
     $info.UseShellExecute = $false
     $info.EnvironmentVariables['RHEMALICE_FOOD_DATA_DIR'] = $DataDir
     $info.EnvironmentVariables['RHEMALICE_FOOD_API_PORT'] = [string]$Port
@@ -202,6 +204,29 @@ try {
                 Capture ("{0}-{1}.png" -f $p[0], $tag)
             }
         }
+        if ($Pages -contains 'options') {
+            Click-Panel 'Catálogo'
+            $frame = Find-Control 'TCatalogFrame' $true
+            Select-Tab $frame 4
+            $optionsFrame = $frame
+            $combo = [IntPtr]::Zero
+            for ($candidateIndex = 0; $candidateIndex -lt 100; $candidateIndex++) {
+                $candidate = [UiProbe]::FindNth($optionsFrame, 'TComboBox', $candidateIndex)
+                if ($candidate -eq [IntPtr]::Zero) { break }
+                if ([UiProbe]::ComboItem($candidate, 0) -eq 'Perguntas') { $combo = $candidate; break }
+            }
+            if ($combo -eq [IntPtr]::Zero) { throw 'Seletor de cadastro de complementos ausente.' }
+            for ($kind = 0; $kind -lt 3; $kind++) {
+                [void][UiProbe]::SendMessage($combo, 0x014E, [IntPtr]$kind, [IntPtr]::Zero)
+                [void][UiProbe]::SendMessage([UiProbe]::GetParent($combo), 0x0111, [IntPtr]0x10000, $combo)
+                Start-Sleep -Milliseconds 1200
+                $list = [UiProbe]::FindNth($optionsFrame, 'TListBox', 0)
+                [void][UiProbe]::SendMessage($list, 0x0186, [IntPtr]::Zero, [IntPtr]::Zero)
+                [void][UiProbe]::SendMessage([UiProbe]::GetParent($list), 0x0111, [IntPtr]0x10000, $list)
+                Capture "catalog-options-$kind-$tag.png"
+            }
+        }
+        if ($Pages -contains 'orders') { Click-Panel 'Pedidos'; Capture "orders-options-$tag.png" }
         if ($Pages -contains 'dashboard') { Click-Panel 'Dashboard'; Capture "dashboard-$tag.png" }
     }
 } finally {
