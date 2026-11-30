@@ -325,3 +325,16 @@ Próxima ação exata:
    XSD, assinar e autorizar em homologação; depois cancelamento e inutilização.
 3. Módulo de comandas e pagamentos, depois de aprovadas as regras (D9). Emissão automática
    ao quitar a comanda.
+
+## Comandas e perfis tributários (2026-11-30) e estudo do Consumer
+
+Feito (commit 7ae38c8): migração 008 com perfis tributários, comandas, itens, pagamentos e as
+tabelas de documento fiscal. API `/v1/establishments/{id}/orders`. `test-orders-api.py` 2/2;
+todas as suítes passam.
+O responsável pediu paridade com o módulo de pedidos e caixa do Consumer. O estudo e o plano
+em 8 fases estão em `docs/proposals/consumer-orders-study.md`.
+
+Próxima ação exata: fase 1 (caixa) do estudo: migração 009, API e testes; depois formas de
+pagamento cadastráveis e fiado. Em seguida, emissão, consulta, retransmissão, cancelamento e
+inutilização da NFC-e (provider ACBr já fixado; referência de preenchimento: `AlimentarNFCe`
+do exemplo oficial r49437).
