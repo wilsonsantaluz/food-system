@@ -158,9 +158,10 @@ begin
         'VALUES (:v, :n, :c, utc_now())', [Sample.Version, Sample.Name, Sample.Checksum]);
     end;
     Target.Commit;
-    // Identidade da auditoria continua depois do maior id importado.
+    // Identidade da auditoria continua depois do maior id importado. No Firebird 4+,
+    // RESTART WITH n faz o PRÓXIMO valor gerado ser n: usar MAX(id) + 1.
     MaxAudit := Target.Connection.ExecSQLScalar('SELECT COALESCE(MAX(id), 0) FROM audit_events');
-    Target.Connection.ExecSQL('ALTER TABLE audit_events ALTER COLUMN id RESTART WITH ' + IntToStr(MaxAudit));
+    Target.Connection.ExecSQL('ALTER TABLE audit_events ALTER COLUMN id RESTART WITH ' + IntToStr(MaxAudit + 1));
   finally
     Target.Free;
     Source.Free;
