@@ -353,5 +353,22 @@ Testes (build isolado): DUnitX núcleo 69/69 (4 novos do caixa), Desktop 38/38; 
 contracts, security, organization, catalog, sample-data, server-infra, fiscal, orders e
 cash (novo, 2 testes) OK. CX-05 (dia de operação) adiado; detalhes no `phase-handoff.md`.
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 2, formas de pagamento
-e fiado), uma sessão por fase.
+Próxima ação (cumprida abaixo): seguir `docs/architecture/phase-handoff.md` (Fase 2, formas de
+pagamento e fiado), uma sessão por fase.
+
+## Pedidos/caixa — Fase 2: formas de pagamento (2026-11-30)
+
+Feito: migração 010 (`payment_methods` por empresa, com as 12 formas do Consumer
+pré-cadastradas nas empresas existentes e, por gatilho, em toda empresa nova;
+`order_payments.payment_method_id`, `fiscal_code` e `note`; `cash_movements.method` e
+`cash_session_totals.method` passam a guardar o id da forma; permissões
+`payment_methods.read`/`payment_methods.write`). Recurso declarativo
+`/v1/companies/{id}/payment-methods`. O pagamento recebe `payment_method_id` (forma ativa da
+empresa, referência obrigatória quando a forma exige, troco só onde `allows_change`) e
+`note`. O fechamento do caixa conta por `payment_method_id`. Fiado existe como forma
+(`on_account`), mas responde 422 `customer_required` até a Fase 3.
+Testes (build isolado): DUnitX núcleo 70/70 (1 novo); Python contracts, security,
+organization, catalog, sample-data, server-infra, fiscal, orders (3, 1 novo) e cash OK.
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 3, clientes, que fecha o
+fiado), uma sessão por fase.

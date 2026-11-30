@@ -23,9 +23,16 @@ type
   end;
 
   TOrderPayment = record
-    Id, Reference, IdempotencyKey, CreatedBy, CreatedAt, Status, CashSessionId: string;
-    Method: TPaymentMethod;
+    Id, Reference, Note, IdempotencyKey, CreatedBy, CreatedAt, Status, CashSessionId: string;
+    // Forma cadastrada (Fase 2); FiscalCode é o tPag gravado no momento do pagamento.
+    PaymentMethodId, MethodCode, MethodDescription, FiscalCode: string;
     AmountCents, ChangeCents: Int64;
+  end;
+
+  // Forma de pagamento cadastrada (recurso payment-methods), como o pagamento a enxerga.
+  TPaymentMethodInfo = record
+    Id, Code, Description, FiscalCode: string;
+    Active, RequiresReference, AllowsChange, OnAccount: Boolean;
   end;
 
   TOrderFiscal = record
@@ -53,9 +60,9 @@ type
   end;
 
   TPaymentRequest = record
-    Method: TPaymentMethod;
+    PaymentMethodId: string;
     AmountCents: Int64;
-    Reference, IdempotencyKey: string;
+    Reference, Note, IdempotencyKey: string;
   end;
 
   // Conflitos de estado da comanda (mesa ocupada, comanda fechada...): 409.
@@ -78,8 +85,13 @@ type
     function MarkSent(const AOrderId, AAt: string): Integer;
     // CX-01: trava e devolve o caixa aberto do operador na filial ('' se não houver).
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
-    // Grava o pagamento e os movimentos do caixa (recebimento e, se houver, troco em dinheiro).
-    procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
+    // Forma de pagamento da empresa (ativa ou não); False se não existir.
+    function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
+    // Forma 01 (dinheiro) da empresa: a gaveta do caixa, de onde sai o troco ('' se não houver).
+    function CashMethodId(const ACompanyId: string): string;
+    // Grava o pagamento e os movimentos do caixa: recebimento na forma do pagamento e, se houver,
+    // troco saindo da gaveta (AChangeMethodId).
+    procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
   end;
 
   TOrderService = class
@@ -576,6 +588,8 @@ var
   Order: TOrder;
   Payment: TOrderPayment;
   Existing: TOrderPayment;
+  Method: TPaymentMethodInfo;
+  ChangeMethod: string;
 begin
   Context := Start(AToken, AEstablishmentId, 'payments.write', ARequestId, AOrigin);
   try
@@ -599,19 +613,44 @@ begin
       raise EOrderConflict.Create('cash_not_open');
     if Length(ARequest.Reference) > 60 then
       raise EDomainValidation.Create('invalid_field:reference');
+    if Length(ARequest.Note) > 140 then
+      raise EDomainValidation.Create('invalid_field:note');
+    // Fase 2: forma cadastrada da empresa, ativa; a referência (NSU, nº do cheque) pode ser exigida.
+    if not IsCanonicalId(LowerCase(ARequest.PaymentMethodId)) or
+      not FRepository.FindPaymentMethod(Order.CompanyId, LowerCase(ARequest.PaymentMethodId), Method) then
+      raise EDomainValidation.Create('invalid_reference:payment_method_id');
+    if not Method.Active then
+      raise EDomainValidation.Create('payment_method_inactive');
+    if Method.RequiresReference and (Trim(ARequest.Reference) = '') then
+      raise EDomainValidation.Create('required_field:reference');
+    // Fiado lança na conta-corrente do cliente (limite e bloqueio): depende do cadastro de
+    // clientes (Fase 3). Até lá a forma existe, mas não recebe.
+    if Method.OnAccount then
+      raise EDomainValidation.Create('customer_required');
     Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
-    Payment.Method := ARequest.Method;
+    Payment.PaymentMethodId := Method.Id;
+    Payment.MethodCode := Method.Code;
+    Payment.MethodDescription := Method.Description;
+    Payment.FiscalCode := Method.FiscalCode;
     Payment.AmountCents := ARequest.AmountCents;
     try
-      Payment.ChangeCents := TOrderRules.Change(Order.BalanceCents, ARequest.AmountCents, ARequest.Method);
+      Payment.ChangeCents := TOrderRules.Change(Order.BalanceCents, ARequest.AmountCents, Method.AllowsChange);
     except
       on E: EOrderRule do
         raise EDomainValidation.Create(E.Message);
     end;
     Payment.Reference := Trim(ARequest.Reference);
+    Payment.Note := Trim(ARequest.Note);
     Payment.IdempotencyKey := ARequest.IdempotencyKey;
     Payment.CreatedBy := Context.Identity.UserId;
-    FRepository.InsertPayment(Order.Id, Payment);
+    ChangeMethod := '';
+    if Payment.ChangeCents > 0 then
+    begin
+      ChangeMethod := FRepository.CashMethodId(Order.CompanyId);
+      if ChangeMethod = '' then
+        raise EOrderConflict.Create('cash_method_missing');
+    end;
+    FRepository.InsertPayment(Order.Id, Payment, ChangeMethod);
     Order.PaidCents := Order.PaidCents + Payment.AmountCents;
     Order.ChangeCents := Order.ChangeCents + Payment.ChangeCents;
     if Order.BalanceCents <= 0 then

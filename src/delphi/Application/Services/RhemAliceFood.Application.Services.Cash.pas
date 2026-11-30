@@ -16,7 +16,7 @@ uses
 
 type
   TCashMovement = record
-    Id, Kind, Method, Reason, OrderId, PaymentId, CreatedBy, CreatedAt: string;
+    Id, Kind, Method, MethodCode, MethodDescription, Reason, OrderId, PaymentId, CreatedBy, CreatedAt: string;
     AmountCents: Int64;
   end;
 
@@ -44,6 +44,10 @@ type
     procedure InsertMovement(const ASessionId: string; const AMovement: TCashMovement);
     procedure Touch(const ASessionId: string; const AVersion: Integer);
     procedure Close(const ASession: TCashSession);
+    // Forma 01 (dinheiro) da empresa, a gaveta ('' se não houver).
+    function CashMethodId(const ACompanyId: string): string;
+    // A forma pertence à empresa (ativa ou não)?
+    function MethodExists(const ACompanyId, AMethodId: string): Boolean;
   end;
 
   TCashService = class
@@ -81,7 +85,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Orders,
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Orders;
 
 function TCashSession.IsOpen: Boolean;
@@ -302,7 +306,10 @@ begin
     Movement := Default(TCashMovement);
     Movement.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
     Movement.Kind := AKind;
-    Movement.Method := TCashRules.CashMethod;
+    // Suprimento e sangria sempre na gaveta (forma 01 da empresa).
+    Movement.Method := FRepository.CashMethodId(Session.CompanyId);
+    if Movement.Method = '' then
+      raise ECashConflict.Create('cash_method_missing');
     Movement.AmountCents := AAmountCents;
     Movement.Reason := Trim(AReason);
     Movement.CreatedBy := Context.Identity.UserId;
@@ -329,7 +336,7 @@ var
   Movement: TCashMovement;
   Count: TCashCount;
   Total: TCashTotal;
-  Method: TPaymentMethod;
+  CashMethod: string;
 begin
   Context := Start(AToken, AEstablishmentId, 'cash.operate', ARequestId, AOrigin);
   try
@@ -341,9 +348,13 @@ begin
       raise EVersionConflict.Create('version_conflict');
     if not Session.IsOpen then
       raise ECashConflict.Create('cash_closed');
+    // Contagem por forma cadastrada da empresa (inclusive inativa, que pode ter recebido antes).
     for Count in ACounts do
-      if not TOrderRules.TryParseMethod(Count.Method, Method) then
-        raise EDomainValidation.Create('invalid_field:method');
+      if not IsCanonicalId(Count.Method) or not FRepository.MethodExists(Session.CompanyId, Count.Method) then
+        raise EDomainValidation.Create('invalid_reference:payment_method_id');
+    CashMethod := FRepository.CashMethodId(Session.CompanyId);
+    if CashMethod = '' then
+      raise ECashConflict.Create('cash_method_missing');
     if Length(ANote) > 140 then
       raise EDomainValidation.Create('invalid_field:note');
     // CX-03: esperado calculado agora, com a sessão travada (nenhum pagamento entra no meio).
@@ -355,7 +366,7 @@ begin
       Entry.AmountCents := Movement.AmountCents;
       Entries := Entries + [Entry];
     end;
-    Session.Totals := TCashRules.Reconcile(TCashRules.Expected(Session.OpeningCents, Entries), ACounts);
+    Session.Totals := TCashRules.Reconcile(TCashRules.Expected(CashMethod, Session.OpeningCents, Entries), ACounts);
     Session.ExpectedCents := 0;
     Session.CountedCents := 0;
     for Total in Session.Totals do

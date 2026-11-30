@@ -7,8 +7,9 @@
 //   GET  /v1/establishments/{e}/cash-sessions/{id}             (ETag = versão)
 //   POST .../cash-sessions/{id}/movements                      {kind: supply|withdrawal,
 //                                                               amount_cents, reason}
-//   POST .../cash-sessions/{id}/close     (If-Match)           {counted: [{method, amount_cents}],
-//                                                               note?}
+//   POST .../cash-sessions/{id}/close     (If-Match)           {counted: [{payment_method_id,
+//                                                               amount_cents}], note?}
+// As formas são as cadastradas da empresa (payment-methods); a forma 01 é a gaveta de dinheiro.
 // Fechamento cego: enquanto o caixa está aberto, a resposta não traz o esperado nem os
 // recebimentos (só suprimentos e sangrias); os totais por forma aparecem depois do fechamento.
 
@@ -114,7 +115,8 @@ begin
       Line := TJSONObject.Create;
       Line.AddPair('id', Movement.Id);
       Line.AddPair('kind', Movement.Kind);
-      Line.AddPair('method', Movement.Method);
+      Line.AddPair('payment_method_id', Movement.Method);
+      Line.AddPair('method_code', Movement.MethodCode);
       Line.AddPair('amount_cents', TJSONNumber.Create(Movement.AmountCents));
       Line.AddPair('reason', Nullable(Movement.Reason));
       Line.AddPair('order_id', Nullable(Movement.OrderId));
@@ -133,7 +135,9 @@ begin
   for Total in ASession.Totals do
   begin
     Line := TJSONObject.Create;
-    Line.AddPair('method', Total.Method);
+    Line.AddPair('payment_method_id', Total.Method);
+    Line.AddPair('method_code', Total.Code);
+    Line.AddPair('method_description', Total.Description);
     Line.AddPair('expected_cents', TJSONNumber.Create(Total.ExpectedCents));
     Line.AddPair('counted_cents', TJSONNumber.Create(Total.CountedCents));
     Line.AddPair('difference_cents', TJSONNumber.Create(Total.DifferenceCents));
@@ -259,8 +263,8 @@ begin
       if not (Counted.Items[I] is TJSONObject) then
         raise EResourceValidation.Create('invalid_field:counted');
       Line := TJSONObject(Counted.Items[I]);
-      RequireOnlyFields(Line, ['method', 'amount_cents']);
-      Count.Method := TextField(Line, 'method');
+      RequireOnlyFields(Line, ['payment_method_id', 'amount_cents']);
+      Count.Method := LowerCase(TextField(Line, 'payment_method_id'));
       Count.AmountCents := IntField(Line, 'amount_cents');
       Counts := Counts + [Count];
     end;

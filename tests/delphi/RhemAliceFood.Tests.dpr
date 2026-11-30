@@ -20,6 +20,7 @@ uses
   RhemAliceFood.Domain.Rules.Resources in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Resources.pas',
   RhemAliceFood.Domain.Rules.Images in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas',
   RhemAliceFood.Domain.Rules.Cash in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Cash.pas',
+  RhemAliceFood.Domain.Rules.Orders in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Orders.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',

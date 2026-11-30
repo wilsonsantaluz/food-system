@@ -26,19 +26,20 @@ type
   end;
 
   TCashTotal = record
-    Method: string;
+    Method: string;                 // id da forma de pagamento cadastrada
+    Code, Description: string;      // rótulo da forma (preenchido na leitura, só para exibição)
     ExpectedCents, CountedCents, DifferenceCents: Int64;
   end;
 
   TCashRules = class
-  public const
-    CashMethod = 'cash';
   public
     class function KindText(const AKind: TCashMovementKind): string; static;
     class function ParseKind(const AText: string): TCashMovementKind; static;
-    // Esperado por forma: dinheiro = inicial + suprimentos - sangrias + recebimentos - troco;
-    // demais formas = recebimentos. Dinheiro sempre aparece; as formas saem em ordem alfabética.
-    class function Expected(const AOpeningCents: Int64; const AEntries: array of TCashEntry): TArray<TCashTotal>; static;
+    // Esperado por forma: dinheiro (ACashMethod, a gaveta) = inicial + suprimentos - sangrias +
+    // recebimentos - troco; demais formas = recebimentos. Dinheiro sempre aparece; as formas
+    // saem em ordem alfabética da chave.
+    class function Expected(const ACashMethod: string; const AOpeningCents: Int64;
+      const AEntries: array of TCashEntry): TArray<TCashTotal>; static;
     // Junta o esperado aos valores contados (forma não informada conta zero; forma contada
     // sem movimento tem esperado zero). Contagem negativa ou forma repetida é rejeitada.
     class function Reconcile(const AExpected: array of TCashTotal; const ACounts: array of TCashCount): TArray<TCashTotal>; static;
@@ -84,7 +85,8 @@ begin
     end));
 end;
 
-class function TCashRules.Expected(const AOpeningCents: Int64; const AEntries: array of TCashEntry): TArray<TCashTotal>;
+class function TCashRules.Expected(const ACashMethod: string; const AOpeningCents: Int64;
+  const AEntries: array of TCashEntry): TArray<TCashTotal>;
 var
   Entry: TCashEntry;
   Index: Integer;
@@ -92,8 +94,10 @@ var
 begin
   if AOpeningCents < 0 then
     raise ECashRule.Create('invalid_field:opening_cents');
+  if ACashMethod = '' then
+    raise ECashRule.Create('cash_method_missing');
   Total := Default(TCashTotal);
-  Total.Method := CashMethod;
+  Total.Method := ACashMethod;
   Total.ExpectedCents := AOpeningCents;
   Result := [Total];
   for Entry in AEntries do

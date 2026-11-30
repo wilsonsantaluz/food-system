@@ -24,6 +24,14 @@ class CashApiTests(unittest.TestCase):
     setUp = orders_api.OrdersApiTests.setUp
     ok = orders_api.OrdersApiTests.ok
     fixture = orders_api.OrdersApiTests.fixture
+    pay = orders_api.OrdersApiTests.pay
+
+    def total(self, code, expected, counted):
+        return {"payment_method_id": self.pm[code], "method_code": code, "expected_cents": expected,
+                "counted_cents": counted, "difference_cents": counted - expected}
+
+    def counted(self, *pairs):
+        return {"counted": [{"payment_method_id": self.pm[code], "amount_cents": amount} for code, amount in pairs]}
 
     def as_user(self, token, method, path, body=None, status=200, headers=None):
         saved = self.token
@@ -61,8 +69,7 @@ class CashApiTests(unittest.TestCase):
         self.ok("GET", cash + "/current", status=404)
         # CX-01: sem caixa aberto não há recebimento.
         path, order = self.counter_order(orders, products["P1"])
-        self.assertEqual("cash_not_open", self.ok("POST", path + "/payments", {
-            "method": "pix", "amount_cents": 1000, "idempotency_key": uuid.uuid4().hex}, status=409)[1]["error"])
+        self.assertEqual("cash_not_open", self.pay(path, "PIX", 1000, status=409)["error"])
 
         self.ok("POST", cash, {"opening_cents": -1}, status=422)
         self.ok("POST", cash, {}, status=422)
@@ -87,10 +94,8 @@ class CashApiTests(unittest.TestCase):
         self.assertEqual(3, session["version"])
 
         # Recebimentos: Pix 10,00 e dinheiro 50,00 sobre saldo de 35,90 (troco 14,10).
-        self.ok("POST", path + "/payments", {"method": "pix", "amount_cents": 1000,
-                                             "idempotency_key": "pix-" + uuid.uuid4().hex})
-        order = self.ok("POST", path + "/payments", {"method": "cash", "amount_cents": 5000,
-                                                     "idempotency_key": "cash-" + uuid.uuid4().hex})[1]
+        self.pay(path, "PIX", 1000)
+        order = self.pay(path, "DIN", 5000)
         self.assertEqual("paid", order["status"])
         self.assertEqual(1410, order["change_cents"])
         self.assertEqual({session["id"]}, {p["cash_session_id"] for p in order["payments"]})
@@ -99,23 +104,25 @@ class CashApiTests(unittest.TestCase):
         current = self.ok("GET", cash + "/current")[1]
         self.assertEqual(session["id"], current["id"])
         self.assertEqual(["supply", "withdrawal"], [m["kind"] for m in current["movements"]])
+        self.assertEqual({self.pm["DIN"]}, {m["payment_method_id"] for m in current["movements"]})
         self.assertIsNone(current["expected_cents"])
 
-        counted = {"counted": [{"method": "cash", "amount_cents": 15500}, {"method": "pix", "amount_cents": 1000}]}
+        counted = self.counted(("DIN", 15500), ("PIX", 1000))
         self.ok("POST", spath + "/close", counted, status=428)
         self.ok("POST", spath + "/close", counted, status=412, headers={"If-Match": '"1"'})
-        self.ok("POST", spath + "/close", {"counted": [{"method": "cheque", "amount_cents": 1}]}, status=422,
+        self.ok("POST", spath + "/close", {"counted": [{"method": "cash", "amount_cents": 1}]}, status=400,
                 headers={"If-Match": '"3"'})
-        self.ok("POST", spath + "/close", {"counted": [{"method": "cash", "amount_cents": 1},
-                                                       {"method": "cash", "amount_cents": 2}]}, status=422,
+        self.ok("POST", spath + "/close", {"counted": [{"payment_method_id": str(uuid.uuid4()), "amount_cents": 1}]},
+                status=422, headers={"If-Match": '"3"'})
+        self.ok("POST", spath + "/close", self.counted(("DIN", 1), ("DIN", 2)), status=422,
                 headers={"If-Match": '"3"'})
         headers, closed = self.ok("POST", spath + "/close", dict(counted, note="faltou troco"),
                                   headers={"If-Match": '"3"'})
         # Dinheiro esperado: 100,00 + 50,00 - 30,00 + 50,00 - 14,10 = 155,90.
         self.assertEqual("closed", closed["status"])
-        self.assertEqual([{"method": "cash", "expected_cents": 15590, "counted_cents": 15500, "difference_cents": -90},
-                          {"method": "pix", "expected_cents": 1000, "counted_cents": 1000, "difference_cents": 0}],
-                         closed["totals"])
+        self.assertEqual([self.total("DIN", 15590, 15500), self.total("PIX", 1000, 1000)],
+                         [{k: v for k, v in t.items() if k != "method_description"} for t in closed["totals"]])
+        self.assertEqual("Dinheiro", closed["totals"][0]["method_description"])
         self.assertEqual((16590, 16500, -90),
                          (closed["expected_cents"], closed["counted_cents"], closed["difference_cents"]))
         self.assertEqual(["supply", "withdrawal", "payment", "payment", "change"],
@@ -148,7 +155,8 @@ class CashApiTests(unittest.TestCase):
         self.assertNotEqual(mine["id"], admin["id"])
         # O operador recebe no próprio caixa.
         path, _ = self.counter_order(orders, products["P2"])
-        paid = self.as_user(operator, "POST", path + "/payments", {"method": "debit", "amount_cents": 700,
+        paid = self.as_user(operator, "POST", path + "/payments", {"payment_method_id": self.pm["DEB"],
+                                                                   "amount_cents": 700,
                                                                    "idempotency_key": uuid.uuid4().hex})[1]
         self.assertEqual(mine["id"], paid["payments"][0]["cash_session_id"])
         # Sem cash.manage: não lista os caixas do dia nem mexe no caixa de outro operador.
@@ -160,11 +168,9 @@ class CashApiTests(unittest.TestCase):
         spath = f"{cash}/{mine['id']}"
         self.ok("POST", spath + "/movements", {"kind": "withdrawal", "amount_cents": 500, "reason": "recolhimento"},
                 status=201)
-        closed = self.ok("POST", spath + "/close", {"counted": [{"method": "cash", "amount_cents": 1500}]},
-                         headers={"If-Match": '"2"'})[1]
-        self.assertEqual([{"method": "cash", "expected_cents": 1500, "counted_cents": 1500, "difference_cents": 0},
-                          {"method": "debit", "expected_cents": 700, "counted_cents": 0, "difference_cents": -700}],
-                         closed["totals"])
+        closed = self.ok("POST", spath + "/close", self.counted(("DIN", 1500)), headers={"If-Match": '"2"'})[1]
+        self.assertEqual([self.total("DIN", 1500, 1500), self.total("DEB", 700, 0)],
+                         [{k: v for k, v in t.items() if k != "method_description"} for t in closed["totals"]])
         self.as_user(operator, "GET", cash + "/current", status=404)
         self.assertEqual(2, len(self.ok("GET", cash)[1]["data"]))
 

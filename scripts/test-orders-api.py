@@ -59,7 +59,16 @@ class OrdersApiTests(unittest.TestCase):
         room = self.ok("POST", ebase + "/rooms", {"name": "Salão"}, status=201)[1]
         tables = [self.ok("POST", ebase + "/tables", {"room_id": room["id"], "identification": str(n)},
                           status=201)[1]["id"] for n in (1, 2)]
+        # Formas de pagamento pré-cadastradas na criação da empresa (Fase 2), por código.
+        self.methods_path = cbase + "/payment-methods"
+        listed = self.ok("GET", self.methods_path + "?page_size=100")[1]["data"]
+        self.pm = {m["code"]: m["id"] for m in listed}
         return ebase + "/orders", products, tables
+
+    def pay(self, path, code, amount, status=200, **extra):
+        body = dict({"payment_method_id": self.pm[code], "amount_cents": amount,
+                     "idempotency_key": uuid.uuid4().hex}, **extra)
+        return self.ok("POST", path + "/payments", body, status=status)[1]
 
     def test_salon_order_full_cycle(self):
         orders, products, tables = self.fixture()
@@ -102,16 +111,17 @@ class OrdersApiTests(unittest.TestCase):
         # Pagamentos exigem o caixa aberto do operador (CX-01, ver test-cash-api.py).
         self.ok("POST", orders.rsplit("/orders", 1)[0] + "/cash-sessions", {"opening_cents": 0}, status=201)
         # Pagamentos: cartão não passa do saldo; dinheiro gera troco; mesma chave não duplica.
-        self.assertEqual("amount_exceeds_balance", self.ok("POST", path + "/payments", {
-            "method": "credit", "amount_cents": 20000, "idempotency_key": uuid.uuid4().hex}, status=422)[1]["error"])
-        order = self.ok("POST", path + "/payments", {"method": "pix", "amount_cents": 5000,
-                                                     "idempotency_key": "pix-" + uuid.uuid4().hex})[1]
+        self.assertEqual("amount_exceeds_balance", self.pay(path, "CRE", 20000, status=422)["error"])
+        order = self.pay(path, "PIX", 5000, note="pix do Joao")
         self.assertEqual(5700, order["balance_cents"])
+        self.assertEqual(("PIX", "17", "pix do Joao"), (order["payments"][0]["method_code"],
+                         order["payments"][0]["fiscal_code"], order["payments"][0]["note"]))
         key = "cash-" + uuid.uuid4().hex
-        order = self.ok("POST", path + "/payments", {"method": "cash", "amount_cents": 10000, "idempotency_key": key})[1]
+        body = {"payment_method_id": self.pm["DIN"], "amount_cents": 10000, "idempotency_key": key}
+        order = self.ok("POST", path + "/payments", body)[1]
         self.assertEqual("paid", order["status"])
         self.assertEqual(4300, order["change_cents"])
-        again = self.ok("POST", path + "/payments", {"method": "cash", "amount_cents": 10000, "idempotency_key": key})[1]
+        again = self.ok("POST", path + "/payments", body)[1]
         self.assertEqual(2, len(again["payments"]))
         # NFC-e desativada na filial: nenhuma nota.
         self.assertIsNone(again["fiscal"])
@@ -119,6 +129,51 @@ class OrdersApiTests(unittest.TestCase):
         self.assertEqual([order["id"]], [o["id"] for o in listed])
         # A mesa ficou livre.
         self.ok("POST", orders, {"channel": "salon", "table_id": tables[1]}, status=201)
+
+    def test_payment_methods_rules(self):
+        orders, products, _ = self.fixture()
+        # Formas do Consumer: dinheiro com troco; inativas também vêm na lista.
+        listed = {m["code"]: m for m in self.ok("GET", self.methods_path + "?page_size=100")[1]["data"]}
+        self.assertEqual({"DIN", "PIX", "DEB", "CRE", "VR", "VA", "FIADO", "OUTROS", "CHQ", "TRF", "PRES", "SEMPAG"},
+                         set(listed))
+        self.assertEqual(("01", True, True), (listed["DIN"]["fiscal_code"], listed["DIN"]["allows_change"],
+                                              listed["DIN"]["active"]))
+        self.assertEqual(("05", True), (listed["FIADO"]["fiscal_code"], listed["FIADO"]["on_account"]))
+        self.assertFalse(listed["CHQ"]["active"])
+        # Uma única forma 01 (gaveta do caixa) por empresa; código único; tPag validado.
+        self.ok("POST", self.methods_path, {"code": "DIN2", "description": "Dinheiro 2", "fiscal_code": "01"},
+                status=409)
+        self.ok("POST", self.methods_path, {"code": "din", "description": "Outro", "fiscal_code": "99"}, status=409)
+        self.ok("POST", self.methods_path, {"code": "X", "description": "X", "fiscal_code": "07"}, status=422)
+        self.ok("POST", self.methods_path, {"code": "X", "description": "X", "fiscal_code": "99",
+                                            "on_account": True, "allows_change": True}, status=422)
+        voucher = self.ok("POST", self.methods_path, {"code": "TICKET", "description": "Ticket com NSU",
+                                                      "fiscal_code": "11", "requires_reference": True},
+                          status=201)[1]
+        self.pm["TICKET"] = voucher["id"]
+
+        self.ok("POST", orders.rsplit("/orders", 1)[0] + "/cash-sessions", {"opening_cents": 0}, status=201)
+        order = self.ok("POST", orders, {"channel": "counter"}, status=201)[1]
+        path = f"{orders}/{order['id']}"
+        self.ok("POST", path + "/items", {"product_id": products["P1"]}, status=201)
+        self.ok("POST", path + "/close", {}, headers={"If-Match": '"2"'})
+        self.assertEqual("invalid_reference:payment_method_id", self.ok("POST", path + "/payments", {
+            "payment_method_id": str(uuid.uuid4()), "amount_cents": 100,
+            "idempotency_key": uuid.uuid4().hex}, status=422)[1]["error"])
+        self.ok("POST", path + "/payments", {"method": "cash", "amount_cents": 100,
+                                             "idempotency_key": uuid.uuid4().hex}, status=400)
+        self.assertEqual("payment_method_inactive", self.pay(path, "CHQ", 100, reference="123", status=422)["error"])
+        self.assertEqual("required_field:reference", self.pay(path, "TICKET", 100, status=422)["error"])
+        # Fiado depende do cadastro de clientes (Fase 3).
+        self.assertEqual("customer_required", self.pay(path, "FIADO", 100, status=422)["error"])
+        self.assertEqual("invalid_field:note", self.pay(path, "PIX", 100, note="x" * 141, status=422)["error"])
+        order = self.pay(path, "TICKET", 590, reference="NSU 998877")
+        self.assertEqual(("TICKET", "11", "NSU 998877"), (order["payments"][0]["method_code"],
+                         order["payments"][0]["fiscal_code"], order["payments"][0]["reference"]))
+        # Forma de outra empresa não serve (a fixture nova troca self.pm pelas formas da outra).
+        self.fixture()
+        self.assertEqual("invalid_reference:payment_method_id",
+                         self.pay(path, "PIX", 100, status=422)["error"])
 
     def test_counter_order_cancel_and_numbering(self):
         orders, products, _ = self.fixture()

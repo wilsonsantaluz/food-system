@@ -11,10 +11,11 @@
 //   POST .../orders/{id}/close         (If-Match)              {service_fee?, discount_cents?,
 //                                                               discount_reason?, customer_document?}
 //   POST .../orders/{id}/reopen        (If-Match)
-//   POST .../orders/{id}/payments                              {method, amount_cents, reference?,
-//                                                               idempotency_key}
+//   POST .../orders/{id}/payments                              {payment_method_id, amount_cents,
+//                                                               reference?, note?, idempotency_key}
 //   POST .../orders/{id}/cancel        (If-Match)              {reason}
-// O pagamento exige o caixa aberto do operador (409 cash_not_open) e entra nesse caixa.
+// O pagamento exige o caixa aberto do operador (409 cash_not_open) e entra nesse caixa. A forma
+// vem do cadastro payment-methods da empresa (ativa); fiado ainda responde 422 customer_required.
 // Quando o pagamento quita a comanda, a NFC-e é emitida em seguida (fora da transação) se a
 // filial tiver a NFC-e ativada; falha fiscal não desfaz o pagamento.
 
@@ -165,10 +166,14 @@ begin
   begin
     Line := TJSONObject.Create;
     Line.AddPair('id', Payment.Id);
-    Line.AddPair('method', TOrderRules.MethodText(Payment.Method));
+    Line.AddPair('payment_method_id', Payment.PaymentMethodId);
+    Line.AddPair('method_code', Payment.MethodCode);
+    Line.AddPair('method_description', Payment.MethodDescription);
+    Line.AddPair('fiscal_code', Payment.FiscalCode);
     Line.AddPair('amount_cents', TJSONNumber.Create(Payment.AmountCents));
     Line.AddPair('change_cents', TJSONNumber.Create(Payment.ChangeCents));
     Line.AddPair('reference', Nullable(Payment.Reference));
+    Line.AddPair('note', Nullable(Payment.Note));
     Line.AddPair('cash_session_id', Nullable(Payment.CashSessionId));
     Line.AddPair('status', Payment.Status);
     Line.AddPair('created_at', Payment.CreatedAt);
@@ -363,11 +368,11 @@ begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['method', 'amount_cents', 'reference', 'idempotency_key']);
-    if not TOrderRules.TryParseMethod(TextField(Body, 'method'), Request.Method) then
-      raise EResourceValidation.Create('invalid_field:method');
+    RequireOnlyFields(Body, ['payment_method_id', 'amount_cents', 'reference', 'note', 'idempotency_key']);
+    Request.PaymentMethodId := TextField(Body, 'payment_method_id');
     Request.AmountCents := OptionalInt(Body, 'amount_cents', 0);
     Request.Reference := OptionalText(Body, 'reference');
+    Request.Note := OptionalText(Body, 'note');
     Request.IdempotencyKey := TextField(Body, 'idempotency_key');
     Establishment := Req.Params['establishment_id'];
     Order := Service(Req).Pay(BearerToken(Req), Establishment, Req.Params['order_id'], Request,

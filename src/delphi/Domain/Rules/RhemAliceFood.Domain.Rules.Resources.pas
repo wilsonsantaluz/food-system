@@ -202,7 +202,18 @@ begin
       F('cofins_cst', fkDigits, False, 0, 2, 2),
       F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),
       F('ibs_cbs_class', fkDigits, False, 0, 6, 6),
-      F('service_fee_exempt', fkBoolean, False, 0, 0, 0, 0)])];
+      F('service_fee_exempt', fkBoolean, False, 0, 0, 0, 0)]),
+    // Formas de pagamento (Fase 2): pré-cadastradas por empresa; fiscal_code = tPag da NFC-e.
+    // A forma 01 (dinheiro, única por empresa) é a gaveta do caixa; on_account = fiado.
+    R('payment-methods', 'payment_methods', 'payment_methods', 'forma de pagamento', rsCompany, 'description',
+      'position, description', [
+      F('code', fkCode, True, 10),
+      F('description', fkText, True, 60),
+      F('fiscal_code', fkChoice, True, 0, 0, 0, 0, '', '01,02,03,04,05,10,11,12,13,15,16,17,18,19,20,21,22,90,99', True),
+      F('requires_reference', fkBoolean, False, 0, 0, 0, 0),
+      F('allows_change', fkBoolean, False, 0, 0, 0, 0),
+      F('on_account', fkBoolean, False, 0, 0, 0, 0),
+      F('position', fkInteger, False, 0, 0, 9999, 0)])];
 end;
 
 class function TResourceCatalog.Find(const AScope: TResourceScope; const ARoute: string;
@@ -375,6 +386,10 @@ begin
     if not Until_.IsNull and (Until_.Text <= From.Text) then
       raise EResourceValidation.Create('invalid_field:valid_until');
   end;
+  // Fase 2: fiado não recebe em dinheiro, então não gera troco.
+  if (ARule.Route = 'payment-methods') and (ValueOf(Result, 'on_account').Number = 1) and
+    (ValueOf(Result, 'allows_change').Number = 1) then
+    raise EResourceValidation.Create('invalid_field:allows_change');
 end;
 
 end.

@@ -80,6 +80,111 @@ begin
     'FROM bootstrap_state b CROSS JOIN permissions p WHERE p.code IN (' + Codes + ')';
 end;
 
+type
+  TPaymentMethodSeed = record
+    Code, Description, FiscalCode: string;
+    RequiresReference, AllowsChange, OnAccount, Active: Integer;
+  end;
+
+const
+  // Formas do Consumer pré-cadastradas em toda empresa (migração 010 e gatilho de empresas).
+  // Códigos tPag da NFC-e: 01 dinheiro, 02 cheque, 03 crédito, 04 débito, 05 crédito loja,
+  // 10 VA, 11 VR, 12 vale-presente, 17 Pix, 18 transferência, 90 sem pagamento, 99 outros.
+  PaymentMethodSeeds: array[0..11] of TPaymentMethodSeed = (
+    (Code: 'DIN'; Description: 'Dinheiro'; FiscalCode: '01'; RequiresReference: 0; AllowsChange: 1; OnAccount: 0; Active: 1),
+    (Code: 'PIX'; Description: 'Pix'; FiscalCode: '17'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'DEB'; Description: 'Cartão de débito'; FiscalCode: '04'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'CRE'; Description: 'Cartão de crédito'; FiscalCode: '03'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'VR'; Description: 'Vale-refeição'; FiscalCode: '11'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'VA'; Description: 'Vale-alimentação'; FiscalCode: '10'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'FIADO'; Description: 'Fiado'; FiscalCode: '05'; RequiresReference: 0; AllowsChange: 0; OnAccount: 1; Active: 1),
+    (Code: 'OUTROS'; Description: 'Outros'; FiscalCode: '99'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 1),
+    (Code: 'CHQ'; Description: 'Cheque'; FiscalCode: '02'; RequiresReference: 1; AllowsChange: 0; OnAccount: 0; Active: 0),
+    (Code: 'TRF'; Description: 'Transferência'; FiscalCode: '18'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 0),
+    (Code: 'PRES'; Description: 'Vale-presente'; FiscalCode: '12'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 0),
+    (Code: 'SEMPAG'; Description: 'Sem pagamento'; FiscalCode: '90'; RequiresReference: 0; AllowsChange: 0; OnAccount: 0; Active: 0));
+  PaymentMethodColumns = 'id, company_id, code, description, fiscal_code, requires_reference, allows_change, ' +
+    'on_account, "POSITION", active, version';
+  // Enum antigo (008/009) → código da forma pré-cadastrada.
+  LegacyMethodCode = 'CASE %s WHEN ''cash'' THEN ''DIN'' WHEN ''pix'' THEN ''PIX'' WHEN ''debit'' THEN ''DEB'' ' +
+    'WHEN ''credit'' THEN ''CRE'' WHEN ''voucher'' THEN ''VR'' END';
+
+function PaymentMethodValues(const ASeed: TPaymentMethodSeed; const APosition: Integer; const ACompany: string): string;
+begin
+  Result := Format('LOWER(UUID_TO_CHAR(GEN_UUID())), %s, %s, %s, %s, %d, %d, %d, %d, %d, 1',
+    [ACompany, QuotedStr(ASeed.Code), QuotedStr(ASeed.Description), QuotedStr(ASeed.FiscalCode),
+     ASeed.RequiresReference, ASeed.AllowsChange, ASeed.OnAccount, APosition, ASeed.Active]);
+end;
+
+function Migration010: TArray<string>;
+var
+  I: Integer;
+  Trigger: string;
+begin
+  Result := [
+    // Formas de pagamento cadastráveis por empresa. fiscal_code = tPag da NFC-e. A forma com
+    // código 01 (única por empresa) é a gaveta de dinheiro do caixa: recebe o saldo inicial,
+    // suprimentos, sangrias e o troco. on_account = fiado (conta-corrente do cliente).
+    'CREATE TABLE payment_methods (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'code VARCHAR(10) NOT NULL CHECK (CHAR_LENGTH(TRIM(code)) BETWEEN 1 AND 10), ' +
+      'description VARCHAR(60) NOT NULL CHECK (CHAR_LENGTH(TRIM(description)) BETWEEN 1 AND 60), ' +
+      'fiscal_code VARCHAR(2) NOT NULL CHECK (fiscal_code IN (''01'',''02'',''03'',''04'',''05'',''10'',''11'',' +
+      '''12'',''13'',''15'',''16'',''17'',''18'',''19'',''20'',''21'',''22'',''90'',''99'')), ' +
+      'requires_reference SMALLINT DEFAULT 0 NOT NULL CHECK (requires_reference IN (0,1)), ' +
+      'allows_change SMALLINT DEFAULT 0 NOT NULL CHECK (allows_change IN (0,1)), ' +
+      'on_account SMALLINT DEFAULT 0 NOT NULL CHECK (on_account IN (0,1)), ' +
+      '"POSITION" INTEGER DEFAULT 0 NOT NULL CHECK ("POSITION" BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'CHECK (on_account = 0 OR allows_change = 0), ' +
+      'CONSTRAINT uq_payment_methods_company UNIQUE (id, company_id))',
+    StampTrigger('payment_methods'),
+    'CREATE UNIQUE INDEX ux_payment_methods_code ON payment_methods COMPUTED BY (company_id || ''|'' || LOWER(code))',
+    'CREATE UNIQUE INDEX ux_payment_methods_cash ON payment_methods COMPUTED BY ' +
+      '(IIF(fiscal_code = ''01'', company_id, NULL))'];
+  Trigger := 'CREATE TRIGGER companies_payment_methods FOR companies ACTIVE AFTER INSERT AS BEGIN ';
+  for I := 0 to High(PaymentMethodSeeds) do
+  begin
+    Result := Result + ['INSERT INTO payment_methods (' + PaymentMethodColumns + ') SELECT ' +
+      PaymentMethodValues(PaymentMethodSeeds[I], I + 1, 'c.id') + ' FROM companies c'];
+    Trigger := Trigger + 'INSERT INTO payment_methods (' + PaymentMethodColumns + ') VALUES (' +
+      PaymentMethodValues(PaymentMethodSeeds[I], I + 1, 'NEW.id') + '); ';
+  end;
+  Result := Result + [Trigger + 'END',
+    // Pagamento aponta a forma cadastrada e guarda o tPag do momento (a forma pode mudar depois).
+    // A coluna method (enum da 008) fica só para os dados antigos.
+    'ALTER TABLE order_payments ADD payment_method_id VARCHAR(36)',
+    'ALTER TABLE order_payments ADD fiscal_code VARCHAR(2)',
+    'ALTER TABLE order_payments ADD note VARCHAR(140)',
+    'UPDATE order_payments p SET payment_method_id = (SELECT m.id FROM payment_methods m JOIN orders o ' +
+      'ON o.company_id = m.company_id WHERE o.id = p.order_id AND m.code = ' +
+      Format(LegacyMethodCode, ['p.method']) + ')',
+    'UPDATE order_payments p SET fiscal_code = (SELECT m.fiscal_code FROM payment_methods m ' +
+      'WHERE m.id = p.payment_method_id)',
+    'ALTER TABLE order_payments ALTER COLUMN method DROP NOT NULL',
+    'ALTER TABLE order_payments ALTER COLUMN payment_method_id SET NOT NULL',
+    'ALTER TABLE order_payments ALTER COLUMN fiscal_code SET NOT NULL',
+    'ALTER TABLE order_payments ADD CONSTRAINT fk_order_payments_method FOREIGN KEY (payment_method_id) ' +
+      'REFERENCES payment_methods(id)',
+    // Caixa: movimentos e totais por forma passam a guardar o id da forma cadastrada.
+    'ALTER TABLE cash_movements ALTER COLUMN method TYPE VARCHAR(36)',
+    'UPDATE cash_movements c SET method = (SELECT m.id FROM payment_methods m JOIN cash_sessions s ' +
+      'ON s.company_id = m.company_id WHERE s.id = c.session_id AND m.code = ' +
+      Format(LegacyMethodCode, ['c.method']) + ')',
+    'ALTER TABLE cash_movements ADD CONSTRAINT fk_cash_movements_method FOREIGN KEY (method) ' +
+      'REFERENCES payment_methods(id)',
+    // Coluna da chave primária: o Firebird só muda o tipo sem a constraint.
+    'ALTER TABLE cash_session_totals DROP CONSTRAINT pk_cash_session_totals',
+    'ALTER TABLE cash_session_totals ALTER COLUMN method TYPE VARCHAR(36)',
+    'UPDATE cash_session_totals t SET method = (SELECT m.id FROM payment_methods m JOIN cash_sessions s ' +
+      'ON s.company_id = m.company_id WHERE s.id = t.session_id AND m.code = ' +
+      Format(LegacyMethodCode, ['t.method']) + ')',
+    'ALTER TABLE cash_session_totals ADD CONSTRAINT pk_cash_session_totals PRIMARY KEY (session_id, method)',
+    'ALTER TABLE cash_session_totals ADD CONSTRAINT fk_cash_totals_method FOREIGN KEY (method) ' +
+      'REFERENCES payment_methods(id)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''payment_methods.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''payment_methods.write'', ''company'')',
+    GrantToInstallationRole(['payment_methods.read', 'payment_methods.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -445,7 +550,7 @@ begin
     'INSERT INTO permissions(code, scope_kind) VALUES (''cash.operate'', ''establishment'')',
     'INSERT INTO permissions(code, scope_kind) VALUES (''cash.manage'', ''establishment'')',
     GrantToInstallationRole(['cash.operate', 'cash.manage'])
-  ])];
+  ]), TMigration.New(10, '010_payment_methods', Migration010)];
 end;
 
 end.

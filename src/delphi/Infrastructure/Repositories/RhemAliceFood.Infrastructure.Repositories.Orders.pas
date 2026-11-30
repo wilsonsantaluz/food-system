@@ -31,8 +31,13 @@ type
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
     function MarkSent(const AOrderId, AAt: string): Integer;
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
-    procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
+    function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
+    function CashMethodId(const ACompanyId: string): string;
+    procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
   end;
+
+// Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
+function CashPaymentMethodId(const AConnection: TFDConnection; const ACompanyId: string): string;
 
 implementation
 
@@ -50,6 +55,19 @@ const
 function Nullable(const AText: string): Variant;
 begin
   if AText = '' then Result := Null else Result := AText;
+end;
+
+function CashPaymentMethodId(const AConnection: TFDConnection; const ACompanyId: string): string;
+var
+  Value: Variant;
+begin
+  // ux_payment_methods_cash garante no máximo uma forma 01 por empresa.
+  Value := AConnection.ExecSQLScalar('SELECT id FROM payment_methods WHERE company_id = :c AND fiscal_code = ''01''',
+    [ACompanyId]);
+  if VarIsNull(Value) or VarIsEmpty(Value) then
+    Result := ''
+  else
+    Result := Value;
 end;
 
 constructor TOrderRepository.Create(const AConnection: TFDConnection);
@@ -197,7 +215,6 @@ var
   Q: TFDQuery;
   Item: TOrderItem;
   Payment: TOrderPayment;
-  Method: TPaymentMethod;
 begin
   AOrder.Items := nil;
   AOrder.Payments := nil;
@@ -231,16 +248,21 @@ begin
       Q.Next;
     end;
     Q.Close;
-    Q.SQL.Text := 'SELECT id, method, amount_cents, change_cents, reference, idempotency_key, status, created_by, ' +
-      'created_at, cash_session_id FROM order_payments WHERE order_id = :id ORDER BY created_at, id';
+    Q.SQL.Text := 'SELECT p.id, p.payment_method_id, m.code AS method_code, m.description AS method_description, ' +
+      'p.fiscal_code, p.amount_cents, p.change_cents, p.reference, p.note, p.idempotency_key, p.status, ' +
+      'p.created_by, p.created_at, p.cash_session_id FROM order_payments p ' +
+      'JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.order_id = :id ORDER BY p.created_at, p.id';
     Q.ParamByName('id').AsString := AOrder.Id;
     Q.Open;
     while not Q.Eof do
     begin
       Payment := Default(TOrderPayment);
       Payment.Id := Q.FieldByName('id').AsString;
-      if TOrderRules.TryParseMethod(Q.FieldByName('method').AsString, Method) then
-        Payment.Method := Method;
+      Payment.PaymentMethodId := Q.FieldByName('payment_method_id').AsString;
+      Payment.MethodCode := Q.FieldByName('method_code').AsString;
+      Payment.MethodDescription := Q.FieldByName('method_description').AsString;
+      Payment.FiscalCode := Q.FieldByName('fiscal_code').AsString;
+      Payment.Note := Q.FieldByName('note').AsString;
       Payment.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
       Payment.ChangeCents := Q.FieldByName('change_cents').AsLargeInt;
       Payment.Reference := Q.FieldByName('reference').AsString;
@@ -443,7 +465,41 @@ begin
   end;
 end;
 
-procedure TOrderRepository.InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
+function TOrderRepository.FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AMethod := Default(TPaymentMethodInfo);
+  Q := NewQuery('SELECT id, code, description, fiscal_code, active, requires_reference, allows_change, on_account ' +
+    'FROM payment_methods WHERE id = :id AND company_id = :c');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AMethod.Id := Q.FieldByName('id').AsString;
+      AMethod.Code := Q.FieldByName('code').AsString;
+      AMethod.Description := Q.FieldByName('description').AsString;
+      AMethod.FiscalCode := Q.FieldByName('fiscal_code').AsString;
+      AMethod.Active := Q.FieldByName('active').AsInteger = 1;
+      AMethod.RequiresReference := Q.FieldByName('requires_reference').AsInteger = 1;
+      AMethod.AllowsChange := Q.FieldByName('allows_change').AsInteger = 1;
+      AMethod.OnAccount := Q.FieldByName('on_account').AsInteger = 1;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.CashMethodId(const ACompanyId: string): string;
+begin
+  Result := CashPaymentMethodId(FConnection, ACompanyId);
+end;
+
+procedure TOrderRepository.InsertPayment(const AOrderId: string; const APayment: TOrderPayment;
+  const AChangeMethodId: string);
 const
   MovementSql = 'INSERT INTO cash_movements (id, session_id, kind, method, amount_cents, order_id, payment_id, ' +
     'created_by) VALUES (:id, :session, :kind, :method, :amount, :order_id, :payment_id, :created_by)';
@@ -466,14 +522,16 @@ var
   end;
 
 begin
-  Q := NewQuery('INSERT INTO order_payments (id, order_id, method, amount_cents, change_cents, reference, ' +
-    'idempotency_key, created_by, cash_session_id) VALUES (:id, :order_id, :method, :amount, :change, :reference, ' +
-    ':key, :created_by, :cash_session_id)');
+  Q := NewQuery('INSERT INTO order_payments (id, order_id, payment_method_id, fiscal_code, amount_cents, ' +
+    'change_cents, reference, note, idempotency_key, created_by, cash_session_id) VALUES (:id, :order_id, ' +
+    ':method, :fiscal_code, :amount, :change, :reference, :note, :key, :created_by, :cash_session_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := APayment.Id;
     Q.ParamByName('order_id').AsString := AOrderId;
-    Q.ParamByName('method').AsString := TOrderRules.MethodText(APayment.Method);
+    Q.ParamByName('method').AsString := APayment.PaymentMethodId;
+    Q.ParamByName('fiscal_code').AsString := APayment.FiscalCode;
+    Q.ParamByName('note').Value := Nullable(APayment.Note);
     Q.ParamByName('amount').AsLargeInt := APayment.AmountCents;
     Q.ParamByName('change').AsLargeInt := APayment.ChangeCents;
     Q.ParamByName('reference').Value := Nullable(APayment.Reference);
@@ -481,10 +539,10 @@ begin
     Q.ParamByName('created_by').AsString := APayment.CreatedBy;
     Q.ParamByName('cash_session_id').AsString := APayment.CashSessionId;
     Q.ExecSQL;
-    // Movimentos do caixa: o valor recebido na forma do pagamento; o troco sai do dinheiro.
-    Movement('payment', TOrderRules.MethodText(APayment.Method), APayment.AmountCents);
+    // Movimentos do caixa: o valor recebido na forma do pagamento; o troco sai da gaveta.
+    Movement('payment', APayment.PaymentMethodId, APayment.AmountCents);
     if APayment.ChangeCents > 0 then
-      Movement('change', 'cash', APayment.ChangeCents);
+      Movement('change', AChangeMethodId, APayment.ChangeCents);
   finally
     Q.Free;
   end;

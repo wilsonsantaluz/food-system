@@ -26,12 +26,15 @@ type
     procedure InsertMovement(const ASessionId: string; const AMovement: TCashMovement);
     procedure Touch(const ASessionId: string; const AVersion: Integer);
     procedure Close(const ASession: TCashSession);
+    function CashMethodId(const ACompanyId: string): string;
+    function MethodExists(const ACompanyId, AMethodId: string): Boolean;
   end;
 
 implementation
 
 uses
-  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database;
+  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Repositories.Orders;
 
 const
   SessionColumns = 's.id, s.company_id, s.establishment_id, s.operator_id, u.display_name AS operator_name, ' +
@@ -146,8 +149,9 @@ var
 begin
   ASession.Movements := nil;
   ASession.Totals := nil;
-  Q := NewQuery('SELECT id, kind, method, amount_cents, reason, order_id, payment_id, created_by, created_at ' +
-    'FROM cash_movements WHERE session_id = :id ORDER BY rowid');
+  Q := NewQuery('SELECT c.id, c.kind, c.method, m.code AS method_code, m.description AS method_description, ' +
+    'c.amount_cents, c.reason, c.order_id, c.payment_id, c.created_by, c.created_at FROM cash_movements c ' +
+    'JOIN payment_methods m ON m.id = c.method WHERE c.session_id = :id ORDER BY c.rowid');
   try
     Q.ParamByName('id').AsString := ASession.Id;
     Q.Open;
@@ -157,6 +161,8 @@ begin
       Movement.Id := Q.FieldByName('id').AsString;
       Movement.Kind := Q.FieldByName('kind').AsString;
       Movement.Method := Q.FieldByName('method').AsString;
+      Movement.MethodCode := Q.FieldByName('method_code').AsString;
+      Movement.MethodDescription := Q.FieldByName('method_description').AsString;
       Movement.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
       Movement.Reason := Q.FieldByName('reason').AsString;
       Movement.OrderId := Q.FieldByName('order_id').AsString;
@@ -167,13 +173,17 @@ begin
       Q.Next;
     end;
     Q.Close;
-    Q.SQL.Text := 'SELECT method, expected_cents, counted_cents, difference_cents FROM cash_session_totals ' +
-      'WHERE session_id = :id ORDER BY method';
+    // Gaveta (forma 01) primeiro; depois a ordem do cadastro das formas.
+    Q.SQL.Text := 'SELECT t.method, m.code, m.description, t.expected_cents, t.counted_cents, t.difference_cents ' +
+      'FROM cash_session_totals t JOIN payment_methods m ON m.id = t.method WHERE t.session_id = :id ' +
+      'ORDER BY IIF(m.fiscal_code = ''01'', 0, 1), m."POSITION", m.description, m.id';
     Q.ParamByName('id').AsString := ASession.Id;
     Q.Open;
     while not Q.Eof do
     begin
       Total.Method := Q.FieldByName('method').AsString;
+      Total.Code := Q.FieldByName('code').AsString;
+      Total.Description := Q.FieldByName('description').AsString;
       Total.ExpectedCents := Q.FieldByName('expected_cents').AsLargeInt;
       Total.CountedCents := Q.FieldByName('counted_cents').AsLargeInt;
       Total.DifferenceCents := Q.FieldByName('difference_cents').AsLargeInt;
@@ -253,6 +263,17 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+function TCashRepository.CashMethodId(const ACompanyId: string): string;
+begin
+  Result := CashPaymentMethodId(FConnection, ACompanyId);
+end;
+
+function TCashRepository.MethodExists(const ACompanyId, AMethodId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM payment_methods WHERE id = :id AND company_id = :c',
+    [AMethodId, ACompanyId]) = 1;
 end;
 
 procedure TCashRepository.Touch(const ASessionId: string; const AVersion: Integer);

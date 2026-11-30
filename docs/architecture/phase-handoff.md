@@ -18,8 +18,8 @@ faça commit.
 | ACBr r49437 fixado, provider ACBr, `GET .../fiscal/status` | feito | 4163c8e |
 | Aba Fiscal (NFC-e) em Organização no Desktop | feito, falta conferir o visual | 402a329 |
 | 1 Caixa (migração 009, `/cash-sessions`, pagamento exige caixa) | feito; CX-05 adiado (ver Fase 1) | commit "Caixa (Fase 1)" |
-| 2 Formas de pagamento e fiado | **próxima** | |
-| 3 Clientes | pendente | |
+| 2 Formas de pagamento e fiado | feito; o lançamento do fiado fica para a Fase 3 | commit "Formas de pagamento (Fase 2)" |
+| 3 Clientes (inclui fechar o fiado) | **próxima** | |
 | 4 Delivery e retirada | pendente | |
 | 5 Complementos e perguntas | pendente | |
 | 6 Impressão por setor | pendente | |
@@ -32,9 +32,11 @@ faça commit.
 - Build isolado, sem fechar o app do usuário. No Git Bash:
   `export RHEMALICE_FOOD_BUILD_DIR="<scratchpad>\full"` e depois `cmd //c "scripts\\build-delphi.cmd"`.
   O build oficial (`scripts\test-delphi.cmd` sem a variável) exige o Desktop fechado.
-- DUnitX: `scripts\test-delphi.cmd` (núcleo 69, Desktop 38).
+- DUnitX: `scripts\test-delphi.cmd` (núcleo 70, Desktop 38).
 - API (Python, com a mesma variável): `scripts/test-*.py`: contracts, security-api,
   organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api.
+  Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
+  (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
 - `test-sample-data.py` confere o número da última migração. Atualize a cada migração nova.
 - Banco do Consumer, para consulta: copie
@@ -138,6 +140,42 @@ empresa.
   migração de dados de teste). Observação no pagamento.
 - Fiado: exige cliente (fase 3) e lança débito na conta-corrente do cliente, respeitando o
   limite (bloqueia se passar). Recebimento de fiado fica como movimento de caixa.
+
+**Feito (como ficou):**
+- Migração 010: `payment_methods` (empresa: `code` único, `description`, `fiscal_code` tPag,
+  `requires_reference`, `allows_change`, `on_account`, `position`, ativa). Índice único "uma
+  forma 01 por empresa": ela é a **gaveta** do caixa (saldo inicial, suprimento, sangria e
+  troco saem dela). Pré-cadastro: DIN, PIX, DEB, CRE, VR, VA, FIADO e OUTROS ativas; CHQ
+  (exige referência), TRF, PRES e SEMPAG inativas. As empresas existentes recebem as formas
+  na migração; as novas, pelo gatilho `companies_payment_methods` (AFTER INSERT). Usei um
+  gatilho em vez do serviço de organização porque ele cobre também a carga de exemplo e a
+  importação do Consumer.
+- `order_payments`: `payment_method_id` (NOT NULL, FK), `fiscal_code` (tPag congelado no
+  pagamento, para a NFC-e da Fase 8) e `note`. A coluna `method` (enum da 008) ficou anulável,
+  só com os dados antigos, convertidos por código (cash→DIN, pix→PIX, debit→DEB,
+  credit→CRE, voucher→VR). A conversão roda na migração, mas nenhum teste a exercita com
+  dados: os bancos de teste nascem vazios, e o banco real está na 007, sem pagamentos.
+- `cash_movements.method` e `cash_session_totals.method` agora guardam o id da forma
+  (VARCHAR(36), FK). Para mudar o tipo, a chave primária dos totais foi derrubada e recriada
+  (o Firebird não altera coluna de índice de constraint).
+- API: `POST .../orders/{id}/payments {payment_method_id, amount_cents, reference?, note?,
+  idempotency_key}`. Erros 422: `invalid_reference:payment_method_id` (inexistente ou de
+  outra empresa), `payment_method_inactive`, `required_field:reference`, `customer_required`
+  (fiado), `amount_exceeds_balance` (valor acima do saldo em forma sem `allows_change`). 409
+  `cash_method_missing` se a empresa ficar sem forma 01 e houver troco, sangria ou
+  fechamento. O pagamento na resposta traz `payment_method_id`, `method_code`,
+  `method_description`, `fiscal_code` e `note`. Cadastro com `on_account` e `allows_change`
+  juntos: 422.
+- Caixa: fechamento `{counted: [{payment_method_id, amount_cents}]}`. Totais e movimentos
+  trazem `payment_method_id` e `method_code` (os totais também `method_description`), com a
+  gaveta primeiro e depois a ordem do cadastro.
+- `TOrderRules.Change` recebe `AAllowsChange` (o enum `TPaymentMethod` saiu).
+  `TCashRules.Expected` recebe o id da gaveta.
+- **Para a Fase 3:** ao criar `customers`, aceitar `customer_id` no pagamento quando a forma
+  for `on_account`, lançar o débito em `customer_ledger` respeitando o limite e **não**
+  gerar movimento de caixa para o fiado (não entra dinheiro). Hoje o `Pay` recusa a forma
+  com `customer_required` antes de gravar qualquer coisa. O recebimento de fiado entra como
+  movimento de caixa, na forma usada para quitar.
 
 ### Fase 3 — Clientes
 - Recursos `customers` (empresa: nome, telefones, CPF/CNPJ validado, e-mail, observação,
