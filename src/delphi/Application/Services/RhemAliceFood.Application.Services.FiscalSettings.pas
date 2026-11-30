@@ -59,10 +59,70 @@ type
     property Detail: string read FDetail;
   end;
 
-  // Emissor de documentos fiscais (ACBr na Infrastructure; falso nos testes).
+  // Erro de montagem ou validação local da NFC-e (dados da nota, XSD): 422 fiscal_build_failed.
+  EFiscalBuildFailed = class(Exception);
+
+  // Fase 8: item da NFC-e com a tributação já resolvida (produto → perfil → perfil padrão).
+  TNfceItem = record
+    Code, Description, Ncm, Cest, Cfop, UnitCode, Origin, IcmsCst, PisCst, CofinsCst: string;
+    Quantity: Integer;
+    UnitPriceCents, TotalCents, DiscountCents, OtherCents: Int64;
+    IcmsRateBps, PisRateBps, CofinsRateBps: Integer;
+  end;
+
+  TNfcePayment = record
+    FiscalCode, Description: string; // tPag; a descrição vai em xPag quando tPag = 99
+    AmountCents: Int64;
+  end;
+
+  // Tudo o que a nota precisa, montado pelo serviço; o provider só traduz para o layout.
+  TNfceRequest = record
+    Cnpj: string;
+    Number, Series: Integer;
+    IssuedAt: TDateTime;
+    // Contingência offline (tpEmis 9): dhCont e xJust.
+    Contingency: Boolean;
+    ContingencyAt: TDateTime;
+    ContingencyReason: string;
+    // Entrega em domicílio muda o indicador de presença (indPres 4).
+    HomeDelivery: Boolean;
+    CustomerDocument, AdditionalInfo: string;
+    Items: TArray<TNfceItem>;
+    Payments: TArray<TNfcePayment>;
+    ProductsCents, DiscountCents, OtherCents, TotalCents, ChangeCents: Int64;
+  end;
+
+  // XML assinado (e validado no XSD), pronto para transmitir ou imprimir em contingência.
+  TNfceDocument = record
+    AccessKey, Xml, QrCode, ConsultUrl: string;
+  end;
+
+  // Resposta da SEFAZ (autorização, consulta, evento ou inutilização).
+  TFiscalReply = record
+    Code: Integer;          // cStat
+    Reason: string;         // xMotivo
+    Protocol: string;       // nProt
+    AccessKey: string;
+    ReceivedAt: string;     // dhRecbto (ISO, UTC)
+    Xml: string;            // nfeProc autorizado, ou o retorno do evento/inutilização
+  end;
+
+  // Emissor de documentos fiscais (ACBr na Infrastructure; simulado nos testes).
+  // Métodos de rede levantam EFiscalProviderUnavailable em falha de comunicação.
   IFiscalProvider = interface
     ['{5B9E2D47-0C81-4F3A-9E62-8D1A7C4B3F90}']
     function ServiceStatus(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials): TFiscalServiceStatus;
+    // Monta, assina e valida a NFC-e (local, sem rede).
+    function BuildNfce(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials;
+      const ARequest: TNfceRequest): TNfceDocument;
+    function TransmitNfce(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials;
+      const AXml: string): TFiscalReply;
+    function ConsultNfce(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials;
+      const AAccessKey: string): TFiscalReply;
+    function CancelNfce(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials;
+      const AAccessKey, AProtocol, AReason: string): TFiscalReply;
+    function InvalidateNfce(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials;
+      const ACnpj: string; const ASeries, AFirst, ALast: Integer; const AReason: string): TFiscalReply;
   end;
 
   IFiscalSettingsRepository = interface

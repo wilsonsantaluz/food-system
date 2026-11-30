@@ -51,7 +51,7 @@ class PrintingDesktopTests(unittest.TestCase):
             (ROOT / "build/phase-printing-capture.log").write_text(capture.stdout + capture.stderr, encoding="utf-8")
             self.assertEqual(0, capture.returncode, capture.stdout + capture.stderr)
             for theme in ("light", "dark"):
-                for tab in range(3):
+                for tab in range(4):
                     self.assertIn(f"captura: printing-{tab}-{theme}.png", capture.stdout)
         finally:
             fixture.tearDownClass()

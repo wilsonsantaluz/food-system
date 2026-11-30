@@ -25,6 +25,7 @@ uses
   RhemAliceFood.Domain.Rules.Delivery in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Delivery.pas',
   RhemAliceFood.Domain.Rules.Options in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Options.pas',
   RhemAliceFood.Domain.Rules.Printing in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Printing.pas',
+  RhemAliceFood.Domain.Rules.Fiscal in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Fiscal.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',
@@ -54,7 +55,8 @@ uses
   RhemAliceFood.Delivery.Tests in 'RhemAliceFood.Delivery.Tests.pas',
   RhemAliceFood.Options.Tests in 'RhemAliceFood.Options.Tests.pas',
   RhemAliceFood.Printing.Tests in 'RhemAliceFood.Printing.Tests.pas',
-  RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas';
+  RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas',
+  RhemAliceFood.FiscalRules.Tests in 'RhemAliceFood.FiscalRules.Tests.pas';
 
 var
   Runner: ITestRunner;

@@ -46,6 +46,24 @@ type
     SubtotalCents, ServiceFeeCents, DeliveryFeeCents, DiscountCents, TotalCents, PaidCents, ChangeCents: Int64;
   end;
 
+  // Fase 8: DANFE NFC-e em texto (bobina). A linha "[QR]<url>" vira QR Code no ESC/POS.
+  TDanfeLine = record
+    Code, Description, UnitCode: string;
+    Quantity: Integer;
+    UnitCents, TotalCents: Int64;
+  end;
+
+  TDanfeTicket = record
+    Columns: Integer;
+    Reprint, Contingency, Homologation: Boolean;
+    LegalName, Cnpj, StateRegistration, Address, CustomerDocument: string;
+    Number, Series: Integer;
+    IssuedAt, AccessKey, ConsultUrl, QrCode, Protocol, AuthorizedAt: string;
+    Lines: TArray<TDanfeLine>;
+    Payments: TArray<TTicketPayment>;
+    ProductsCents, DiscountCents, OtherCents, TotalCents, ChangeCents: Int64;
+  end;
+
   TPrintRules = class
   public
     class function KindText(const AKind: TTicketKind): string; static;
@@ -57,6 +75,10 @@ type
     // Texto à esquerda e valor à direita na mesma linha; se não couber, o valor vai na linha de baixo.
     class function Columns(const ALeft, ARight: string; const AWidth: Integer): string; static;
     class function Build(const ATicket: TTicket): string; static;
+    class function BuildDanfe(const ADanfe: TDanfeTicket): string; static;
+    // Chave de acesso em grupos de 4 dígitos.
+    class function FormatKey(const AKey: string): string; static;
+    class function FormatCnpj(const ACnpj: string): string; static;
   end;
 
 implementation
@@ -238,6 +260,123 @@ begin
       Rule;
       Center('NÃO É DOCUMENTO FISCAL');
     end;
+    Result := Text.ToString;
+  finally
+    Text.Free;
+  end;
+end;
+
+
+class function TPrintRules.FormatKey(const AKey: string): string;
+var I: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(AKey) do
+  begin
+    Result := Result + AKey[I];
+    if (I mod 4 = 0) and (I < Length(AKey)) then Result := Result + ' ';
+  end;
+end;
+
+class function TPrintRules.FormatCnpj(const ACnpj: string): string;
+begin
+  if Length(ACnpj) = 14 then
+    Result := Copy(ACnpj, 1, 2) + '.' + Copy(ACnpj, 3, 3) + '.' + Copy(ACnpj, 6, 3) + '/' + Copy(ACnpj, 9, 4) + '-' +
+      Copy(ACnpj, 13, 2)
+  else if Length(ACnpj) = 11 then
+    Result := Copy(ACnpj, 1, 3) + '.' + Copy(ACnpj, 4, 3) + '.' + Copy(ACnpj, 7, 3) + '-' + Copy(ACnpj, 10, 2)
+  else
+    Result := ACnpj;
+end;
+
+class function TPrintRules.BuildDanfe(const ADanfe: TDanfeTicket): string;
+var
+  Width: Integer;
+  Text: TStringBuilder;
+  Line: TDanfeLine;
+  Payment: TTicketPayment;
+
+  procedure Add(const AText: string);
+  begin
+    Text.Append(AText).Append(sLineBreak);
+  end;
+
+  procedure Center(const AText: string);
+  var Part: string;
+  begin
+    for Part in Wrap(AText, Width) do
+      Add(StringOfChar(' ', (Width - Length(Part)) div 2) + Part);
+  end;
+
+  procedure Rule;
+  begin
+    Add(StringOfChar('-', Width));
+  end;
+
+  procedure Amount(const ALabel: string; const ACents: Int64);
+  begin
+    Add(Columns(ALabel, Money(ACents), Width));
+  end;
+
+var
+  Part: string;
+begin
+  Width := ADanfe.Columns;
+  if Width < 32 then Width := 32;
+  if Width > 64 then Width := 64;
+  Text := TStringBuilder.Create;
+  try
+    if ADanfe.Reprint then Center('*** REIMPRESSÃO ***');
+    Center(ADanfe.LegalName);
+    Center('CNPJ ' + FormatCnpj(ADanfe.Cnpj) + '  IE ' + ADanfe.StateRegistration);
+    Center(ADanfe.Address);
+    Rule;
+    Center('DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica');
+    if ADanfe.Homologation then
+    begin
+      Center('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO');
+      Center('SEM VALOR FISCAL');
+    end;
+    if ADanfe.Contingency then
+    begin
+      Center('EMITIDA EM CONTINGÊNCIA');
+      Center('Pendente de autorização');
+    end;
+    Rule;
+    for Line in ADanfe.Lines do
+    begin
+      for Part in Wrap(Line.Code + ' ' + Line.Description, Width) do Add(Part);
+      Add(Columns(Format('  %d %s x %s', [Line.Quantity, Line.UnitCode, Money(Line.UnitCents)]),
+        Money(Line.TotalCents), Width));
+    end;
+    Rule;
+    Add(Columns('Qtde. total de itens', IntToStr(Length(ADanfe.Lines)), Width));
+    Amount('Valor total R$', ADanfe.ProductsCents);
+    if ADanfe.DiscountCents <> 0 then Amount('Desconto R$', -ADanfe.DiscountCents);
+    if ADanfe.OtherCents <> 0 then Amount('Acréscimos R$', ADanfe.OtherCents);
+    Amount('Valor a pagar R$', ADanfe.TotalCents);
+    Add(Columns('FORMA DE PAGAMENTO', 'VALOR PAGO R$', Width));
+    for Payment in ADanfe.Payments do Amount(Payment.Description, Payment.AmountCents);
+    if ADanfe.ChangeCents <> 0 then Amount('Troco R$', ADanfe.ChangeCents);
+    Rule;
+    Center('Consulte pela Chave de Acesso em');
+    Center(ADanfe.ConsultUrl);
+    Center(FormatKey(ADanfe.AccessKey));
+    Rule;
+    if ADanfe.CustomerDocument = '' then
+      Center('CONSUMIDOR NÃO IDENTIFICADO')
+    else
+      Center('CONSUMIDOR CPF/CNPJ ' + FormatCnpj(ADanfe.CustomerDocument));
+    Center(Format('NFC-e nº %d Série %d %s', [ADanfe.Number, ADanfe.Series, ADanfe.IssuedAt]));
+    if ADanfe.Protocol <> '' then
+    begin
+      Center('Protocolo de autorização: ' + ADanfe.Protocol);
+      Center('Data de autorização: ' + ADanfe.AuthorizedAt);
+    end
+    else if ADanfe.Contingency then
+      Center('Via do consumidor - transmitir em até 24 horas');
+    if ADanfe.QrCode <> '' then
+      Add('[QR]' + ADanfe.QrCode);
     Result := Text.ToString;
   finally
     Text.Free;

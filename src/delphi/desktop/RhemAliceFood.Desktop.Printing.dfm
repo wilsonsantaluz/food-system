@@ -27,7 +27,7 @@ object PrintingFrame: TPrintingFrame
       Padding.Right = 0
       Padding.Bottom = 8
       Title = 'Impress'#227'o'
-      Description = 'Fila da filial (produ'#231#227'o por setor, pr'#233'-conta e comprovante), setores e impressoras.'
+      Description = 'Fila da filial (produ'#231#227'o por setor, pr'#233'-conta e comprovante), setores e impressoras e NFC-e.'
       Variant = cvTransparent
       TitleStyle = tsPage
       TitleInline = True
@@ -60,7 +60,8 @@ object PrintingFrame: TPrintingFrame
       TabIcons.Strings = (
   'orders'
   'store'
-  'tag')
+  'tag'
+  'ticket')
       CardPanel = CardPanelMain
       TabOrder = 1
       OnChange = TabsMainChange
@@ -1027,6 +1028,338 @@ object PrintingFrame: TPrintingFrame
           end
         end
       end
+      object CardNfce: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'NFC-e'
+        CardIndex = 3
+        TabOrder = 3
+        object NfceBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object NfceDetail: TRhemCard
+            Left = 0
+            Top = 0
+            Width = 380
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'NFC-e'
+            Description = 'Selecione uma nota na lista.'
+            TabOrder = 1
+            object LabelNfceInfo: TLabel
+              Left = 20
+              Top = 80
+              Width = 340
+              Height = 200
+              Align = alClient
+              AutoSize = False
+              WordWrap = True
+              Caption = ''
+            end
+            object NfceActions: TRhemCard
+              Left = 0
+              Top = 0
+              Width = 340
+              Height = 84
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 1
+              object NfceActionsTop: TRhemCard
+                Left = 0
+                Top = 0
+                Width = 340
+                Height = 40
+                Align = alTop
+                Padding.Left = 0
+                Padding.Top = 0
+                Padding.Right = 0
+                Padding.Bottom = 0
+                Variant = cvTransparent
+                TabOrder = 0
+                object ButtonNfceRetransmit: TRhemButton
+                  Left = 0
+                  Top = 0
+                  Width = 150
+                  Height = 36
+                  Align = alRight
+                  AlignWithMargins = True
+                  Margins.Left = 0
+                  Margins.Top = 0
+                  Margins.Right = 0
+                  Margins.Bottom = 0
+                  Kind = bkPrimary
+                  IconName = 'upload'
+                  Caption = 'Retransmitir'
+                  Hint = 'Enviar de novo (pendente, conting'#234'ncia ou rejeitada)'
+                  ShowHint = True
+                  OnClick = ButtonNfceRetransmitClick
+                end
+                object ButtonNfceConsult: TRhemButton
+                  Left = 0
+                  Top = 0
+                  Width = 150
+                  Height = 36
+                  Align = alRight
+                  AlignWithMargins = True
+                  Margins.Left = 0
+                  Margins.Top = 0
+                  Margins.Right = 8
+                  Margins.Bottom = 0
+                  IconName = 'search'
+                  Caption = 'Consultar'
+                  Hint = 'Consultar a chave na SEFAZ'
+                  ShowHint = True
+                  OnClick = ButtonNfceConsultClick
+                end
+              end
+              object NfceActionsBottom: TRhemCard
+                Left = 0
+                Top = 0
+                Width = 340
+                Height = 40
+                Align = alBottom
+                Padding.Left = 0
+                Padding.Top = 0
+                Padding.Right = 0
+                Padding.Bottom = 0
+                Variant = cvTransparent
+                TabOrder = 1
+                object ButtonNfceCancel: TRhemButton
+                  Left = 0
+                  Top = 0
+                  Width = 150
+                  Height = 36
+                  Align = alRight
+                  AlignWithMargins = True
+                  Margins.Left = 0
+                  Margins.Top = 0
+                  Margins.Right = 0
+                  Margins.Bottom = 0
+                  Kind = bkDangerGhost
+                  IconName = 'x'
+                  Caption = 'Cancelar NFC-e'
+                  Hint = 'Evento de cancelamento (justificativa de 15+ caracteres)'
+                  ShowHint = True
+                  OnClick = ButtonNfceCancelClick
+                end
+                object ButtonNfcePrint: TRhemButton
+                  Left = 0
+                  Top = 0
+                  Width = 150
+                  Height = 36
+                  Align = alRight
+                  AlignWithMargins = True
+                  Margins.Left = 0
+                  Margins.Top = 0
+                  Margins.Right = 8
+                  Margins.Bottom = 0
+                  IconName = 'printer'
+                  Caption = 'DANFE'
+                  Hint = 'Colocar o DANFE de novo na fila de impress'#227'o'
+                  ShowHint = True
+                  OnClick = ButtonNfcePrintClick
+                end
+              end
+            end
+          end
+          object NfceList: TRhemCard
+            Left = 0
+            Top = 0
+            Width = 600
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object NfceToolbar: TRhemCard
+              Left = 0
+              Top = 0
+              Width = 600
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object StatusNfce: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 430
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+  'Pendentes'
+  'Rejeitadas'
+  'Autorizadas'
+  'Canceladas'
+  'Todas')
+                Style = tsSegmented
+                TabOrder = 1
+                OnChange = StatusNfceChange
+              end
+              object CheckNfceAuto: TCheckBox
+                Left = 450
+                Top = 14
+                Width = 120
+                Height = 36
+                Align = alClient
+                Caption = 'Autom'#225'tico'
+                Hint = 'Retransmitir pendentes e conting'#234'ncias a cada 2 minutos'
+                ShowHint = True
+                TabOrder = 2
+                OnClick = CheckNfceAutoClick
+              end
+              object ButtonNfceRefresh: TRhemButton
+                Left = 0
+                Top = 0
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista'
+                ShowHint = True
+                OnClick = ButtonNfceRefreshClick
+              end
+              object ButtonNfceInvalidate: TRhemButton
+                Left = 0
+                Top = 0
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'ban'
+                IconOnly = True
+                Caption = 'Inutilizar'
+                Hint = 'Inutilizar uma faixa de n'#250'meros'
+                ShowHint = True
+                OnClick = ButtonNfceInvalidateClick
+              end
+              object ButtonNfcePending: TRhemButton
+                Left = 0
+                Top = 0
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'upload'
+                IconOnly = True
+                Caption = 'Retransmitir pendentes'
+                Hint = 'Retransmitir agora as pendentes e conting'#234'ncias'
+                ShowHint = True
+                OnClick = ButtonNfcePendingClick
+              end
+            end
+            object GridNfce: TRhemDataGrid
+              Tag = 3
+              Left = 1
+              Top = 64
+              Width = 600
+              Height = 340
+              Align = alClient
+              Header.AutoSizeIndex = 4
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              MultiSelect = False
+              EmptyTitle = 'Nenhuma NFC-e'
+              EmptyDescription = 'As notas emitidas no pagamento aparecem aqui.'
+              TabOrder = 1
+              OnSelectionChanged = GridNfceSelectionChanged
+              Header.Columns = <
+                item
+                  Alignment = taRightJustify
+                  Position = 0
+                  Text = 'N'#250'mero'
+                  Width = 80
+                  FieldName = 'number'
+                  Kind = ckNumber
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 1
+                  Text = 'Pedido'
+                  Width = 70
+                  FieldName = 'order_number'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 2
+                  Text = 'Situa'#231#227'o'
+                  Width = 150
+                  FieldName = 'status_label'
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 3
+                  Text = 'Total'
+                  Width = 100
+                  FieldName = 'total_cents'
+                  Kind = ckMoney
+                end
+                item
+                  Position = 4
+                  Text = 'Retorno'
+                  Width = 200
+                  FieldName = 'reason_label'
+                end
+                item
+                  Position = 5
+                  Text = 'Emitida em'
+                  Width = 130
+                  FieldName = 'issued_at'
+                  Kind = ckDateTime
+                end>
+            end
+          end
+        end
+      end
     end
   end
   object PopupSectorActions: TPopupMenu
@@ -1072,6 +1405,13 @@ object PrintingFrame: TPrintingFrame
     Interval = 5000
     OnTimer = TimerQueueTimer
     Left = 1000
+    Top = 24
+  end
+  object TimerNfce: TTimer
+    Enabled = False
+    Interval = 120000
+    OnTimer = TimerNfceTimer
+    Left = 1040
     Top = 24
   end
 end

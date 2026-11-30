@@ -30,6 +30,7 @@ uses
   RhemAliceFood.Desktop.Cash in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Cash.pas' {CashFrame: TFrame},
   RhemAliceFood.Desktop.Orders in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Orders.pas' {OrdersFrame: TFrame},
   RhemAliceFood.Desktop.EscPos in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.EscPos.pas',
+  RhemAliceFood.Desktop.Danfe in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Danfe.pas',
   RhemAliceFood.Desktop.Printing in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Printing.pas' {PrintingFrame: TFrame},
   RhemAliceFood.Desktop.Main in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
 

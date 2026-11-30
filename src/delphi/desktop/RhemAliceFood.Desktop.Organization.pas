@@ -10,7 +10,7 @@ uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.Dialogs,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
-  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.ImagePicker;
 
 type
   TOrganizationFrame = class(TFrame, IDesktopPage)
@@ -53,6 +53,8 @@ type
     FieldCompanyGroup: TRhemFormField;
     ComboCompanyGroup: TComboBox;
     CheckCompanyActive: TCheckBox;
+    FieldCompanyLogo: TRhemFormField;
+    PickerCompanyLogo: TRhemImagePicker;
     CompanyEditorActions: TRhemCard;
     ButtonCompanySave: TRhemButton;
     ButtonCompanyCancel: TRhemButton;
@@ -171,7 +173,11 @@ type
     procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
     procedure GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure TabsMainChange(Sender: TObject);
+    procedure PickerCompanyLogoImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
+    procedure PickerCompanyLogoRemove(Sender: TObject);
+    procedure PickerCompanyLogoValidationError(Sender: TObject; const AMessage: string);
   private
+    FLogoRunner: TApiRunner;
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
     FLookups: TLookups;
@@ -182,6 +188,7 @@ type
     FFiscalRunner: TApiRunner;
     FFiscalVersion: Integer;
     FFiscalEstablishment: string;
+    procedure LoadCompanyLogo(const ACompanyId: string);
     procedure LoadFiscal;
     procedure ShowFiscal(const AData: TJSONObject);
     procedure SetFiscalEnabled(const AReadable: Boolean);
@@ -201,7 +208,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils;
+  System.IOUtils, System.NetEncoding;
 
 function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
   const ANewTitle, AEditTitle: string): TGridCrudController;
@@ -222,6 +229,7 @@ begin
   FCompanyCounts := TDictionary<string, Integer>.Create;
   FEstablishmentCounts := TDictionary<string, Integer>.Create;
   FScreen := TCrudScreen.Create(Self);
+  FLogoRunner := TApiRunner.Create(Self);
   FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
 
   // Aba 0: grupos econômicos
@@ -262,6 +270,10 @@ begin
       EditCompanyName.Clear; ComboCompanyGroup.ItemIndex := -1; ComboCompanyGroup.Enabled := True;
       CheckCompanyActive.Checked := True; CheckCompanyActive.Enabled := False;
       FieldCompanyName.ErrorText := ''; FieldCompanyGroup.ErrorText := '';
+      // Fase 8: logotipo do DANFE, só depois que a empresa existe.
+      PickerCompanyLogo.ReadOnly := True;
+      PickerCompanyLogo.EmptyText := 'Salve a empresa para adicionar o logotipo.';
+      PickerCompanyLogo.ClearImage('');
     end;
   FCompanies.OnLoad := procedure(ARow: TJSONObject)
     begin
@@ -270,6 +282,9 @@ begin
       ComboCompanyGroup.Enabled := False; // a empresa não é transferida de grupo
       CheckCompanyActive.Checked := JsonBool(ARow, 'active'); CheckCompanyActive.Enabled := True;
       FieldCompanyName.ErrorText := ''; FieldCompanyGroup.ErrorText := '';
+      PickerCompanyLogo.ReadOnly := False;
+      PickerCompanyLogo.EmptyText := 'Arraste o logotipo ou clique para selecionar';
+      LoadCompanyLogo(JsonText(ARow, 'id'));
     end;
   FCompanies.OnBuild := function: TJSONObject
     begin
@@ -353,6 +368,80 @@ begin
   FCompanyCounts.Free;
   FEstablishmentCounts.Free;
   inherited;
+end;
+
+procedure TOrganizationFrame.LoadCompanyLogo(const ACompanyId: string);
+var Token, Path: string; Client: TApiClient;
+begin
+  if (FSession = nil) or (ACompanyId = '') then Exit;
+  Token := FSession.Token; Client := FSession.Client;
+  Path := '/v1/companies/' + ACompanyId + '/logo';
+  PickerCompanyLogo.ClearImage('');
+  PickerCompanyLogo.SetBusy('Carregando logotipo...');
+  if not FLogoRunner.Run(
+    function: TJSONValue
+    begin
+      try
+        Result := TJSONObject.Create.AddPair('data', EncodeBase64(Client.GetBytes(Token, Path)));
+      except
+        // 404: empresa sem logotipo.
+        Result := TJSONObject.Create;
+      end;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var Data: string;
+    begin
+      PickerCompanyLogo.SetBusy('');
+      Data := JsonText(AResult as TJSONObject, 'data');
+      if Data = '' then PickerCompanyLogo.ClearImage('Sem logotipo: o DANFE sai sem ele.')
+      else PickerCompanyLogo.LoadFromBytes(TNetEncoding.Base64.DecodeStringToBytes(Data), 'Logotipo do DANFE');
+    end) then
+    PickerCompanyLogo.SetBusy('');
+end;
+
+procedure TOrganizationFrame.PickerCompanyLogoImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
+var Token, Path, Body, CompanyId: string; Client: TApiClient; Json: TJSONObject;
+begin
+  if FCompanies.IsNew or (FCompanies.CurrentId = '') then Exit;
+  Json := TJSONObject.Create.AddPair('media_type', AImage.MediaType).AddPair('data_base64', EncodeBase64(AImage.Bytes));
+  try Body := Json.ToJSON; finally Json.Free; end;
+  Token := FSession.Token; Client := FSession.Client; CompanyId := FCompanies.CurrentId;
+  Path := '/v1/companies/' + CompanyId + '/logo';
+  PickerCompanyLogo.SetBusy('Enviando logotipo...');
+  if not FLogoRunner.Run(
+    function: TJSONValue begin Client.PutNoContent(Token, Path, Body); Result := nil; end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      PickerCompanyLogo.SetBusy('');
+      if AError <> '' then begin ShowStatus('Logotipo não salvo: ' + AError); Exit; end;
+      ShowStatus('Logotipo salvo: sai no DANFE NFC-e.');
+      LoadCompanyLogo(CompanyId);
+    end) then
+    PickerCompanyLogo.SetBusy('');
+end;
+
+procedure TOrganizationFrame.PickerCompanyLogoRemove(Sender: TObject);
+var Token, Path, CompanyId: string; Client: TApiClient;
+begin
+  if FCompanies.CurrentId = '' then Exit;
+  Token := FSession.Token; Client := FSession.Client; CompanyId := FCompanies.CurrentId;
+  Path := '/v1/companies/' + CompanyId + '/logo';
+  PickerCompanyLogo.SetBusy('Removendo logotipo...');
+  if not FLogoRunner.Run(
+    function: TJSONValue begin Client.Delete(Token, Path); Result := nil; end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      PickerCompanyLogo.SetBusy('');
+      if AError <> '' then begin ShowStatus('Logotipo não removido: ' + AError); Exit; end;
+      PickerCompanyLogo.ClearImage('Sem logotipo: o DANFE sai sem ele.');
+      ShowStatus('Logotipo removido.');
+    end) then
+    PickerCompanyLogo.SetBusy('');
+end;
+
+procedure TOrganizationFrame.PickerCompanyLogoValidationError(Sender: TObject; const AMessage: string);
+begin
+  ShowStatus('Logotipo recusado: ' + AMessage);
 end;
 
 procedure TOrganizationFrame.ShowStatus(AText: string);

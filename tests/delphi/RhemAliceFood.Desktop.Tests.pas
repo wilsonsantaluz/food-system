@@ -231,7 +231,9 @@ begin
     Assert.IsTrue(Assigned(Form.Floor.ButtonHeaderNew.OnClick));
     Assert.AreEqual(2, Form.Users.CardPanelMain.CardCount);
     // Fase 6: fila, setores e categorias; F5 imprime o trabalho selecionado.
-    Assert.AreEqual(3, Form.Printing.CardPanelMain.CardCount);
+    Assert.AreEqual(4, Form.Printing.CardPanelMain.CardCount); // fila, setores, categorias, NFC-e
+    Assert.IsTrue(Assigned(Form.Printing.ButtonNfceRetransmit.OnClick));
+    Assert.IsTrue(Assigned(Form.Organization.PickerCompanyLogo.OnImageSelected));
     Assert.IsTrue(Form.Printing.GridSector.SearchBox = Form.Printing.SearchSector);
     Assert.IsTrue(Assigned(Form.Printing.ButtonPrint.OnClick));
     Assert.IsTrue(Assigned(Form.Printing.TimerQueue.OnTimer));

@@ -36,6 +36,12 @@ uses
   RhemAliceFood.Application.Services.Access,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Printing,
+  RhemAliceFood.Application.Services.FiscalDocuments,
+  RhemAliceFood.Infrastructure.Repositories.FiscalDocuments,
+  RhemAliceFood.Infrastructure.Fiscal.Simulated,
+  RhemAliceFood.Api.Controllers.FiscalDocuments,
+  RhemAliceFood.Api.RequestContext,
+  RhemAliceFood.Api.Common,
   RhemAliceFood.Infrastructure.Repositories.Printing,
   RhemAliceFood.Api.Controllers.Printing,
   RhemAliceFood.Infrastructure.Context.AppDbContext,
@@ -112,7 +118,7 @@ type
   end;
 
   // Parâmetros fiscais (SQL próprio: segredos cifrados em BLOB).
-  TFiscalServiceFactory = class(TInterfacedObject, IFiscalServiceFactory)
+  TFiscalServiceFactory = class(TInterfacedObject, IFiscalServiceFactory, IFiscalDocumentServiceFactory)
   private
     FConfig: TDatabaseConfig;
     FSecurity: ISecurityServiceFactory;
@@ -121,9 +127,12 @@ type
     FInspector: ICertificateInspector;
     FProvider: IFiscalProvider;
   public
+    // Fase 8: RHEMALICE_FOOD_FISCAL_SIMULATOR=1 troca a SEFAZ pelo simulador (cenários em
+    // <dados>\fiscal-simulator.txt); a montagem e a assinatura continuam reais.
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-      const AIdleSeconds: Integer);
+      const AIdleSeconds: Integer; const ADataDirectory: string);
     function CreateFiscalSettingsService: TFiscalSettingsService;
+    function CreateFiscalDocumentService: TFiscalDocumentService;
   end;
 
   TOrderServiceFactory = class(TInterfacedObject, IOrderServiceFactory)
@@ -293,7 +302,7 @@ end;
 { TFiscalServiceFactory }
 
 constructor TFiscalServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-  const AIdleSeconds: Integer);
+  const AIdleSeconds: Integer; const ADataDirectory: string);
 begin
   inherited Create;
   FConfig := AConfig;
@@ -302,6 +311,28 @@ begin
   FVault := TDpapiVault.Create;
   FInspector := TWindowsCertificateInspector.Create;
   FProvider := TAcbrFiscalProvider.Create(ExtractFilePath(ParamStr(0)) + 'fiscal\schemas\NFe');
+  if GetEnvironmentVariable('RHEMALICE_FOOD_FISCAL_SIMULATOR') = '1' then
+    FProvider := TSimulatedFiscalProvider.Create(FProvider, ADataDirectory);
+end;
+
+function TFiscalServiceFactory.CreateFiscalDocumentService: TFiscalDocumentService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TFiscalDocumentService.Create(Work, TFiscalDocumentRepository.Create(Database.Connection),
+      TFiscalSettingsRepository.Create(Database.Connection), TOrderRepository.Create(Database.Connection),
+      TPrintRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security, FVault, FProvider);
+  except
+    Security.Free;
+    raise;
+  end;
 end;
 
 function TFiscalServiceFactory.CreateFiscalSettingsService: TFiscalSettingsService;
@@ -432,6 +463,8 @@ var
   Access: IAccessServiceFactory;
   Records: IRecordServiceFactory;
   Fiscal: IFiscalServiceFactory;
+  FiscalFactory: TFiscalServiceFactory;
+  FiscalDocuments: IFiscalDocumentServiceFactory;
   Orders: IOrderServiceFactory;
   Cash: ICashServiceFactory;
   Customers: ICustomerServiceFactory;
@@ -446,7 +479,27 @@ begin
     Identity.Policy.IdleSeconds);
   Access := TAccessServiceFactory.Create(Config, Security, Identity.Clock, Identity.Policy.IdleSeconds);
   Records := TRecordServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
-  Fiscal := TFiscalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  FiscalFactory := TFiscalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds,
+    ASettings.DataDirectory);
+  Fiscal := FiscalFactory;
+  FiscalDocuments := FiscalFactory;
+  // Fase 8: o pagamento que quita o pedido emite a NFC-e (fora da transação do pagamento). Falha
+  // fiscal não desfaz o pagamento: a nota fica pendente/contingência e o erro vai para o log.
+  OrderPaidHook :=
+    procedure(const ARequest: THorseRequest; const AEstablishmentId, AOrderId: string)
+    var
+      Found: Boolean;
+      Context: TApiRequestContext;
+    begin
+      Context := TApiRequestContext.Current(ARequest);
+      try
+        TApiScope.Resolve<TFiscalDocumentService>(ARequest).Emit(BearerToken(ARequest), AEstablishmentId, AOrderId,
+          True, Context.RequestId, Context.RemoteIp, Found);
+      except
+        on E: Exception do
+          ALog.Error(Format('%s nfce_auto_emit_failed: %s: %s', [Context.RequestId, E.ClassName, E.Message]));
+      end;
+    end;
   Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
@@ -501,6 +554,11 @@ begin
         begin
           Result := Customers.CreateCustomerService;
         end);
+      ARequest.Services.AddFactory(TFiscalDocumentService,
+        function: TObject
+        begin
+          Result := FiscalDocuments.CreateFiscalDocumentService;
+        end);
       ARequest.Services.AddFactory(TPrintService,
         function: TObject
         begin
@@ -519,7 +577,8 @@ begin
     TOrdersController.Create,
     TCashController.Create,
     TCustomersController.Create,
-    TPrintingController.Create]);
+    TPrintingController.Create,
+    TFiscalDocumentsController.Create]);
 end;
 
 end.

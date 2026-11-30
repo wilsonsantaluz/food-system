@@ -527,7 +527,7 @@ object OrganizationFrame: TOrganizationFrame
           object CompanyEditor: TRhemCard
             Left = 732
             Top = 16
-            Width = 340
+            Width = 540
             Height = 454
             Align = alRight
             AlignWithMargins = True
@@ -552,7 +552,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 0
+              Margins.Right = 196
               Margins.Bottom = 12
               Caption = 'Nome da empresa'
               Required = True
@@ -576,7 +576,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 0
+              Margins.Right = 196
               Margins.Bottom = 12
               Caption = 'Grupo econ'#244'mico'
               Required = True
@@ -606,7 +606,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 0
+              Margins.Right = 196
               Margins.Bottom = 8
               Caption = 'Empresa ativa'
               Font.Charset = DEFAULT_CHARSET
@@ -616,6 +616,27 @@ object OrganizationFrame: TOrganizationFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+            end
+            object FieldCompanyLogo: TRhemFormField
+              Left = 320
+              Top = 100
+              Width = 180
+              Height = 200
+              Anchors = [akTop, akRight]
+              Caption = 'Logotipo (DANFE NFC-e)'
+              TabOrder = 3
+              object PickerCompanyLogo: TRhemImagePicker
+                Left = 0
+                Top = 22
+                Width = 300
+                Height = 148
+                Align = alClient
+                MaxSide = 600
+                TabOrder = 0
+                OnImageSelected = PickerCompanyLogoImageSelected
+                OnRemove = PickerCompanyLogoRemove
+                OnValidationError = PickerCompanyLogoValidationError
+              end
             end
             object CompanyEditorActions: TRhemCard
               Left = 20

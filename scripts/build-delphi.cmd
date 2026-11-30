@@ -4,7 +4,7 @@ setlocal
 if not defined DELPHI_ROOT set "DELPHI_ROOT=C:\Program Files (x86)\Embarcadero\Studio\37.0"
 set "DELPHI_BIN=%DELPHI_ROOT%\bin"
 set "DELPHI_LIB=%DELPHI_ROOT%\lib\win32\release"
-set "DELPHI_NAMESPACES=System;System.Win;Winapi;Data;Datasnap;Web;Soap;Xml;Vcl"
+set "DELPHI_NAMESPACES=System;System.Win;Winapi;Data;Datasnap;Web;Soap;Xml;Vcl;Vcl.Imaging"
 set "PROJECT_ROOT=%~dp0.."
 rem RHEMALICE_FOOD_BUILD_DIR permite compilar fora de build\delphi (por exemplo, com o app aberto).
 set "OUTPUT_DIR=%PROJECT_ROOT%\build\delphi"
@@ -17,6 +17,7 @@ set "TRYSIL=%PROJECT_ROOT%\build\deps\Trysil\Trysil"
 set "TRYSIL_UNITS=%TRYSIL%;%TRYSIL%\Data;%TRYSIL%\Data\FireDAC;%TRYSIL%\Data\SqlSyntax"
 set "HORSE=%PROJECT_ROOT%\build\deps\horse\src"
 set "ACBR=%PROJECT_ROOT%\build\deps\acbr"
+set "FORTES=%PROJECT_ROOT%\build\deps\fortesreport-ce\Source"
 set "FIREBIRD=%PROJECT_ROOT%\build\deps\firebird-5.0.4-x86"
 rem Transporte HTTP do Horse (ADR-0015): HTTPSYS (padrao), IOCP ou INDY (provider padrao do Horse).
 if not defined RHEMALICE_FOOD_HTTP_PROVIDER set "RHEMALICE_FOOD_HTTP_PROVIDER=HTTPSYS"
@@ -56,6 +57,12 @@ if errorlevel 1 (
   exit /b 1
 )
 for /f "usebackq delims=" %%P in ("%ACBR%\paths.txt") do set "ACBR_PATHS=%%P"
+rem Fortes Report CE (Fase 8): DANFE NFC-e padrão do ACBr no Desktop.
+python -I "%PROJECT_ROOT%\scripts\prepare-fortes.py"
+if errorlevel 1 (
+  echo Falha ao preparar o Fortes Report CE.
+  exit /b 1
+)
 
 call "%DELPHI_BIN%\rsvars.bat"
 if errorlevel 1 exit /b 1
@@ -84,7 +91,7 @@ if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
@@ -101,7 +108,7 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
 pushd "%PROJECT_ROOT%\tests\delphi"
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.ComponentGallery.dpr
 if errorlevel 1 goto :compileFailed

@@ -36,7 +36,7 @@ const
   JobColumns = 'SELECT j.id, j.company_id, j.establishment_id, j.order_id, o.order_number, j.kind, j.origin, ' +
     'j.status, j.reprint, j.reprint_of, j.production_sector_id, j.sector_name, s.printer_name, s.printer_host, ' +
     's.printer_port, j.paper_columns, j.content, j.attempts, j.last_error, j.created_by, j.created_at, ' +
-    'j.printed_by, j.printed_at FROM print_jobs j JOIN orders o ON o.id = j.order_id ' +
+    'j.printed_by, j.printed_at, j.fiscal_document_id FROM print_jobs j JOIN orders o ON o.id = j.order_id ' +
     'LEFT JOIN production_sectors s ON s.id = j.production_sector_id ';
 
 function Nullable(const AText: string): Variant;
@@ -83,6 +83,7 @@ begin
   Result.CreatedAt := AQuery.FieldByName('created_at').AsString;
   Result.PrintedBy := AQuery.FieldByName('printed_by').AsString;
   Result.PrintedAt := AQuery.FieldByName('printed_at').AsString;
+  Result.FiscalDocumentId := AQuery.FieldByName('fiscal_document_id').AsString;
 end;
 
 function TPrintRepository.ActiveSectors(const AEstablishmentId: string): TArray<TProductionSector>;
@@ -154,9 +155,10 @@ procedure TPrintRepository.InsertJob(const AJob: TPrintJob);
 var Q: TFDQuery;
 begin
   Q := NewQuery('INSERT INTO print_jobs (id, company_id, establishment_id, order_id, kind, origin, status, ' +
-    'reprint, reprint_of, production_sector_id, sector_name, paper_columns, content, created_by) VALUES ' +
+    'reprint, reprint_of, production_sector_id, sector_name, paper_columns, content, created_by, fiscal_document_id) ' +
+    'VALUES ' +
     '(:id, :company_id, :establishment_id, :order_id, :kind, :origin, ''pending'', :reprint, :reprint_of, ' +
-    ':sector_id, :sector_name, :columns, :content, :created_by)');
+    ':sector_id, :sector_name, :columns, :content, :created_by, :fiscal_document_id)');
   try
     Q.ParamByName('content').DataType := ftWideMemo;
     Q.Prepare;
@@ -173,6 +175,7 @@ begin
     Q.ParamByName('columns').Value := AJob.Columns;
     Q.ParamByName('content').AsWideMemo := AJob.Content;
     Q.ParamByName('created_by').AsString := AJob.CreatedBy;
+    Q.ParamByName('fiscal_document_id').Value := Nullable(AJob.FiscalDocumentId);
     Q.ExecSQL;
   finally
     Q.Free;

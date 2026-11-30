@@ -1,0 +1,8 @@
+{
+  "name": "Fortes Report CE",
+  "source": "https://github.com/fortesinformatica/fortesreport-ce",
+  "commit": "888e387faca5a691b246a6b493776b8435be59f3",
+  "archive_sha256": "321a9fe3c40f9e5a366bb1d08ae3fdb34352539b88ad5038b19d280ee0ef0d98",
+  "license": "Apache-2.0",
+  "use": "Gerador de relatórios usado pelo DANFE NFC-e padrão do ACBr (ACBrDANFCeFortesFr) no Desktop. Só a pasta Source é usada."
+}

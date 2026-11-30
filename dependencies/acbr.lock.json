@@ -3,7 +3,7 @@
   "source": "https://svn.code.sf.net/p/acbr/code/trunk2",
   "revision": 49437,
   "license": "LGPL-2.1 (Projeto ACBr)",
-  "use": "ACBrNFe modelo 65 (NFC-e) com WinCrypt + WinHTTP + MSXML; sem OpenSSL/libxmlsec. Schemas XSD da NF-e copiados para <saida>/fiscal/schemas/NFe",
+  "use": "ACBrNFe modelo 65 (NFC-e) com WinCrypt + WinHTTP + MSXML; sem OpenSSL/libxmlsec. Schemas XSD da NF-e copiados para <saida>/fiscal/schemas/NFe. DANFE NFC-e em Fortes Report (Desktop)",
   "paths": [
     "Fontes/ACBrComum/",
     "Fontes/ACBrDiversos/",
@@ -16,6 +16,7 @@
     "Fontes/ACBrDFe/ACBrNFe/*",
     "Fontes/ACBrDFe/ACBrNFe/Base/",
     "Fontes/ACBrDFe/ACBrNFe/DANFE/*",
+    "Fontes/ACBrDFe/ACBrNFe/DANFE/NFCe/Fortes/",
     "Fontes/ACBrDFe/ACBrNFe/PCNNFe/",
     "Fontes/Terceiros/synalist/",
     "Fontes/Terceiros/FastStringReplace/",
@@ -45,6 +46,6 @@
     ".ico",
     ".txt"
   ],
-  "tree_sha256": "68a6a793fb6ab7d2d6a6456ac6d74c268721e8665d43193dd7b8690865a130cd",
+  "tree_sha256": "aad83ae7fd88b441b3eba0233b8c341c488d23ea5026908052045ff322509f30",
   "verified_with": "Delphi 13 Florence (dcc32 37.0), Win32"
 }

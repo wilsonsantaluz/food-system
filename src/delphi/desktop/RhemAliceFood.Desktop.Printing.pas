@@ -96,6 +96,27 @@ type
     MenuLinkEdit: TMenuItem;
     MenuLinkDeactivate: TMenuItem;
     MenuLinkActivate: TMenuItem;
+    // NFC-e (Fase 8)
+    CardNfce: TCard;
+    NfceBody: TRhemCard;
+    NfceDetail: TRhemCard;
+    LabelNfceInfo: TLabel;
+    NfceActions: TRhemCard;
+    NfceActionsTop: TRhemCard;
+    ButtonNfceRetransmit: TRhemButton;
+    ButtonNfceConsult: TRhemButton;
+    NfceActionsBottom: TRhemCard;
+    ButtonNfceCancel: TRhemButton;
+    ButtonNfcePrint: TRhemButton;
+    NfceList: TRhemCard;
+    NfceToolbar: TRhemCard;
+    StatusNfce: TRhemTabBar;
+    CheckNfceAuto: TCheckBox;
+    ButtonNfceRefresh: TRhemButton;
+    ButtonNfceInvalidate: TRhemButton;
+    ButtonNfcePending: TRhemButton;
+    GridNfce: TRhemDataGrid;
+    TimerNfce: TTimer;
     procedure TabsMainChange(Sender: TObject);
     procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
@@ -115,6 +136,17 @@ type
     procedure CheckAutoPrintClick(Sender: TObject);
     procedure ComboCashPrinterChange(Sender: TObject);
     procedure TimerQueueTimer(Sender: TObject);
+    procedure StatusNfceChange(Sender: TObject);
+    procedure CheckNfceAutoClick(Sender: TObject);
+    procedure ButtonNfceRefreshClick(Sender: TObject);
+    procedure ButtonNfceInvalidateClick(Sender: TObject);
+    procedure ButtonNfcePendingClick(Sender: TObject);
+    procedure ButtonNfceRetransmitClick(Sender: TObject);
+    procedure ButtonNfceConsultClick(Sender: TObject);
+    procedure ButtonNfceCancelClick(Sender: TObject);
+    procedure ButtonNfcePrintClick(Sender: TObject);
+    procedure GridNfceSelectionChanged(Sender: TObject);
+    procedure TimerNfceTimer(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -123,6 +155,11 @@ type
     FNames: TDictionary<string, string>;
     FQueueRunner, FActionRunner, FLookupRunner: TApiRunner;
     FLoadingPrefs: Boolean;
+    FNfceRunner: TApiRunner;
+    procedure LoadNfce;
+    procedure ShowNfce(const ADocument: TJSONObject);
+    // POST numa ação da NFC-e (ABody vazio = sem corpo); recarrega a lista no fim.
+    procedure NfceAction(const APath, ABody, ADone: string; const ACreated: Boolean = False);
     function EstablishmentPath(const AResource: string): string;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
@@ -133,6 +170,9 @@ type
     // impressora (só prévia).
     function PrintJob(const AJob: TJSONObject; out AError: string): Boolean;
     procedure Report(const AJobId, AStatus, AError, ADone: string);
+    // Fase 8: DANFE NFC-e pelo ACBr + Fortes a partir do XML da nota (busca XML e logotipo na API).
+    procedure PrintFiscal(const AJob: TJSONObject);
+    function CashPrinter: string;
     procedure AutoPrint;
     procedure LoadPreferences;
     procedure SavePreferences;
@@ -150,7 +190,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.Theme;
+  System.IOUtils, System.NetEncoding, Vcl.Dialogs, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.Theme,
+  RhemAliceFood.Desktop.Danfe;
 
 const
   NoPrinter = '(somente prévia)';
@@ -161,6 +202,7 @@ begin
   if AKind = 'production' then Result := 'Produção'
   else if AKind = 'bill' then Result := 'Pré-conta'
   else if AKind = 'receipt' then Result := 'Comprovante'
+  else if AKind = 'fiscal' then Result := 'NFC-e (DANFE)'
   else Result := AKind;
 end;
 
@@ -193,6 +235,7 @@ begin
   FLookups := TLookups.Create(Self);
   FNames := TDictionary<string, string>.Create;
   FQueueRunner := TApiRunner.Create(Self);
+  FNfceRunner := TApiRunner.Create(Self);
   FActionRunner := TApiRunner.Create(Self);
   FLookupRunner := TApiRunner.Create(Self);
   FScreen := TCrudScreen.Create(Self);
@@ -281,6 +324,10 @@ begin
     end;
   FScreen.Add(2, FLinks, 'Nova categoria no setor', ComboLinkCategory);
 
+  // Aba 3: NFC-e da filial (sem cadastro).
+  FScreen.AddView(3, procedure begin LoadNfce; end);
+  ShowNfce(nil);
+
   ComboCashPrinter.Items.Clear;
   ComboCashPrinter.Items.Add(NoPrinter);
   ComboSectorPrinter.Items.Clear;
@@ -296,6 +343,7 @@ end;
 destructor TPrintingFrame.Destroy;
 begin
   TimerQueue.Enabled := False;
+  TimerNfce.Enabled := False;
   FNames.Free;
   inherited;
 end;
@@ -493,11 +541,89 @@ begin
     end);
 end;
 
+function TPrintingFrame.CashPrinter: string;
+begin
+  if ComboCashPrinter.ItemIndex > 0 then Result := ComboCashPrinter.Text else Result := '';
+end;
+
+procedure TPrintingFrame.PrintFiscal(const AJob: TJSONObject);
+var
+  Token, XmlPath, LogoPath, JobId, Printer: string;
+  Client: TApiClient;
+begin
+  if FActionRunner.Busy then Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  JobId := JsonText(AJob, 'id');
+  XmlPath := EstablishmentPath('fiscal/documents/' + JsonText(AJob, 'fiscal_document_id') + '/xml');
+  LogoPath := EstablishmentPath('fiscal/logo');
+  // A nota sai na impressora do setor (se houver) ou na do caixa; sem nenhuma, prévia do Fortes.
+  Printer := JsonText(AJob, 'printer_name');
+  if Printer = '' then Printer := CashPrinter;
+  ShowStatus('Preparando o DANFE...');
+  FActionRunner.Run(
+    function: TJSONValue
+    var Data: TJSONObject; Logo: TBytes;
+    begin
+      Data := TJSONObject.Create;
+      try
+        Data.AddPair('xml', TEncoding.UTF8.GetString(Client.GetBytes(Token, XmlPath)));
+        try
+          Logo := Client.GetBytes(Token, LogoPath);
+          Data.AddPair('logo', TNetEncoding.Base64.EncodeBytesToString(Logo));
+        except
+          // Sem logotipo cadastrado (404): o DANFE sai sem ele.
+        end;
+      except
+        Data.Free;
+        raise;
+      end;
+      Result := Data;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var Data: TJSONObject; Logo: TBytes; MediaType: string;
+    begin
+      if AError <> '' then
+      begin
+        Report(JobId, 'failed', AError, 'DANFE não impresso: ' + AError);
+        Exit;
+      end;
+      Data := AResult as TJSONObject;
+      Logo := nil;
+      MediaType := '';
+      if JsonText(Data, 'logo') <> '' then
+      begin
+        Logo := TNetEncoding.Base64.DecodeStringToBytes(JsonText(Data, 'logo'));
+        if (Length(Logo) > 1) and (Logo[0] = $89) then MediaType := 'image/png'
+        else if (Length(Logo) > 1) and (Logo[0] = $FF) then MediaType := 'image/jpeg'
+        else MediaType := 'image/bmp';
+      end;
+      try
+        TDanfePrinter.Print(JsonText(Data, 'xml'), Logo, MediaType, Printer);
+      except
+        on E: Exception do
+        begin
+          Report(JobId, 'failed', E.Message, 'Falha no DANFE: ' + E.Message);
+          Exit;
+        end;
+      end;
+      if Printer = '' then
+        ShowStatus('DANFE aberto na prévia. Imprima por lá e marque como impresso.')
+      else
+        Report(JobId, 'printed', '', 'DANFE impresso.');
+    end);
+end;
+
 procedure TPrintingFrame.PrintSelected;
 var Job: TJSONObject; Error: string;
 begin
   Job := GridJobs.FocusedRow;
   if (Job = nil) or FActionRunner.Busy then Exit;
+  if (JsonText(Job, 'kind') = 'fiscal') and (JsonText(Job, 'fiscal_document_id') <> '') then
+  begin
+    PrintFiscal(Job);
+    Exit;
+  end;
   if PrintJob(Job, Error) then
     Report(JsonText(Job, 'id'), 'printed', '', 'Impresso.')
   else if Error.StartsWith('Sem impressora') then
@@ -519,6 +645,12 @@ begin
       Break;
     end;
   if Job = nil then Exit;
+  if (JsonText(Job, 'kind') = 'fiscal') and (JsonText(Job, 'fiscal_document_id') <> '') then
+  begin
+    // Automático só com impressora: a prévia do Fortes pararia a fila esperando o operador.
+    if (JsonText(Job, 'printer_name') <> '') or (CashPrinter <> '') then PrintFiscal(Job);
+    Exit;
+  end;
   if PrintJob(Job, Error) then
     Report(JsonText(Job, 'id'), 'printed', '', Format('Pedido %d impresso.', [JsonInt(Job, 'order_number')]))
   else if not Error.StartsWith('Sem impressora') then
@@ -625,6 +757,205 @@ begin
   except
     on E: Exception do ShowStatus('Preferência de impressão não salva: ' + E.Message);
   end;
+end;
+
+{ ---------- NFC-e ---------- }
+
+const
+  NfceFilters: array[0..4] of string = ('open', 'rejected', 'authorized', 'cancelled', '');
+
+function NfceStatusLabel(const ADocument: TJSONObject): string;
+var Status: string;
+begin
+  Status := JsonText(ADocument, 'status');
+  if Status = 'pending' then Result := 'Pendente'
+  else if Status = 'contingency' then Result := 'Contingência (enviar)'
+  else if Status = 'authorized' then Result := 'Autorizada'
+  else if Status = 'rejected' then Result := 'Rejeitada'
+  else if Status = 'denied' then Result := 'Denegada'
+  else if Status = 'cancelled' then Result := 'Cancelada'
+  else Result := Status;
+  if (Status = 'authorized') and (JsonText(ADocument, 'emission_type') = 'offline_contingency') then
+    Result := 'Autorizada (contingência)';
+end;
+
+procedure TPrintingFrame.LoadNfce;
+var Token, Path, Selected: string; Client: TApiClient;
+begin
+  Path := EstablishmentPath('fiscal/documents');
+  if (Path = '') or FNfceRunner.Busy then Exit;
+  Path := Path + '?limit=100';
+  if NfceFilters[StatusNfce.TabIndex] <> '' then Path := Path + '&status=' + NfceFilters[StatusNfce.TabIndex];
+  Selected := '';
+  if GridNfce.FocusedRow <> nil then Selected := JsonText(GridNfce.FocusedRow, 'id');
+  Token := FSession.Token; Client := FSession.Client;
+  FNfceRunner.Run(
+    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var Rows: TJSONArray; Item: TJSONValue; Row: TJSONObject; Reason: string;
+    begin
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      Rows := (AResult as TJSONObject).GetValue('data') as TJSONArray;
+      for Item in Rows do
+      begin
+        Row := Item as TJSONObject;
+        Row.AddPair('status_label', NfceStatusLabel(Row));
+        Reason := JsonText(Row, 'status_reason');
+        if JsonInt(Row, 'status_code') > 0 then Reason := IntToStr(JsonInt(Row, 'status_code')) + ' ' + Reason;
+        Row.AddPair('reason_label', Reason);
+      end;
+      GridNfce.SetRows(Rows);
+      if Selected <> '' then GridNfce.SelectById(Selected);
+      ShowNfce(GridNfce.FocusedRow);
+      ShowStatus(Format('%d NFC-e na lista.', [Rows.Count]));
+    end);
+end;
+
+procedure TPrintingFrame.ShowNfce(const ADocument: TJSONObject);
+var Status, Info: string;
+begin
+  if ADocument = nil then
+  begin
+    NfceDetail.Title := 'NFC-e';
+    NfceDetail.Description := 'Selecione uma nota na lista.';
+    LabelNfceInfo.Caption := '';
+    ButtonNfceRetransmit.Enabled := False;
+    ButtonNfceConsult.Enabled := False;
+    ButtonNfceCancel.Enabled := False;
+    ButtonNfcePrint.Enabled := False;
+    Exit;
+  end;
+  Status := JsonText(ADocument, 'status');
+  NfceDetail.Title := Format('NFC-e %d · série %d', [JsonInt(ADocument, 'number'), JsonInt(ADocument, 'series')]);
+  NfceDetail.Description := NfceStatusLabel(ADocument) + ' · pedido ' + IntToStr(JsonInt(ADocument, 'order_number'));
+  Info := 'Chave: ' + JsonText(ADocument, 'access_key') + sLineBreak +
+    'Protocolo: ' + JsonText(ADocument, 'protocol') + sLineBreak +
+    'Retorno: ' + JsonText(ADocument, 'reason_label') + sLineBreak +
+    Format('Tentativas: %d', [JsonInt(ADocument, 'attempts')]);
+  if JsonText(ADocument, 'environment') = 'homologation' then
+    Info := Info + sLineBreak + 'Ambiente de homologação (sem valor fiscal).';
+  if JsonText(ADocument, 'contingency_at') <> '' then
+    Info := Info + sLineBreak + 'Emitida em contingência offline: transmitir em até 24 horas.';
+  if JsonText(ADocument, 'cancel_protocol') <> '' then
+    Info := Info + sLineBreak + 'Cancelamento: ' + JsonText(ADocument, 'cancel_protocol') + ' - ' +
+      JsonText(ADocument, 'cancel_reason');
+  LabelNfceInfo.Caption := Info;
+  ButtonNfceRetransmit.Enabled := (Status = 'pending') or (Status = 'contingency') or (Status = 'rejected');
+  ButtonNfceConsult.Enabled := JsonText(ADocument, 'access_key') <> '';
+  ButtonNfceCancel.Enabled := Status = 'authorized';
+  ButtonNfcePrint.Enabled := (Status = 'authorized') or (Status = 'contingency');
+end;
+
+procedure TPrintingFrame.NfceAction(const APath, ABody, ADone: string; const ACreated: Boolean);
+var Token, Path, Body: string; Client: TApiClient;
+begin
+  Path := EstablishmentPath(APath);
+  if (Path = '') or FNfceRunner.Busy then Exit;
+  Token := FSession.Token; Client := FSession.Client;
+  if ABody = '' then Body := '{}' else Body := ABody;
+  ShowStatus('Comunicando com a SEFAZ...');
+  FNfceRunner.Run(
+    function: TJSONValue
+    begin
+      if ACreated then Result := Client.Post(Token, Path, Body)
+      else Result := Client.PostAction(Token, Path, Body, 0);
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowStatus(AError) else ShowStatus(ADone);
+      LoadNfce;
+      LoadQueue;
+    end);
+end;
+
+procedure TPrintingFrame.StatusNfceChange(Sender: TObject);
+begin
+  LoadNfce;
+end;
+
+procedure TPrintingFrame.ButtonNfceRefreshClick(Sender: TObject);
+begin
+  LoadNfce;
+end;
+
+procedure TPrintingFrame.GridNfceSelectionChanged(Sender: TObject);
+begin
+  ShowNfce(GridNfce.FocusedRow);
+end;
+
+procedure TPrintingFrame.ButtonNfceRetransmitClick(Sender: TObject);
+begin
+  if GridNfce.FocusedRow <> nil then
+    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/retransmit', '', 'NFC-e retransmitida.');
+end;
+
+procedure TPrintingFrame.ButtonNfceConsultClick(Sender: TObject);
+begin
+  if GridNfce.FocusedRow <> nil then
+    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/consult', '', 'Consulta feita.');
+end;
+
+procedure TPrintingFrame.ButtonNfcePrintClick(Sender: TObject);
+begin
+  if GridNfce.FocusedRow <> nil then
+    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/print', '',
+      'DANFE na fila (aba Fila).', True);
+end;
+
+procedure TPrintingFrame.ButtonNfceCancelClick(Sender: TObject);
+var Reason: string; Body: TJSONObject;
+begin
+  if GridNfce.FocusedRow = nil then Exit;
+  Reason := '';
+  if not InputQuery('Cancelar NFC-e', 'Justificativa (mínimo 15 caracteres):', Reason) then Exit;
+  Body := TJSONObject.Create.AddPair('reason', Trim(Reason));
+  try
+    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/cancel', Body.ToJSON,
+      'NFC-e cancelada.');
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TPrintingFrame.ButtonNfcePendingClick(Sender: TObject);
+begin
+  NfceAction('fiscal/documents/retransmit-pending', '', 'Pendentes e contingências retransmitidas.');
+end;
+
+procedure TPrintingFrame.ButtonNfceInvalidateClick(Sender: TObject);
+var
+  Values: array[0..3] of string;
+  Series, First, Last: Integer;
+  Body: TJSONObject;
+begin
+  Values[0] := '1'; Values[1] := ''; Values[2] := ''; Values[3] := '';
+  if not InputQuery('Inutilizar números da NFC-e',
+    ['Série', 'Número inicial', 'Número final', 'Justificativa (mínimo 15 caracteres)'], Values) then Exit;
+  if not TryStrToInt(Trim(Values[0]), Series) or not TryStrToInt(Trim(Values[1]), First) then
+  begin
+    ShowStatus('Informe série e número inicial.');
+    Exit;
+  end;
+  if not TryStrToInt(Trim(Values[2]), Last) then Last := First;
+  Body := TJSONObject.Create.AddPair('series', TJSONNumber.Create(Series))
+    .AddPair('first_number', TJSONNumber.Create(First)).AddPair('last_number', TJSONNumber.Create(Last))
+    .AddPair('reason', Trim(Values[3]));
+  try
+    NfceAction('fiscal/invalidations', Body.ToJSON, 'Inutilização enviada.', True);
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TPrintingFrame.CheckNfceAutoClick(Sender: TObject);
+begin
+  TimerNfce.Enabled := CheckNfceAuto.Checked;
+  if CheckNfceAuto.Checked then ButtonNfcePendingClick(nil);
+end;
+
+procedure TPrintingFrame.TimerNfceTimer(Sender: TObject);
+begin
+  if CheckNfceAuto.Checked and (EstablishmentPath('x') <> '') then ButtonNfcePendingClick(nil);
 end;
 
 { ---------- cadastros ---------- }

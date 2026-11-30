@@ -441,6 +441,36 @@ begin
     'CREATE INDEX ix_payment_items_payment ON payment_items (payment_id)'];
 end;
 
+function Migration017: TArray<string>;
+begin
+  Result := [
+    // Fase 8: dados da NFC-e para o DANFE e o controle de retransmissão e contingência.
+    'ALTER TABLE fiscal_documents ADD qr_code VARCHAR(1000)',
+    'ALTER TABLE fiscal_documents ADD consult_url VARCHAR(255)',
+    'ALTER TABLE fiscal_documents ADD contingency_at VARCHAR(24)',
+    'ALTER TABLE fiscal_documents ADD contingency_reason VARCHAR(255)',
+    'ALTER TABLE fiscal_documents ADD last_attempt_at VARCHAR(24)',
+    // Uma nota válida por pedido (a denegada consumiu o número e libera o pedido).
+    'CREATE UNIQUE INDEX ux_fiscal_documents_order ON fiscal_documents COMPUTED BY ' +
+      '(IIF(status <> ''denied'' AND order_id IS NOT NULL, order_id, NULL))',
+    // DANFE NFC-e na fila de impressão: o CHECK sem nome da 014 é localizado pelo texto e trocado.
+    'EXECUTE BLOCK AS DECLARE n VARCHAR(63); BEGIN n = (SELECT FIRST 1 TRIM(rc.RDB$CONSTRAINT_NAME) ' +
+      'FROM RDB$RELATION_CONSTRAINTS rc JOIN RDB$CHECK_CONSTRAINTS cc ON cc.RDB$CONSTRAINT_NAME = ' +
+      'rc.RDB$CONSTRAINT_NAME JOIN RDB$TRIGGERS t ON t.RDB$TRIGGER_NAME = cc.RDB$TRIGGER_NAME ' +
+      'WHERE rc.RDB$RELATION_NAME = ''PRINT_JOBS'' AND rc.RDB$CONSTRAINT_TYPE = ''CHECK'' ' +
+      'AND t.RDB$TRIGGER_SOURCE CONTAINING ''production''); ' +
+      'IF (n IS NOT NULL) THEN EXECUTE STATEMENT ''ALTER TABLE print_jobs DROP CONSTRAINT '' || n; END',
+    'ALTER TABLE print_jobs ADD CONSTRAINT ck_print_jobs_kind CHECK (kind IN ' +
+      '(''production'',''bill'',''receipt'',''fiscal''))',
+    // O DANFE (kind fiscal) é impresso pelo Desktop a partir do XML da nota (ACBr + Fortes).
+    'ALTER TABLE print_jobs ADD fiscal_document_id VARCHAR(36) REFERENCES fiscal_documents(id)',
+    // Logotipo da empresa no DANFE (PNG, JPEG ou BMP, até 512 KB).
+    'CREATE TABLE company_logos (company_id VARCHAR(36) NOT NULL PRIMARY KEY REFERENCES companies(id), ' +
+      'media_type VARCHAR(20) NOT NULL CHECK (media_type IN (''image/png'',''image/jpeg'',''image/bmp'')), ' +
+      'content BLOB SUB_TYPE BINARY NOT NULL, updated_by VARCHAR(36) NOT NULL REFERENCES users(id), ' +
+      'updated_at VARCHAR(24) NOT NULL)'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -812,7 +842,8 @@ begin
     TMigration.New(13, '013_order_options', Migration013),
     TMigration.New(14, '014_printing', Migration014),
     TMigration.New(15, '015_utc_now_fix', Migration015),
-    TMigration.New(16, '016_split_and_call_number', Migration016)];
+    TMigration.New(16, '016_split_and_call_number', Migration016),
+    TMigration.New(17, '017_nfce_emission', Migration017)];
 end;
 
 end.

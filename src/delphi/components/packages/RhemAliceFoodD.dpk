@@ -1,4 +1,4 @@
-package RhemAliceFoodD;
+﻿package RhemAliceFoodD;
 
 // Pacote de design-time: registra os componentes na paleta "RhemAlice-Food"
 // e o editor de nomes de ícone. Instalado por scripts\prepare-components.ps1 -InstallIde.

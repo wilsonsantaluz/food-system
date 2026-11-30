@@ -230,11 +230,19 @@ try {
         if ($Pages -contains 'printing') {
             Click-Panel 'Impressão'
             $frame = Find-Control 'TPrintingFrame' $true
-            for ($tab = 0; $tab -lt 3; $tab++) {
+            for ($tab = 0; $tab -lt 4; $tab++) {
                 Select-Tab $frame $tab
                 Select-GridRow $frame $tab 0
                 Capture "printing-$tab-$tag.png"
             }
+        }
+        if ($Pages -contains 'company-logo') {
+            Click-Panel 'Organização'
+            $frame = Find-Control 'TOrganizationFrame' $true
+            Select-Tab $frame 1
+            Select-GridRow $frame 1 0
+            Start-Sleep -Milliseconds 1500
+            Capture "company-logo-$tag.png"
         }
         if ($Pages -contains 'dashboard') { Click-Panel 'Dashboard'; Capture "dashboard-$tag.png" }
     }

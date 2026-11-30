@@ -81,6 +81,7 @@ begin
   Result.AddPair('created_at', AJob.CreatedAt);
   Result.AddPair('printed_by', Nullable(AJob.PrintedBy));
   Result.AddPair('printed_at', Nullable(AJob.PrintedAt));
+  Result.AddPair('fiscal_document_id', Nullable(AJob.FiscalDocumentId));
 end;
 
 function JobsJson(const AJobs: TArray<TPrintJob>): TJSONObject;

@@ -20,6 +20,8 @@ type
   TPrintJob = record
     Id, CompanyId, EstablishmentId, OrderId, Kind, Origin, Status, ReprintOf: string;
     SectorId, SectorName, PrinterName, PrinterHost: string;
+    // Fase 8: DANFE NFC-e (kind fiscal), impresso pelo Desktop a partir do XML da nota.
+    FiscalDocumentId: string;
     Content, LastError, CreatedBy, CreatedAt, PrintedBy, PrintedAt: string;
     OrderNumber, PrinterPort, Columns, Attempts: Integer;
     Reprint: Boolean;
