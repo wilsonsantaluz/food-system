@@ -294,7 +294,7 @@ validada em banco descartável (136 produtos, 540 preços, 136 fiscais, repetív
 Próxima ação exata:
 1. (feito) Suítes Python com `RHEMALICE_FOOD_BUILD_DIR` (contracts, security, organization,
    catalog, sample-data, server-infra, fiscal) e corrigir o que falhar.
-2. Fechar o Desktop, rodar `scripts\test-delphi.cmd` (build oficial em `build\delphi`).
+2. (feito) Build oficial `scripts\test-delphi.cmd` em `build\delphi` (DUnitX OK).
 3. (feito 2026-11-30, backup `rhemalice-food.pre-consumer.fdb.bak`) No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`
    (confirmação `IMPORTAR CONSUMER`). O servidor antigo não abre o banco depois da migração 007:
    usar o build novo.
