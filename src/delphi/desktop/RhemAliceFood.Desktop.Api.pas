@@ -36,6 +36,8 @@ type
     function Get(const AToken, APath: string): TJSONObject;
     function Post(const AToken, APath: string; const ABody: string): TJSONObject;
     function Put(const AToken, APath: string; const ABody: string; const AVersion: Integer): TJSONObject;
+    // POST de ação que responde 200 (fechar, pagar...); If-Match quando AVersion > 0.
+    function PostAction(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
     procedure Delete(const AToken, APath: string);
     procedure PutNoContent(const AToken, APath, ABody: string);
     // PUT que cria (AVersion = 0, sem If-Match) ou altera (If-Match com a versão).
@@ -274,6 +276,14 @@ end;
 function TApiClient.Put(const AToken, APath: string; const ABody: string; const AVersion: Integer): TJSONObject;
 begin
   Result := Send('PUT', APath, AToken, ABody, '"' + IntToStr(AVersion) + '"', 200);
+end;
+
+function TApiClient.PostAction(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
+var IfMatch: string;
+begin
+  IfMatch := '';
+  if AVersion > 0 then IfMatch := '"' + IntToStr(AVersion) + '"';
+  Result := Send('POST', APath, AToken, ABody, IfMatch, 200);
 end;
 
 procedure TApiClient.Delete(const AToken, APath: string);

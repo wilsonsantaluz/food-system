@@ -26,6 +26,7 @@ uses
   RhemAliceFood.Desktop.Catalog in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
   RhemAliceFood.Desktop.Menus in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
   RhemAliceFood.Desktop.Floor in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},
+  RhemAliceFood.Desktop.Cash in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Cash.pas' {CashFrame: TFrame},
   RhemAliceFood.Desktop.Main in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
 
 var Runner: ITestRunner; Results: IRunResults;

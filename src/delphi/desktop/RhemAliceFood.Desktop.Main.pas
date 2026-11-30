@@ -16,7 +16,7 @@ uses
   Vcl.VirtualImageList, Vcl.Buttons, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.SessionClient,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Dashboard,
   RhemAliceFood.Desktop.Organization, RhemAliceFood.Desktop.Users, RhemAliceFood.Desktop.Catalog,
-  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor;
+  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor, RhemAliceFood.Desktop.Cash;
 
 type
   // Consulta GET /health fora da thread principal. Não toca em controles VCL.
@@ -45,6 +45,9 @@ type
     NavFloor: TPanel;
     VirtualImageNavFloor: TVirtualImage;
     LabelNavFloor: TLabel;
+    NavCash: TPanel;
+    VirtualImageNavCash: TVirtualImage;
+    LabelNavCash: TLabel;
     LabelGroup1: TLabel;
     NavCatalog: TPanel;
     VirtualImageNavCatalog: TVirtualImage;
@@ -95,6 +98,7 @@ type
     MenusFrame: TMenusFrame;
     OrganizationFrame: TOrganizationFrame;
     UsersFrame: TUsersFrame;
+    CashFrame: TCashFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
     procedure FormCreate(Sender: TObject);
@@ -118,8 +122,8 @@ type
     FIdentityClient: IIdentityClient;
     FSession: TDesktopSession;
     FSessionRunner, FDashboardRunner: TApiRunner;
-    FPages: array[0..5] of TFrame;
-    FNavItems: array[0..5] of TPanel;
+    FPages: array[0..6] of TFrame;
+    FNavItems: array[0..6] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FExpandedWidth: Integer;
@@ -153,6 +157,7 @@ type
     property Catalog: TCatalogFrame read CatalogFrame;
     property Menus: TMenusFrame read MenusFrame;
     property Floor: TFloorFrame read FloorFrame;
+    property Cash: TCashFrame read CashFrame;
   end;
 
 var
@@ -167,10 +172,11 @@ uses
   RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login;
 
 const
-  PageTitles: array[0..5] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis');
+  PageTitles: array[0..6] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..5] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema');
+  PageGroups: array[0..6] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema',
+    'Principal');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -204,6 +210,7 @@ begin
   FPages[3] := MenusFrame; FNavItems[3] := NavMenus;
   FPages[4] := OrganizationFrame; FNavItems[4] := NavOrganization;
   FPages[5] := UsersFrame; FNavItems[5] := NavUsers;
+  FPages[6] := CashFrame; FNavItems[6] := NavCash;
   DashboardFrame.OnShortcut := Shortcut;
   StatusBarMain.Panels[2].Text := 'RhemAlice-Food v' + AppVersion;
   SetApiStatus('API não verificada');
@@ -224,7 +231,7 @@ begin
   FreeAndNil(FSessionRunner);
   FreeAndNil(FDashboardRunner);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
-  FreeAndNil(MenusFrame); FreeAndNil(FloorFrame);
+  FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -386,7 +393,7 @@ begin
   LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
   LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
   // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
-  for Item in [NavDashboard, NavFloor, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
+  for Item in [NavDashboard, NavFloor, NavCash, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
     for I := 0 to Item.ControlCount - 1 do
       if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
   if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';
@@ -417,6 +424,7 @@ begin
     end;
   // Somente módulos existentes e permitidos ficam visíveis.
   NavFloor.Visible := Has('floor.read');
+  NavCash.Visible := Has('cash.operate');
   NavCatalog.Visible := Has('catalog.read');
   NavMenus.Visible := Has('menus.read') or Has('prices.read');
   NavOrganization.Visible := Has('companies.read') or Has('groups.read') or Has('establishments.read');

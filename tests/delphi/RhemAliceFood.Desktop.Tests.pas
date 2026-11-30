@@ -141,6 +141,13 @@ begin
     Assert.IsTrue(Form.Catalog.Visible); Assert.IsFalse(Form.Dashboard.Visible);
     Assert.AreEqual('Gestão  /  Catálogo', Form.LabelPageTitle.Caption); // trilha: grupo / página
     Form.ShowPage(1); Assert.IsTrue(Form.Floor.Visible);
+    // Caixa (página 6): trilha, botões ligados no .dfm e tela fechada antes do login.
+    Form.ShowPage(6); Assert.IsTrue(Form.Cash.Visible);
+    Assert.AreEqual('Principal  /  Caixa', Form.LabelPageTitle.Caption);
+    Assert.IsTrue(Assigned(Form.Cash.ButtonOpen.OnClick) and Assigned(Form.Cash.ButtonClose.OnClick) and
+      Assigned(Form.Cash.ButtonMovement.OnClick));
+    Assert.IsTrue(Form.Cash.OpenCard.Visible); Assert.IsFalse(Form.Cash.SessionBody.Visible);
+    Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);
     Assert.IsTrue(Form.MenuCollapsed);

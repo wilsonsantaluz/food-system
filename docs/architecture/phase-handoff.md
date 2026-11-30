@@ -21,11 +21,13 @@ faça commit.
 | 2 Formas de pagamento e fiado | feito; o lançamento do fiado fica para a Fase 3 | commit "Formas de pagamento (Fase 2)" |
 | 3 Clientes (inclui fechar o fiado) | feito | commit "Clientes e fiado (Fase 3)" |
 | 4 Delivery e retirada | feito | commit "Delivery e retirada (Fase 4)" |
-| 5 Complementos e perguntas | **próxima** | |
+| Telas antes da Fase 5 (pedido do responsável, 2026-11-30): Desktop Caixa | feito, falta conferir o visual | commit "Tela de Caixa" |
+| Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | **próxima** | |
+| 5 Complementos e perguntas | pendente | |
 | 6 Impressão por setor | pendente | |
 | 7 Rachar conta e senha | pendente | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
-| Telas: Desktop (pedidos em abas, caixa) e React (garçom) | pendente | |
+| Telas: React (garçom) | pendente | |
 
 ## Como compilar e testar
 
@@ -316,6 +318,18 @@ empresa.
   engolir.
 - Teste: com o certificado autoassinado, a emissão cai em contingência com XML assinado e
   válido no XSD. Homologação real fica a cargo do responsável.
+
+### Telas do Desktop
+
+- **Caixa** (`Desktop/RhemAliceFood.Desktop.Cash.pas/.dfm`, página 6, menu "Caixa" no grupo
+  Principal, visível com `cash.operate`): consulta `cash-sessions/current` (404 = fechado),
+  abre com saldo inicial, lança suprimento ou sangria com motivo, fecha às cegas com um
+  `TStringGrid` (uma linha por forma ativa que não é fiado; em branco conta zero) e, depois de
+  fechar, mostra esperado, contado e diferença por forma. `TApiClient.PostAction` faz POST de
+  ação com If-Match e resposta 200. Ctrl+1..6 não cobre a página 6.
+- **Pedidos em abas** (próxima): seguir o mesmo padrão (frame inline em `Main.dfm`, página nova,
+  `IDesktopPage`, `TApiRunner`). API pronta: `/orders` (abrir, itens, enviar, fechar, pagar,
+  `details`, `stage`), `/delivery-zones`, `/customers`, `/customer-addresses`.
 
 ## Pendências conhecidas (fora das fases)
 

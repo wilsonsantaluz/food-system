@@ -23,6 +23,7 @@ uses
   RhemAliceFood.Desktop.Catalog in 'desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
   RhemAliceFood.Desktop.Menus in 'desktop\RhemAliceFood.Desktop.Menus.pas' {MenusFrame: TFrame},
   RhemAliceFood.Desktop.Floor in 'desktop\RhemAliceFood.Desktop.Floor.pas' {FloorFrame: TFrame},
+  RhemAliceFood.Desktop.Cash in 'desktop\RhemAliceFood.Desktop.Cash.pas' {CashFrame: TFrame},
   RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
 
 {$R 'RhemAliceFood.Desktop.res'}

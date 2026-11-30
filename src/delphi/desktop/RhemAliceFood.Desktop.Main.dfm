@@ -243,6 +243,66 @@ object MainForm: TMainForm
         OnMouseEnter = NavigationItemEnter
       end
     end
+    object NavCash: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 2
+      Margins.Right = 10
+      Margins.Bottom = 2
+      Tag = 6
+      Left = 10
+      Top = 192
+      Width = 212
+      Height = 40
+      Cursor = crHandPoint
+      Hint = 'Caixa'
+      Align = alTop
+      Caption = 'Caixa'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 3
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavCash: TVirtualImage
+        Left = 12
+        Top = 10
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'revenue'
+        Tag = 6
+        Hint = 'Caixa'
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavCash: TLabel
+        Left = 44
+        Top = 11
+        Width = 160
+        Height = 19
+        Caption = 'Caixa'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Tag = 6
+        Cursor = crHandPoint
+        Font.Color = $00E1D5CB
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
     object LabelGroup1: TLabel
       Left = 20
       Top = 194
@@ -1026,6 +1086,15 @@ object MainForm: TMainForm
         Height = 673
         Align = alClient
         TabOrder = 5
+        Visible = False
+      end
+      inline CashFrame: TCashFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 6
         Visible = False
       end
     end
