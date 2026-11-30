@@ -26,6 +26,9 @@ comerciais aprovadas. Registrar a origem de cada regra antes de implementa-la.
 
 ## Perguntas para refinamento com o negocio
 
+Proposta para comandas, pedidos, caixa e pagamentos (aguarda aprovacao, D9):
+[proposals/orders-and-payments-proposal.md](proposals/orders-and-payments-proposal.md).
+
 - Qual e o escopo do isolamento entre empresas, filiais e usuarios?
 - Quais sistemas operacionais e ambientes locais cada unidade devera suportar?
 - Como sao iniciados e encerrados os turnos, caixas, pedidos e comandas?

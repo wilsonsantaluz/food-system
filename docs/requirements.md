@@ -42,15 +42,15 @@ Vendas, cozinha, caixa, financeiro, fiscal e sincronizacao permanecem fora do es
 - **RNF-02 — Isolamento:** clientes acessam persistencia exclusivamente pelos
   servicos da aplicacao; nenhuma interface conecta diretamente ao banco.
 - **RNF-03 — Qualidade:** utilizar SOLID, abstracoes de repositorio, injecao de
-  dependencia explicita, testes automatizados e migracoes SQLite versionadas.
+  dependencia explicita, testes automatizados e migracoes versionadas do banco.
 - **RNF-04 — Persistencia:** usar SQL parametrizado e transacoes para operacoes
   financeiras; representar valores monetarios com precisao fixa.
 - **RNF-05 — Evolucao:** preparar identificadores globais, suporte a filiais,
   auditoria, permissoes e idempotencia para pedidos.
 - **RNF-06 — Operacao local:** funcionalidades operacionais nao devem depender
   de acesso a servicos da internet.
-- **RNF-07 — Plataforma:** Delphi 13 Athens, VCL, Horse a confirmar, FireDAC,
-  SQLite, React, TypeScript, Vite, PWA e DUnitX.
+- **RNF-07 — Plataforma:** Delphi 13 Florence, VCL, Horse + HTTP.sys, Trysil/FireDAC,
+  Firebird 5 Embedded, React, TypeScript, Vite, PWA e DUnitX (ADR-0015/0016).
 - **RNF-08 — Dependencias:** nao introduzir dependencias comerciais sem
   aprovacao.
 
