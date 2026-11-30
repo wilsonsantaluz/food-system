@@ -16,6 +16,7 @@ type
     function NewQuery(const ASql: string): TFDQuery;
     procedure ReadOrder(const AQuery: TFDQuery; out AOrder: TOrder);
     procedure LoadDetails(var AOrder: TOrder);
+    procedure SetDetailParams(const AQuery: TFDQuery; const AOrder: TOrder);
   public
     constructor Create(const AConnection: TFDConnection);
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
@@ -25,7 +26,7 @@ type
     procedure Insert(const AOrder: TOrder);
     function Lock(const AEstablishmentId, AId: string): Boolean;
     function Find(const AEstablishmentId, AId: string; const ADetails: Boolean; out AOrder: TOrder): Boolean;
-    function List(const AEstablishmentId, AStatus: string): TArray<TOrder>;
+    function List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
@@ -36,6 +37,11 @@ type
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
     function LockCustomer(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     procedure InsertLedgerEntry(const AEntry: TLedgerEntry);
+    function FindCustomerContact(const ACompanyId, AId: string; out AContact: TCustomerContact): Boolean;
+    function FindCustomerAddress(const ACompanyId, ACustomerId, AId: string; out AAddress: TDeliveryAddress): Boolean;
+    function FindDeliveryZone(const AEstablishmentId, AId: string; out AZone: TDeliveryZoneInfo): Boolean;
+    function UserIsActive(const AUserId: string): Boolean;
+    procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
   end;
 
 // Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
@@ -52,8 +58,35 @@ const
     'o.table_id, t.identification AS table_identification, o.status, o.people, o.customer_document, ' +
     'o.opened_by, o.closed_by, o.opened_at, o.closed_at, o.paid_at, o.subtotal_cents, o.service_fee_bps, ' +
     'o.service_fee_cents, o.discount_cents, o.discount_reason, o.total_cents, o.paid_cents, o.change_cents, ' +
-    'o.cancel_reason, o.version';
-  OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id';
+    'o.cancel_reason, o.version, o.customer_id, o.customer_name, o.customer_phone, o.address_id, ' +
+    'o.delivery_zip_code, o.delivery_street, o.delivery_number, o.delivery_complement, o.delivery_district, ' +
+    'o.delivery_city, o.delivery_state, o.delivery_reference, o.delivery_zone_id, ' +
+    'z.description AS delivery_zone_description, o.delivery_fee_cents, o.estimated_minutes, o.scheduled_for, ' +
+    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment';
+  OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id ' +
+    'LEFT JOIN delivery_zones z ON z.id = o.delivery_zone_id';
+  // Colunas de retirada e entrega (Fase 4), gravadas na abertura e em toda alteração.
+  DetailColumns: array[0..21] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
+    'delivery_zip_code', 'delivery_street', 'delivery_number', 'delivery_complement', 'delivery_district',
+    'delivery_city', 'delivery_state', 'delivery_reference', 'delivery_zone_id', 'delivery_fee_cents',
+    'estimated_minutes', 'scheduled_for', 'courier_id', 'attendant_id', 'note', 'stage', 'finish_on_payment',
+    'total_cents');
+
+function DetailList(const APrefix, ASeparator: string): string;
+var
+  Column: string;
+begin
+  Result := '';
+  for Column in DetailColumns do
+  begin
+    if Result <> '' then
+      Result := Result + ', ';
+    if ASeparator = '' then
+      Result := Result + APrefix + Column
+    else
+      Result := Result + Column + ASeparator + Column;
+  end;
+end;
 
 function Nullable(const AText: string): Variant;
 begin
@@ -133,11 +166,12 @@ var
   Q: TFDQuery;
 begin
   Q := NewQuery('INSERT INTO orders (id, company_id, establishment_id, business_date, order_number, channel, ' +
-    'table_id, status, people, opened_by, opened_at, service_fee_bps, version) VALUES (:id, :company, ' +
-    ':establishment, :business_date, :order_number, :channel, :table_id, :status, :people, :opened_by, ' +
-    ':opened_at, :service_fee_bps, 1)');
+    'table_id, status, people, opened_by, opened_at, service_fee_bps, version, ' + DetailList('', '') +
+    ') VALUES (:id, :company, :establishment, :business_date, :order_number, :channel, :table_id, :status, :people, ' +
+    ':opened_by, :opened_at, :service_fee_bps, 1, ' + DetailList(':', '') + ')');
   try
     Q.Prepare;
+    SetDetailParams(Q, AOrder);
     Q.ParamByName('id').AsString := AOrder.Id;
     Q.ParamByName('company').AsString := AOrder.CompanyId;
     Q.ParamByName('establishment').AsString := AOrder.EstablishmentId;
@@ -211,6 +245,60 @@ begin
   AOrder.ChangeCents := AQuery.FieldByName('change_cents').AsLargeInt;
   AOrder.CancelReason := AQuery.FieldByName('cancel_reason').AsString;
   AOrder.Version := AQuery.FieldByName('version').AsInteger;
+  AOrder.CustomerId := AQuery.FieldByName('customer_id').AsString;
+  AOrder.CustomerName := AQuery.FieldByName('customer_name').AsString;
+  AOrder.CustomerPhone := AQuery.FieldByName('customer_phone').AsString;
+  AOrder.AddressId := AQuery.FieldByName('address_id').AsString;
+  AOrder.DeliveryAddress.ZipCode := AQuery.FieldByName('delivery_zip_code').AsString;
+  AOrder.DeliveryAddress.Street := AQuery.FieldByName('delivery_street').AsString;
+  AOrder.DeliveryAddress.Number := AQuery.FieldByName('delivery_number').AsString;
+  AOrder.DeliveryAddress.Complement := AQuery.FieldByName('delivery_complement').AsString;
+  AOrder.DeliveryAddress.District := AQuery.FieldByName('delivery_district').AsString;
+  AOrder.DeliveryAddress.City := AQuery.FieldByName('delivery_city').AsString;
+  AOrder.DeliveryAddress.State := AQuery.FieldByName('delivery_state').AsString;
+  AOrder.DeliveryAddress.Reference := AQuery.FieldByName('delivery_reference').AsString;
+  AOrder.DeliveryZoneId := AQuery.FieldByName('delivery_zone_id').AsString;
+  AOrder.DeliveryZoneDescription := AQuery.FieldByName('delivery_zone_description').AsString;
+  AOrder.DeliveryFeeCents := AQuery.FieldByName('delivery_fee_cents').AsLargeInt;
+  if AQuery.FieldByName('estimated_minutes').IsNull then
+    AOrder.EstimatedMinutes := -1
+  else
+    AOrder.EstimatedMinutes := AQuery.FieldByName('estimated_minutes').AsInteger;
+  AOrder.ScheduledFor := AQuery.FieldByName('scheduled_for').AsString;
+  AOrder.CourierId := AQuery.FieldByName('courier_id').AsString;
+  AOrder.AttendantId := AQuery.FieldByName('attendant_id').AsString;
+  AOrder.Note := AQuery.FieldByName('note').AsString;
+  AOrder.Stage := AQuery.FieldByName('stage').AsString;
+  AOrder.FinishOnPayment := AQuery.FieldByName('finish_on_payment').AsInteger = 1;
+end;
+
+procedure TOrderRepository.SetDetailParams(const AQuery: TFDQuery; const AOrder: TOrder);
+begin
+  AQuery.ParamByName('customer_id').Value := Nullable(AOrder.CustomerId);
+  AQuery.ParamByName('customer_name').Value := Nullable(AOrder.CustomerName);
+  AQuery.ParamByName('customer_phone').Value := Nullable(AOrder.CustomerPhone);
+  AQuery.ParamByName('address_id').Value := Nullable(AOrder.AddressId);
+  AQuery.ParamByName('delivery_zip_code').Value := Nullable(AOrder.DeliveryAddress.ZipCode);
+  AQuery.ParamByName('delivery_street').Value := Nullable(AOrder.DeliveryAddress.Street);
+  AQuery.ParamByName('delivery_number').Value := Nullable(AOrder.DeliveryAddress.Number);
+  AQuery.ParamByName('delivery_complement').Value := Nullable(AOrder.DeliveryAddress.Complement);
+  AQuery.ParamByName('delivery_district').Value := Nullable(AOrder.DeliveryAddress.District);
+  AQuery.ParamByName('delivery_city').Value := Nullable(AOrder.DeliveryAddress.City);
+  AQuery.ParamByName('delivery_state').Value := Nullable(AOrder.DeliveryAddress.State);
+  AQuery.ParamByName('delivery_reference').Value := Nullable(AOrder.DeliveryAddress.Reference);
+  AQuery.ParamByName('delivery_zone_id').Value := Nullable(AOrder.DeliveryZoneId);
+  AQuery.ParamByName('delivery_fee_cents').AsLargeInt := AOrder.DeliveryFeeCents;
+  if AOrder.EstimatedMinutes < 0 then
+    AQuery.ParamByName('estimated_minutes').Value := Null
+  else
+    AQuery.ParamByName('estimated_minutes').Value := AOrder.EstimatedMinutes;
+  AQuery.ParamByName('scheduled_for').Value := Nullable(AOrder.ScheduledFor);
+  AQuery.ParamByName('courier_id').Value := Nullable(AOrder.CourierId);
+  AQuery.ParamByName('attendant_id').Value := Nullable(AOrder.AttendantId);
+  AQuery.ParamByName('note').Value := Nullable(AOrder.Note);
+  AQuery.ParamByName('stage').Value := Nullable(AOrder.Stage);
+  AQuery.ParamByName('finish_on_payment').Value := Ord(AOrder.FinishOnPayment);
+  AQuery.ParamByName('total_cents').AsLargeInt := AOrder.TotalCents;
 end;
 
 procedure TOrderRepository.LoadDetails(var AOrder: TOrder);
@@ -218,6 +306,7 @@ var
   Q: TFDQuery;
   Item: TOrderItem;
   Payment: TOrderPayment;
+  Stage: TOrderStageEntry;
 begin
   AOrder.Items := nil;
   AOrder.Payments := nil;
@@ -279,6 +368,22 @@ begin
       Q.Next;
     end;
     Q.Close;
+    Q.SQL.Text := 'SELECT stage, courier_id, created_by, created_at FROM order_stages WHERE order_id = :id ' +
+      'ORDER BY rowid';
+    Q.ParamByName('id').AsString := AOrder.Id;
+    Q.Open;
+    AOrder.Stages := nil;
+    while not Q.Eof do
+    begin
+      Stage := Default(TOrderStageEntry);
+      Stage.Stage := Q.FieldByName('stage').AsString;
+      Stage.CourierId := Q.FieldByName('courier_id').AsString;
+      Stage.CreatedBy := Q.FieldByName('created_by').AsString;
+      Stage.CreatedAt := Q.FieldByName('created_at').AsString;
+      AOrder.Stages := AOrder.Stages + [Stage];
+      Q.Next;
+    end;
+    Q.Close;
     Q.SQL.Text := 'SELECT FIRST 1 id, status, series, doc_number, access_key FROM fiscal_documents ' +
       'WHERE order_id = :id ORDER BY created_at DESC, id';
     Q.ParamByName('id').AsString := AOrder.Id;
@@ -319,7 +424,7 @@ begin
     LoadDetails(AOrder);
 end;
 
-function TOrderRepository.List(const AEstablishmentId, AStatus: string): TArray<TOrder>;
+function TOrderRepository.List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
 var
   Q: TFDQuery;
   Order: TOrder;
@@ -331,6 +436,8 @@ begin
     Sql := Sql + ' AND o.status = :status'
   else
     Sql := Sql + ' AND (o.status IN (''open'', ''closing'') OR o.business_date = :today)';
+  if AChannel <> '' then
+    Sql := Sql + ' AND o.channel = :channel';
   Q := NewQuery(Sql + ' ORDER BY o.business_date DESC, o.order_number DESC FETCH FIRST 500 ROWS ONLY');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
@@ -338,6 +445,8 @@ begin
       Q.ParamByName('status').AsString := AStatus
     else
       Q.ParamByName('today').AsString := LocalBusinessDate;
+    if AChannel <> '' then
+      Q.ParamByName('channel').AsString := AChannel;
     Q.Open;
     Result := nil;
     while not Q.Eof do
@@ -358,10 +467,12 @@ begin
   Q := NewQuery('UPDATE orders SET table_id = :table_id, status = :status, customer_document = :customer_document, ' +
     'closed_by = :closed_by, closed_at = :closed_at, paid_at = :paid_at, subtotal_cents = :subtotal, ' +
     'service_fee_bps = :fee_bps, service_fee_cents = :fee, discount_cents = :discount, ' +
-    'discount_reason = :discount_reason, total_cents = :total, paid_cents = :paid, change_cents = :change, ' +
-    'cancel_reason = :cancel_reason, version = :version, updated_at = utc_now() WHERE id = :id');
+    'discount_reason = :discount_reason, paid_cents = :paid, change_cents = :change, ' +
+    'cancel_reason = :cancel_reason, version = :version, updated_at = utc_now(), ' + DetailList('', ' = :') +
+    ' WHERE id = :id');
   try
     Q.Prepare;
+    SetDetailParams(Q, AOrder);
     Q.ParamByName('table_id').Value := Nullable(AOrder.TableId);
     Q.ParamByName('status').AsString := TOrderRules.StatusText(AOrder.Status);
     Q.ParamByName('customer_document').Value := Nullable(AOrder.CustomerDocument);
@@ -373,7 +484,6 @@ begin
     Q.ParamByName('fee').AsLargeInt := AOrder.ServiceFeeCents;
     Q.ParamByName('discount').AsLargeInt := AOrder.DiscountCents;
     Q.ParamByName('discount_reason').Value := Nullable(AOrder.DiscountReason);
-    Q.ParamByName('total').AsLargeInt := AOrder.TotalCents;
     Q.ParamByName('paid').AsLargeInt := AOrder.PaidCents;
     Q.ParamByName('change').AsLargeInt := AOrder.ChangeCents;
     Q.ParamByName('cancel_reason').Value := Nullable(AOrder.CancelReason);
@@ -564,6 +674,109 @@ end;
 procedure TOrderRepository.InsertLedgerEntry(const AEntry: TLedgerEntry);
 begin
   RhemAliceFood.Infrastructure.Repositories.Customers.InsertLedgerEntry(FConnection, AEntry);
+end;
+
+function TOrderRepository.FindCustomerContact(const ACompanyId, AId: string; out AContact: TCustomerContact): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AContact := Default(TCustomerContact);
+  Q := NewQuery('SELECT id, name, phone, active FROM customers WHERE id = :id AND company_id = :c');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AContact.Id := Q.FieldByName('id').AsString;
+      AContact.Name := Q.FieldByName('name').AsString;
+      AContact.Phone := Q.FieldByName('phone').AsString;
+      AContact.Active := Q.FieldByName('active').AsInteger = 1;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.FindCustomerAddress(const ACompanyId, ACustomerId, AId: string;
+  out AAddress: TDeliveryAddress): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AAddress := Default(TDeliveryAddress);
+  Q := NewQuery('SELECT zip_code, street, number, complement, district, city, state, reference ' +
+    'FROM customer_addresses WHERE id = :id AND customer_id = :customer AND company_id = :c AND active = 1');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('customer').AsString := ACustomerId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AAddress.ZipCode := Q.FieldByName('zip_code').AsString;
+      AAddress.Street := Q.FieldByName('street').AsString;
+      AAddress.Number := Q.FieldByName('number').AsString;
+      AAddress.Complement := Q.FieldByName('complement').AsString;
+      AAddress.District := Q.FieldByName('district').AsString;
+      AAddress.City := Q.FieldByName('city').AsString;
+      AAddress.State := Q.FieldByName('state').AsString;
+      AAddress.Reference := Q.FieldByName('reference').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.FindDeliveryZone(const AEstablishmentId, AId: string; out AZone: TDeliveryZoneInfo): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AZone := Default(TDeliveryZoneInfo);
+  Q := NewQuery('SELECT id, description, fee_cents, estimated_minutes, active FROM delivery_zones ' +
+    'WHERE id = :id AND establishment_id = :e');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AZone.Id := Q.FieldByName('id').AsString;
+      AZone.Description := Q.FieldByName('description').AsString;
+      AZone.FeeCents := Q.FieldByName('fee_cents').AsLargeInt;
+      AZone.EstimatedMinutes := Q.FieldByName('estimated_minutes').AsInteger;
+      AZone.Active := Q.FieldByName('active').AsInteger = 1;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.UserIsActive(const AUserId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM users WHERE id = :id AND active = 1', [AUserId]) = 1;
+end;
+
+procedure TOrderRepository.InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO order_stages (id, order_id, stage, courier_id, created_by, created_at) ' +
+    'VALUES (:id, :order_id, :stage, :courier_id, :created_by, :created_at)');
+  try
+    Q.Prepare;
+    Q.ParamByName('id').AsString := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    Q.ParamByName('order_id').AsString := AOrderId;
+    Q.ParamByName('stage').AsString := AEntry.Stage;
+    Q.ParamByName('courier_id').Value := Nullable(AEntry.CourierId);
+    Q.ParamByName('created_by').AsString := AEntry.CreatedBy;
+    Q.ParamByName('created_at').AsString := AEntry.CreatedAt;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
 end;
 
 end.

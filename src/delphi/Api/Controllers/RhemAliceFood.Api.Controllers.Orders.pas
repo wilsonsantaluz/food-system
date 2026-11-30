@@ -1,8 +1,15 @@
 ﻿unit RhemAliceFood.Api.Controllers.Orders;
 
-// Comandas de salão e balcão (proposta D9). Rotas por filial:
-//   GET  /v1/establishments/{e}/orders[?status=open|closing|paid|cancelled]
-//   POST /v1/establishments/{e}/orders                         {channel, table_id?, people?}
+// Comandas de salão, balcão, retirada e entrega (proposta D9 e Fase 4). Rotas por filial:
+//   GET  /v1/establishments/{e}/orders[?status=open|closing|paid|cancelled][&channel=...]
+//   POST /v1/establishments/{e}/orders                         {channel: salon|counter|pickup|delivery,
+//                                                               table_id?, people?, customer_id?,
+//                                                               address_id?, delivery_zone_id?,
+//                                                               scheduled_for?, courier_id?,
+//                                                               attendant_id?, note?, finish_on_payment?}
+//   POST .../orders/{id}/details       (If-Match)              mesmos campos opcionais da abertura
+//                                                               (ausente mantém; null limpa)
+//   POST .../orders/{id}/stage                                 {stage, courier_id?}
 //   GET  /v1/establishments/{e}/orders/{id}                    (ETag = versão)
 //   POST .../orders/{id}/items                                 {product_id, quantity?, note?}
 //   POST .../orders/{id}/items/{item_id}/cancel                {reason?} (obrigatório se enviado)
@@ -41,6 +48,8 @@ type
     procedure ReopenOrder(Req: THorseRequest; Res: THorseResponse);
     procedure PayOrder(Req: THorseRequest; Res: THorseResponse);
     procedure CancelOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure UpdateDetails(Req: THorseRequest; Res: THorseResponse);
+    procedure ChangeStage(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -105,12 +114,35 @@ begin
   if AText = '' then Result := TJSONNull.Create else Result := TJSONString.Create(AText);
 end;
 
+const
+  DetailFields: array[0..7] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
+    'courier_id', 'attendant_id', 'note', 'finish_on_payment');
+
+function ReadDetails(const ABody: TJSONObject): TOrderDetails;
+var
+  Name: string;
+begin
+  Result := Default(TOrderDetails);
+  for Name in DetailFields do
+    if ABody.GetValue(Name) <> nil then
+      Result.Given := Result.Given + [Name];
+  Result.CustomerId := OptionalText(ABody, 'customer_id');
+  Result.AddressId := OptionalText(ABody, 'address_id');
+  Result.DeliveryZoneId := OptionalText(ABody, 'delivery_zone_id');
+  Result.ScheduledFor := OptionalText(ABody, 'scheduled_for');
+  Result.CourierId := OptionalText(ABody, 'courier_id');
+  Result.AttendantId := OptionalText(ABody, 'attendant_id');
+  Result.Note := OptionalText(ABody, 'note');
+  Result.FinishOnPayment := OptionalBool(ABody, 'finish_on_payment', False);
+end;
+
 function OrderJson(const AOrder: TOrder; const ADetails: Boolean): TJSONObject;
 var
-  Items, Payments: TJSONArray;
+  Items, Payments, Stages: TJSONArray;
   Item: TOrderItem;
   Payment: TOrderPayment;
-  Line, Fiscal: TJSONObject;
+  Stage: TOrderStageEntry;
+  Line, Fiscal, Address: TJSONObject;
 begin
   Result := TJSONObject.Create;
   Result.AddPair('id', AOrder.Id);
@@ -139,8 +171,52 @@ begin
   Result.AddPair('balance_cents', TJSONNumber.Create(AOrder.BalanceCents));
   Result.AddPair('cancel_reason', Nullable(AOrder.CancelReason));
   Result.AddPair('version', TJSONNumber.Create(AOrder.Version));
+  // Fase 4: retirada e entrega.
+  Result.AddPair('customer_id', Nullable(AOrder.CustomerId));
+  Result.AddPair('customer_name', Nullable(AOrder.CustomerName));
+  Result.AddPair('customer_phone', Nullable(AOrder.CustomerPhone));
+  if AOrder.AddressId <> '' then
+  begin
+    Address := TJSONObject.Create;
+    Address.AddPair('address_id', AOrder.AddressId);
+    Address.AddPair('zip_code', Nullable(AOrder.DeliveryAddress.ZipCode));
+    Address.AddPair('street', AOrder.DeliveryAddress.Street);
+    Address.AddPair('number', Nullable(AOrder.DeliveryAddress.Number));
+    Address.AddPair('complement', Nullable(AOrder.DeliveryAddress.Complement));
+    Address.AddPair('district', Nullable(AOrder.DeliveryAddress.District));
+    Address.AddPair('city', AOrder.DeliveryAddress.City);
+    Address.AddPair('state', AOrder.DeliveryAddress.State);
+    Address.AddPair('reference', Nullable(AOrder.DeliveryAddress.Reference));
+    Result.AddPair('delivery_address', Address);
+  end
+  else
+    Result.AddPair('delivery_address', TJSONNull.Create);
+  Result.AddPair('delivery_zone_id', Nullable(AOrder.DeliveryZoneId));
+  Result.AddPair('delivery_zone_description', Nullable(AOrder.DeliveryZoneDescription));
+  Result.AddPair('delivery_fee_cents', TJSONNumber.Create(AOrder.DeliveryFeeCents));
+  if AOrder.EstimatedMinutes >= 0 then
+    Result.AddPair('estimated_minutes', TJSONNumber.Create(AOrder.EstimatedMinutes))
+  else
+    Result.AddPair('estimated_minutes', TJSONNull.Create);
+  Result.AddPair('scheduled_for', Nullable(AOrder.ScheduledFor));
+  Result.AddPair('courier_id', Nullable(AOrder.CourierId));
+  Result.AddPair('attendant_id', Nullable(AOrder.AttendantId));
+  Result.AddPair('note', Nullable(AOrder.Note));
+  Result.AddPair('stage', Nullable(AOrder.Stage));
+  Result.AddPair('finish_on_payment', TJSONBool.Create(AOrder.FinishOnPayment));
   if not ADetails then
     Exit;
+  Stages := TJSONArray.Create;
+  Result.AddPair('stages', Stages);
+  for Stage in AOrder.Stages do
+  begin
+    Line := TJSONObject.Create;
+    Line.AddPair('stage', Stage.Stage);
+    Line.AddPair('courier_id', Nullable(Stage.CourierId));
+    Line.AddPair('created_by', Stage.CreatedBy);
+    Line.AddPair('created_at', Stage.CreatedAt);
+    Stages.AddElement(Line);
+  end;
   Items := TJSONArray.Create;
   Result.AddPair('items', Items);
   for Item in AOrder.Items do
@@ -216,6 +292,8 @@ begin
   THorse.Post(Base + '/:order_id/reopen', ReopenOrder);
   THorse.Post(Base + '/:order_id/payments', PayOrder);
   THorse.Post(Base + '/:order_id/cancel', CancelOrder);
+  THorse.Post(Base + '/:order_id/details', UpdateDetails);
+  THorse.Post(Base + '/:order_id/stage', ChangeStage);
 end;
 
 procedure TOrdersController.ListOrders(Req: THorseRequest; Res: THorseResponse);
@@ -227,7 +305,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   Orders := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'),
-    Context.RequestId, Context.RemoteIp);
+    QueryValue(Req, 'channel'), Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Order in Orders do
     Data.AddElement(OrderJson(Order, False));
@@ -243,9 +321,11 @@ begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['channel', 'table_id', 'people']);
+    RequireOnlyFields(Body, ['channel', 'table_id', 'people', 'customer_id', 'address_id', 'delivery_zone_id',
+      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment']);
     Order := Service(Req).Open(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'channel'),
-      OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), Context.RequestId, Context.RemoteIp);
+      OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), ReadDetails(Body), Context.RequestId,
+      Context.RemoteIp);
   finally
     Body.Free;
   end;
@@ -413,6 +493,45 @@ begin
     RequireOnlyFields(Body, ['reason']);
     Order := Service(Req).Cancel(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       OptionalText(Body, 'reason'), Expected, Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.UpdateDetails(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+  Expected: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, DetailFields);
+    Order := Service(Req).UpdateDetails(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      ReadDetails(Body), Expected, Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.ChangeStage(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['stage', 'courier_id']);
+    Order := Service(Req).ChangeStage(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      TextField(Body, 'stage'), Body.GetValue('courier_id') <> nil, OptionalText(Body, 'courier_id'),
+      Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
   end;

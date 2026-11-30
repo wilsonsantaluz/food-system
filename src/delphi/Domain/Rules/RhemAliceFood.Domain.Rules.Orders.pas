@@ -23,8 +23,9 @@ type
     class function ParseItemStatus(const AText: string): TItemStatus; static;
     // FC-02: taxa sobre a base (itens não cancelados e não isentos), meio centavo para cima.
     class function ServiceFee(const ABaseCents: Int64; const ABps: Integer): Int64; static;
-    // FC-04/FC-07: desconto não negativo e nunca maior que subtotal + taxa.
-    class function Total(const ASubtotal, AServiceFee, ADiscount: Int64): Int64; static;
+    // FC-04/FC-07: desconto não negativo e nunca maior que subtotal + taxas. A taxa de entrega
+    // (Fase 4) entra no total, mas fica fora da base da taxa de serviço.
+    class function Total(const ASubtotal, AServiceFee, ADeliveryFee, ADiscount: Int64): Int64; static;
     // PG-03/PG-04: troco só nas formas que o permitem (dinheiro); as demais não passam do saldo.
     class function Change(const ABalance, AAmount: Int64; const AAllowsChange: Boolean): Int64; static;
     // CPF (11) ou CNPJ (14) só com dígitos e dígitos verificadores válidos; '' = consumidor final.
@@ -70,13 +71,13 @@ begin
   Result := (ABaseCents * ABps + 5000) div 10000;
 end;
 
-class function TOrderRules.Total(const ASubtotal, AServiceFee, ADiscount: Int64): Int64;
+class function TOrderRules.Total(const ASubtotal, AServiceFee, ADeliveryFee, ADiscount: Int64): Int64;
 begin
   if ADiscount < 0 then
     raise EOrderRule.Create('invalid_field:discount_cents');
-  if ADiscount > ASubtotal + AServiceFee then
+  if ADiscount > ASubtotal + AServiceFee + ADeliveryFee then
     raise EOrderRule.Create('discount_exceeds_total');
-  Result := ASubtotal + AServiceFee - ADiscount;
+  Result := ASubtotal + AServiceFee + ADeliveryFee - ADiscount;
 end;
 
 class function TOrderRules.Change(const ABalance, AAmount: Int64; const AAllowsChange: Boolean): Int64;

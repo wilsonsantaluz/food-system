@@ -25,6 +25,7 @@ uses
   RhemAliceFood.Domain.Rules.Orders in 'Domain\Rules\RhemAliceFood.Domain.Rules.Orders.pas',
   RhemAliceFood.Domain.Rules.Cash in 'Domain\Rules\RhemAliceFood.Domain.Rules.Cash.pas',
   RhemAliceFood.Domain.Rules.Customers in 'Domain\Rules\RhemAliceFood.Domain.Rules.Customers.pas',
+  RhemAliceFood.Domain.Rules.Delivery in 'Domain\Rules\RhemAliceFood.Domain.Rules.Delivery.pas',
   RhemAliceFood.Domain.Rules.Images in 'Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas',
   RhemAliceFood.Domain.Entities.FiscalSettings in 'Domain\Entities\RhemAliceFood.Domain.Entities.FiscalSettings.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',

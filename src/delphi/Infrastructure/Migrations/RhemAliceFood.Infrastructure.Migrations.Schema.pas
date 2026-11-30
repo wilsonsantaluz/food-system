@@ -250,6 +250,75 @@ begin
     GrantToInstallationRole(['customers.read', 'customers.write'])];
 end;
 
+function Migration012: TArray<string>;
+begin
+  Result := [
+    // Regiões de entrega da filial (Fase 4): taxa e tempo estimado. A taxa é copiada no pedido.
+    'CREATE TABLE delivery_zones (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, ' +
+      'description VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(description)) BETWEEN 1 AND 80), ' +
+      'fee_cents BIGINT NOT NULL CHECK (fee_cents BETWEEN 0 AND 999999), ' +
+      'estimated_minutes INTEGER DEFAULT 0 NOT NULL CHECK (estimated_minutes BETWEEN 0 AND 1440), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('delivery_zones'),
+    'CREATE UNIQUE INDEX ux_delivery_zones_description ON delivery_zones COMPUTED BY ' +
+      '(establishment_id || ''|'' || LOWER(description))',
+    // Canais novos: retirada e entrega. O CHECK da 008 não tem nome: localiza pelo texto e troca.
+    'EXECUTE BLOCK AS DECLARE n VARCHAR(63); BEGIN n = (SELECT FIRST 1 TRIM(rc.RDB$CONSTRAINT_NAME) ' +
+      'FROM RDB$RELATION_CONSTRAINTS rc JOIN RDB$CHECK_CONSTRAINTS cc ON cc.RDB$CONSTRAINT_NAME = ' +
+      'rc.RDB$CONSTRAINT_NAME JOIN RDB$TRIGGERS t ON t.RDB$TRIGGER_NAME = cc.RDB$TRIGGER_NAME ' +
+      'WHERE rc.RDB$RELATION_NAME = ''ORDERS'' AND rc.RDB$CONSTRAINT_TYPE = ''CHECK'' ' +
+      'AND t.RDB$TRIGGER_SOURCE CONTAINING ''channel IN''); ' +
+      'IF (n IS NOT NULL) THEN EXECUTE STATEMENT ''ALTER TABLE orders DROP CONSTRAINT '' || n; END',
+    'ALTER TABLE orders ADD CONSTRAINT ck_orders_channel CHECK (channel IN ' +
+      '(''salon'',''counter'',''pickup'',''delivery''))',
+    // Dados do pedido de retirada e entrega. Nome, telefone e endereço são copiados do cadastro
+    // (o cadastro pode mudar depois); address_id e delivery_zone_id ficam só como origem.
+    'ALTER TABLE orders ADD customer_id VARCHAR(36)',
+    'ALTER TABLE orders ADD customer_name VARCHAR(160)',
+    'ALTER TABLE orders ADD customer_phone VARCHAR(13)',
+    'ALTER TABLE orders ADD address_id VARCHAR(36)',
+    'ALTER TABLE orders ADD delivery_zip_code VARCHAR(8)',
+    'ALTER TABLE orders ADD delivery_street VARCHAR(120)',
+    'ALTER TABLE orders ADD delivery_number VARCHAR(10)',
+    'ALTER TABLE orders ADD delivery_complement VARCHAR(60)',
+    'ALTER TABLE orders ADD delivery_district VARCHAR(60)',
+    'ALTER TABLE orders ADD delivery_city VARCHAR(60)',
+    'ALTER TABLE orders ADD delivery_state VARCHAR(2)',
+    'ALTER TABLE orders ADD delivery_reference VARCHAR(120)',
+    'ALTER TABLE orders ADD delivery_zone_id VARCHAR(36)',
+    'ALTER TABLE orders ADD delivery_fee_cents BIGINT DEFAULT 0 NOT NULL CHECK (delivery_fee_cents >= 0)',
+    'ALTER TABLE orders ADD estimated_minutes INTEGER CHECK (estimated_minutes IS NULL OR ' +
+      'estimated_minutes BETWEEN 0 AND 1440)',
+    'ALTER TABLE orders ADD scheduled_for VARCHAR(24)',
+    'ALTER TABLE orders ADD courier_id VARCHAR(36)',
+    'ALTER TABLE orders ADD attendant_id VARCHAR(36)',
+    'ALTER TABLE orders ADD note VARCHAR(250)',
+    'ALTER TABLE orders ADD stage VARCHAR(12) CHECK (stage IS NULL OR stage IN (''started'',''preparing'',' +
+      '''ready'',''dispatched'',''delivered'',''picked_up''))',
+    'ALTER TABLE orders ADD finish_on_payment SMALLINT DEFAULT 0 NOT NULL CHECK (finish_on_payment IN (0,1))',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(id)',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_address FOREIGN KEY (address_id) ' +
+      'REFERENCES customer_addresses(id)',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_zone FOREIGN KEY (delivery_zone_id) ' +
+      'REFERENCES delivery_zones(id)',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_courier FOREIGN KEY (courier_id) REFERENCES users(id)',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_attendant FOREIGN KEY (attendant_id) REFERENCES users(id)',
+    'CREATE INDEX ix_orders_channel ON orders (establishment_id, channel, status)',
+    // Histórico das etapas (horário, quem mudou e o entregador do momento); o rowid dá a ordem.
+    'CREATE SEQUENCE seq_order_stages',
+    'CREATE TABLE order_stages (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'stage VARCHAR(12) NOT NULL CHECK (stage IN (''started'',''preparing'',''ready'',''dispatched'',' +
+      '''delivered'',''picked_up'')), courier_id VARCHAR(36) REFERENCES users(id), ' +
+      'created_by VARCHAR(36) NOT NULL REFERENCES users(id), created_at VARCHAR(24) NOT NULL)',
+    StampTrigger('order_stages', False, True),
+    'CREATE INDEX ix_order_stages_order ON order_stages (order_id, rowid)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''delivery_zones.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''delivery_zones.write'', ''establishment'')',
+    GrantToInstallationRole(['delivery_zones.read', 'delivery_zones.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -616,7 +685,8 @@ begin
     'INSERT INTO permissions(code, scope_kind) VALUES (''cash.manage'', ''establishment'')',
     GrantToInstallationRole(['cash.operate', 'cash.manage'])
   ]), TMigration.New(10, '010_payment_methods', Migration010),
-    TMigration.New(11, '011_customers', Migration011)];
+    TMigration.New(11, '011_customers', Migration011),
+    TMigration.New(12, '012_delivery_and_pickup', Migration012)];
 end;
 
 end.

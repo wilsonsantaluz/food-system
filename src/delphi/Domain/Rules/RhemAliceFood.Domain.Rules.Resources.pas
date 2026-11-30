@@ -235,7 +235,8 @@ begin
       F('email', fkText, False, 120),
       F('note', fkText, False, 250),
       F('credit_limit_cents', fkMoney, False, 0, 0, MaxMoneyCents, 0)])),
-    // Endereços do cliente; um principal (ativo) por cliente. A região de entrega chega na Fase 4.
+    // Endereços do cliente; um principal (ativo) por cliente. A região de entrega é escolhida no
+    // pedido (Fase 4): as regiões são da filial, e o endereço é da empresa.
     Branch(R('customer-addresses', 'customer_addresses', 'customers', 'endereço do cliente', rsCompany, 'street',
       'customer_id, is_primary DESC, street', [
       F('customer_id', fkReference, True, 0, 0, 0, 0, 'customers', '', True),
@@ -248,7 +249,13 @@ begin
       F('state', fkChoice, True, 0, 0, 0, 0, '', 'AC,AL,AM,AP,BA,CE,DF,ES,GO,MA,MG,MS,MT,PA,PB,PE,PI,PR,RJ,RN,RO,RR,' +
         'RS,SC,SE,SP,TO'),
       F('reference', fkText, False, 120),
-      F('is_primary', fkBoolean, False, 0, 0, 0, 0)]))];
+      F('is_primary', fkBoolean, False, 0, 0, 0, 0)])),
+    // Regiões de entrega da filial (Fase 4): taxa (até R$ 9.999,99) e tempo estimado em minutos.
+    R('delivery-zones', 'delivery_zones', 'delivery_zones', 'região de entrega', rsEstablishment, 'description',
+      'description', [
+      F('description', fkText, True, 80),
+      F('fee_cents', fkMoney, True, 0, 0, 999999),
+      F('estimated_minutes', fkInteger, False, 0, 0, 1440, 0)])];
 end;
 
 class function TResourceCatalog.Find(const AScope: TResourceScope; const ARoute: string;

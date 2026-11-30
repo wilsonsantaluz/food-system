@@ -389,5 +389,22 @@ Testes (build isolado): DUnitX núcleo 78/78 (8 novos), Desktop 38/38; Python co
 security, organization, catalog, sample-data, server-infra, fiscal, orders, cash e
 customers (novo, 2 testes) OK.
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 4, delivery e retirada),
-uma sessão por fase.
+Próxima ação (cumprida abaixo): seguir `docs/architecture/phase-handoff.md` (Fase 4, delivery e
+retirada), uma sessão por fase.
+
+## Pedidos/caixa — Fase 4: delivery e retirada (2026-11-30)
+
+Feito: migração 012 (`delivery_zones` por filial, canais `pickup` e `delivery` em `orders`,
+dados de entrega copiados no pedido, `order_stages`, permissões `delivery_zones.*`). Recurso
+declarativo `/v1/establishments/{id}/delivery-zones`. Abertura com cliente, endereço, região
+(taxa e tempo estimado), agendamento, entregador, atendente, observação e "finalizar ao
+pagar"; `POST .../orders/{id}/details` (If-Match) altera esses dados com a comanda aberta;
+`POST .../orders/{id}/stage` avança as etapas (iniciado, preparando, pronto, em rota,
+entregue ou retirado). A taxa de entrega entra no total, fora da base da taxa de serviço.
+Retirada e entrega usam o cardápio e os preços do canal `delivery`.
+Testes (build isolado): DUnitX núcleo 85/85 (7 novos), Desktop 38/38; Python contracts,
+security, organization, catalog, sample-data, server-infra, fiscal, orders, cash, customers e
+delivery (novo, 3 testes) OK.
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 5, complementos e
+perguntas), uma sessão por fase.

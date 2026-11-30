@@ -11,7 +11,7 @@ interface
 uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery;
 
 type
   TOrderItem = record
@@ -43,16 +43,56 @@ type
     Series, Number: Integer;
   end;
 
+  // Endereço de entrega copiado do cadastro do cliente no momento do pedido (Fase 4).
+  TDeliveryAddress = record
+    ZipCode, Street, Number, Complement, District, City, State, Reference: string;
+  end;
+
+  TOrderStageEntry = record
+    Stage, CourierId, CreatedBy, CreatedAt: string;
+  end;
+
   TOrder = record
     Id, CompanyId, EstablishmentId, BusinessDate, Channel, TableId, TableIdentification: string;
     CustomerDocument, OpenedBy, ClosedBy, OpenedAt, ClosedAt, PaidAt, DiscountReason, CancelReason: string;
     Number, People, ServiceFeeBps, Version: Integer;
     Status: TOrderStatus;
     SubtotalCents, ServiceFeeCents, DiscountCents, TotalCents, PaidCents, ChangeCents: Int64;
+    // Fase 4: cliente (nome e telefone copiados), endereço copiado, região, taxa de entrega, tempo
+    // estimado (-1 = sem estimativa), agendamento, entregador, atendente, observação e etapa
+    // ('' em salão e balcão).
+    CustomerId, CustomerName, CustomerPhone, AddressId, DeliveryZoneId, DeliveryZoneDescription: string;
+    DeliveryAddress: TDeliveryAddress;
+    DeliveryFeeCents: Int64;
+    EstimatedMinutes: Integer;
+    ScheduledFor, CourierId, AttendantId, Note, Stage: string;
+    FinishOnPayment: Boolean;
     Items: TArray<TOrderItem>;
     Payments: TArray<TOrderPayment>;
+    Stages: TArray<TOrderStageEntry>;
     Fiscal: TOrderFiscal;
     function BalanceCents: Int64;
+  end;
+
+  // Dados do pedido que o atendente informa na abertura ou altera depois (Fase 4). Given lista os
+  // campos presentes no pedido HTTP: ausente mantém o valor atual; vazio limpa.
+  TOrderDetails = record
+    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note: string;
+    FinishOnPayment: Boolean;
+    Given: TArray<string>;
+    function Has(const AName: string): Boolean;
+  end;
+
+  TCustomerContact = record
+    Id, Name, Phone: string;
+    Active: Boolean;
+  end;
+
+  TDeliveryZoneInfo = record
+    Id, Description: string;
+    FeeCents: Int64;
+    EstimatedMinutes: Integer;
+    Active: Boolean;
   end;
 
   TCloseRequest = record
@@ -81,7 +121,7 @@ type
     // Trava a linha da comanda até o fim da transação; False se não existir no escopo.
     function Lock(const AEstablishmentId, AId: string): Boolean;
     function Find(const AEstablishmentId, AId: string; const ADetails: Boolean; out AOrder: TOrder): Boolean;
-    function List(const AEstablishmentId, AStatus: string): TArray<TOrder>;
+    function List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
@@ -99,6 +139,13 @@ type
     // Fase 3: cliente da empresa com o saldo atual, linha travada até o fim da transação.
     function LockCustomer(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     procedure InsertLedgerEntry(const AEntry: TLedgerEntry);
+    // Fase 4: cadastros consultados para copiar no pedido.
+    function FindCustomerContact(const ACompanyId, AId: string; out AContact: TCustomerContact): Boolean;
+    // Endereço ativo do cliente (da mesma empresa); False se não existir, estiver inativo ou for de outro.
+    function FindCustomerAddress(const ACompanyId, ACustomerId, AId: string; out AAddress: TDeliveryAddress): Boolean;
+    function FindDeliveryZone(const AEstablishmentId, AId: string; out AZone: TDeliveryZoneInfo): Boolean;
+    function UserIsActive(const AUserId: string): Boolean;
+    procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
   end;
 
   TOrderService = class
@@ -115,13 +162,23 @@ type
     procedure CheckVersion(const AOrder: TOrder; const AExpected: Integer);
     procedure Recalculate(var AOrder: TOrder);
     function Finish(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string): TOrder;
+    function UserReference(const AId, AField: string): string;
+    procedure ApplyDetails(var AOrder: TOrder; const ADetails: TOrderDetails);
+    procedure AddStage(var AOrder: TOrder; const AStage: TOrderStage; const AUserId: string);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
-      const ARequestId, AOrigin: string): TOrder;
-    function List(const AToken, AEstablishmentId, AStatus, ARequestId, AOrigin: string): TArray<TOrder>;
+      const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
+    function List(const AToken, AEstablishmentId, AStatus, AChannel, ARequestId, AOrigin: string): TArray<TOrder>;
+    // Fase 4: altera cliente, endereço, região, agendamento, entregador, atendente, observação e
+    // "finalizar ao pagar" com a comanda aberta (If-Match).
+    function UpdateDetails(const AToken, AEstablishmentId, AId: string; const ADetails: TOrderDetails;
+      const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
+    // Fase 4: avança a etapa da retirada ou entrega; ACourierGiven troca o entregador junto.
+    function ChangeStage(const AToken, AEstablishmentId, AId, AStage: string; const ACourierGiven: Boolean;
+      const ACourierId, ARequestId, AOrigin: string): TOrder;
     function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TOrder;
     function AddItem(const AToken, AEstablishmentId, AId, AProductId: string; const AQuantity: Integer;
       const ANote, ARequestId, AOrigin: string): TOrder;
@@ -167,6 +224,16 @@ end;
 function TOrder.BalanceCents: Int64;
 begin
   Result := TotalCents - (PaidCents - ChangeCents);
+end;
+
+function TOrderDetails.Has(const AName: string): Boolean;
+var
+  Name: string;
+begin
+  for Name in Given do
+    if Name = AName then
+      Exit(True);
+  Result := False;
 end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
@@ -256,7 +323,156 @@ begin
         Base := Base + Item.TotalCents;
     end;
   AOrder.ServiceFeeCents := TOrderRules.ServiceFee(Base, AOrder.ServiceFeeBps);
-  AOrder.TotalCents := TOrderRules.Total(AOrder.SubtotalCents, AOrder.ServiceFeeCents, AOrder.DiscountCents);
+  AOrder.TotalCents := TOrderRules.Total(AOrder.SubtotalCents, AOrder.ServiceFeeCents, AOrder.DeliveryFeeCents,
+    AOrder.DiscountCents);
+end;
+
+function TOrderService.UserReference(const AId, AField: string): string;
+begin
+  Result := LowerCase(AId);
+  if Result = '' then
+    Exit;
+  if not IsCanonicalId(Result) or not FRepository.UserIsActive(Result) then
+    raise EDomainValidation.Create('invalid_reference:' + AField);
+end;
+
+procedure TOrderService.ApplyDetails(var AOrder: TOrder; const ADetails: TOrderDetails);
+var
+  Contact: TCustomerContact;
+  Zone: TDeliveryZoneInfo;
+  Address: TDeliveryAddress;
+  Id: string;
+  IsDelivery, Staged: Boolean;
+begin
+  IsDelivery := AOrder.Channel = 'delivery';
+  Staged := TDeliveryRules.HasStages(AOrder.Channel);
+  // Cliente: opcional em todos os canais, obrigatório na entrega. Nome e telefone são copiados.
+  if ADetails.Has('customer_id') then
+  begin
+    Id := LowerCase(ADetails.CustomerId);
+    if Id = '' then
+    begin
+      AOrder.CustomerId := '';
+      AOrder.CustomerName := '';
+      AOrder.CustomerPhone := '';
+    end
+    else
+    begin
+      if not IsCanonicalId(Id) or not FRepository.FindCustomerContact(AOrder.CompanyId, Id, Contact) then
+        raise EDomainValidation.Create('invalid_reference:customer_id');
+      if not Contact.Active then
+        raise EDomainValidation.Create('customer_inactive');
+      // Trocar o cliente da entrega exige o endereço do novo cliente.
+      if IsDelivery and (Id <> AOrder.CustomerId) and not ADetails.Has('address_id') then
+        raise EDomainValidation.Create('required_field:address_id');
+      AOrder.CustomerId := Contact.Id;
+      AOrder.CustomerName := Contact.Name;
+      AOrder.CustomerPhone := Contact.Phone;
+    end;
+  end;
+  // Endereço (só entrega): endereço ativo do cliente do pedido, copiado.
+  if ADetails.Has('address_id') then
+  begin
+    Id := LowerCase(ADetails.AddressId);
+    if (Id <> '') and not IsDelivery then
+      raise EDomainValidation.Create('invalid_field:address_id');
+    if Id = '' then
+    begin
+      AOrder.AddressId := '';
+      AOrder.DeliveryAddress := Default(TDeliveryAddress);
+    end
+    else
+    begin
+      if AOrder.CustomerId = '' then
+        raise EDomainValidation.Create('required_field:customer_id');
+      if not IsCanonicalId(Id) or
+        not FRepository.FindCustomerAddress(AOrder.CompanyId, AOrder.CustomerId, Id, Address) then
+        raise EDomainValidation.Create('invalid_reference:address_id');
+      AOrder.AddressId := Id;
+      AOrder.DeliveryAddress := Address;
+    end;
+  end;
+  // Região (só entrega): taxa e tempo estimado vêm da região; reenviar a mesma atualiza a taxa.
+  if ADetails.Has('delivery_zone_id') then
+  begin
+    Id := LowerCase(ADetails.DeliveryZoneId);
+    if (Id <> '') and not IsDelivery then
+      raise EDomainValidation.Create('invalid_field:delivery_zone_id');
+    if Id = '' then
+    begin
+      AOrder.DeliveryZoneId := '';
+      AOrder.DeliveryZoneDescription := '';
+      AOrder.DeliveryFeeCents := 0;
+      AOrder.EstimatedMinutes := -1;
+    end
+    else
+    begin
+      if not IsCanonicalId(Id) or not FRepository.FindDeliveryZone(AOrder.EstablishmentId, Id, Zone) then
+        raise EDomainValidation.Create('invalid_reference:delivery_zone_id');
+      if not Zone.Active then
+        raise EDomainValidation.Create('delivery_zone_inactive');
+      AOrder.DeliveryZoneId := Zone.Id;
+      AOrder.DeliveryZoneDescription := Zone.Description;
+      AOrder.DeliveryFeeCents := TDeliveryRules.DeliveryFee(AOrder.Channel, Zone.FeeCents);
+      AOrder.EstimatedMinutes := Zone.EstimatedMinutes;
+    end;
+  end;
+  if ADetails.Has('scheduled_for') then
+  begin
+    if (ADetails.ScheduledFor <> '') and not Staged then
+      raise EDomainValidation.Create('invalid_field:scheduled_for');
+    if ADetails.ScheduledFor = '' then
+      AOrder.ScheduledFor := ''
+    else
+      try
+        AOrder.ScheduledFor := TResourceValidator.NormalizeInstant(ADetails.ScheduledFor);
+      except
+        on EResourceValidation do
+          raise EDomainValidation.Create('invalid_field:scheduled_for');
+      end;
+  end;
+  if ADetails.Has('courier_id') then
+  begin
+    if (ADetails.CourierId <> '') and not IsDelivery then
+      raise EDomainValidation.Create('invalid_field:courier_id');
+    AOrder.CourierId := UserReference(ADetails.CourierId, 'courier_id');
+  end;
+  if ADetails.Has('attendant_id') then
+    AOrder.AttendantId := UserReference(ADetails.AttendantId, 'attendant_id');
+  if ADetails.Has('note') then
+  begin
+    if Length(ADetails.Note) > 250 then
+      raise EDomainValidation.Create('invalid_field:note');
+    AOrder.Note := Trim(ADetails.Note);
+  end;
+  if ADetails.Has('finish_on_payment') then
+  begin
+    if ADetails.FinishOnPayment and not Staged then
+      raise EDomainValidation.Create('invalid_field:finish_on_payment');
+    AOrder.FinishOnPayment := ADetails.FinishOnPayment;
+  end;
+  if IsDelivery then
+  begin
+    if AOrder.CustomerId = '' then
+      raise EDomainValidation.Create('required_field:customer_id');
+    if AOrder.AddressId = '' then
+      raise EDomainValidation.Create('required_field:address_id');
+    if AOrder.DeliveryZoneId = '' then
+      raise EDomainValidation.Create('required_field:delivery_zone_id');
+  end;
+end;
+
+procedure TOrderService.AddStage(var AOrder: TOrder; const AStage: TOrderStage; const AUserId: string);
+var
+  Entry: TOrderStageEntry;
+begin
+  Entry := Default(TOrderStageEntry);
+  Entry.Stage := TDeliveryRules.StageText(AStage);
+  Entry.CourierId := AOrder.CourierId;
+  Entry.CreatedBy := AUserId;
+  Entry.CreatedAt := UtcNowText;
+  FRepository.InsertStage(AOrder.Id, Entry);
+  AOrder.Stage := Entry.Stage;
 end;
 
 function TOrderService.Finish(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string): TOrder;
@@ -270,14 +486,14 @@ begin
 end;
 
 function TOrderService.Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
-  const ARequestId, AOrigin: string): TOrder;
+  const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
 var
   Context: TAccessContext;
   Order: TOrder;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
   try
-    if (AChannel <> 'salon') and (AChannel <> 'counter') then
+    if not TDeliveryRules.ValidChannel(AChannel) then
       raise EDomainValidation.Create('invalid_field:channel');
     if (APeople < 0) or (APeople > 999) then
       raise EDomainValidation.Create('invalid_field:people');
@@ -300,12 +516,20 @@ begin
       raise EDomainValidation.Create('invalid_field:table_id');
     Order.People := APeople;
     Order.Status := osOpen;
+    // Fase 4: dados de retirada e entrega; a taxa de entrega já entra no total.
+    Order.EstimatedMinutes := -1;
+    ApplyDetails(Order, ADetails);
+    Recalculate(Order);
+    if TDeliveryRules.HasStages(Order.Channel) then
+      Order.Stage := TDeliveryRules.StageText(stStarted);
     Order.BusinessDate := LocalBusinessDate;
     Order.Number := FRepository.NextNumber(Order.EstablishmentId, Order.BusinessDate);
     Order.OpenedBy := Context.Identity.UserId;
     Order.OpenedAt := UtcNowText;
     Order.Version := 1;
     FRepository.Insert(Order);
+    if Order.Stage <> '' then
+      AddStage(Order, stStarted, Order.OpenedBy);
     FRecords.Audit('orders.open', Order.Id, Context);
     if not FRepository.Find(Order.EstablishmentId, Order.Id, True, Result) then
       raise ERecordNotFound.Create('not_found');
@@ -319,13 +543,16 @@ begin
   end;
 end;
 
-function TOrderService.List(const AToken, AEstablishmentId, AStatus, ARequestId, AOrigin: string): TArray<TOrder>;
+function TOrderService.List(const AToken, AEstablishmentId, AStatus, AChannel, ARequestId,
+  AOrigin: string): TArray<TOrder>;
 begin
   Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
   try
     if AStatus <> '' then
       TOrderRules.ParseStatus(AStatus);
-    Result := FRepository.List(LowerCase(AEstablishmentId), AStatus);
+    if (AChannel <> '') and not TDeliveryRules.ValidChannel(AChannel) then
+      raise EDomainValidation.Create('invalid_field:channel');
+    Result := FRepository.List(LowerCase(AEstablishmentId), AStatus, AChannel);
     FWork.Commit;
   except
     on E: Exception do
@@ -376,9 +603,12 @@ begin
     Product := LowerCase(AProductId);
     if not IsCanonicalId(Product) then
       raise EDomainValidation.Create('invalid_reference:product_id');
-    // IT-01/IT-03: produto do cardápio ativo do salão, disponível e com preço vigente agora.
-    // O balcão usa o cardápio e os preços do salão.
-    Menu := FRecords.MenuView(Context.Scope, 'salon', UtcNowText);
+    // IT-01/IT-03: produto do cardápio ativo, disponível e com preço vigente agora. O balcão usa o
+    // cardápio e os preços do salão; retirada e entrega, os do delivery (Fase 4).
+    if TDeliveryRules.HasStages(Order.Channel) then
+      Menu := FRecords.MenuView(Context.Scope, 'delivery', UtcNowText)
+    else
+      Menu := FRecords.MenuView(Context.Scope, 'salon', UtcNowText);
     Found := False;
     for Entry in Menu do
       if Entry.ProductId = Product then
@@ -571,8 +801,8 @@ begin
       raise EOrderConflict.Create('order_has_payments');
     Order.Status := osOpen;
     Order.ServiceFeeBps := FRepository.ServiceFeeBps(Order.EstablishmentId);
-    if Order.Channel = 'counter' then
-      Order.ServiceFeeBps := 0;
+    if Order.Channel <> 'salon' then
+      Order.ServiceFeeBps := 0; // taxa de serviço só no salão
     Order.DiscountCents := 0;
     Order.DiscountReason := '';
     Order.ClosedBy := '';
@@ -704,8 +934,79 @@ begin
     begin
       Order.Status := osPaid;
       Order.PaidAt := UtcNowText;
+      // Fase 4: "finalizar ao pagar" leva a retirada ou entrega à etapa final.
+      if Order.FinishOnPayment and TDeliveryRules.HasStages(Order.Channel) and
+        (Order.Stage <> TDeliveryRules.StageText(TDeliveryRules.FinalStage(Order.Channel))) then
+        AddStage(Order, TDeliveryRules.FinalStage(Order.Channel), Context.Identity.UserId);
     end;
     Result := Finish(Context, Order, 'payments.register');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.UpdateDetails(const AToken, AEstablishmentId, AId: string; const ADetails: TOrderDetails;
+  const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
+  try
+    Order := LockOrder(Context, AId);
+    CheckVersion(Order, AExpectedVersion);
+    // A taxa de entrega muda o total: só com a comanda aberta (antes do fechamento).
+    if Order.Status <> osOpen then
+      raise EOrderConflict.Create('order_not_open');
+    ApplyDetails(Order, ADetails);
+    Recalculate(Order);
+    Result := Finish(Context, Order, 'orders.details');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.ChangeStage(const AToken, AEstablishmentId, AId, AStage: string;
+  const ACourierGiven: Boolean; const ACourierId, ARequestId, AOrigin: string): TOrder;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+  Next: TOrderStage;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
+  try
+    Order := LockOrder(Context, AId);
+    if Order.Status = osCancelled then
+      raise EOrderConflict.Create('order_cancelled');
+    if not TDeliveryRules.HasStages(Order.Channel) then
+      raise EOrderConflict.Create('stage_not_applicable');
+    // A etapa só avança; a final não depende do pagamento (o entregador pode voltar com o dinheiro).
+    try
+      Next := TDeliveryRules.ParseStage(AStage);
+      TDeliveryRules.CheckAdvance(Order.Channel, TDeliveryRules.ParseStage(Order.Stage), Next);
+    except
+      on E: EDeliveryRule do
+        if E.Message.StartsWith('invalid_field') then
+          raise EDomainValidation.Create(E.Message)
+        else
+          raise EOrderConflict.Create(E.Message);
+    end;
+    if ACourierGiven then
+    begin
+      if (ACourierId <> '') and (Order.Channel <> 'delivery') then
+        raise EDomainValidation.Create('invalid_field:courier_id');
+      Order.CourierId := UserReference(ACourierId, 'courier_id');
+    end;
+    AddStage(Order, Next, Context.Identity.UserId);
+    Result := Finish(Context, Order, 'orders.stage');
   except
     on E: Exception do
     begin

@@ -20,8 +20,8 @@ faça commit.
 | 1 Caixa (migração 009, `/cash-sessions`, pagamento exige caixa) | feito; CX-05 adiado (ver Fase 1) | commit "Caixa (Fase 1)" |
 | 2 Formas de pagamento e fiado | feito; o lançamento do fiado fica para a Fase 3 | commit "Formas de pagamento (Fase 2)" |
 | 3 Clientes (inclui fechar o fiado) | feito | commit "Clientes e fiado (Fase 3)" |
-| 4 Delivery e retirada | **próxima** | |
-| 5 Complementos e perguntas | pendente | |
+| 4 Delivery e retirada | feito | commit "Delivery e retirada (Fase 4)" |
+| 5 Complementos e perguntas | **próxima** | |
 | 6 Impressão por setor | pendente | |
 | 7 Rachar conta e senha | pendente | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
@@ -32,10 +32,10 @@ faça commit.
 - Build isolado, sem fechar o app do usuário. No Git Bash:
   `export RHEMALICE_FOOD_BUILD_DIR="<scratchpad>\full"` e depois `cmd //c "scripts\\build-delphi.cmd"`.
   O build oficial (`scripts\test-delphi.cmd` sem a variável) exige o Desktop fechado.
-- DUnitX: `scripts\test-delphi.cmd` (núcleo 78, Desktop 38).
+- DUnitX: `scripts\test-delphi.cmd` (núcleo 85, Desktop 38).
 - API (Python, com a mesma variável): `scripts/test-*.py`: contracts, security-api,
   organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api,
-  customers-api.
+  customers-api, delivery-api.
   Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
   (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
@@ -236,6 +236,49 @@ empresa.
 - Taxa de entrega entra no total (como a taxa de serviço) e fica fora da base da taxa de
   serviço.
 
+**Feito (como ficou):**
+- Migração 012: `delivery_zones` (filial: `description` única na filial, `fee_cents` 0..999999,
+  `estimated_minutes` 0..1440, ativa). O CHECK sem nome de `orders.channel` (008) é localizado
+  pelo texto em `RDB$TRIGGERS` e trocado num `EXECUTE BLOCK` (sem `:` nas variáveis, para o
+  FireDAC não criar parâmetros) por `ck_orders_channel` com `salon|counter|pickup|delivery`.
+  `orders` ganhou `customer_id`, `customer_name`, `customer_phone`, `address_id`, o endereço
+  copiado (`delivery_zip_code` ... `delivery_reference`), `delivery_zone_id`,
+  `delivery_fee_cents` (NOT NULL, 0), `estimated_minutes`, `scheduled_for`, `courier_id` e
+  `attendant_id` (usuários), `note`, `stage` e `finish_on_payment`. `order_stages` (etapa,
+  entregador do momento, quem, quando; `rowid` dá a ordem). Permissões `delivery_zones.read` e
+  `delivery_zones.write` (escopo filial).
+- Regras puras em `Domain.Rules.Delivery` (canais, etapas, `CheckAdvance`, `FinalStage`,
+  `DeliveryFee`), testes em `tests/delphi/RhemAliceFood.Delivery.Tests.pas`.
+  `TOrderRules.Total` recebe a taxa de entrega: soma no total, fica fora da base da taxa de
+  serviço, e o desconto pode cobri-la.
+- Abertura `POST .../orders` aceita, além de `channel`/`table_id`/`people`: `customer_id`,
+  `address_id`, `delivery_zone_id`, `scheduled_for`, `courier_id`, `attendant_id`, `note`,
+  `finish_on_payment`. Entrega exige cliente ativo, endereço ativo **desse** cliente e região
+  ativa da filial (`required_field:*`, `invalid_reference:*`, `customer_inactive`,
+  `delivery_zone_inactive`). Endereço, região, entregador só na entrega; agendamento e
+  "finalizar ao pagar" só em retirada e entrega (senão 422 `invalid_field:*`). Cliente,
+  atendente e observação valem para todos os canais. Taxa de serviço só no salão (inclusive
+  no reabrir). Retirada e entrega lançam itens do cardápio e preços do canal `delivery`.
+- `POST .../orders/{id}/details` (If-Match, comanda aberta): mesmos campos; ausente mantém,
+  `null` limpa. Reenviar a mesma região atualiza a taxa ("Atualizar Taxa"). Trocar o cliente da
+  entrega exige o endereço novo junto.
+- `POST .../orders/{id}/stage {stage, courier_id?}` (orders.write, sem If-Match): só retirada e
+  entrega (409 `stage_not_applicable`); a etapa só avança, pode pular (409
+  `invalid_stage_transition`); etapa de outro canal é 422 `invalid_field:stage`; pedido
+  cancelado é 409 `order_cancelled`. A etapa final não depende do pagamento. Com
+  `finish_on_payment`, o pagamento que quita leva à etapa final (registrada com quem recebeu).
+- Resposta do pedido: `customer_*`, `delivery_address` (objeto ou null), `delivery_zone_id` e
+  `_description`, `delivery_fee_cents`, `estimated_minutes`, `scheduled_for` (UTC), `courier_id`,
+  `attendant_id`, `note`, `stage`, `finish_on_payment`; no detalhe, `stages`. Lista com
+  `?channel=`.
+- Não fiz `customer_addresses.delivery_zone_id`: a região é da filial e o endereço é da
+  empresa; a região é escolhida no pedido. Sem taxa por CEP ou polígono (o Consumer tem),
+  sem cadastro próprio de entregador (é um usuário). Retirada e entrega usam o mesmo
+  contador diário das comandas.
+- **Para a Fase 6:** a comanda de produção de entrega deve trazer canal, cliente, endereço
+  copiado, entregador e observação do pedido. **Para a Fase 8:** `delivery_fee_cents` vai em
+  `vOutro` junto com a taxa de serviço; `vDesc` rateado sobre itens.
+
 ### Fase 5 — Complementos e perguntas
 - `option_groups` (empresa: pergunta, mín./máx. de respostas, mín./máx. de quantidade),
   `option_group_items` (opção: produto ou texto, preço adicional, incluso),
@@ -280,7 +323,7 @@ empresa.
   funciona.
 - Build oficial (`build\delphi`) refeito e banco real (`%LOCALAPPDATA%\RhemAliceFood`)
   migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia, e para a 011 no mesmo
-  dia (bancos ainda são beta). Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
+  dia (bancos ainda são beta). **A 012 (Fase 4) ainda não foi aplicada no banco real.** Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
   `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
   **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
   (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
