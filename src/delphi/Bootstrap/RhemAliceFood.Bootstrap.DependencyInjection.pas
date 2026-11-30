@@ -29,6 +29,7 @@ type
 implementation
 
 uses
+  System.SysUtils,
   RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Organization,
@@ -55,6 +56,7 @@ uses
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings,
   RhemAliceFood.Infrastructure.Security.Dpapi,
   RhemAliceFood.Infrastructure.Fiscal.Certificate,
+  RhemAliceFood.Infrastructure.Fiscal.Acbr,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -105,6 +107,7 @@ type
     FIdleSeconds: Integer;
     FVault: ISecretVault;
     FInspector: ICertificateInspector;
+    FProvider: IFiscalProvider;
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
       const AIdleSeconds: Integer);
@@ -122,6 +125,7 @@ begin
   FIdleSeconds := AIdleSeconds;
   FVault := TDpapiVault.Create;
   FInspector := TWindowsCertificateInspector.Create;
+  FProvider := TAcbrFiscalProvider.Create(ExtractFilePath(ParamStr(0)) + 'fiscal\schemas\NFe');
 end;
 
 function TFiscalServiceFactory.CreateFiscalSettingsService: TFiscalSettingsService;
@@ -136,7 +140,7 @@ begin
     Work := Database;
     Result := TFiscalSettingsService.Create(Work, TFiscalSettingsRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security, FVault, FInspector);
+      Security, FVault, FInspector, FProvider);
   except
     Security.Free;
     raise;

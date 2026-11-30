@@ -302,3 +302,26 @@ Próxima ação exata:
    de escrita). Web não recebe a tela: é só operacional. Próximo: conferir a aba visualmente,
    depois ACBr fixado (etapa 1 do plano fiscal) e emissão NFC-e em homologação (precisa do
    certificado A1 de teste e do CSC de homologação do responsável).
+
+## Fiscal (etapa 1 e início da 3): ACBr fixado e status da SEFAZ (2026-11-30)
+
+Feito: ACBr trunk2 r49437 (LGPL) baixado por HTTP do SVN oficial e conferido por hash
+(`dependencies/acbr.lock.json`, `scripts/prepare-acbr.py`, ADR-0017). Compila no Delphi 13
+Win32 com WinCrypt + WinHTTP + MSXML, sem OpenSSL. `IFiscalProvider` na Application e
+`TAcbrFiscalProvider` na Infrastructure. `GET /v1/establishments/{id}/fiscal/status`
+(permissão `fiscal.read`): segredos decifrados só em memória, fora da transação; falha da SEFAZ
+devolve `502 fiscal_provider_unavailable` e o detalhe vai só para o log. Os schemas XSD vão
+para `<saída>\fiscal\schemas\NFe`.
+Testes: DUnitX 65/65 e 38/38; `test-fiscal-api.py` 4/4. Com o certificado autoassinado, a
+homologação de NFC-e de SP respondeu HTTP 403, que é o esperado.
+Banco do gb_dfe: o `Api_Nfe.mdf` que sobrou só tem `Api_Users`, sem a tabela `emitente`. Os
+dados das empresas se perderam; restam 3 `.pfx` sem as senhas.
+
+Próxima ação exata:
+1. Responsável: certificado A1 ICP-Brasil (próprio, de teste ou de cliente com autorização) e
+   CSC/ID de homologação da UF. Cadastrar pela aba Fiscal e testar `GET .../fiscal/status`
+   (esperado: 107).
+2. Montar a NFC-e a partir de um pedido de teste (itens com `product-fiscal`), validar no
+   XSD, assinar e autorizar em homologação; depois cancelamento e inutilização.
+3. Módulo de comandas e pagamentos, depois de aprovadas as regras (D9). Emissão automática
+   ao quitar a comanda.

@@ -1,9 +1,10 @@
-unit RhemAliceFood.Api.Controllers.Fiscal;
+﻿unit RhemAliceFood.Api.Controllers.Fiscal;
 
 // Parâmetros fiscais da filial (emitente da NFC-e):
 //   GET /v1/establishments/{id}/fiscal-settings              leitura (ETag); 404 se não configurado
 //   PUT /v1/establishments/{id}/fiscal-settings              cria (sem If-Match) ou altera (If-Match)
 //   PUT /v1/establishments/{id}/fiscal-settings/certificate  {pfx_base64, password}: certificado A1
+//   GET /v1/establishments/{id}/fiscal/status                status do serviço da SEFAZ (502 se fora)
 // Segredos são só de escrita: csc_token (ausente mantém; null limpa), certificado e senha nunca voltam.
 // Dados fiscais do produto: recurso product-fiscal do motor de cadastros (Controllers.Records).
 
@@ -18,6 +19,7 @@ type
     procedure ReadSettings(Req: THorseRequest; Res: THorseResponse);
     procedure SaveSettings(Req: THorseRequest; Res: THorseResponse);
     procedure SaveCertificate(Req: THorseRequest; Res: THorseResponse);
+    procedure ServiceStatus(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -128,6 +130,7 @@ begin
   THorse.Get('/v1/establishments/:establishment_id/fiscal-settings', ReadSettings);
   THorse.Put('/v1/establishments/:establishment_id/fiscal-settings', SaveSettings);
   THorse.Put('/v1/establishments/:establishment_id/fiscal-settings/certificate', SaveCertificate);
+  THorse.Get('/v1/establishments/:establishment_id/fiscal/status', ServiceStatus);
 end;
 
 procedure TFiscalController.ReadSettings(Req: THorseRequest; Res: THorseResponse);
@@ -226,6 +229,29 @@ begin
     Body.Free;
     Password := '';
   end;
+end;
+
+procedure TFiscalController.ServiceStatus(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Status: TFiscalServiceStatus;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Status := Service(Req).ServiceStatus(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+    Context.RemoteIp);
+  Body := TJSONObject.Create;
+  Body.AddPair('code', TJSONNumber.Create(Status.Code));
+  Body.AddPair('reason', Status.Reason);
+  Body.AddPair('in_operation', TJSONBool.Create(Status.Code = 107));
+  Body.AddPair('state', Status.State);
+  if Status.Production then
+    Body.AddPair('environment', 'production')
+  else
+    Body.AddPair('environment', 'homologation');
+  Body.AddPair('received_at', Text(Status.ReceivedAt));
+  Body.AddPair('average_seconds', TJSONNumber.Create(Status.AverageSeconds));
+  WriteJson(Res, 200, Body);
 end;
 
 end.

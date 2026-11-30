@@ -40,6 +40,14 @@ inicial precisa do fonte/cache e do MSBuild/VC instalado; execução posterior �
 - `scripts/prepare-horse.ps1` clona em `build\deps\horse` e copia a licença para a saída
   (`Horse-LICENSE.txt`). Compilado do fonte; provider HTTP.sys embutido (sem DLL). ADR-0015.
 
+## ACBr (emissão fiscal NFC-e)
+
+- Fonte oficial: https://svn.code.sf.net/p/acbr/code/trunk2 (Projeto ACBr). Licença: LGPL-2.1.
+- Revisão e hash da árvore: `acbr.lock.json` (r49437). Só as pastas do lock são usadas.
+- `scripts/prepare-acbr.py` baixa por HTTP a revisão fixada para `build\deps\acbr`. Não
+  instala cliente SVN. O código entra compilado no servidor, sem DLL. Os schemas XSD da NF-e
+  vão para `<saída>\fiscal\schemas\NFe`. ADR-0017.
+
 ## Firebird 5 Embedded (banco)
 
 - Fonte oficial: https://github.com/FirebirdSQL/firebird/releases (zip Win32 oficial).

@@ -1,4 +1,4 @@
-program RhemAliceFood.Server;
+﻿program RhemAliceFood.Server;
 
 // Equivalente ao Program.cs: escolhe o modo de execução e delega ao host compartilhado.
 //   RhemAliceFood.Server.exe             modo console (desenvolvimento/debug; Enter encerra)
@@ -51,6 +51,7 @@ uses
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.FiscalSettings.pas',
   RhemAliceFood.Infrastructure.Security.Dpapi in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Dpapi.pas',
   RhemAliceFood.Infrastructure.Fiscal.Certificate in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Certificate.pas',
+  RhemAliceFood.Infrastructure.Fiscal.Acbr in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Acbr.pas',
   RhemAliceFood.Infrastructure.Logging.FileLog in 'Infrastructure\Logging\RhemAliceFood.Infrastructure.Logging.FileLog.pas',
   RhemAliceFood.Api.Common in 'Api\RhemAliceFood.Api.Common.pas',
   RhemAliceFood.Api.RequestContext in 'Api\RhemAliceFood.Api.RequestContext.pas',

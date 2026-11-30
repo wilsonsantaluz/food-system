@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Services.FiscalSettings;
+﻿unit RhemAliceFood.Application.Services.FiscalSettings;
 
 // Caso de uso: parâmetros fiscais da filial (NFC-e). Mesmo padrão dos cadastros:
 // transação curta → autenticação → resolução do escopo → autorização auditada → regra →
@@ -34,6 +34,37 @@ type
     function Inspect(const APfx: TBytes; const APassword: string): TCertificateInfo;
   end;
 
+  // Segredos decifrados só em memória, durante a chamada ao provider.
+  TFiscalCredentials = record
+    Pfx: TBytes;
+    Password, CscToken: string;
+  end;
+
+  TFiscalServiceStatus = record
+    Code: Integer;           // cStat da SEFAZ (107 = serviço em operação)
+    Reason: string;          // xMotivo
+    State: string;           // UF consultada
+    Production: Boolean;
+    ReceivedAt: string;      // dhRecbto
+    AverageSeconds: Integer; // tMed
+  end;
+
+  // Falha de comunicação/recusa técnica no provider (SEFAZ fora, TLS, tempo esgotado): 502.
+  // Detail vai só para o log do servidor; nunca contém certificado, senha ou CSC.
+  EFiscalProviderUnavailable = class(Exception)
+  private
+    FDetail: string;
+  public
+    constructor Create(const ADetail: string);
+    property Detail: string read FDetail;
+  end;
+
+  // Emissor de documentos fiscais (ACBr na Infrastructure; falso nos testes).
+  IFiscalProvider = interface
+    ['{5B9E2D47-0C81-4F3A-9E62-8D1A7C4B3F90}']
+    function ServiceStatus(const ASettings: TFiscalSettings; const ACredentials: TFiscalCredentials): TFiscalServiceStatus;
+  end;
+
   IFiscalSettingsRepository = interface
     ['{C41E6B27-9F08-4D5A-B3E2-7A0D1F6C8E53}']
     function EstablishmentCnpj(const AEstablishmentId: string): string;
@@ -44,6 +75,9 @@ type
     procedure SaveCscToken(const AEstablishmentId: string; const AProtectedToken: TBytes; const AClear: Boolean);
     procedure SaveCertificate(const AEstablishmentId: string; const AProtectedPfx, AProtectedPassword: TBytes;
       const AInfo: TCertificateInfo);
+    // Segredos ainda cifrados (para o provider). False se não houver certificado.
+    function ReadSecrets(const AEstablishmentId: string; out AProtectedPfx, AProtectedPassword,
+      AProtectedCsc: TBytes): Boolean;
   end;
 
   TFiscalSettingsService = class
@@ -55,6 +89,7 @@ type
     FSecurity: TSecurityService;
     FVault: ISecretVault;
     FInspector: ICertificateInspector;
+    FProvider: IFiscalProvider;
     function Start(const AToken, AEstablishmentId: string; const AWrite: Boolean;
       const ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
@@ -62,7 +97,7 @@ type
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-      const AVault: ISecretVault; const AInspector: ICertificateInspector);
+      const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
     destructor Destroy; override;
     function Read(const AToken, AEstablishmentId, ARequestId, AOrigin: string): TFiscalSettings;
     // AExpectedVersion = 0 cria (só quando ainda não existe). ACscToken: '' mantém o atual.
@@ -70,6 +105,8 @@ type
       const AClearCsc: Boolean; const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TFiscalSettings;
     function SaveCertificate(const AToken, AEstablishmentId: string; const APfx: TBytes; const APassword: string;
       const ARequestId, AOrigin: string): TFiscalSettings;
+    // Consulta o status do serviço da SEFAZ da UF da filial com o certificado dela.
+    function ServiceStatus(const AToken, AEstablishmentId, ARequestId, AOrigin: string): TFiscalServiceStatus;
   end;
 
   IFiscalServiceFactory = interface
@@ -84,6 +121,12 @@ implementation
 uses
   System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
+constructor EFiscalProviderUnavailable.Create(const ADetail: string);
+begin
+  inherited Create('fiscal_provider_unavailable');
+  FDetail := ADetail;
+end;
+
 function UtcNowIso: string;
 begin
   Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz"Z"', TTimeZone.Local.ToUniversalTime(Now));
@@ -91,9 +134,10 @@ end;
 
 constructor TFiscalSettingsService.Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-  const AVault: ISecretVault; const AInspector: ICertificateInspector);
+  const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
 begin
   inherited Create;
+  FProvider := AProvider;
   FWork := AWork;
   FRepository := ARepository;
   FRecords := ARecords;
@@ -264,6 +308,43 @@ begin
       Fail(E);
       raise;
     end;
+  end;
+end;
+
+function TFiscalSettingsService.ServiceStatus(const AToken, AEstablishmentId, ARequestId,
+  AOrigin: string): TFiscalServiceStatus;
+var
+  Settings: TFiscalSettings;
+  Pfx, Password, Csc: TBytes;
+  Credentials: TFiscalCredentials;
+begin
+  Start(AToken, LowerCase(AEstablishmentId), False, ARequestId, AOrigin);
+  try
+    Settings := Load(LowerCase(AEstablishmentId));
+    if Settings.State = '' then
+      raise EDomainValidation.Create('fiscal_required:state');
+    if not FRepository.ReadSecrets(Settings.EstablishmentId, Pfx, Password, Csc) then
+      raise EDomainValidation.Create('fiscal_required:certificate');
+    // A SEFAZ é chamada fora da transação (ADR-0013): o banco não fica preso à rede.
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+  Credentials.Pfx := FVault.Unprotect(Pfx);
+  try
+    Credentials.Password := TEncoding.UTF8.GetString(FVault.Unprotect(Password));
+    if Length(Csc) > 0 then
+      Credentials.CscToken := TEncoding.UTF8.GetString(FVault.Unprotect(Csc));
+    Result := FProvider.ServiceStatus(Settings, Credentials);
+  finally
+    if Length(Credentials.Pfx) > 0 then
+      FillChar(Credentials.Pfx[0], Length(Credentials.Pfx), 0);
+    Credentials.Password := '';
+    Credentials.CscToken := '';
   end;
 end;
 

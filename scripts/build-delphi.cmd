@@ -16,6 +16,7 @@ set "COMPONENTS=%PROJECT_ROOT%\src\delphi\components"
 set "TRYSIL=%PROJECT_ROOT%\build\deps\Trysil\Trysil"
 set "TRYSIL_UNITS=%TRYSIL%;%TRYSIL%\Data;%TRYSIL%\Data\FireDAC;%TRYSIL%\Data\SqlSyntax"
 set "HORSE=%PROJECT_ROOT%\build\deps\horse\src"
+set "ACBR=%PROJECT_ROOT%\build\deps\acbr"
 set "FIREBIRD=%PROJECT_ROOT%\build\deps\firebird-5.0.4-x86"
 rem Transporte HTTP do Horse (ADR-0015): HTTPSYS (padrao), IOCP ou INDY (provider padrao do Horse).
 if not defined RHEMALICE_FOOD_HTTP_PROVIDER set "RHEMALICE_FOOD_HTTP_PROVIDER=HTTPSYS"
@@ -48,6 +49,14 @@ if not exist "%FIREBIRD%\plugins\engine13.dll" (
   exit /b 1
 )
 
+rem ACBr (ADR-0017): revisao SVN fixada em dependencies\acbr.lock.json; NFC-e com WinCrypt.
+python -I "%PROJECT_ROOT%\scripts\prepare-acbr.py"
+if errorlevel 1 (
+  echo Falha ao preparar o ACBr.
+  exit /b 1
+)
+for /f "usebackq delims=" %%P in ("%ACBR%\paths.txt") do set "ACBR_PATHS=%%P"
+
 call "%DELPHI_BIN%\rsvars.bat"
 if errorlevel 1 exit /b 1
 
@@ -57,10 +66,13 @@ robocopy "%FIREBIRD%" "%OUTPUT_DIR%\firebird" /E /NFL /NDL /NJH /NJS /NP /XD doc
 if errorlevel 8 exit /b 1
 copy /Y "%PROJECT_ROOT%\dependencies\firebird.conf" "%OUTPUT_DIR%\firebird\firebird.conf" >nul
 if errorlevel 1 exit /b 1
+rem Schemas XSD da NF-e/NFC-e usados pelo ACBr (validacao local antes de enviar a SEFAZ).
+robocopy "%ACBR%\Exemplos\ACBrDFe\Schemas\NFe" "%OUTPUT_DIR%\fiscal\schemas\NFe" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 exit /b 1
 if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%" -I"%HORSE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%;%ACBR_PATHS%" -I"%HORSE%;%ACBR_PATHS%" -R"%ACBR_PATHS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
 if errorlevel 1 goto :compileFailed

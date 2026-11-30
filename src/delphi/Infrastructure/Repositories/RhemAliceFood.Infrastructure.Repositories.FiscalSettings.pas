@@ -24,6 +24,8 @@ type
     procedure SaveCscToken(const AEstablishmentId: string; const AProtectedToken: TBytes; const AClear: Boolean);
     procedure SaveCertificate(const AEstablishmentId: string; const AProtectedPfx, AProtectedPassword: TBytes;
       const AInfo: TCertificateInfo);
+    function ReadSecrets(const AEstablishmentId: string; out AProtectedPfx, AProtectedPassword,
+      AProtectedCsc: TBytes): Boolean;
   end;
 
 implementation
@@ -218,6 +220,29 @@ begin
     Q.ParamByName('expires').AsString := AInfo.ExpiresAt;
     Q.ParamByName('id').AsString := AEstablishmentId;
     Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TFiscalSettingsRepository.ReadSecrets(const AEstablishmentId: string; out AProtectedPfx,
+  AProtectedPassword, AProtectedCsc: TBytes): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AProtectedPfx := nil; AProtectedPassword := nil; AProtectedCsc := nil;
+  Q := TFDQuery.Create(nil);
+  try
+    Q.Connection := FConnection;
+    Q.Open('SELECT certificate, certificate_password, csc_token FROM establishment_fiscal ' +
+      'WHERE establishment_id = :id', [AEstablishmentId]);
+    Result := not Q.Eof and not Q.FieldByName('certificate').IsNull;
+    if not Result then
+      Exit;
+    AProtectedPfx := Q.FieldByName('certificate').AsBytes;
+    AProtectedPassword := Q.FieldByName('certificate_password').AsBytes;
+    if not Q.FieldByName('csc_token').IsNull then
+      AProtectedCsc := Q.FieldByName('csc_token').AsBytes;
   finally
     Q.Free;
   end;

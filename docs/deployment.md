@@ -9,6 +9,9 @@ Saída do `scripts\build-delphi.cmd` (padrão `build\delphi`):
 
 - `RhemAliceFood.Server.exe` e `RhemAliceFood.AdminTool.exe`;
 - `libsodium.dll` e a pasta `firebird\` (runtime embutido + `firebird.conf` do projeto);
+- a pasta `fiscal\schemas\NFe` (XSD da NF-e/NFC-e usados pelo ACBr, ADR-0017). É obrigatória
+  para qualquer operação fiscal. A emissão usa a criptografia do Windows, então não há DLL
+  de OpenSSL;
 - licenças `Horse-LICENSE.txt`, `Trysil-LICENSE.md`, `firebird\IDPLicense.txt`/`IPLicense.txt`;
 - opcional: build do React (`src\web\dist`) para publicar pelo servidor.
 

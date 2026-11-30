@@ -183,6 +183,12 @@ begin
   else if E is EApiBadRequest then Fail(400, E.Message)
   else if E is EApiPreconditionRequired then Fail(428, E.Message)
   else if E is EFiscalPreconditionRequired then Fail(428, E.Message)
+  else if E is EFiscalProviderUnavailable then
+  begin
+    // Detalhe técnico (SEFAZ/TLS/tempo) só no log; nunca contém certificado, senha ou CSC.
+    FLog.Error(Format('%s fiscal_provider_unavailable: %s', [RequestId, EFiscalProviderUnavailable(E).Detail]));
+    Fail(502, 'fiscal_provider_unavailable');
+  end
   else if E is EApiUnsupportedMedia then Fail(415, E.Message)
   else if E is EApiMethodNotAllowed then Fail(405, E.Message)
   else if E is EApiPayloadTooLarge then Fail(413, E.Message)

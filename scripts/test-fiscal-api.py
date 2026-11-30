@@ -21,6 +21,14 @@ CNPJ = "11222333000181"
 OTHER_CNPJ = "11444777000161"
 
 
+def cnpj_from(base12):
+    digits = [int(c) for c in base12]
+    for weights in ([5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]):
+        rest = sum(d * w for d, w in zip(digits, weights)) % 11
+        digits.append(0 if rest < 2 else 11 - rest)
+    return "".join(map(str, digits))
+
+
 def make_pfx(cnpj, password):
     target = Path(tempfile.mkdtemp(prefix="RhemAliceFood.Pfx.")) / "a1.pfx"
     script = (
@@ -115,6 +123,27 @@ class FiscalApiTests(unittest.TestCase):
             audited = db.execute("SELECT COUNT(*) FROM audit_events WHERE action IN "
                                  "('fiscal.settings.save','fiscal.certificate.save')").fetchone()[0]
             self.assertGreaterEqual(audited, 3)
+
+    def test_service_status_requires_certificate_and_hides_provider_errors(self):
+        cnpj = cnpj_from("987654320001")
+        _, unit = self.establishment(cnpj)
+        path = f"/v1/establishments/{unit}/fiscal-settings"
+        status = f"/v1/establishments/{unit}/fiscal/status"
+        self.ok("GET", status, status=404)
+        self.ok("PUT", path, self.full())
+        self.assertEqual("fiscal_required:certificate", self.ok("GET", status, status=422)[1]["error"])
+        password = "Fixture A1 " + uuid.uuid4().hex[:6]
+        self.ok("PUT", path + "/certificate", {"pfx_base64": make_pfx(cnpj, password), "password": password})
+        # Certificado autoassinado: a SEFAZ (ou a falta de rede) recusa; a API responde 502 sem detalhes.
+        _, failed = self.ok("GET", status, status=502)
+        self.assertEqual("fiscal_provider_unavailable", failed["error"])
+        self.assertEqual({"error", "request_id"}, set(failed))
+        logs = "".join(p.read_text(encoding="utf-8", errors="replace")
+                       for p in Path(self.directory.name).rglob("*.log"))
+        detail = [line for line in logs.splitlines() if failed["request_id"] in line and "fiscal_provider" in line]
+        self.assertEqual(1, len(detail), "detalhe do provider deve ir para o log do servidor")
+        self.assertNotIn(password, logs)
+        print("\n    log:", detail[0][:300])
 
     def test_settings_validation(self):
         _, unit = self.establishment(None)
