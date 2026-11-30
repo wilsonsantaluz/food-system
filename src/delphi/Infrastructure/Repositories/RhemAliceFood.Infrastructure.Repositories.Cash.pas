@@ -150,7 +150,8 @@ begin
   ASession.Movements := nil;
   ASession.Totals := nil;
   Q := NewQuery('SELECT c.id, c.kind, c.method, m.code AS method_code, m.description AS method_description, ' +
-    'c.amount_cents, c.reason, c.order_id, c.payment_id, c.created_by, c.created_at FROM cash_movements c ' +
+    'c.amount_cents, c.reason, c.order_id, c.payment_id, c.customer_id, c.created_by, c.created_at ' +
+    'FROM cash_movements c ' +
     'JOIN payment_methods m ON m.id = c.method WHERE c.session_id = :id ORDER BY c.rowid');
   try
     Q.ParamByName('id').AsString := ASession.Id;
@@ -167,6 +168,7 @@ begin
       Movement.Reason := Q.FieldByName('reason').AsString;
       Movement.OrderId := Q.FieldByName('order_id').AsString;
       Movement.PaymentId := Q.FieldByName('payment_id').AsString;
+      Movement.CustomerId := Q.FieldByName('customer_id').AsString;
       Movement.CreatedBy := Q.FieldByName('created_by').AsString;
       Movement.CreatedAt := Q.FieldByName('created_at').AsString;
       ASession.Movements := ASession.Movements + [Movement];

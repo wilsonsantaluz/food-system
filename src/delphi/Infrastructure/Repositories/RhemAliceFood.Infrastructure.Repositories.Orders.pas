@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Domain.Rules.Orders;
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
 
 type
   TOrderRepository = class(TInterfacedObject, IOrderRepository)
@@ -34,6 +34,8 @@ type
     function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
     function CashMethodId(const ACompanyId: string): string;
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
+    function LockCustomer(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    procedure InsertLedgerEntry(const AEntry: TLedgerEntry);
   end;
 
 // Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
@@ -42,7 +44,8 @@ function CashPaymentMethodId(const AConnection: TFDConnection; const ACompanyId:
 implementation
 
 uses
-  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database;
+  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Repositories.Customers;
 
 const
   OrderColumns = 'o.id, o.company_id, o.establishment_id, o.business_date, o.order_number, o.channel, ' +
@@ -250,7 +253,7 @@ begin
     Q.Close;
     Q.SQL.Text := 'SELECT p.id, p.payment_method_id, m.code AS method_code, m.description AS method_description, ' +
       'p.fiscal_code, p.amount_cents, p.change_cents, p.reference, p.note, p.idempotency_key, p.status, ' +
-      'p.created_by, p.created_at, p.cash_session_id FROM order_payments p ' +
+      'p.created_by, p.created_at, p.cash_session_id, p.customer_id FROM order_payments p ' +
       'JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.order_id = :id ORDER BY p.created_at, p.id';
     Q.ParamByName('id').AsString := AOrder.Id;
     Q.Open;
@@ -271,6 +274,7 @@ begin
       Payment.CreatedBy := Q.FieldByName('created_by').AsString;
       Payment.CreatedAt := Q.FieldByName('created_at').AsString;
       Payment.CashSessionId := Q.FieldByName('cash_session_id').AsString;
+      Payment.CustomerId := Q.FieldByName('customer_id').AsString;
       AOrder.Payments := AOrder.Payments + [Payment];
       Q.Next;
     end;
@@ -523,8 +527,9 @@ var
 
 begin
   Q := NewQuery('INSERT INTO order_payments (id, order_id, payment_method_id, fiscal_code, amount_cents, ' +
-    'change_cents, reference, note, idempotency_key, created_by, cash_session_id) VALUES (:id, :order_id, ' +
-    ':method, :fiscal_code, :amount, :change, :reference, :note, :key, :created_by, :cash_session_id)');
+    'change_cents, reference, note, idempotency_key, created_by, cash_session_id, customer_id) VALUES (:id, ' +
+    ':order_id, :method, :fiscal_code, :amount, :change, :reference, :note, :key, :created_by, :cash_session_id, ' +
+    ':customer_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := APayment.Id;
@@ -538,14 +543,27 @@ begin
     Q.ParamByName('key').AsString := APayment.IdempotencyKey;
     Q.ParamByName('created_by').AsString := APayment.CreatedBy;
     Q.ParamByName('cash_session_id').AsString := APayment.CashSessionId;
+    Q.ParamByName('customer_id').Value := Nullable(APayment.CustomerId);
     Q.ExecSQL;
     // Movimentos do caixa: o valor recebido na forma do pagamento; o troco sai da gaveta.
-    Movement('payment', APayment.PaymentMethodId, APayment.AmountCents);
+    // Fiado (com cliente) não entra no caixa: vira débito na conta-corrente do cliente.
+    if APayment.CustomerId = '' then
+      Movement('payment', APayment.PaymentMethodId, APayment.AmountCents);
     if APayment.ChangeCents > 0 then
       Movement('change', AChangeMethodId, APayment.ChangeCents);
   finally
     Q.Free;
   end;
+end;
+
+function TOrderRepository.LockCustomer(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+begin
+  Result := ReadCustomerAccount(FConnection, ACompanyId, AId, True, ACustomer);
+end;
+
+procedure TOrderRepository.InsertLedgerEntry(const AEntry: TLedgerEntry);
+begin
+  RhemAliceFood.Infrastructure.Repositories.Customers.InsertLedgerEntry(FConnection, AEntry);
 end;
 
 end.

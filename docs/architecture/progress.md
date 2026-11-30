@@ -370,5 +370,24 @@ empresa, referência obrigatória quando a forma exige, troco só onde `allows_c
 Testes (build isolado): DUnitX núcleo 70/70 (1 novo); Python contracts, security,
 organization, catalog, sample-data, server-infra, fiscal, orders (3, 1 novo) e cash OK.
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 3, clientes, que fecha o
-fiado), uma sessão por fase.
+Próxima ação (cumprida abaixo): seguir `docs/architecture/phase-handoff.md` (Fase 3, clientes,
+que fecha o fiado), uma sessão por fase.
+
+## Pedidos/caixa — Fase 3: clientes e fiado (2026-11-30)
+
+Feito: migração 011 (`customers` e `customer_addresses` por empresa, `customer_ledger` com
+saldo por lançamento, `order_payments.customer_id`, `cash_movements.customer_id`, permissões
+`customers.read`/`customers.write`). Recursos declarativos `/v1/companies/{id}/customers`
+(busca `?q=` em nome, telefones e documento; CPF/CNPJ validado e único na empresa) e
+`/v1/companies/{id}/customer-addresses` (um principal ativo por cliente). Atendente vinculado
+só à filial também cadastra clientes (`BranchWrite`). Fiado: o pagamento em forma
+`on_account` exige `customer_id`, respeita o limite (422 `credit_limit_exceeded`) e lança o
+débito sem movimento de caixa. Extrato em `GET /v1/companies/{c}/customers/{id}/account`;
+recebimento em `POST /v1/establishments/{e}/customers/{id}/receipts`, que entra no caixa
+aberto na forma usada.
+Testes (build isolado): DUnitX núcleo 78/78 (8 novos), Desktop 38/38; Python contracts,
+security, organization, catalog, sample-data, server-infra, fiscal, orders, cash e
+customers (novo, 2 testes) OK.
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 4, delivery e retirada),
+uma sessão por fase.

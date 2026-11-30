@@ -229,7 +229,8 @@ begin
   if AWrite then Permission := ARule.Permission + '.write'
   else Permission := ARule.Permission + '.read';
   // Usuários vinculados a uma filial podem consultar (nunca alterar) o catálogo da empresa.
-  Result := StartFor(AToken, Permission, AScope, not AWrite, ARequestId, AOrigin);
+  // Exceção declarada na regra (BranchWrite): clientes, que a filial cadastra no atendimento.
+  Result := StartFor(AToken, Permission, AScope, not AWrite or ARule.BranchWrite, ARequestId, AOrigin);
 end;
 
 function TRecordService.List(const AToken: string; const ARule: TResourceRule;

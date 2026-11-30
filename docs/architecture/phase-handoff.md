@@ -19,8 +19,8 @@ faça commit.
 | Aba Fiscal (NFC-e) em Organização no Desktop | feito, falta conferir o visual | 402a329 |
 | 1 Caixa (migração 009, `/cash-sessions`, pagamento exige caixa) | feito; CX-05 adiado (ver Fase 1) | commit "Caixa (Fase 1)" |
 | 2 Formas de pagamento e fiado | feito; o lançamento do fiado fica para a Fase 3 | commit "Formas de pagamento (Fase 2)" |
-| 3 Clientes (inclui fechar o fiado) | **próxima** | |
-| 4 Delivery e retirada | pendente | |
+| 3 Clientes (inclui fechar o fiado) | feito | commit "Clientes e fiado (Fase 3)" |
+| 4 Delivery e retirada | **próxima** | |
 | 5 Complementos e perguntas | pendente | |
 | 6 Impressão por setor | pendente | |
 | 7 Rachar conta e senha | pendente | |
@@ -32,9 +32,10 @@ faça commit.
 - Build isolado, sem fechar o app do usuário. No Git Bash:
   `export RHEMALICE_FOOD_BUILD_DIR="<scratchpad>\full"` e depois `cmd //c "scripts\\build-delphi.cmd"`.
   O build oficial (`scripts\test-delphi.cmd` sem a variável) exige o Desktop fechado.
-- DUnitX: `scripts\test-delphi.cmd` (núcleo 70, Desktop 38).
+- DUnitX: `scripts\test-delphi.cmd` (núcleo 78, Desktop 38).
 - API (Python, com a mesma variável): `scripts/test-*.py`: contracts, security-api,
-  organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api.
+  organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api,
+  customers-api.
   Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
   (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
@@ -183,6 +184,47 @@ empresa.
   cidade, UF, referência, principal, região de entrega).
 - `customer_ledger` (crédito e débito, saldo, pedido, pagamento, quem). Busca por telefone e
   nome.
+
+**Feito (como ficou):**
+- Migração 011: `customers` (empresa: `name`, `phone`, `phone2`, `document`, `email`, `note`,
+  `credit_limit_cents` NOT NULL DEFAULT 0), CPF/CNPJ único por empresa (índice parcial);
+  `customer_addresses` (`customer_id`, `zip_code`, `street`, `number`, `complement`,
+  `district`, `city`, `state` UF, `reference`, `is_primary`), índice único "um principal ativo
+  por cliente" (segundo principal: 409 `duplicate_record`; desmarque o anterior antes);
+  `customer_ledger` (`kind debit|credit`, `amount_cents`, `balance_cents` = saldo depois do
+  lançamento, filial, pedido, pagamento, forma, caixa, movimento, `idempotency_key`, nota,
+  quem; `rowid` dá a ordem). `order_payments.customer_id` e `cash_movements.customer_id`.
+  Permissões `customers.read` e `customers.write` (escopo filial).
+- Cadastro declarativo em `Domain.Rules.Resources`: telefones e documento só dígitos, documento
+  validado com `TOrderRules.ValidCustomerDocument`, e-mail simples (uma @, sem espaço). Campo
+  `fkMoney` opcional agora recebe o padrão (limite 0). Duas novidades no motor genérico:
+  `SearchField` aceita vários campos separados por vírgula (a busca procura em qualquer um) e
+  `BranchWrite` deixa quem é vinculado só à filial alterar o cadastro da empresa (só clientes
+  e endereços usam).
+- Regras puras em `Domain.Rules.Customers` (`Debit` respeita o limite, `Credit` vai até o saldo,
+  `Available`), testes em `tests/delphi/RhemAliceFood.Customers.Tests.pas`. Saldo positivo =
+  o cliente deve. Sem limite (0), o fiado fica bloqueado. Recebimento não gera saldo a favor.
+- Fiado no `Pay`: forma `on_account` exige `customer_id` (422 `customer_required`,
+  `invalid_reference:customer_id`, `customer_inactive`, `credit_limit_exceeded`); outras formas
+  com `customer_id` dão 422 `invalid_field:customer_id`. O cliente é travado (`WITH LOCK`), o
+  pagamento grava `customer_id` e **não** gera movimento de caixa; o débito vai para o
+  `customer_ledger`. Continua exigindo o caixa aberto (o pagamento fica no caixa de quem vendeu).
+- Serviço `Application.Services.Customers`, com repositório e controller próprios:
+  `GET /v1/companies/{c}/customers/{id}/account[?limit=1..200, padrão 50]` (customers.read; a
+  filial pode ler) devolve limite, saldo, disponível e lançamentos (mais novos primeiro).
+  `POST /v1/establishments/{e}/customers/{id}/receipts {payment_method_id, amount_cents,
+  reference?, note?, idempotency_key}` (payments.write): exige caixa aberto, forma ativa e que
+  não seja fiado, valor até o saldo (`amount_exceeds_balance`). Grava um movimento `payment`
+  sem comanda, com `customer_id` e motivo "Recebimento de fiado", e o crédito no extrato.
+  Reenvio com a mesma chave devolve o extrato sem duplicar.
+- Não mudei o CHECK de `cash_movements.kind` (constraint sem nome na 009): o recebimento de
+  fiado é `payment` com `customer_id` e sem `order_id`. No fechamento ele conta na forma usada.
+- **Fora desta fase:** importar clientes do Consumer (`CONTATOS`, `ENDERECO`, `CONTACORRENTE`)
+  no `ConsumerImport`; estorno de fiado (ainda não existe estorno de pagamento); região de
+  entrega no endereço (Fase 4, com `delivery-zones`); telas.
+- **Para a Fase 4:** o pedido de entrega aponta `customers` e copia o endereço de
+  `customer_addresses` (o endereço do cadastro pode mudar depois). Ao criar `delivery-zones`,
+  avaliar `customer_addresses.delivery_zone_id` (opcional).
 
 ### Fase 4 — Delivery e retirada
 - `orders.channel` ganha `pickup` e `delivery` (migração: ampliar o CHECK). Campos de

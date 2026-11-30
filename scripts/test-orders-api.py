@@ -164,7 +164,7 @@ class OrdersApiTests(unittest.TestCase):
                                              "idempotency_key": uuid.uuid4().hex}, status=400)
         self.assertEqual("payment_method_inactive", self.pay(path, "CHQ", 100, reference="123", status=422)["error"])
         self.assertEqual("required_field:reference", self.pay(path, "TICKET", 100, status=422)["error"])
-        # Fiado depende do cadastro de clientes (Fase 3).
+        # Fiado sem cliente (a venda no fiado está em test-customers-api.py).
         self.assertEqual("customer_required", self.pay(path, "FIADO", 100, status=422)["error"])
         self.assertEqual("invalid_field:note", self.pay(path, "PIX", 100, note="x" * 141, status=422)["error"])
         order = self.pay(path, "TICKET", 590, reference="NSU 998877")

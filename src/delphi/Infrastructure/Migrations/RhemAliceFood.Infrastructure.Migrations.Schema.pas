@@ -185,6 +185,71 @@ begin
     GrantToInstallationRole(['payment_methods.read', 'payment_methods.write'])];
 end;
 
+const
+  UfList = '''AC'',''AL'',''AM'',''AP'',''BA'',''CE'',''DF'',''ES'',''GO'',''MA'',''MG'',''MS'',''MT'',''PA'',''PB'',' +
+    '''PE'',''PI'',''PR'',''RJ'',''RN'',''RO'',''RR'',''RS'',''SC'',''SE'',''SP'',''TO''';
+
+function Migration011: TArray<string>;
+begin
+  Result := [
+    // Clientes da empresa (Fase 3). Telefones e documento só com dígitos; CPF/CNPJ único na
+    // empresa. credit_limit_cents = limite do fiado (0 bloqueia).
+    'CREATE TABLE customers (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'name VARCHAR(160) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 160), ' +
+      'phone VARCHAR(13) CHECK (phone IS NULL OR phone SIMILAR TO ''[0-9]{8,13}''), ' +
+      'phone2 VARCHAR(13) CHECK (phone2 IS NULL OR phone2 SIMILAR TO ''[0-9]{8,13}''), ' +
+      'document VARCHAR(14) CHECK (document IS NULL OR document SIMILAR TO ''[0-9]{11}|[0-9]{14}''), ' +
+      'email VARCHAR(120), note VARCHAR(250), ' +
+      'credit_limit_cents BIGINT DEFAULT 0 NOT NULL CHECK (credit_limit_cents >= 0), ' + Common + ', ' +
+      'CONSTRAINT uq_customers_company UNIQUE (id, company_id))',
+    StampTrigger('customers'),
+    'CREATE INDEX ix_customers_name ON customers (company_id, name)',
+    'CREATE UNIQUE INDEX ux_customers_document ON customers COMPUTED BY ' +
+      '(IIF(document IS NULL, NULL, company_id || ''|'' || document))',
+    // Endereços (vários por cliente, um principal ativo).
+    'CREATE TABLE customer_addresses (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'customer_id VARCHAR(36) NOT NULL, zip_code VARCHAR(8) CHECK (zip_code IS NULL OR zip_code SIMILAR TO ''[0-9]{8}''), ' +
+      'street VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(street)) >= 1), number VARCHAR(10), ' +
+      'complement VARCHAR(60), district VARCHAR(60), ' +
+      'city VARCHAR(60) NOT NULL CHECK (CHAR_LENGTH(TRIM(city)) >= 1), ' +
+      'state VARCHAR(2) NOT NULL CHECK (state IN (' + UfList + ')), reference VARCHAR(120), ' +
+      'is_primary SMALLINT DEFAULT 0 NOT NULL CHECK (is_primary IN (0,1)), ' + Common + ', ' +
+      'FOREIGN KEY (customer_id, company_id) REFERENCES customers(id, company_id))',
+    StampTrigger('customer_addresses'),
+    'CREATE INDEX ix_customer_addresses_customer ON customer_addresses (customer_id)',
+    'CREATE UNIQUE INDEX ux_customer_addresses_primary ON customer_addresses COMPUTED BY ' +
+      '(IIF(is_primary = 1 AND active = 1, customer_id, NULL))',
+    // Conta-corrente (fiado): débito = venda no fiado (aponta o pagamento da comanda); crédito =
+    // recebimento (aponta o movimento do caixa). balance_cents = saldo depois do lançamento; o
+    // rowid (gerador) dá a ordem, e o último lançamento traz o saldo atual.
+    'CREATE SEQUENCE seq_customer_ledger',
+    'CREATE TABLE customer_ledger (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'company_id VARCHAR(36) NOT NULL, customer_id VARCHAR(36) NOT NULL, ' +
+      'kind VARCHAR(10) NOT NULL CHECK (kind IN (''debit'',''credit'')), ' +
+      'amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), balance_cents BIGINT NOT NULL CHECK (balance_cents >= 0), ' +
+      'establishment_id VARCHAR(36) NOT NULL REFERENCES establishments(id), ' +
+      'order_id VARCHAR(36) REFERENCES orders(id), payment_id VARCHAR(36) REFERENCES order_payments(id), ' +
+      'payment_method_id VARCHAR(36) REFERENCES payment_methods(id), ' +
+      'cash_session_id VARCHAR(36) REFERENCES cash_sessions(id), ' +
+      'cash_movement_id VARCHAR(36) REFERENCES cash_movements(id), idempotency_key VARCHAR(64), ' +
+      'note VARCHAR(140), created_by VARCHAR(36) NOT NULL, created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (customer_id, company_id) REFERENCES customers(id, company_id))',
+    StampTrigger('customer_ledger', False, True),
+    'CREATE INDEX ix_customer_ledger_customer ON customer_ledger (customer_id, rowid)',
+    'CREATE UNIQUE INDEX ux_customer_ledger_key ON customer_ledger COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, customer_id || ''|'' || idempotency_key))',
+    // Pagamento no fiado aponta o cliente; recebimento de fiado no caixa também.
+    'ALTER TABLE order_payments ADD customer_id VARCHAR(36)',
+    'ALTER TABLE order_payments ADD CONSTRAINT fk_order_payments_customer FOREIGN KEY (customer_id) ' +
+      'REFERENCES customers(id)',
+    'ALTER TABLE cash_movements ADD customer_id VARCHAR(36)',
+    'ALTER TABLE cash_movements ADD CONSTRAINT fk_cash_movements_customer FOREIGN KEY (customer_id) ' +
+      'REFERENCES customers(id)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''customers.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''customers.write'', ''establishment'')',
+    GrantToInstallationRole(['customers.read', 'customers.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -550,7 +615,8 @@ begin
     'INSERT INTO permissions(code, scope_kind) VALUES (''cash.operate'', ''establishment'')',
     'INSERT INTO permissions(code, scope_kind) VALUES (''cash.manage'', ''establishment'')',
     GrantToInstallationRole(['cash.operate', 'cash.manage'])
-  ]), TMigration.New(10, '010_payment_methods', Migration010)];
+  ]), TMigration.New(10, '010_payment_methods', Migration010),
+    TMigration.New(11, '011_customers', Migration011)];
 end;
 
 end.

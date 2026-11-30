@@ -288,7 +288,7 @@ end;
 
 function TRecordRepository.List(const ARule: TResourceRule; const AScope: TRecordScope;
   const AQuery: TRecordQuery): TRecordPage;
-var Q: TFDQuery; Where, Order: string; I, Count: Integer;
+var Q: TFDQuery; Where, Order, Search, Name: string; I, Count: Integer;
   procedure BindAll;
   var J: Integer;
   begin
@@ -300,10 +300,17 @@ var Q: TFDQuery; Where, Order: string; I, Count: Integer;
 begin
   Where := ' FROM ' + ARule.Table + ' WHERE ' + ScopeWhere(ARule) +
     ' AND (CAST(:active AS INTEGER)=-1 OR active=:active)';
-  // Busca literal (POSITION), sem curingas nem SQL do cliente.
+  // Busca literal (POSITION), sem curingas nem SQL do cliente. Vários campos: basta um conter.
   if ARule.SearchField <> '' then
-    Where := Where + ' AND (CAST(:q AS VARCHAR(200))='''' OR POSITION(LOWER(CAST(:q AS VARCHAR(200))) IN LOWER(' +
-      Col(ARule.SearchField) + '))>0)';
+  begin
+    Search := '';
+    for Name in ARule.SearchField.Split([',']) do
+    begin
+      if Search <> '' then Search := Search + ' OR ';
+      Search := Search + 'POSITION(LOWER(CAST(:q AS VARCHAR(200))) IN LOWER(COALESCE(' + Col(Name) + ','''')))>0';
+    end;
+    Where := Where + ' AND (CAST(:q AS VARCHAR(200))='''' OR ' + Search + ')';
+  end;
   for I := 0 to High(AQuery.Filters) do
   begin
     if (ARule.FieldIndex(AQuery.Filters[I].Name) < 0) or

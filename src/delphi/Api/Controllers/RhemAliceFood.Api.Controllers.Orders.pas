@@ -12,10 +12,13 @@
 //                                                               discount_reason?, customer_document?}
 //   POST .../orders/{id}/reopen        (If-Match)
 //   POST .../orders/{id}/payments                              {payment_method_id, amount_cents,
-//                                                               reference?, note?, idempotency_key}
+//                                                               reference?, note?, customer_id?,
+//                                                               idempotency_key}
 //   POST .../orders/{id}/cancel        (If-Match)              {reason}
 // O pagamento exige o caixa aberto do operador (409 cash_not_open) e entra nesse caixa. A forma
-// vem do cadastro payment-methods da empresa (ativa); fiado ainda responde 422 customer_required.
+// vem do cadastro payment-methods da empresa (ativa). Fiado (on_account) exige customer_id, lança
+// o débito na conta-corrente do cliente dentro do limite (422 credit_limit_exceeded) e não entra no
+// caixa.
 // Quando o pagamento quita a comanda, a NFC-e é emitida em seguida (fora da transação) se a
 // filial tiver a NFC-e ativada; falha fiscal não desfaz o pagamento.
 
@@ -175,6 +178,7 @@ begin
     Line.AddPair('reference', Nullable(Payment.Reference));
     Line.AddPair('note', Nullable(Payment.Note));
     Line.AddPair('cash_session_id', Nullable(Payment.CashSessionId));
+    Line.AddPair('customer_id', Nullable(Payment.CustomerId));
     Line.AddPair('status', Payment.Status);
     Line.AddPair('created_at', Payment.CreatedAt);
     Payments.AddElement(Line);
@@ -368,11 +372,13 @@ begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['payment_method_id', 'amount_cents', 'reference', 'note', 'idempotency_key']);
+    RequireOnlyFields(Body, ['payment_method_id', 'amount_cents', 'reference', 'note', 'customer_id',
+      'idempotency_key']);
     Request.PaymentMethodId := TextField(Body, 'payment_method_id');
     Request.AmountCents := OptionalInt(Body, 'amount_cents', 0);
     Request.Reference := OptionalText(Body, 'reference');
     Request.Note := OptionalText(Body, 'note');
+    Request.CustomerId := OptionalText(Body, 'customer_id');
     Request.IdempotencyKey := TextField(Body, 'idempotency_key');
     Establishment := Req.Params['establishment_id'];
     Order := Service(Req).Pay(BearerToken(Req), Establishment, Req.Params['order_id'], Request,

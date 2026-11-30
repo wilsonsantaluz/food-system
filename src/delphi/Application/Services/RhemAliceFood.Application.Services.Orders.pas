@@ -11,7 +11,7 @@ interface
 uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Rules.Orders;
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
 
 type
   TOrderItem = record
@@ -24,6 +24,8 @@ type
 
   TOrderPayment = record
     Id, Reference, Note, IdempotencyKey, CreatedBy, CreatedAt, Status, CashSessionId: string;
+    // Cliente do fiado (Fase 3): só nos pagamentos em forma on_account.
+    CustomerId: string;
     // Forma cadastrada (Fase 2); FiscalCode é o tPag gravado no momento do pagamento.
     PaymentMethodId, MethodCode, MethodDescription, FiscalCode: string;
     AmountCents, ChangeCents: Int64;
@@ -63,6 +65,7 @@ type
     PaymentMethodId: string;
     AmountCents: Int64;
     Reference, Note, IdempotencyKey: string;
+    CustomerId: string;   // obrigatório no fiado; proibido nas outras formas
   end;
 
   // Conflitos de estado da comanda (mesa ocupada, comanda fechada...): 409.
@@ -91,7 +94,11 @@ type
     function CashMethodId(const ACompanyId: string): string;
     // Grava o pagamento e os movimentos do caixa: recebimento na forma do pagamento e, se houver,
     // troco saindo da gaveta (AChangeMethodId).
+    // Fiado não gera movimento de caixa (não entra dinheiro): só o pagamento com o cliente.
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
+    // Fase 3: cliente da empresa com o saldo atual, linha travada até o fim da transação.
+    function LockCustomer(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    procedure InsertLedgerEntry(const AEntry: TLedgerEntry);
   end;
 
   TOrderService = class
@@ -590,6 +597,8 @@ var
   Existing: TOrderPayment;
   Method: TPaymentMethodInfo;
   ChangeMethod: string;
+  Customer: TCustomerAccountInfo;
+  Entry: TLedgerEntry;
 begin
   Context := Start(AToken, AEstablishmentId, 'payments.write', ARequestId, AOrigin);
   try
@@ -623,10 +632,21 @@ begin
       raise EDomainValidation.Create('payment_method_inactive');
     if Method.RequiresReference and (Trim(ARequest.Reference) = '') then
       raise EDomainValidation.Create('required_field:reference');
-    // Fiado lança na conta-corrente do cliente (limite e bloqueio): depende do cadastro de
-    // clientes (Fase 3). Até lá a forma existe, mas não recebe.
+    // Fase 3: fiado exige cliente ativo da empresa e lança o débito na conta-corrente,
+    // respeitando o limite (o cliente fica travado até o commit). Outras formas não têm cliente.
+    Customer := Default(TCustomerAccountInfo);
     if Method.OnAccount then
-      raise EDomainValidation.Create('customer_required');
+    begin
+      if ARequest.CustomerId = '' then
+        raise EDomainValidation.Create('customer_required');
+      if not IsCanonicalId(LowerCase(ARequest.CustomerId)) or
+        not FRepository.LockCustomer(Order.CompanyId, LowerCase(ARequest.CustomerId), Customer) then
+        raise EDomainValidation.Create('invalid_reference:customer_id');
+      if not Customer.Active then
+        raise EDomainValidation.Create('customer_inactive');
+    end
+    else if ARequest.CustomerId <> '' then
+      raise EDomainValidation.Create('invalid_field:customer_id');
     Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
     Payment.PaymentMethodId := Method.Id;
     Payment.MethodCode := Method.Code;
@@ -643,6 +663,7 @@ begin
     Payment.Note := Trim(ARequest.Note);
     Payment.IdempotencyKey := ARequest.IdempotencyKey;
     Payment.CreatedBy := Context.Identity.UserId;
+    Payment.CustomerId := Customer.Id;
     ChangeMethod := '';
     if Payment.ChangeCents > 0 then
     begin
@@ -650,7 +671,33 @@ begin
       if ChangeMethod = '' then
         raise EOrderConflict.Create('cash_method_missing');
     end;
+    if Method.OnAccount then
+    begin
+      Entry := Default(TLedgerEntry);
+      try
+        Entry.BalanceCents := TCustomerRules.Debit(Customer.BalanceCents, Customer.CreditLimitCents,
+          Payment.AmountCents);
+      except
+        on E: ECustomerRule do
+          raise EDomainValidation.Create(E.Message);
+      end;
+    end;
     FRepository.InsertPayment(Order.Id, Payment, ChangeMethod);
+    if Method.OnAccount then
+    begin
+      Entry.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+      Entry.CompanyId := Order.CompanyId;
+      Entry.CustomerId := Customer.Id;
+      Entry.EstablishmentId := Order.EstablishmentId;
+      Entry.Kind := lkDebit;
+      Entry.AmountCents := Payment.AmountCents;
+      Entry.OrderId := Order.Id;
+      Entry.PaymentId := Payment.Id;
+      Entry.CashSessionId := Payment.CashSessionId;
+      Entry.Note := Payment.Note;
+      Entry.CreatedBy := Payment.CreatedBy;
+      FRepository.InsertLedgerEntry(Entry);
+    end;
     Order.PaidCents := Order.PaidCents + Payment.AmountCents;
     Order.ChangeCents := Order.ChangeCents + Payment.ChangeCents;
     if Order.BalanceCents <= 0 then

@@ -17,6 +17,7 @@ uses
 type
   TCashMovement = record
     Id, Kind, Method, MethodCode, MethodDescription, Reason, OrderId, PaymentId, CreatedBy, CreatedAt: string;
+    CustomerId: string;   // recebimento de fiado (Fase 3): "payment" sem comanda, com o cliente
     AmountCents: Int64;
   end;
 

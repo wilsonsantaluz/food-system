@@ -121,6 +121,7 @@ begin
       Line.AddPair('reason', Nullable(Movement.Reason));
       Line.AddPair('order_id', Nullable(Movement.OrderId));
       Line.AddPair('payment_id', Nullable(Movement.PaymentId));
+      Line.AddPair('customer_id', Nullable(Movement.CustomerId));
       Line.AddPair('created_by', Movement.CreatedBy);
       Line.AddPair('created_at', Movement.CreatedAt);
       Movements.AddElement(Line);
