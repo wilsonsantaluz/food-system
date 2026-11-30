@@ -295,8 +295,8 @@ Próxima ação exata:
 1. (feito) Suítes Python com `RHEMALICE_FOOD_BUILD_DIR` (contracts, security, organization,
    catalog, sample-data, server-infra, fiscal) e corrigir o que falhar.
 2. Fechar o Desktop, rodar `scripts\test-delphi.cmd` (build oficial em `build\delphi`).
-3. No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`
+3. (feito 2026-11-30, backup `rhemalice-food.pre-consumer.fdb.bak`) No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`
    (confirmação `IMPORTAR CONSUMER`). O servidor antigo não abre o banco depois da migração 007:
    usar o build novo.
-4. Registrar C1–C5 e meio a meio = média na proposta de comandas; Desktop/React para os
+4. (C1–C5 registrados na proposta.) Próximo: Desktop/React para os
    parâmetros fiscais; depois ACBr (etapa 1 do plano fiscal) e emissão NFC-e em homologação.
