@@ -425,6 +425,22 @@ begin
       'CURRENT_TIMESTAMP AT TIME ZONE ''UTC'' AS VARCHAR(50)) FROM 1 FOR 23), '' '', ''T'') || ''Z''; END'];
 end;
 
+function Migration016: TArray<string>;
+begin
+  Result := [
+    // Fase 7: senha do pedido (chamada no balcão e na retirada), sequência diária por filial no
+    // mesmo contador do número do pedido; o atendente pode trocar por outra (ex.: número do pager).
+    'ALTER TABLE order_counters ADD last_call INTEGER DEFAULT 0 NOT NULL',
+    'ALTER TABLE orders ADD call_number VARCHAR(10)',
+    // "Conferir e rachar": itens quitados por cada pagamento (quantidade e parte do valor).
+    'CREATE TABLE payment_items (' + IdColumn + ', payment_id VARCHAR(36) NOT NULL REFERENCES order_payments(id), ' +
+      'order_item_id VARCHAR(36) NOT NULL REFERENCES order_items(id), ' +
+      'quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 9999), ' +
+      'amount_cents BIGINT NOT NULL CHECK (amount_cents >= 0))',
+    'CREATE INDEX ix_payment_items_item ON payment_items (order_item_id)',
+    'CREATE INDEX ix_payment_items_payment ON payment_items (payment_id)'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -795,7 +811,8 @@ begin
     TMigration.New(12, '012_delivery_and_pickup', Migration012),
     TMigration.New(13, '013_order_options', Migration013),
     TMigration.New(14, '014_printing', Migration014),
-    TMigration.New(15, '015_utc_now_fix', Migration015)];
+    TMigration.New(15, '015_utc_now_fix', Migration015),
+    TMigration.New(16, '016_split_and_call_number', Migration016)];
 end;
 
 end.

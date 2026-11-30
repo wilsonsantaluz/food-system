@@ -18,13 +18,23 @@ type
     Id, ProductId, Code, Description, UnitCode, Note, CreatedBy, SentAt, CancelledAt, CancelReason, CreatedAt: string;
     ParentItemId, Kind, OptionId: string;
     LineNumber, Quantity: Integer;
+    // Fase 7: quantidade já quitada por pagamentos por item ("conferir e rachar").
+    PaidQuantity: Integer;
     UnitPriceCents, TotalCents: Int64;
     Status: TItemStatus;
     ServiceFeeExempt: Boolean;
   end;
 
+  // Fase 7: item quitado por um pagamento (quantidade do item principal e parte do valor).
+  TPaymentItem = record
+    ItemId: string;
+    Quantity: Integer;
+    AmountCents: Int64;
+  end;
+
   TOrderPayment = record
     Id, Reference, Note, IdempotencyKey, CreatedBy, CreatedAt, Status, CashSessionId: string;
+    Items: TArray<TPaymentItem>;
     // Cliente do fiado (Fase 3): só nos pagamentos em forma on_account.
     CustomerId: string;
     // Forma cadastrada (Fase 2); FiscalCode é o tPag gravado no momento do pagamento.
@@ -68,6 +78,8 @@ type
     EstimatedMinutes: Integer;
     ScheduledFor, CourierId, AttendantId, Note, Stage: string;
     FinishOnPayment: Boolean;
+    // Fase 7: senha do pedido (chamada no balcão e na retirada).
+    CallNumber: string;
     Items: TArray<TOrderItem>;
     Payments: TArray<TOrderPayment>;
     Stages: TArray<TOrderStageEntry>;
@@ -78,7 +90,7 @@ type
   // Dados do pedido que o atendente informa na abertura ou altera depois (Fase 4). Given lista os
   // campos presentes no pedido HTTP: ausente mantém o valor atual; vazio limpa.
   TOrderDetails = record
-    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note: string;
+    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note, CallNumber: string;
     FinishOnPayment: Boolean;
     Given: TArray<string>;
     function Has(const AName: string): Boolean;
@@ -107,6 +119,16 @@ type
     AmountCents: Int64;
     Reference, Note, IdempotencyKey: string;
     CustomerId: string;   // obrigatório no fiado; proibido nas outras formas
+    // Fase 7: itens principais que este pagamento quita (opcional); Quantity por item.
+    Items: TArray<TPaymentItem>;
+  end;
+
+  // Fase 7: divisão da conta. Parts* em N partes iguais (FC-05); Items* para os itens escolhidos.
+  TSplitResult = record
+    Parts: Integer;
+    TotalCents, BalanceCents, ItemsCents, SuggestedCents: Int64;
+    TotalParts, BalanceParts: TArray<Int64>;
+    Items: TArray<TPaymentItem>;
   end;
 
   // Conflitos de estado da comanda (mesa ocupada, comanda fechada...): 409.
@@ -115,6 +137,8 @@ type
   IOrderRepository = interface
     ['{8C3A1F52-6B0E-4D27-9A41-2E7D5C9B0F13}']
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
+    // Fase 7: próxima senha do dia (o contador do dia já existe: NextNumber vem antes).
+    function NextCallNumber(const AEstablishmentId, ABusinessDate: string): Integer;
     function TableIsUsable(const AEstablishmentId, ATableId: string): Boolean;
     function ServiceFeeBps(const AEstablishmentId: string): Integer;
     function ServiceFeeExempt(const ACompanyId, AProductId: string): Boolean;
@@ -177,6 +201,9 @@ type
     function UserReference(const AId, AField: string): string;
     procedure ApplyDetails(var AOrder: TOrder; const ADetails: TOrderDetails);
     procedure AddStage(var AOrder: TOrder; const AStage: TOrderStage; const AUserId: string);
+    // Confere os itens de um pagamento por item e calcula a parte de cada um (Fase 7).
+    function PriceItems(const AOrder: TOrder; const AItems: TArray<TPaymentItem>;
+      out AItemsCents: Int64): TArray<TPaymentItem>;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
@@ -206,6 +233,10 @@ type
       const ARequestId, AOrigin: string): TOrder;
     function Pay(const AToken, AEstablishmentId, AId: string; const ARequest: TPaymentRequest;
       const ARequestId, AOrigin: string): TOrder;
+    // Fase 7: divisão em N partes (AParts 0 = não divide) e/ou valor dos itens escolhidos. Só
+    // consulta, nada é gravado.
+    function Split(const AToken, AEstablishmentId, AId: string; const AParts: Integer;
+      const AItems: TArray<TPaymentItem>; const ARequestId, AOrigin: string): TSplitResult;
     function Cancel(const AToken, AEstablishmentId, AId, AReason: string; const AExpectedVersion: Integer;
       const ARequestId, AOrigin: string): TOrder;
   end;
@@ -461,6 +492,12 @@ begin
       raise EDomainValidation.Create('invalid_field:note');
     AOrder.Note := Trim(ADetails.Note);
   end;
+  if ADetails.Has('call_number') then
+  begin
+    if Length(Trim(ADetails.CallNumber)) > 10 then
+      raise EDomainValidation.Create('invalid_field:call_number');
+    AOrder.CallNumber := Trim(ADetails.CallNumber);
+  end;
   if ADetails.Has('finish_on_payment') then
   begin
     if ADetails.FinishOnPayment and not Staged then
@@ -540,6 +577,9 @@ begin
       Order.Stage := TDeliveryRules.StageText(stStarted);
     Order.BusinessDate := LocalBusinessDate;
     Order.Number := FRepository.NextNumber(Order.EstablishmentId, Order.BusinessDate);
+    // Fase 7: balcão e retirada ganham a senha do dia, se o atendente não informou outra.
+    if ((Order.Channel = 'counter') or (Order.Channel = 'pickup')) and not ADetails.Has('call_number') then
+      Order.CallNumber := IntToStr(FRepository.NextCallNumber(Order.EstablishmentId, Order.BusinessDate));
     Order.OpenedBy := Context.Identity.UserId;
     Order.OpenedAt := UtcNowText;
     Order.Version := 1;
@@ -966,6 +1006,7 @@ var
   ChangeMethod: string;
   Customer: TCustomerAccountInfo;
   Entry: TLedgerEntry;
+  ItemsCents: Int64;
 begin
   Context := Start(AToken, AEstablishmentId, 'payments.write', ARequestId, AOrigin);
   try
@@ -1015,6 +1056,10 @@ begin
     else if ARequest.CustomerId <> '' then
       raise EDomainValidation.Create('invalid_field:customer_id');
     Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    // Fase 7: pagamento por item. O valor continua sendo o informado (pode ter gorjeta ou ser parcial);
+    // os itens ficam registrados e não podem ser quitados duas vezes.
+    if Length(ARequest.Items) > 0 then
+      Payment.Items := PriceItems(Order, ARequest.Items, ItemsCents);
     Payment.PaymentMethodId := Method.Id;
     Payment.MethodCode := Method.Code;
     Payment.MethodDescription := Method.Description;
@@ -1077,6 +1122,91 @@ begin
         AddStage(Order, TDeliveryRules.FinalStage(Order.Channel), Context.Identity.UserId);
     end;
     Result := Finish(Context, Order, 'payments.register');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.PriceItems(const AOrder: TOrder; const AItems: TArray<TPaymentItem>;
+  out AItemsCents: Int64): TArray<TPaymentItem>;
+var
+  Wanted: TPaymentItem;
+  Item, Child: TOrderItem;
+  Found: Boolean;
+  I, J: Integer;
+  LineCents: Int64;
+begin
+  if Length(AItems) > 200 then
+    raise EDomainValidation.Create('invalid_field:items');
+  AItemsCents := 0;
+  SetLength(Result, Length(AItems));
+  for I := 0 to High(AItems) do
+  begin
+    Wanted := AItems[I];
+    Wanted.ItemId := LowerCase(Wanted.ItemId);
+    for J := 0 to I - 1 do
+      if Result[J].ItemId = Wanted.ItemId then
+        raise EDomainValidation.Create('invalid_field:items');
+    Found := False;
+    for Item in AOrder.Items do
+      if Item.Id = Wanted.ItemId then
+      begin
+        Found := True;
+        // Só o item principal é escolhido; adicionais e inclusos vão junto, na mesma proporção.
+        if (Item.Kind <> 'product') or (Item.Status = isCancelled) then
+          raise EDomainValidation.Create('invalid_field:items');
+        if (Wanted.Quantity < 1) or (Wanted.Quantity > Item.Quantity) then
+          raise EDomainValidation.Create('invalid_field:items');
+        if Wanted.Quantity > Item.Quantity - Item.PaidQuantity then
+          raise EOrderConflict.Create('item_already_paid');
+        LineCents := Item.TotalCents;
+        for Child in AOrder.Items do
+          if (Child.ParentItemId = Item.Id) and (Child.Status <> isCancelled) then
+            Inc(LineCents, Child.TotalCents);
+        Wanted.AmountCents := TOrderRules.ItemsShare(LineCents * Wanted.Quantity div Item.Quantity,
+          AOrder.SubtotalCents, AOrder.TotalCents, High(Int64));
+        Inc(AItemsCents, LineCents * Wanted.Quantity div Item.Quantity);
+      end;
+    if not Found then
+      raise EDomainValidation.Create('invalid_reference:items');
+    Result[I] := Wanted;
+  end;
+end;
+
+function TOrderService.Split(const AToken, AEstablishmentId, AId: string; const AParts: Integer;
+  const AItems: TArray<TPaymentItem>; const ARequestId, AOrigin: string): TSplitResult;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  try
+    Order := Load(Context, AId);
+    if Order.Status = osCancelled then
+      raise EOrderConflict.Create('order_cancelled');
+    Result := Default(TSplitResult);
+    Result.Parts := AParts;
+    Result.TotalCents := Order.TotalCents;
+    Result.BalanceCents := Order.BalanceCents;
+    if AParts <> 0 then
+      try
+        Result.TotalParts := TOrderRules.Split(Order.TotalCents, AParts);
+        Result.BalanceParts := TOrderRules.Split(Order.BalanceCents, AParts);
+      except
+        on E: EOrderRule do
+          raise EDomainValidation.Create(E.Message);
+      end;
+    if Length(AItems) > 0 then
+    begin
+      Result.Items := PriceItems(Order, AItems, Result.ItemsCents);
+      Result.SuggestedCents := TOrderRules.ItemsShare(Result.ItemsCents, Order.SubtotalCents, Order.TotalCents,
+        Order.BalanceCents);
+    end;
+    FWork.Commit;
   except
     on E: Exception do
     begin

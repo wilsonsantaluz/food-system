@@ -60,6 +60,15 @@ type
     EditPayAmount: TEdit;
     ButtonPay: TRhemButton;
     ButtonCancelOrder: TRhemButton;
+    SplitRow: TRhemCard;
+    FieldParts: TRhemFormField;
+    EditParts: TEdit;
+    ButtonSplit: TRhemButton;
+    ButtonItemsValue: TRhemButton;
+    LabelSplit: TLabel;
+    PrintRow: TRhemCard;
+    ButtonPrintBill: TRhemButton;
+    ButtonPrintReceipt: TRhemButton;
     MainCard: TRhemCard;
     InfoCard: TRhemCard;
     ItemsRow: TRhemCard;
@@ -79,6 +88,10 @@ type
     FooterBar: TRhemCard;
     LabelMessage: TLabel;
     procedure ComboProductChange(Sender: TObject);
+    procedure ButtonSplitClick(Sender: TObject);
+    procedure ButtonItemsValueClick(Sender: TObject);
+    procedure ButtonPrintBillClick(Sender: TObject);
+    procedure ButtonPrintReceiptClick(Sender: TObject);
     procedure ButtonOptionMoreClick(Sender: TObject);
     procedure ButtonOptionLessClick(Sender: TObject);
     procedure GridOptionsRowActivate(Sender: TObject; ARow: TJSONObject);
@@ -107,6 +120,9 @@ type
     FOptionProduct: string;
     FOptionsGeneration: Integer;
     FOptionsRunner: TApiRunner;
+    // Fase 7: cálculo da divisão e impressão; itens que o próximo pagamento quita.
+    FSplitRunner: TApiRunner;
+    FPayItems: TJSONArray;
     FOnAccount: TStringList; // ids das formas de fiado
     FOrder: TJSONObject;
     FSelectId: string;
@@ -115,6 +131,8 @@ type
     procedure ShowStatus(const AText: string);
     procedure ChangeOptionQuantity(const ARow: TJSONObject; const ADelta: Integer);
     procedure ResetOptionQuantities;
+    procedure RequestSplit(const ABody: string; const AUseItems: Boolean);
+    procedure RequestPrint(const AKind, ADone: string);
     procedure FillCombo(const ACombo: TComboBox; const AList: TStringList; const AEmpty: string = '');
     function SelectedId(const ACombo: TComboBox; const AList: TStringList): string;
     procedure LoadLookups;
@@ -180,6 +198,7 @@ var
 begin
   inherited;
   FOptionsRunner := TApiRunner.Create(Self);
+  FSplitRunner := TApiRunner.Create(Self);
   FRunner := TApiRunner.Create(Self);
   FListRunner := TApiRunner.Create(Self);
   FLookupRunner := TApiRunner.Create(Self);
@@ -206,6 +225,7 @@ end;
 
 destructor TOrdersFrame.Destroy;
 begin
+  FPayItems.Free;
   FOrder.Free;
   FTabIds.Free; FTables.Free; FZones.Free; FMethods.Free; FCustomers.Free; FAddresses.Free;
   FSalonMenu.Free; FDeliveryMenu.Free; FProducts.Free; FStages.Free; FOnAccount.Free;
@@ -496,6 +516,8 @@ begin
   Info := '';
   if JsonText(FOrder, 'table_identification') <> '' then
     Info := 'Mesa ' + JsonText(FOrder, 'table_identification') + '   ';
+  if JsonText(FOrder, 'call_number') <> '' then
+    Info := Info + 'Senha ' + JsonText(FOrder, 'call_number') + '   ';
   if JsonText(FOrder, 'customer_name') <> '' then
     Info := Info + 'Cliente: ' + JsonText(FOrder, 'customer_name') + ' ' + JsonText(FOrder, 'customer_phone') + '   ';
   if FOrder.GetValue('delivery_address') is TJSONObject then
@@ -556,6 +578,130 @@ begin
     EditPayAmount.Text := FormatCents(JsonInt(FOrder, 'balance_cents'))
   else
     EditPayAmount.Clear;
+  // Fase 7: divisão, pagamento por item e impressão.
+  FreeAndNil(FPayItems);
+  LabelSplit.Caption := '';
+  ButtonSplit.Enabled := Open or (Status = 'closing');
+  ButtonItemsValue.Enabled := Status = 'closing';
+  ButtonPrintBill.Enabled := Status <> 'cancelled';
+  ButtonPrintReceipt.Enabled := (FOrder.GetValue('payments') is TJSONArray) and
+    (TJSONArray(FOrder.GetValue('payments')).Count > 0);
+end;
+
+procedure TOrdersFrame.RequestSplit(const ABody: string; const AUseItems: Boolean);
+var
+  Token, Path: string;
+  Client: TApiClient;
+begin
+  if (FOrder = nil) or FSplitRunner.Busy then Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  Path := OrderPath('/split');
+  FSplitRunner.Run(
+    function: TJSONValue begin Result := Client.PostAction(Token, Path, ABody, 0); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var
+      Data: TJSONObject;
+      Value: TJSONValue;
+      Text: string;
+    begin
+      if AError <> '' then begin ShowStatus(AError); Exit; end;
+      Data := AResult as TJSONObject;
+      if AUseItems then
+      begin
+        FreeAndNil(FPayItems);
+        FPayItems := TJSONArray.Create;
+        for Value in Data.GetValue('items') as TJSONArray do
+          FPayItems.AddElement(TJSONObject.Create
+            .AddPair('item_id', JsonText(Value as TJSONObject, 'item_id'))
+            .AddPair('quantity', TJSONNumber.Create(JsonInt(Value as TJSONObject, 'quantity'))));
+        EditPayAmount.Text := FormatCents(JsonInt(Data, 'suggested_cents'));
+        LabelSplit.Caption := Format('Itens marcados: %s (com taxas e desconto proporcionais). ' +
+          'O próximo pagamento quita esses itens.', [FormatCents(JsonInt(Data, 'suggested_cents'))]);
+      end
+      else
+      begin
+        Text := '';
+        for Value in Data.GetValue('balance_parts') as TJSONArray do
+        begin
+          if Text <> '' then Text := Text + ' + ';
+          Text := Text + FormatCents((Value as TJSONNumber).AsInt64);
+        end;
+        LabelSplit.Caption := 'Falta pagar em partes: ' + Text;
+        if (Data.GetValue('balance_parts') as TJSONArray).Count > 0 then
+          EditPayAmount.Text := FormatCents(((Data.GetValue('balance_parts') as TJSONArray).Items[0] as TJSONNumber).AsInt64);
+      end;
+    end);
+end;
+
+procedure TOrdersFrame.ButtonSplitClick(Sender: TObject);
+var Parts: Integer;
+begin
+  if not TryStrToInt(Trim(EditParts.Text), Parts) or (Parts < 1) or (Parts > 99) then
+  begin
+    FieldParts.ErrorText := 'De 1 a 99.';
+    Exit;
+  end;
+  FieldParts.ErrorText := '';
+  RequestSplit(Format('{"parts":%d}', [Parts]), False);
+end;
+
+procedure TOrdersFrame.ButtonItemsValueClick(Sender: TObject);
+var
+  Row: TJSONObject;
+  Items: TJSONArray;
+  Body: TJSONObject;
+  Remaining: Integer;
+begin
+  Body := TJSONObject.Create;
+  try
+    Items := TJSONArray.Create;
+    Body.AddPair('items', Items);
+    // Itens principais marcados, na quantidade que ainda falta quitar.
+    for Row in GridItems.SelectedRows do
+    begin
+      Remaining := JsonInt(Row, 'quantity') - JsonInt(Row, 'paid_quantity');
+      if (JsonText(Row, 'kind') = 'product') and (JsonText(Row, 'status') <> 'cancelled') and (Remaining > 0) then
+        Items.AddElement(TJSONObject.Create.AddPair('item_id', JsonText(Row, 'id'))
+          .AddPair('quantity', TJSONNumber.Create(Remaining)));
+    end;
+    if Items.Count = 0 then
+    begin
+      ShowStatus('Marque na lista os itens (ainda não pagos) que este pagamento quita.');
+      Exit;
+    end;
+    RequestSplit(Body.ToJSON, True);
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TOrdersFrame.RequestPrint(const AKind, ADone: string);
+var
+  Token, Path, Body: string;
+  Client: TApiClient;
+begin
+  if (FOrder = nil) or FSplitRunner.Busy then Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  Path := OrderPath('/print');
+  Body := Format('{"kind":"%s"}', [AKind]);
+  FSplitRunner.Run(
+    function: TJSONValue begin Result := Client.Post(Token, Path, Body); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowStatus(AError) else ShowStatus(ADone);
+    end);
+end;
+
+procedure TOrdersFrame.ButtonPrintBillClick(Sender: TObject);
+begin
+  RequestPrint('bill', 'Pré-conta na fila de impressão (tela Impressão).');
+end;
+
+procedure TOrdersFrame.ButtonPrintReceiptClick(Sender: TObject);
+begin
+  RequestPrint('receipt', 'Comprovante na fila de impressão (tela Impressão).');
 end;
 
 procedure TOrdersFrame.TabsOrdersChange(Sender: TObject);
@@ -1018,6 +1164,9 @@ begin
     // Fiado vai para a conta do cliente do pedido.
     if (FOnAccount.IndexOf(Method) >= 0) and (JsonText(FOrder, 'customer_id') <> '') then
       Body.AddPair('customer_id', JsonText(FOrder, 'customer_id'));
+    // Fase 7: quita os itens marcados em "Valor dos itens marcados".
+    if FPayItems <> nil then
+      Body.AddPair('items', FPayItems.Clone as TJSONArray);
     Body.AddPair('idempotency_key', LowerCase(TGUID.NewGuid.ToString.Substring(1, 36)));
     Act('POST', OrderPath('/payments'), Body.ToJSON, 0, 'Pagamento registrado.');
   finally

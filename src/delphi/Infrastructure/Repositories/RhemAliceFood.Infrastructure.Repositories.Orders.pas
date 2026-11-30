@@ -20,6 +20,7 @@ type
   public
     constructor Create(const AConnection: TFDConnection);
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
+    function NextCallNumber(const AEstablishmentId, ABusinessDate: string): Integer;
     function TableIsUsable(const AEstablishmentId, ATableId: string): Boolean;
     function ServiceFeeBps(const AEstablishmentId: string): Integer;
     function ServiceFeeExempt(const ACompanyId, AProductId: string): Boolean;
@@ -63,15 +64,15 @@ const
     'o.delivery_zip_code, o.delivery_street, o.delivery_number, o.delivery_complement, o.delivery_district, ' +
     'o.delivery_city, o.delivery_state, o.delivery_reference, o.delivery_zone_id, ' +
     'z.description AS delivery_zone_description, o.delivery_fee_cents, o.estimated_minutes, o.scheduled_for, ' +
-    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment';
+    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number';
   OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id ' +
     'LEFT JOIN delivery_zones z ON z.id = o.delivery_zone_id';
   // Colunas de retirada e entrega (Fase 4), gravadas na abertura e em toda alteração.
-  DetailColumns: array[0..21] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
+  DetailColumns: array[0..22] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
     'delivery_zip_code', 'delivery_street', 'delivery_number', 'delivery_complement', 'delivery_district',
     'delivery_city', 'delivery_state', 'delivery_reference', 'delivery_zone_id', 'delivery_fee_cents',
     'estimated_minutes', 'scheduled_for', 'courier_id', 'attendant_id', 'note', 'stage', 'finish_on_payment',
-    'total_cents');
+    'total_cents', 'call_number');
 
 function DetailList(const APrefix, ASeparator: string): string;
 var
@@ -142,6 +143,17 @@ begin
     end;
   end;
   raise EOrderConflict.Create('order_number_busy');
+end;
+
+function TOrderRepository.NextCallNumber(const AEstablishmentId, ABusinessDate: string): Integer;
+var
+  Value: Variant;
+begin
+  Value := FConnection.ExecSQLScalar('UPDATE order_counters SET last_call = last_call + 1 ' +
+    'WHERE establishment_id = :e AND business_date = :d RETURNING last_call', [AEstablishmentId, ABusinessDate]);
+  if VarIsNull(Value) or VarIsEmpty(Value) then
+    raise EOrderConflict.Create('order_number_busy');
+  Result := Value;
 end;
 
 function TOrderRepository.TableIsUsable(const AEstablishmentId, ATableId: string): Boolean;
@@ -271,6 +283,7 @@ begin
   AOrder.Note := AQuery.FieldByName('note').AsString;
   AOrder.Stage := AQuery.FieldByName('stage').AsString;
   AOrder.FinishOnPayment := AQuery.FieldByName('finish_on_payment').AsInteger = 1;
+  AOrder.CallNumber := AQuery.FieldByName('call_number').AsString;
 end;
 
 procedure TOrderRepository.SetDetailParams(const AQuery: TFDQuery; const AOrder: TOrder);
@@ -300,6 +313,7 @@ begin
   AQuery.ParamByName('stage').Value := Nullable(AOrder.Stage);
   AQuery.ParamByName('finish_on_payment').Value := Ord(AOrder.FinishOnPayment);
   AQuery.ParamByName('total_cents').AsLargeInt := AOrder.TotalCents;
+  AQuery.ParamByName('call_number').Value := Nullable(AOrder.CallNumber);
 end;
 
 procedure TOrderRepository.LoadDetails(var AOrder: TOrder);
@@ -308,11 +322,15 @@ var
   Item: TOrderItem;
   Payment: TOrderPayment;
   Stage: TOrderStageEntry;
+  PaidItem: TPaymentItem;
+  I: Integer;
 begin
   AOrder.Items := nil;
   AOrder.Payments := nil;
   Q := NewQuery('SELECT id, parent_item_id, kind, option_id, line_number, product_id, code, description, unit_code, quantity, unit_price_cents, ' +
-    'total_cents, note, status, service_fee_exempt, created_by, sent_at, cancelled_at, cancel_reason, created_at ' +
+    'total_cents, note, status, service_fee_exempt, created_by, sent_at, cancelled_at, cancel_reason, created_at, ' +
+    '(SELECT COALESCE(SUM(pi.quantity), 0) FROM payment_items pi JOIN order_payments p ON p.id = pi.payment_id ' +
+    'WHERE pi.order_item_id = order_items.id AND p.status = ''confirmed'') AS paid_quantity ' +
     'FROM order_items WHERE order_id = :id ORDER BY line_number');
   try
     Q.ParamByName('id').AsString := AOrder.Id;
@@ -340,6 +358,7 @@ begin
       Item.CancelledAt := Q.FieldByName('cancelled_at').AsString;
       Item.CancelReason := Q.FieldByName('cancel_reason').AsString;
       Item.CreatedAt := Q.FieldByName('created_at').AsString;
+      Item.PaidQuantity := Q.FieldByName('paid_quantity').AsInteger;
       AOrder.Items := AOrder.Items + [Item];
       Q.Next;
     end;
@@ -369,6 +388,24 @@ begin
       Payment.CashSessionId := Q.FieldByName('cash_session_id').AsString;
       Payment.CustomerId := Q.FieldByName('customer_id').AsString;
       AOrder.Payments := AOrder.Payments + [Payment];
+      Q.Next;
+    end;
+    Q.Close;
+    // Fase 7: itens quitados por cada pagamento.
+    Q.SQL.Text := 'SELECT pi.payment_id, pi.order_item_id, pi.quantity, pi.amount_cents FROM payment_items pi ' +
+      'JOIN order_payments p ON p.id = pi.payment_id WHERE p.order_id = :id ORDER BY pi.payment_id, pi.id';
+    Q.ParamByName('id').AsString := AOrder.Id;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      for I := 0 to High(AOrder.Payments) do
+        if AOrder.Payments[I].Id = Q.FieldByName('payment_id').AsString then
+        begin
+          PaidItem.ItemId := Q.FieldByName('order_item_id').AsString;
+          PaidItem.Quantity := Q.FieldByName('quantity').AsInteger;
+          PaidItem.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
+          AOrder.Payments[I].Items := AOrder.Payments[I].Items + [PaidItem];
+        end;
       Q.Next;
     end;
     Q.Close;
@@ -674,6 +711,7 @@ const
     'created_by) VALUES (:id, :session, :kind, :method, :amount, :order_id, :payment_id, :created_by)';
 var
   Q: TFDQuery;
+  Paid: TPaymentItem;
 
   procedure Movement(const AKind, AMethod: string; const AAmount: Int64);
   begin
@@ -716,6 +754,19 @@ begin
       Movement('payment', APayment.PaymentMethodId, APayment.AmountCents);
     if APayment.ChangeCents > 0 then
       Movement('change', AChangeMethodId, APayment.ChangeCents);
+    // Fase 7: itens quitados por este pagamento.
+    for Paid in APayment.Items do
+    begin
+      Q.SQL.Text := 'INSERT INTO payment_items (id, payment_id, order_item_id, quantity, amount_cents) ' +
+        'VALUES (:id, :payment_id, :item_id, :quantity, :amount)';
+      Q.Prepare;
+      Q.ParamByName('id').AsString := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+      Q.ParamByName('payment_id').AsString := APayment.Id;
+      Q.ParamByName('item_id').AsString := Paid.ItemId;
+      Q.ParamByName('quantity').AsInteger := Paid.Quantity;
+      Q.ParamByName('amount').AsLargeInt := Paid.AmountCents;
+      Q.ExecSQL;
+    end;
   finally
     Q.Free;
   end;

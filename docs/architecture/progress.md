@@ -423,5 +423,19 @@ security, organization, catalog, sample-data, server-infra, fiscal, orders, cash
 delivery, options e printing (novo, 2 testes) OK; capturas em dois temas.
 Banco real e build oficial **não** atualizados (014 e 015 pendentes; ver `phase-handoff.md`).
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 7, rachar conta e senha),
-uma sessão por fase.
+Próxima ação (cumprida abaixo): Fase 7, rachar conta e senha.
+
+## Pedidos/caixa — Fase 7: rachar conta e senha (2026-11-30)
+
+Feito: migração 016 (`payment_items`, `orders.call_number`, `order_counters.last_call`); divisão
+em N partes (FC-05) e valor proporcional dos itens em `POST .../orders/{id}/split`; pagamento por
+item (sem quitar o mesmo item duas vezes); senha automática no balcão e na retirada, editável e
+impressa. Desktop Pedidos: senha, itens marcáveis, dividir conta, valor dos itens, pré-conta e
+comprovante.
+Testes (build isolado): DUnitX núcleo 97/97 (3 novos), Desktop 39/39; Python contracts, security,
+organization, catalog, sample-data, server-infra, fiscal, orders, cash, customers, delivery,
+options, printing e split (novo, 2 testes) OK.
+Banco real e build oficial **não** atualizados (013 a 016 pendentes).
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 8, NFC-e completa), uma
+sessão por fase.

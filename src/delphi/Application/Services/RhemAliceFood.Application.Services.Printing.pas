@@ -155,6 +155,7 @@ begin
     if AOrder.CourierId <> '' then Result.Courier := ARepository.UserName(AOrder.CourierId);
   end;
   Result.Note := AOrder.Note;
+  Result.CallNumber := AOrder.CallNumber;
 end;
 
 // Linhas do pedido: cada item principal seguido dos seus adicionais e inclusos.

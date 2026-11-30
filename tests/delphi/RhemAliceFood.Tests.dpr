@@ -53,7 +53,8 @@ uses
   RhemAliceFood.Customers.Tests in 'RhemAliceFood.Customers.Tests.pas',
   RhemAliceFood.Delivery.Tests in 'RhemAliceFood.Delivery.Tests.pas',
   RhemAliceFood.Options.Tests in 'RhemAliceFood.Options.Tests.pas',
-  RhemAliceFood.Printing.Tests in 'RhemAliceFood.Printing.Tests.pas';
+  RhemAliceFood.Printing.Tests in 'RhemAliceFood.Printing.Tests.pas',
+  RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas';
 
 var
   Runner: ITestRunner;

@@ -36,6 +36,8 @@ type
     Reprint: Boolean;
     Columns: Integer;
     CompanyName, SectorName, ChannelLabel, Table, CustomerName, CustomerPhone, Address, Courier, Note: string;
+    // Fase 7: senha do pedido (vazia = sem senha).
+    CallNumber: string;
     Number: Integer;
     // Data e hora locais já formatadas (dd/mm/aaaa hh:nn).
     When: string;
@@ -187,6 +189,7 @@ begin
     else Center(KindTitles[ATicket.Kind]);
     Rule;
     Add(Columns(Format('PEDIDO %d', [ATicket.Number]), ATicket.ChannelLabel, Width));
+    if ATicket.CallNumber <> '' then Center('SENHA ' + ATicket.CallNumber);
     if ATicket.When <> '' then Add(ATicket.When);
     if ATicket.Table <> '' then AddWrapped('Mesa: ', ATicket.Table);
     if ATicket.CustomerName <> '' then AddWrapped('Cliente: ', ATicket.CustomerName);

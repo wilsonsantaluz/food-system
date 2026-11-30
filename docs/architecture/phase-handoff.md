@@ -26,8 +26,8 @@ faça commit.
 | 5 Complementos e perguntas | feito; migracao 013, API, Desktop e capturas em dois temas (ver `../phase-5-report.md`) | commit "Complementos e perguntas (Fase 5)" |
 | Fase 5, telas no padrão: aba Complementos e "Personalizar" dos Pedidos com `TRhemCard`/`TRhemDataGrid`/`TRhemButton` (sem `TStringGrid`/`TGroupBox`); ícone `minus` | feito | commit "Telas da Fase 5 no padrão" |
 | 6 Impressão por setor | feito; migrações 014 (impressão) e 015 (correção do `utc_now`), API, tela Impressão no Desktop, capturas | commit "Impressão por setor (Fase 6)" |
-| 7 Rachar conta e senha | **próxima** | |
-| 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
+| 7 Rachar conta e senha | feito; migração 016, API `split`, pagamento por item, senha, Desktop Pedidos | commit "Rachar conta e senha (Fase 7)" |
+| 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | **próxima** | |
 | Telas: React (garçom) | pendente | |
 
 ## Como compilar e testar
@@ -42,7 +42,7 @@ faça commit.
   Nos testes, `fixture()` de `test-orders-api.py` guarda as formas da empresa em `self.pm`
   (código → id) e `pay(path, "DIN", 1000)` registra um pagamento.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
-- `test-sample-data.py` confere o número da última migração (15). Atualize a cada migração nova.
+- `test-sample-data.py` confere o número da última migração (16). Atualize a cada migração nova.
 - Banco do Consumer, para consulta: copie
   `%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB` para o scratchpad e consulte com
   `scripts/fbdb.py` (usa o `RhemAliceFood.DbProbe.exe` do build). Nunca abra o original.
@@ -345,6 +345,34 @@ empresa.
 ### Fase 7 — Rachar conta e senha
 - Pagamento vinculado a itens (`payment_items`), divisão igual (FC-05), senha do pedido.
 
+**Feito (como ficou):**
+- Migração 016: `order_counters.last_call` (senha do dia, no mesmo contador do número),
+  `orders.call_number` VARCHAR(10), `payment_items` (pagamento, item principal, quantidade e parte
+  do valor).
+- Regras puras: `TOrderRules.Split` (1..99 partes, centavos que sobram na primeira) e
+  `TOrderRules.ItemsShare` (valor dos itens × total ÷ subtotal: taxa de serviço, entrega e desconto
+  rateados pelo subtotal, meio centavo para cima, limitado ao que falta pagar). Testes em
+  `tests/delphi/RhemAliceFood.Split.Tests.pas`. O rateio é pelo subtotal, então item isento da
+  taxa de serviço também carrega a parte proporcional da taxa (decisão simples; rever se o
+  responsável pedir).
+- `POST .../orders/{id}/split {parts?, items?: [{item_id, quantity?}]}` (orders.read, só calcula):
+  `total_parts`/`balance_parts` (FC-05) e, para os itens, `items` com a parte de cada um,
+  `items_cents` (soma das linhas, com adicionais) e `suggested_cents`. Pedido cancelado: 409.
+- Pagamento: `items: [{item_id, quantity?}]` opcional. Só item principal não cancelado (adicionais e
+  inclusos vão juntos); repetido, quantidade fora de 1..qtd: 422 `invalid_field:items`; item de
+  outro pedido: 422 `invalid_reference:items`; quantidade acima do que falta quitar: 409
+  `item_already_paid`. O **valor continua o informado** (pode ter gorjeta ou ser parcial); os itens
+  só ficam registrados. O item no pedido traz `paid_quantity`; o pagamento traz `items`.
+- Senha: balcão e retirada recebem a próxima senha do dia na abertura; `call_number` na abertura ou
+  em `details` (até 10 caracteres) troca por outra (ex.: número do pager) sem consumir a sequência.
+  Sai como "SENHA n" na comanda de produção e na pré-conta.
+- Desktop Pedidos: senha no cabeçalho do pedido; grade de itens com marcação; no painel lateral,
+  "Dividir em N" (mostra as partes do que falta e preenche a primeira), "Valor dos itens marcados"
+  (preenche o valor sugerido e o próximo "Receber" quita esses itens) e botões Pré-conta e
+  Comprovante (vão para a fila da tela Impressão). Captura: `python scripts/test-split-desktop.py`.
+- Fora: "taxas e descontos na tela de pagamento" já existiam no fechamento; estorno de pagamento
+  continua sem existir.
+
 ### Fase 8 — NFC-e completa
 - Estender `IFiscalProvider`: `Emit`, `BuildOffline` (contingência tpEmis 9), `Transmit`,
   `Consult`, `Cancel`, `Invalidate`. Preencher a nota seguindo `AlimentarNFCe` do exemplo
@@ -401,7 +429,7 @@ recriar o banco. Não cria usuários: o primeiro acesso pede o administrador.
   migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia, e para a 011 no mesmo
   dia (bancos ainda são beta). A 012 (Fase 4) foi aplicada no banco real em 2026-11-30, sem backup (pedido do responsável; banco beta). Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
   `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
-  **013, 014 e 015 ainda não foram aplicadas no banco real** (build oficial não refeito nesta rodada).
+  **013 a 016 ainda não foram aplicadas no banco real** (build oficial não refeito nesta rodada).
   **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
   (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
 - Taxa de serviço por filial (`establishments.service_fee_bps`) ainda sem tela ou rota de edição.

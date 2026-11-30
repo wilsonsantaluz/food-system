@@ -75,6 +75,7 @@ begin
   Ticket.Address := 'Rua das Flores, 100 - Centro - Campinas/SP';
   Ticket.Courier := 'João';
   Ticket.Note := 'Sem cebola';
+  Ticket.CallNumber := '23';
   Ticket.Lines := [Line(2, 'Parmegiana', 'product', 9180), Line(1, 'Ketchup extra', 'addon', 150),
     Line(1, 'Molho', 'included', 0)];
   Text := TPrintRules.Build(Ticket);
@@ -87,6 +88,7 @@ begin
   Assert.Contains(Text, '  = 1x Molho');
   Assert.Contains(Text, 'Entregador: João');
   Assert.Contains(Text, 'Obs.: Sem cebola');
+  Assert.Contains(Text, 'SENHA 23');
   Assert.DoesNotContain(Text, '91,80'); // a produção não mostra valores
 end;
 

@@ -30,6 +30,12 @@ type
     class function Change(const ABalance, AAmount: Int64; const AAllowsChange: Boolean): Int64; static;
     // CPF (11) ou CNPJ (14) só com dígitos e dígitos verificadores válidos; '' = consumidor final.
     class function ValidCustomerDocument(const ADocument: string): Boolean; static;
+    // FC-05 (Fase 7): divide o valor em N partes iguais (1..99); os centavos que sobram vão para a
+    // primeira parte. Valor negativo conta como zero.
+    class function Split(const AAmount: Int64; const AParts: Integer): TArray<Int64>; static;
+    // "Conferir e rachar": parte do total que cabe aos itens escolhidos, proporcional ao subtotal
+    // (taxas, entrega e desconto rateados), arredondada ao centavo e limitada ao que falta pagar.
+    class function ItemsShare(const AItemsCents, ASubtotal, ATotal, ABalance: Int64): Int64; static;
   end;
 
 implementation
@@ -130,6 +136,37 @@ begin
       CheckDigits(ADocument, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
   else
     Result := False;
+end;
+
+
+class function TOrderRules.Split(const AAmount: Int64; const AParts: Integer): TArray<Int64>;
+var
+  I: Integer;
+  Amount: Int64;
+begin
+  if (AParts < 1) or (AParts > 99) then
+    raise EOrderRule.Create('invalid_field:parts');
+  Amount := AAmount;
+  if Amount < 0 then Amount := 0;
+  SetLength(Result, AParts);
+  for I := 0 to AParts - 1 do
+    Result[I] := Amount div AParts;
+  Result[0] := Result[0] + Amount mod AParts;
+end;
+
+class function TOrderRules.ItemsShare(const AItemsCents, ASubtotal, ATotal, ABalance: Int64): Int64;
+var
+  Whole, Rest: Int64;
+begin
+  if (AItemsCents <= 0) or (ABalance <= 0) then Exit(0);
+  if ASubtotal <= 0 then Exit(0);
+  // AItemsCents * ATotal / ASubtotal sem estourar Int64: parte inteira exata e o resto em
+  // ponto flutuante estendido, meio centavo para cima (o erro fica abaixo de meio centavo nos valores do sistema).
+  Whole := ATotal div ASubtotal;
+  Rest := ATotal mod ASubtotal;
+  Result := AItemsCents * Whole + Trunc(Extended(AItemsCents) * Rest / ASubtotal + 0.5);
+  if Result > ABalance then Result := ABalance;
+  if Result < 0 then Result := 0;
 end;
 
 end.

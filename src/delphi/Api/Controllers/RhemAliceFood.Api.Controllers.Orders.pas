@@ -22,6 +22,10 @@
 //                                                               reference?, note?, customer_id?,
 //                                                               idempotency_key}
 //   POST .../orders/{id}/cancel        (If-Match)              {reason}
+//   POST .../orders/{id}/split                                 {parts?, items?: [{item_id, quantity}]}
+//                                                               só calcula (FC-05 e "conferir e rachar")
+// Fase 7: o pagamento aceita items: [{item_id, quantity}] (itens principais que ele quita) e o
+// pedido tem call_number (senha: automática no balcão e na retirada, editável nos detalhes).
 // O pagamento exige o caixa aberto do operador (409 cash_not_open) e entra nesse caixa. A forma
 // vem do cadastro payment-methods da empresa (ativa). Fiado (on_account) exige customer_id, lança
 // o débito na conta-corrente do cliente dentro do limite (422 credit_limit_exceeded) e não entra no
@@ -48,6 +52,7 @@ type
     procedure CloseOrder(Req: THorseRequest; Res: THorseResponse);
     procedure ReopenOrder(Req: THorseRequest; Res: THorseResponse);
     procedure PayOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure SplitOrder(Req: THorseRequest; Res: THorseResponse);
     procedure CancelOrder(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateDetails(Req: THorseRequest; Res: THorseResponse);
     procedure ChangeStage(Req: THorseRequest; Res: THorseResponse);
@@ -116,8 +121,8 @@ begin
 end;
 
 const
-  DetailFields: array[0..7] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
-    'courier_id', 'attendant_id', 'note', 'finish_on_payment');
+  DetailFields: array[0..8] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
+    'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number');
 
 function ReadDetails(const ABody: TJSONObject): TOrderDetails;
 var
@@ -135,6 +140,53 @@ begin
   Result.AttendantId := OptionalText(ABody, 'attendant_id');
   Result.Note := OptionalText(ABody, 'note');
   Result.FinishOnPayment := OptionalBool(ABody, 'finish_on_payment', False);
+  Result.CallNumber := OptionalText(ABody, 'call_number');
+end;
+
+// Fase 7: [{item_id, quantity?}] (quantidade padrão 1).
+function ReadPaymentItems(const ABody: TJSONObject): TArray<TPaymentItem>;
+var
+  Value: TJSONValue;
+  Line: TJSONObject;
+  Item: TPaymentItem;
+  I: Integer;
+  Quantity: Int64;
+begin
+  Result := nil;
+  Value := ABody.GetValue('items');
+  if (Value = nil) or (Value is TJSONNull) then Exit;
+  if not (Value is TJSONArray) or (TJSONArray(Value).Count > 200) then
+    raise EResourceValidation.Create('invalid_field:items');
+  for I := 0 to TJSONArray(Value).Count - 1 do
+  begin
+    if not (TJSONArray(Value).Items[I] is TJSONObject) then
+      raise EResourceValidation.Create('invalid_field:items');
+    Line := TJSONObject(TJSONArray(Value).Items[I]);
+    RequireOnlyFields(Line, ['item_id', 'quantity']);
+    Item := Default(TPaymentItem);
+    Item.ItemId := TextField(Line, 'item_id');
+    Quantity := OptionalInt(Line, 'quantity', 1);
+    if (Quantity < 1) or (Quantity > 9999) then
+      raise EResourceValidation.Create('invalid_field:items');
+    Item.Quantity := Integer(Quantity);
+    Result := Result + [Item];
+  end;
+end;
+
+function PaymentItemsJson(const AItems: TArray<TPaymentItem>): TJSONArray;
+var
+  Item: TPaymentItem;
+  Line: TJSONObject;
+begin
+  Result := TJSONArray.Create;
+  for Item in AItems do
+  begin
+    Line := TJSONObject.Create;
+    Line.AddPair('item_id', Item.ItemId);
+    Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
+    Line.AddPair('amount_cents', TJSONNumber.Create(Item.AmountCents));
+    Result.AddElement(Line);
+  end;
 end;
 
 function OrderJson(const AOrder: TOrder; const ADetails: Boolean): TJSONObject;
@@ -204,6 +256,7 @@ begin
   Result.AddPair('attendant_id', Nullable(AOrder.AttendantId));
   Result.AddPair('note', Nullable(AOrder.Note));
   Result.AddPair('stage', Nullable(AOrder.Stage));
+  Result.AddPair('call_number', Nullable(AOrder.CallNumber));
   Result.AddPair('finish_on_payment', TJSONBool.Create(AOrder.FinishOnPayment));
   if not ADetails then
     Exit;
@@ -233,6 +286,7 @@ begin
     Line.AddPair('description', Item.Description);
     Line.AddPair('unit_code', Item.UnitCode);
     Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
+    Line.AddPair('paid_quantity', TJSONNumber.Create(Item.PaidQuantity));
     Line.AddPair('unit_price_cents', TJSONNumber.Create(Item.UnitPriceCents));
     Line.AddPair('total_cents', TJSONNumber.Create(Item.TotalCents));
     Line.AddPair('note', Nullable(Item.Note));
@@ -259,6 +313,7 @@ begin
     Line.AddPair('note', Nullable(Payment.Note));
     Line.AddPair('cash_session_id', Nullable(Payment.CashSessionId));
     Line.AddPair('customer_id', Nullable(Payment.CustomerId));
+    Line.AddPair('items', PaymentItemsJson(Payment.Items));
     Line.AddPair('status', Payment.Status);
     Line.AddPair('created_at', Payment.CreatedAt);
     Payments.AddElement(Line);
@@ -298,6 +353,7 @@ begin
   THorse.Post(Base + '/:order_id/payments', PayOrder);
   THorse.Post(Base + '/:order_id/cancel', CancelOrder);
   THorse.Post(Base + '/:order_id/details', UpdateDetails);
+  THorse.Post(Base + '/:order_id/split', SplitOrder);
   THorse.Post(Base + '/:order_id/stage', ChangeStage);
 end;
 
@@ -327,7 +383,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['channel', 'table_id', 'people', 'customer_id', 'address_id', 'delivery_zone_id',
-      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment']);
+      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number']);
     Order := Service(Req).Open(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'channel'),
       OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), ReadDetails(Body), Context.RequestId,
       Context.RemoteIp);
@@ -529,7 +585,8 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['payment_method_id', 'amount_cents', 'reference', 'note', 'customer_id',
-      'idempotency_key']);
+      'idempotency_key', 'items']);
+    Request.Items := ReadPaymentItems(Body);
     Request.PaymentMethodId := TextField(Body, 'payment_method_id');
     Request.AmountCents := OptionalInt(Body, 'amount_cents', 0);
     Request.Reference := OptionalText(Body, 'reference');
@@ -553,6 +610,43 @@ begin
     Order := Service(Req).Read(BearerToken(Req), Establishment, Order.Id, Context.RequestId, Context.RemoteIp);
   end;
   WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.SplitOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body, Data: TJSONObject;
+  Split: TSplitResult;
+  Parts: Int64;
+  Value: Int64;
+  Values: TJSONArray;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['parts', 'items']);
+    Parts := OptionalInt(Body, 'parts', 0);
+    if (Parts < 0) or (Parts > 99) then
+      raise EResourceValidation.Create('invalid_field:parts');
+    Split := Service(Req).Split(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      Integer(Parts), ReadPaymentItems(Body), Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  Data := TJSONObject.Create;
+  Data.AddPair('total_cents', TJSONNumber.Create(Split.TotalCents));
+  Data.AddPair('balance_cents', TJSONNumber.Create(Split.BalanceCents));
+  Data.AddPair('parts', TJSONNumber.Create(Split.Parts));
+  Values := TJSONArray.Create;
+  for Value in Split.TotalParts do Values.Add(Value);
+  Data.AddPair('total_parts', Values);
+  Values := TJSONArray.Create;
+  for Value in Split.BalanceParts do Values.Add(Value);
+  Data.AddPair('balance_parts', Values);
+  Data.AddPair('items', PaymentItemsJson(Split.Items));
+  Data.AddPair('items_cents', TJSONNumber.Create(Split.ItemsCents));
+  Data.AddPair('suggested_cents', TJSONNumber.Create(Split.SuggestedCents));
+  WriteJson(Res, 200, Data);
 end;
 
 procedure TOrdersController.CancelOrder(Req: THorseRequest; Res: THorseResponse);
