@@ -23,7 +23,7 @@ type
   end;
 
   TOrderPayment = record
-    Id, Reference, IdempotencyKey, CreatedBy, CreatedAt, Status: string;
+    Id, Reference, IdempotencyKey, CreatedBy, CreatedAt, Status, CashSessionId: string;
     Method: TPaymentMethod;
     AmountCents, ChangeCents: Int64;
   end;
@@ -76,6 +76,9 @@ type
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
     function MarkSent(const AOrderId, AAt: string): Integer;
+    // CX-01: trava e devolve o caixa aberto do operador na filial ('' se não houver).
+    function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
+    // Grava o pagamento e os movimentos do caixa (recebimento e, se houver, troco em dinheiro).
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
   end;
 
@@ -588,9 +591,14 @@ begin
       end;
     if Order.Status <> osClosing then
       raise EOrderConflict.Create('order_not_closing');
+    // CX-01: só recebe quem está com o caixa aberto; o caixa fica travado até o commit, para
+    // que um fechamento simultâneo não perca este recebimento.
+    Payment := Default(TOrderPayment);
+    Payment.CashSessionId := FRepository.LockOpenCashSession(Order.EstablishmentId, Context.Identity.UserId);
+    if Payment.CashSessionId = '' then
+      raise EOrderConflict.Create('cash_not_open');
     if Length(ARequest.Reference) > 60 then
       raise EDomainValidation.Create('invalid_field:reference');
-    Payment := Default(TOrderPayment);
     Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
     Payment.Method := ARequest.Method;
     Payment.AmountCents := ARequest.AmountCents;

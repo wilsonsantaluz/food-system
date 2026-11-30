@@ -60,6 +60,9 @@ uses
   RhemAliceFood.Application.Services.Orders,
   RhemAliceFood.Infrastructure.Repositories.Orders,
   RhemAliceFood.Api.Controllers.Orders,
+  RhemAliceFood.Application.Services.Cash,
+  RhemAliceFood.Infrastructure.Repositories.Cash,
+  RhemAliceFood.Api.Controllers.Cash,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -127,6 +130,47 @@ type
       const AIdleSeconds: Integer);
     function CreateOrderService: TOrderService;
   end;
+
+  TCashServiceFactory = class(TInterfacedObject, ICashServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer);
+    function CreateCashService: TCashService;
+  end;
+
+{ TCashServiceFactory }
+
+constructor TCashServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+  const AIdleSeconds: Integer);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+end;
+
+function TCashServiceFactory.CreateCashService: TCashService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TCashService.Create(Work, TCashRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+      Security);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
 
 { TOrderServiceFactory }
 
@@ -301,6 +345,7 @@ var
   Records: IRecordServiceFactory;
   Fiscal: IFiscalServiceFactory;
   Orders: IOrderServiceFactory;
+  Cash: ICashServiceFactory;
   Policy: TApiPolicy;
   Pipeline: TApiPipeline;
 begin
@@ -313,6 +358,7 @@ begin
   Records := TRecordServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Fiscal := TFiscalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
 
   Policy.Port := ASettings.Port;
   Policy.AllowedHosts := ASettings.AllowedHosts;
@@ -353,6 +399,11 @@ begin
         begin
           Result := Orders.CreateOrderService;
         end);
+      ARequest.Services.AddFactory(TCashService,
+        function: TObject
+        begin
+          Result := Cash.CreateCashService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
@@ -363,7 +414,8 @@ begin
     TAccessController.Create,
     TRecordsController.Create,
     TFiscalController.Create,
-    TOrdersController.Create]);
+    TOrdersController.Create,
+    TCashController.Create]);
 end;
 
 end.

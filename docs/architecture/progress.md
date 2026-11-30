@@ -334,8 +334,24 @@ todas as suítes passam.
 O responsável pediu paridade com o módulo de pedidos e caixa do Consumer. O estudo e o plano
 em 8 fases estão em `docs/proposals/consumer-orders-study.md`.
 
-Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 1, caixa), uma sessão por fase.
+Próxima ação (cumprida abaixo): seguir `docs/architecture/phase-handoff.md` (Fase 1, caixa).
 Plano anterior (mantido para histórico): fase 1 (caixa) do estudo: migração 009, API e testes; depois formas de
 pagamento cadastráveis e fiado. Em seguida, emissão, consulta, retransmissão, cancelamento e
 inutilização da NFC-e (provider ACBr já fixado; referência de preenchimento: `AlimentarNFCe`
 do exemplo oficial r49437).
+
+## Pedidos/caixa — Fase 1: caixa (2026-11-30)
+
+Feito: migração 009 (`cash_sessions`, `cash_session_totals`, `cash_movements`,
+`order_payments.cash_session_id`, permissões `cash.operate`/`cash.manage`). API
+`/v1/establishments/{id}/cash-sessions` (abrir, atual, ler, listar por data, suprimento e
+sangria, fechamento cego com If-Match). O pagamento da comanda exige o caixa aberto do
+operador (409 `cash_not_open`) e lança recebimento e troco no caixa. Corrigido também o
+defeito da 008: códigos de permissão gravados com espaços à direita, que impediam criar
+perfis com `orders.*`, `payments.*` e `fiscal.emit|cancel` pela API.
+Testes (build isolado): DUnitX núcleo 69/69 (4 novos do caixa), Desktop 38/38; Python
+contracts, security, organization, catalog, sample-data, server-infra, fiscal, orders e
+cash (novo, 2 testes) OK. CX-05 (dia de operação) adiado; detalhes no `phase-handoff.md`.
+
+Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 2, formas de pagamento
+e fiado), uma sessão por fase.

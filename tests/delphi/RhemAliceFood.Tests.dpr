@@ -19,6 +19,7 @@ uses
   RhemAliceFood.Domain.Interfaces.EstablishmentRepository in '..\..\src\delphi\Domain\Interfaces\RhemAliceFood.Domain.Interfaces.EstablishmentRepository.pas',
   RhemAliceFood.Domain.Rules.Resources in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Resources.pas',
   RhemAliceFood.Domain.Rules.Images in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas',
+  RhemAliceFood.Domain.Rules.Cash in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Cash.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',
@@ -42,7 +43,8 @@ uses
   RhemAliceFood.Organization.Tests in 'RhemAliceFood.Organization.Tests.pas',
   RhemAliceFood.OrganizationRepository.Tests in 'RhemAliceFood.OrganizationRepository.Tests.pas',
   RhemAliceFood.Persistence.Tests in 'RhemAliceFood.Persistence.Tests.pas',
-  RhemAliceFood.Resources.Tests in 'RhemAliceFood.Resources.Tests.pas';
+  RhemAliceFood.Resources.Tests in 'RhemAliceFood.Resources.Tests.pas',
+  RhemAliceFood.Cash.Tests in 'RhemAliceFood.Cash.Tests.pas';
 
 var
   Runner: ITestRunner;

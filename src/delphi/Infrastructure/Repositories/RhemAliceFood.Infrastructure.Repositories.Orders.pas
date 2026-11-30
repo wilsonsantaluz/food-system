@@ -30,6 +30,7 @@ type
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
     function MarkSent(const AOrderId, AAt: string): Integer;
+    function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
   end;
 
@@ -231,7 +232,7 @@ begin
     end;
     Q.Close;
     Q.SQL.Text := 'SELECT id, method, amount_cents, change_cents, reference, idempotency_key, status, created_by, ' +
-      'created_at FROM order_payments WHERE order_id = :id ORDER BY created_at, id';
+      'created_at, cash_session_id FROM order_payments WHERE order_id = :id ORDER BY created_at, id';
     Q.ParamByName('id').AsString := AOrder.Id;
     Q.Open;
     while not Q.Eof do
@@ -247,6 +248,7 @@ begin
       Payment.Status := Q.FieldByName('status').AsString;
       Payment.CreatedBy := Q.FieldByName('created_by').AsString;
       Payment.CreatedAt := Q.FieldByName('created_at').AsString;
+      Payment.CashSessionId := Q.FieldByName('cash_session_id').AsString;
       AOrder.Payments := AOrder.Payments + [Payment];
       Q.Next;
     end;
@@ -422,12 +424,51 @@ begin
     'WHERE order_id = :id AND status = ''pending''', [AAt, AOrderId]);
 end;
 
-procedure TOrderRepository.InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
+function TOrderRepository.LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
 var
   Q: TFDQuery;
 begin
+  Q := NewQuery('SELECT id FROM cash_sessions WHERE establishment_id = :e AND operator_id = :u AND ' +
+    'status = ''open'' WITH LOCK');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('u').AsString := AUserId;
+    Q.Open;
+    if Q.Eof then
+      Result := ''
+    else
+      Result := Q.FieldByName('id').AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TOrderRepository.InsertPayment(const AOrderId: string; const APayment: TOrderPayment);
+const
+  MovementSql = 'INSERT INTO cash_movements (id, session_id, kind, method, amount_cents, order_id, payment_id, ' +
+    'created_by) VALUES (:id, :session, :kind, :method, :amount, :order_id, :payment_id, :created_by)';
+var
+  Q: TFDQuery;
+
+  procedure Movement(const AKind, AMethod: string; const AAmount: Int64);
+  begin
+    Q.SQL.Text := MovementSql;
+    Q.Prepare;
+    Q.ParamByName('id').AsString := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    Q.ParamByName('session').AsString := APayment.CashSessionId;
+    Q.ParamByName('kind').AsString := AKind;
+    Q.ParamByName('method').AsString := AMethod;
+    Q.ParamByName('amount').AsLargeInt := AAmount;
+    Q.ParamByName('order_id').AsString := AOrderId;
+    Q.ParamByName('payment_id').AsString := APayment.Id;
+    Q.ParamByName('created_by').AsString := APayment.CreatedBy;
+    Q.ExecSQL;
+  end;
+
+begin
   Q := NewQuery('INSERT INTO order_payments (id, order_id, method, amount_cents, change_cents, reference, ' +
-    'idempotency_key, created_by) VALUES (:id, :order_id, :method, :amount, :change, :reference, :key, :created_by)');
+    'idempotency_key, created_by, cash_session_id) VALUES (:id, :order_id, :method, :amount, :change, :reference, ' +
+    ':key, :created_by, :cash_session_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := APayment.Id;
@@ -438,7 +479,12 @@ begin
     Q.ParamByName('reference').Value := Nullable(APayment.Reference);
     Q.ParamByName('key').AsString := APayment.IdempotencyKey;
     Q.ParamByName('created_by').AsString := APayment.CreatedBy;
+    Q.ParamByName('cash_session_id').AsString := APayment.CashSessionId;
     Q.ExecSQL;
+    // Movimentos do caixa: o valor recebido na forma do pagamento; o troco sai do dinheiro.
+    Movement('payment', TOrderRules.MethodText(APayment.Method), APayment.AmountCents);
+    if APayment.ChangeCents > 0 then
+      Movement('change', 'cash', APayment.ChangeCents);
   finally
     Q.Free;
   end;

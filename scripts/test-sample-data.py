@@ -33,7 +33,7 @@ class SampleDataTests(unittest.TestCase):
         try:
             self.assertEqual(1, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
             production = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
-            self.assertEqual(8, production)  # histórico de produção intacto
+            self.assertEqual(9, production)  # histórico de produção intacto
             self.assertEqual(1, connection.execute("SELECT count(*) FROM companies WHERE name='Restaurante Sabor da Casa'").fetchone()[0])
             self.assertEqual(1, connection.execute("SELECT count(*) FROM users").fetchone()[0])  # sem usuários de exemplo
         finally:

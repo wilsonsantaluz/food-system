@@ -14,6 +14,7 @@
 //   POST .../orders/{id}/payments                              {method, amount_cents, reference?,
 //                                                               idempotency_key}
 //   POST .../orders/{id}/cancel        (If-Match)              {reason}
+// O pagamento exige o caixa aberto do operador (409 cash_not_open) e entra nesse caixa.
 // Quando o pagamento quita a comanda, a NFC-e é emitida em seguida (fora da transação) se a
 // filial tiver a NFC-e ativada; falha fiscal não desfaz o pagamento.
 
@@ -168,6 +169,7 @@ begin
     Line.AddPair('amount_cents', TJSONNumber.Create(Payment.AmountCents));
     Line.AddPair('change_cents', TJSONNumber.Create(Payment.ChangeCents));
     Line.AddPair('reference', Nullable(Payment.Reference));
+    Line.AddPair('cash_session_id', Nullable(Payment.CashSessionId));
     Line.AddPair('status', Payment.Status);
     Line.AddPair('created_at', Payment.CreatedAt);
     Payments.AddElement(Line);

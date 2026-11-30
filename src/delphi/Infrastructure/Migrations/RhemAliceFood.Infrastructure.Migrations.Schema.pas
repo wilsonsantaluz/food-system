@@ -399,6 +399,52 @@ begin
       'UNION ALL SELECT ''fiscal.cancel'' FROM RDB$DATABASE)',
     GrantToInstallationRole(['orders.read', 'orders.write', 'orders.cancel_item', 'orders.close',
       'orders.reopen', 'payments.write', 'payments.refund', 'fiscal.emit', 'fiscal.cancel'])
+  ]), TMigration.New(9, '009_cash_sessions', [
+    // Caixa (CX-01..04): uma sessão aberta por operador e filial; vários caixas por filial.
+    // Os valores contados e a diferença só existem depois do fechamento (fechamento cego).
+    'CREATE TABLE cash_sessions (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, operator_id VARCHAR(36) NOT NULL, business_date VARCHAR(10) NOT NULL, ' +
+      'status VARCHAR(10) NOT NULL CHECK (status IN (''open'',''closed'')), opened_at VARCHAR(24) NOT NULL, ' +
+      'opening_cents BIGINT NOT NULL CHECK (opening_cents >= 0), opening_note VARCHAR(140), ' +
+      'closed_at VARCHAR(24), closed_by VARCHAR(36), closing_note VARCHAR(140), counted_cents BIGINT, ' +
+      'expected_cents BIGINT, difference_cents BIGINT, ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'CHECK ((status = ''open'' AND closed_at IS NULL) OR (status = ''closed'' AND closed_at IS NOT NULL ' +
+      'AND counted_cents IS NOT NULL AND expected_cents IS NOT NULL AND difference_cents IS NOT NULL)), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('cash_sessions'),
+    'CREATE UNIQUE INDEX ux_cash_sessions_open ON cash_sessions COMPUTED BY ' +
+      '(IIF(status = ''open'', establishment_id || ''|'' || operator_id, NULL))',
+    'CREATE INDEX ix_cash_sessions_date ON cash_sessions (establishment_id, business_date)',
+    // Fechamento por forma de pagamento: esperado, contado e diferença (contado - esperado).
+    'CREATE TABLE cash_session_totals (session_id VARCHAR(36) NOT NULL REFERENCES cash_sessions(id), ' +
+      'method VARCHAR(10) NOT NULL, expected_cents BIGINT NOT NULL, ' +
+      'counted_cents BIGINT NOT NULL CHECK (counted_cents >= 0), difference_cents BIGINT NOT NULL, ' +
+      'CONSTRAINT pk_cash_session_totals PRIMARY KEY (session_id, method))',
+    // Movimentos: suprimento e sangria (em dinheiro, com motivo), recebimentos e troco. O rowid
+    // (gerador) dá a ordem de lançamento, inclusive entre recebimento e troco do mesmo instante.
+    'CREATE SEQUENCE seq_cash_movements',
+    'CREATE TABLE cash_movements (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, session_id VARCHAR(36) NOT NULL REFERENCES cash_sessions(id), ' +
+      'kind VARCHAR(10) NOT NULL CHECK (kind IN (''supply'',''withdrawal'',''payment'',''change'')), ' +
+      'method VARCHAR(10) NOT NULL, amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), reason VARCHAR(140), ' +
+      'order_id VARCHAR(36) REFERENCES orders(id), payment_id VARCHAR(36) REFERENCES order_payments(id), ' +
+      'created_by VARCHAR(36) NOT NULL, created_at VARCHAR(24) NOT NULL, ' +
+      'CHECK (kind IN (''payment'',''change'') OR (reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason)) >= 3)))',
+    StampTrigger('cash_movements', False, True),
+    'CREATE INDEX ix_cash_movements_session ON cash_movements (session_id)',
+    // CX-01: todo pagamento novo aponta o caixa aberto de quem recebeu.
+    'ALTER TABLE order_payments ADD cash_session_id VARCHAR(36)',
+    'ALTER TABLE order_payments ADD CONSTRAINT fk_order_payments_cash FOREIGN KEY (cash_session_id) ' +
+      'REFERENCES cash_sessions(id)',
+    // Correção da 008: o SELECT ... UNION ALL de literais virou CHAR do maior tamanho e gravou
+    // os códigos com espaços à direita ('orders.read       '). O Firebird compara ignorando
+    // esses espaços, mas a validação de perfis (Delphi) não, e recusava as permissões.
+    'UPDATE role_permissions SET permission_code = TRIM(permission_code) ' +
+      'WHERE CHAR_LENGTH(permission_code) <> CHAR_LENGTH(TRIM(permission_code))',
+    'UPDATE permissions SET code = TRIM(code) WHERE CHAR_LENGTH(code) <> CHAR_LENGTH(TRIM(code))',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''cash.operate'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''cash.manage'', ''establishment'')',
+    GrantToInstallationRole(['cash.operate', 'cash.manage'])
   ])];
 end;
 

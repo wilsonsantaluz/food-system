@@ -99,6 +99,8 @@ class OrdersApiTests(unittest.TestCase):
         self.assertEqual("closing", order["status"])
         self.assertEqual(10700, order["total_cents"])
         self.ok("POST", path + "/items", {"product_id": products["P1"]}, status=409)
+        # Pagamentos exigem o caixa aberto do operador (CX-01, ver test-cash-api.py).
+        self.ok("POST", orders.rsplit("/orders", 1)[0] + "/cash-sessions", {"opening_cents": 0}, status=201)
         # Pagamentos: cartão não passa do saldo; dinheiro gera troco; mesma chave não duplica.
         self.assertEqual("amount_exceeds_balance", self.ok("POST", path + "/payments", {
             "method": "credit", "amount_cents": 20000, "idempotency_key": uuid.uuid4().hex}, status=422)[1]["error"])

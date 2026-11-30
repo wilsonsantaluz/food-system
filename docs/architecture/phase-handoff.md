@@ -17,8 +17,8 @@ faça commit.
 | Base: comandas de salão e balcão, perfis tributários, tabelas fiscais (migração 008) | feito | 7ae38c8 |
 | ACBr r49437 fixado, provider ACBr, `GET .../fiscal/status` | feito | 4163c8e |
 | Aba Fiscal (NFC-e) em Organização no Desktop | feito, falta conferir o visual | 402a329 |
-| 1 Caixa | **próxima** | |
-| 2 Formas de pagamento e fiado | pendente | |
+| 1 Caixa (migração 009, `/cash-sessions`, pagamento exige caixa) | feito; CX-05 adiado (ver Fase 1) | commit "Caixa (Fase 1)" |
+| 2 Formas de pagamento e fiado | **próxima** | |
 | 3 Clientes | pendente | |
 | 4 Delivery e retirada | pendente | |
 | 5 Complementos e perguntas | pendente | |
@@ -32,9 +32,9 @@ faça commit.
 - Build isolado, sem fechar o app do usuário. No Git Bash:
   `export RHEMALICE_FOOD_BUILD_DIR="<scratchpad>\full"` e depois `cmd //c "scripts\\build-delphi.cmd"`.
   O build oficial (`scripts\test-delphi.cmd` sem a variável) exige o Desktop fechado.
-- DUnitX: `scripts\test-delphi.cmd` (núcleo 65, Desktop 38).
+- DUnitX: `scripts\test-delphi.cmd` (núcleo 69, Desktop 38).
 - API (Python, com a mesma variável): `scripts/test-*.py`: contracts, security-api,
-  organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api.
+  organization-api, catalog-api, sample-data, server-infra, fiscal-api, orders-api, cash-api.
   Cada teste sobe o servidor num diretório temporário. Nunca use o banco real.
 - `test-sample-data.py` confere o número da última migração. Atualize a cada migração nova.
 - Banco do Consumer, para consulta: copie
@@ -68,8 +68,15 @@ empresa.
 - Firebird: `POSITION`/`VALUE` entre aspas; parâmetro comparado a `''` precisa de `CAST`;
   `FROM RDB$DATABASE`; hífen em `SIMILAR TO` é `[-]`; índice único parcial via
   `COMPUTED BY (IIF(cond, coluna, NULL))`; `ALTER COLUMN x DROP NOT NULL` funciona.
-- `TMigration.New` recebe *open array*: não concatene arrays (`[...] + F()`). Use INSERT
-  com `SELECT ... UNION ALL`.
+- `TMigration.New` recebe *open array*: não concatene arrays (`[...] + F()`). Use um
+  `INSERT ... VALUES` por linha. **Não** use `SELECT 'literal' ... UNION ALL`: o resultado vira
+  CHAR do maior literal e grava espaços à direita (a 008 gravou `'orders.read       '`; o
+  Firebird compara ignorando, o Delphi não, e `POST /v1/roles` recusava `orders.*`). A 009
+  corrigiu os códigos com `TRIM`.
+- Ordem de lançamento: `created_at` tem formatos diferentes (`UtcNowText` no Delphi,
+  `utc_now()` no banco, com milissegundos) e empata no mesmo milissegundo. Para ordenar
+  movimentos use `rowid` com gerador (`StampTrigger(..., ASequence = True)`), como em
+  `cash_movements`.
 - Colunas opcionais de recurso declarativo precisam aceitar NULL. O motor grava NULL
   explícito e o DEFAULT não se aplica.
 - Variável de `for` não pode ser parâmetro `out` (E1019).
@@ -98,6 +105,28 @@ empresa.
   Troco em dinheiro sai do caixa.
 - Permissões: `cash.operate`, `cash.manage`. Testes novos em `test-cash-api.py`. Ajuste o
   `test-orders-api.py` para abrir o caixa antes de pagar.
+
+**Feito (como ficou):**
+- Migração 009: `cash_sessions` (status `open|closed`, índice único do caixa aberto por
+  filial e operador), `cash_session_totals` (por forma: esperado, contado, diferença),
+  `cash_movements` (`rowid` dá a ordem), `order_payments.cash_session_id`, permissões.
+- Unidades: `Domain.Rules.Cash` (esperado e conciliação, testes DUnitX em
+  `tests/delphi/RhemAliceFood.Cash.Tests.pas`), `Application.Services.Cash`,
+  `Infrastructure.Repositories.Cash`, `Api.Controllers.Cash`. Erro `ECashConflict` → 409.
+- Rotas: além das listadas, `GET .../cash-sessions/{id}`. Abertura `{opening_cents, note?}`;
+  movimento `{kind: supply|withdrawal, amount_cents, reason}` (sempre em dinheiro);
+  fechamento com If-Match `{counted: [{method, amount_cents}], note?}`. Forma não informada
+  conta zero.
+- Cego: com o caixa aberto, a resposta traz `expected_cents`/`totals` nulos e só suprimentos
+  e sangrias. Depois do fechamento, tudo.
+- `cash.operate` mexe só no próprio caixa; caixa de outro operador e a lista do dia exigem
+  `cash.manage`. `Pay` trava a sessão (`WITH LOCK`) e grava os movimentos `payment` e
+  `change`. Esperado em dinheiro = inicial + suprimentos − sangrias + recebido − troco.
+- Na Fase 2, `cash_movements.method` e `cash_session_totals.method` passam a guardar a
+  forma cadastrada (hoje é o texto do enum: cash, pix, debit, credit, voucher).
+- **Adiado: CX-05 (dia de operação aberto pelo gerente).** O caixa usa a data local do
+  servidor (`LocalBusinessDate`), igual às comandas. Fazer junto com as telas ou quando o
+  responsável pedir; envolve a numeração das comandas (CM-04).
 
 ### Fase 2 — Formas de pagamento e fiado
 - Recurso declarativo `payment-methods` (empresa): descrição, `fiscal_code` (tPag NFC-e: 01
