@@ -309,7 +309,7 @@ end;
 procedure TComponentTests.IconLibraryIsEmbedded;
 var Name: string;
 begin
-  Assert.AreEqual(59, TRhemIcons.Names.Count);
+  Assert.AreEqual(60, TRhemIcons.Names.Count);
   for Name in ['plus', 'edit', 'save', 'x', 'trash', 'ban', 'search', 'filter', 'refresh', 'download', 'columns',
     'sort', 'image', 'image-off', 'upload', 'arrow-left', 'arrow-right'] do
     Assert.IsTrue(TRhemIcons.Exists(Name), Name);

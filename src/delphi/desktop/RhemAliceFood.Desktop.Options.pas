@@ -1,36 +1,38 @@
 ﻿unit RhemAliceFood.Desktop.Options;
 interface
 uses System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  RhemAliceFood.Desktop.Api;
+  RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 type
   TOptionsFrame = class(TFrame, IDesktopPage)
-    Toolbar: TPanel;
+    Toolbar, ListCard, ListHeader, EditorShell: TRhemCard;
+    FieldKind: TRhemFormField;
+    AnswersRow, QuantitiesRow: TGridPanel;
     ComboKind: TComboBox;
-    ButtonNew: TButton;
-    ButtonSave: TButton;
-    ButtonRefresh: TButton;
-    ListRecords: TListBox;
+    ButtonNew: TRhemButton;
+    ButtonSave: TRhemButton;
+    ButtonRefresh: TRhemButton;
+    GridRecords: TRhemDataGrid;
     Editor: TScrollBox;
-    LabelQuestion: TLabel;
+    FieldQuestion: TRhemFormField;
     EditQuestion: TEdit;
-    LabelMinAnswers: TLabel;
+    FieldMinAnswers: TRhemFormField;
     EditMinAnswers: TEdit;
-    LabelMaxAnswers: TLabel;
+    FieldMaxAnswers: TRhemFormField;
     EditMaxAnswers: TEdit;
-    LabelMinQuantity: TLabel;
+    FieldMinQuantity: TRhemFormField;
     EditMinQuantity: TEdit;
-    LabelMaxQuantity: TLabel;
+    FieldMaxQuantity: TRhemFormField;
     EditMaxQuantity: TEdit;
-    LabelPricing: TLabel;
+    FieldPricing: TRhemFormField;
     ComboPricing: TComboBox;
-    LabelGroup: TLabel;
+    FieldGroup: TRhemFormField;
     ComboGroup: TComboBox;
-    LabelProduct: TLabel;
+    FieldProduct: TRhemFormField;
     ComboProduct: TComboBox;
-    LabelAdditional: TLabel;
+    FieldAdditional: TRhemFormField;
     EditAdditional: TEdit;
     CheckIncluded: TCheckBox;
-    LabelPosition: TLabel;
+    FieldPosition: TRhemFormField;
     EditPosition: TEdit;
     CheckActive: TCheckBox;
     LabelMessage: TLabel;
@@ -94,8 +96,9 @@ begin
   Palette := TUiPalette.Current;
   Color := Palette.Background;
   Font.Color := Palette.Text;
-  Toolbar.ParentBackground := False; Toolbar.Color := Palette.Background;
-  Editor.ParentBackground := False; Editor.Color := Palette.Background;
+  Editor.ParentBackground := False; Editor.Color := Palette.Surface;
+  AnswersRow.Color := Palette.Surface; QuantitiesRow.Color := Palette.Surface;
+  LabelMessage.Font.Color := Palette.Muted;
   CheckActive.ParentColor := True; CheckIncluded.ParentColor := True;
 end;
 destructor TOptionsFrame.Destroy;
@@ -115,12 +118,12 @@ begin
 end;
 procedure TOptionsFrame.SetBusy(const AValue: Boolean);
 begin
-  ComboKind.Enabled := not AValue; ListRecords.Enabled := not AValue;
+  ComboKind.Enabled := not AValue; GridRecords.Enabled := not AValue;
   ButtonNew.Enabled := not AValue; ButtonSave.Enabled := not AValue;
   ButtonRefresh.Enabled := not AValue; Editor.Enabled := not AValue;
 end;
 procedure TOptionsFrame.ClearEditor;
-var IsGroup, IsOption: Boolean;
+var IsGroup, IsOption: Boolean; Control: TControl; Y: Integer;
 begin
   FId := ''; FVersion := -1;
   EditQuestion.Clear; EditMinAnswers.Text := '0'; EditMaxAnswers.Text := '1';
@@ -129,27 +132,50 @@ begin
   EditPosition.Text := '0'; CheckActive.Checked := True;
   ComboGroup.ItemIndex := -1; ComboProduct.ItemIndex := 0;
   IsGroup := ComboKind.ItemIndex = 0; IsOption := ComboKind.ItemIndex = 1;
-  LabelQuestion.Visible := IsGroup or IsOption; EditQuestion.Visible := LabelQuestion.Visible;
-  LabelQuestion.Caption := 'Pergunta';
-  if IsOption then LabelQuestion.Caption := 'Descricao da escolha';
-  LabelMinAnswers.Visible := IsGroup; EditMinAnswers.Visible := IsGroup;
-  LabelMaxAnswers.Visible := IsGroup; EditMaxAnswers.Visible := IsGroup;
-  LabelMinQuantity.Visible := IsGroup; EditMinQuantity.Visible := IsGroup;
-  LabelMaxQuantity.Visible := IsGroup; EditMaxQuantity.Visible := IsGroup;
-  LabelPricing.Visible := IsGroup; ComboPricing.Visible := IsGroup;
-  LabelGroup.Visible := not IsGroup; ComboGroup.Visible := not IsGroup;
-  LabelProduct.Visible := not IsGroup; ComboProduct.Visible := not IsGroup;
-  LabelAdditional.Visible := IsOption; EditAdditional.Visible := IsOption;
+  FieldQuestion.Visible := IsGroup or IsOption;
+  FieldQuestion.Caption := 'Pergunta';
+  EditorShell.Title := 'Dados da pergunta';
+  if IsOption then
+  begin
+    FieldQuestion.Caption := 'Descrição da escolha';
+    EditorShell.Title := 'Dados da escolha';
+  end
+  else if not IsGroup then
+    EditorShell.Title := 'Pergunta por produto';
+  AnswersRow.Visible := IsGroup;
+  QuantitiesRow.Visible := IsGroup;
+  FieldPricing.Visible := IsGroup;
+  FieldGroup.Visible := not IsGroup;
+  FieldProduct.Visible := not IsGroup;
+  FieldProduct.Caption := 'Produto';
+  FieldProduct.Required := not IsOption;
+  if IsOption then FieldProduct.Caption := 'Produto (opcional)';
+  FieldAdditional.Visible := IsOption;
   CheckIncluded.Visible := IsOption;
-  LabelPosition.Visible := not IsGroup; EditPosition.Visible := not IsGroup;
+  FieldPosition.Visible := not IsGroup;
+  // Campos alTop reexibidos voltam pelo Top antigo; reempilha na ordem do .dfm.
+  Editor.VertScrollBar.Position := 0;
+  Editor.DisableAlign;
+  try
+    Y := 0;
+    for Control in TArray<TControl>.Create(FieldQuestion, AnswersRow, QuantitiesRow, FieldPricing, FieldGroup,
+      FieldProduct, FieldAdditional, FieldPosition, CheckIncluded, CheckActive) do
+      if Control.Visible then
+      begin
+        Control.Top := Y;
+        Inc(Y, Control.Height + 100);
+      end;
+  finally
+    Editor.EnableAlign;
+  end;
 end;
 procedure TOptionsFrame.KindChange(Sender: TObject);
 begin ClearEditor; RefreshClick(nil); end;
 procedure TOptionsFrame.NewClick(Sender: TObject);
-begin ListRecords.ItemIndex := -1; ClearEditor; end;
+begin GridRecords.ClearSelection; ClearEditor; end;
 procedure TOptionsFrame.SessionChanged;
 begin
-  FreeAndNil(FRows); ListRecords.Clear; FGroups.Clear; FProducts.Clear;
+  FreeAndNil(FRows); GridRecords.ClearRows; FGroups.Clear; FProducts.Clear;
   ComboGroup.Clear; ComboProduct.Clear; ClearEditor;
   if not FRunner.Busy then RefreshClick(nil);
 end;
@@ -160,6 +186,7 @@ begin
   Token := FSession.Token; Client := FSession.Client;
   Base := '/v1/companies/' + FSession.CompanyId + '/'; Resource := Route;
   SetBusy(True);
+  GridRecords.ShowLoading('Carregando cadastros...');
   FRunner.Run(
     function: TJSONValue
     var Data: TJSONObject;
@@ -173,12 +200,17 @@ begin
       except Data.Free; raise; end;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Value: TJSONValue; Data, Row: TJSONObject; Text: string;
+    var Value: TJSONValue; Data, Row: TJSONObject; Text, Detail: string; Index: Integer;
     begin
       SetBusy(False);
       if (Token <> FSession.Token) or (Base <> '/v1/companies/' + FSession.CompanyId + '/') then
       begin SessionChanged; Exit; end;
-      if AError <> '' then begin LabelMessage.Caption := AError; Exit; end;
+      if AError <> '' then
+      begin
+        LabelMessage.Caption := AError;
+        GridRecords.ShowError(AError);
+        Exit;
+      end;
       Data := AResult as TJSONObject;
       FGroups.Clear; FProducts.Clear; ComboGroup.Clear; ComboProduct.Clear;
       ComboProduct.Items.Add('(sem produto)'); FProducts.Add('');
@@ -194,7 +226,6 @@ begin
         ComboProduct.Items.Add(JsonText(Row, 'code') + ' - ' + JsonText(Row, 'description'));
       end;
       FreeAndNil(FRows); FRows := TJSONArray(Data.GetValue('rows').Clone);
-      ListRecords.Clear;
       for Value in FRows do
       begin
         Row := Value as TJSONObject;
@@ -207,17 +238,30 @@ begin
           if FGroups.IndexOf(JsonText(Row, 'option_group_id')) >= 0 then
             Text := Text + ' / ' + ComboGroup.Items[FGroups.IndexOf(JsonText(Row, 'option_group_id'))];
         end;
-        if not JsonBool(Row, 'active') then Text := Text + ' (inativo)';
-        ListRecords.Items.Add(Text);
+        if Resource = 'option-groups' then
+          Detail := Format('%d a %d respostas; %d a %d un.', [JsonInt(Row, 'min_answers'),
+            JsonInt(Row, 'max_answers'), JsonInt(Row, 'min_quantity'), JsonInt(Row, 'max_quantity')])
+        else if Resource = 'option-group-items' then
+        begin
+          Detail := 'Adicional R$ ' + FormatCents(JsonInt(Row, 'additional_cents'));
+          if JsonBool(Row, 'included') then Detail := 'Incluso';
+          Index := FGroups.IndexOf(JsonText(Row, 'option_group_id'));
+          if Index >= 0 then Detail := ComboGroup.Items[Index] + ' / ' + Detail;
+        end
+        else
+          Detail := 'Ordem ' + JsonText(Row, 'position');
+        Row.AddPair('display_name', Text);
+        Row.AddPair('display_detail', Detail);
       end;
+      GridRecords.SetRows(FRows);
       ClearEditor; LabelMessage.Caption := Format('%d registro(s).', [FRows.Count]);
     end);
 end;
 procedure TOptionsFrame.SelectRecord(Sender: TObject);
 var Row: TJSONObject;
 begin
-  if (FRows = nil) or (ListRecords.ItemIndex < 0) then Exit;
-  Row := FRows.Items[ListRecords.ItemIndex] as TJSONObject;
+  Row := GridRecords.FocusedRow;
+  if Row = nil then Exit;
   ClearEditor; FId := JsonText(Row, 'id'); FVersion := JsonInt(Row, 'version');
   CheckActive.Checked := JsonBool(Row, 'active');
   if ComboKind.ItemIndex = 0 then

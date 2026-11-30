@@ -1,5 +1,4 @@
 object OrdersFrame: TOrdersFrame
-  OnResize = GridOptionsResize
   Left = 0
   Top = 0
   Width = 1120
@@ -791,29 +790,120 @@ object OrdersFrame: TOrdersFrame
             OnClick = ButtonSendClick
           end
         end
-        object OptionsBox: TGroupBox
+        object OptionsCard: TRhemCard
           Left = 0
           Top = 204
           Width = 756
-          Height = 165
+          Height = 230
           Align = alTop
-          Caption = 'Personalizar: informe a quantidade por unidade do produto'
-          TabOrder = 2
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 4
+          Margins.Right = 0
+          Margins.Bottom = 0
+          Padding.Left = 1
+          Padding.Top = 0
+          Padding.Right = 1
+          Padding.Bottom = 1
+          TabOrder = 3
           Visible = False
-          object GridOptions: TStringGrid
-            Left = 2
-            Top = 15
-            Width = 752
-            Height = 148
-            Align = alClient
-            ColCount = 4
-            DefaultColWidth = 170
-            DefaultRowHeight = 26
-            FixedCols = 3
-            RowCount = 2
-            Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goTabs]
+          object OptionsHeader: TRhemCard
+            Left = 1
+            Top = 0
+            Width = 754
+            Height = 52
+            Align = alTop
+            Padding.Left = 16
+            Padding.Top = 8
+            Padding.Right = 12
+            Padding.Bottom = 8
+            Title = 'Personalizar'
+            TitleIcon = 'tag'
+            TitleInline = True
+            Variant = cvTransparent
             TabOrder = 0
-            OnSelectCell = GridOptionsSelectCell
+            object ButtonOptionMore: TRhemButton
+              Left = 632
+              Top = 8
+              Width = 110
+              Height = 36
+              Align = alRight
+              Kind = bkPrimary
+              IconName = 'plus'
+              Caption = 'Adicionar'
+              Hint = 'Soma uma unidade na escolha selecionada (ou duplo clique)'
+              ShowHint = True
+              TabOrder = 1
+              OnClick = ButtonOptionMoreClick
+            end
+            object ButtonOptionLess: TRhemButton
+              Left = 514
+              Top = 8
+              Width = 110
+              Height = 36
+              Align = alRight
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 8
+              Margins.Bottom = 0
+              IconName = 'minus'
+              Caption = 'Retirar'
+              Hint = 'Tira uma unidade da escolha selecionada'
+              ShowHint = True
+              TabOrder = 0
+              OnClick = ButtonOptionLessClick
+            end
+          end
+          object GridOptions: TRhemDataGrid
+            Left = 1
+            Top = 52
+            Width = 754
+            Height = 177
+            Align = alClient
+            Header.AutoSizeIndex = 0
+            Header.Height = 36
+            Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+            Dense = True
+            MultiSelect = False
+            EmptyTitle = 'Sem perguntas'
+            EmptyDescription = 'Este produto n'#227'o tem complementos.'
+            TabOrder = 1
+            OnRowActivate = GridOptionsRowActivate
+            Header.Columns = <
+              item
+                Position = 0
+                Text = 'Pergunta'
+                Width = 280
+                FieldName = 'question'
+                SecondaryField = 'limits'
+                Kind = ckTwoLine
+                Sortable = False
+              end
+              item
+                Position = 1
+                Text = 'Escolha'
+                Width = 200
+                FieldName = 'description'
+                Sortable = False
+              end
+              item
+                Alignment = taRightJustify
+                Position = 2
+                Text = 'Adicional'
+                Width = 140
+                FieldName = 'price_label'
+                Sortable = False
+              end
+              item
+                Alignment = taRightJustify
+                Position = 3
+                Text = 'Qtde.'
+                Width = 80
+                FieldName = 'quantity'
+                Kind = ckNumber
+                Sortable = False
+              end>
           end
         end
         object GridItems: TRhemDataGrid

@@ -1,212 +1,539 @@
 ﻿object OptionsFrame: TOptionsFrame
   Width = 1072
   Height = 488
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
+  ParentFont = False
   TabOrder = 0
-  object Toolbar: TPanel
+  object Toolbar: TRhemCard
+    Left = 0
+    Top = 0
+    Width = 1072
+    Height = 64
     Align = alTop
-    Height = 44
-    BevelOuter = bvNone
-    ParentBackground = False
-    StyleElements = [seFont, seBorder]
+    Padding.Left = 0
+    Padding.Top = 0
+    Padding.Right = 0
+    Padding.Bottom = 0
+    Variant = cvTransparent
     TabOrder = 0
-    object ComboKind: TComboBox
-      Left = 8
-      Top = 10
-      Width = 250
-      Style = csDropDownList
-      ItemIndex = 0
-      Text = 'Perguntas'
+    object FieldKind: TRhemFormField
+      Left = 0
+      Top = 0
+      Width = 280
+      Height = 58
+      Align = alLeft
+      AlignWithMargins = True
+      Margins.Left = 0
+      Margins.Top = 0
+      Margins.Right = 0
+      Margins.Bottom = 8
+      Caption = 'Tipo de cadastro'
       TabOrder = 0
-      OnChange = KindChange
-      Items.Strings = (
+      object ComboKind: TComboBox
+        Left = 12
+        Top = 29
+        Width = 256
+        Height = 21
+        Anchors = [akLeft, akTop, akRight]
+        TabOrder = 0
+        Style = csDropDownList
+        ItemIndex = 0
+        Text = 'Perguntas'
+        OnChange = KindChange
+        Items.Strings = (
         'Perguntas'
         'Escolhas e adicionais'
         'Perguntas por produto')
+      end
     end
-    object ButtonNew: TButton
-      Left = 270
-      Top = 8
-      Width = 85
-      Height = 30
+    object ButtonNew: TRhemButton
+      Left = 648
+      Top = 18
+      Width = 120
+      Height = 40
+      Align = alRight
+      AlignWithMargins = True
+      Margins.Left = 12
+      Margins.Top = 18
+      Margins.Right = 0
+      Margins.Bottom = 6
+      Kind = bkSecondary
+      IconName = 'plus'
       Caption = 'Novo'
+      Hint = 'Novo cadastro'
+      ShowHint = True
       TabOrder = 1
       OnClick = NewClick
     end
-    object ButtonSave: TButton
-      Left = 360
-      Top = 8
-      Width = 85
-      Height = 30
-      Caption = 'Salvar'
-      TabOrder = 2
-      OnClick = SaveClick
-    end
-    object ButtonRefresh: TButton
-      Left = 450
-      Top = 8
-      Width = 85
-      Height = 30
+    object ButtonRefresh: TRhemButton
+      Left = 780
+      Top = 18
+      Width = 128
+      Height = 40
+      Align = alRight
+      AlignWithMargins = True
+      Margins.Left = 12
+      Margins.Top = 18
+      Margins.Right = 0
+      Margins.Bottom = 6
+      Kind = bkGhost
+      IconName = 'refresh'
       Caption = 'Atualizar'
-      TabOrder = 3
+      Hint = 'Atualizar cadastro'
+      ShowHint = True
+      TabOrder = 2
       OnClick = RefreshClick
+    end
+    object ButtonSave: TRhemButton
+      Left = 920
+      Top = 18
+      Width = 136
+      Height = 40
+      Align = alRight
+      AlignWithMargins = True
+      Margins.Left = 12
+      Margins.Top = 18
+      Margins.Right = 0
+      Margins.Bottom = 6
+      Kind = bkPrimary
+      IconName = 'save'
+      Caption = 'Salvar'
+      Hint = 'Salvar cadastro'
+      ShowHint = True
+      TabOrder = 3
+      OnClick = SaveClick
     end
   end
   object LabelMessage: TLabel
+    Left = 0
+    Top = 460
+    Width = 1072
+    Height = 28
     Align = alBottom
-    Height = 30
     AutoSize = False
     Layout = tlCenter
+    EllipsisPosition = epEndEllipsis
     Caption = 'Selecione a empresa.'
+    Font.Height = -11
+    Font.Name = 'Segoe UI'
+    ParentFont = False
   end
-  object ListRecords: TListBox
+  object ListCard: TRhemCard
+    Left = 0
+    Top = 64
+    Width = 380
+    Height = 396
     Align = alLeft
-    Width = 290
-    ItemHeight = 24
+    Padding.Left = 1
+    Padding.Top = 0
+    Padding.Right = 1
+    Padding.Bottom = 1
     TabOrder = 1
-    OnClick = SelectRecord
-  end
-  object Editor: TScrollBox
-    Left = 290
-    Top = 44
-    Width = 782
-    Height = 414
-    Align = alClient
-    BorderStyle = bsNone
-    ParentBackground = False
-    StyleElements = [seFont, seBorder]
-    TabOrder = 2
-    object LabelQuestion: TLabel
-      Left = 12
-      Top = 8
-      Caption = 'Pergunta'
-    end
-    object EditQuestion: TEdit
-      Left = 12
-      Top = 27
-      Width = 530
+    object ListHeader: TRhemCard
+      Left = 1
+      Top = 0
+      Width = 378
+      Height = 48
+      Align = alTop
+      Padding.Left = 16
+      Padding.Top = 8
+      Padding.Right = 16
+      Padding.Bottom = 8
+      Title = 'Registros'
+      TitleInline = True
+      Variant = cvTransparent
       TabOrder = 0
-      Anchors = [akLeft, akTop, akRight]
     end
-    object LabelMinAnswers: TLabel
-      Left = 12
-      Top = 66
-      Caption = 'Minimo de respostas'
-    end
-    object EditMinAnswers: TEdit
-      Left = 12
-      Top = 85
-      Width = 130
+    object GridRecords: TRhemDataGrid
+      Left = 1
+      Top = 48
+      Width = 378
+      Height = 348
+      Align = alClient
+      Header.AutoSizeIndex = 0
+      Header.Height = 42
+      Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+      MultiSelect = False
+      EmptyTitle = 'Nenhum registro'
+      EmptyDescription = 'Clique em Novo para cadastrar.'
       TabOrder = 1
+      OnSelectionChanged = SelectRecord
+      Header.Columns = <
+        item
+          Position = 0
+          Text = 'Descri'#231''#227'o'
+          Width = 260
+          FieldName = 'display_name'
+          SecondaryField = 'display_detail'
+          Kind = ckTwoLine
+        end
+        item
+          Position = 1
+          Text = 'Situa'#231''#227'o'
+          Width = 100
+          FieldName = 'active'
+          Kind = ckStatus
+        end>
     end
-    object LabelMaxAnswers: TLabel
-      Left = 170
-      Top = 66
-      Caption = 'Maximo de respostas'
-    end
-    object EditMaxAnswers: TEdit
-      Left = 170
-      Top = 85
-      Width = 130
-      TabOrder = 2
-    end
-    object LabelMinQuantity: TLabel
-      Left = 12
-      Top = 122
-      Caption = 'Quantidade minima'
-    end
-    object EditMinQuantity: TEdit
-      Left = 12
-      Top = 141
-      Width = 130
-      TabOrder = 3
-    end
-    object LabelMaxQuantity: TLabel
-      Left = 170
-      Top = 122
-      Caption = 'Quantidade maxima'
-    end
-    object EditMaxQuantity: TEdit
-      Left = 170
-      Top = 141
-      Width = 130
-      TabOrder = 4
-    end
-    object LabelPricing: TLabel
-      Left = 330
-      Top = 66
-      Caption = 'Calculo do preco'
-    end
-    object ComboPricing: TComboBox
-      Left = 330
-      Top = 85
-      Width = 210
-      TabOrder = 5
-      Style = csDropDownList
-      Items.Strings = (
-        'Preco adicional'
-        'Media dos sabores')
-    end
-    object LabelGroup: TLabel
-      Left = 12
-      Top = 66
-      Caption = 'Pergunta cadastrada'
-    end
-    object ComboGroup: TComboBox
-      Left = 12
-      Top = 85
-      Width = 530
-      TabOrder = 6
-      Anchors = [akLeft, akTop, akRight]
-      Style = csDropDownList
-    end
-    object LabelProduct: TLabel
-      Left = 12
-      Top = 122
-      Caption = 'Produto (opcional na escolha)'
-    end
-    object ComboProduct: TComboBox
-      Left = 12
-      Top = 141
-      Width = 530
-      TabOrder = 7
-      Anchors = [akLeft, akTop, akRight]
-      Style = csDropDownList
-    end
-    object LabelAdditional: TLabel
-      Left = 12
-      Top = 178
-      Caption = 'Adicional por unidade (R$)'
-    end
-    object EditAdditional: TEdit
-      Left = 12
-      Top = 197
-      Width = 210
-      TabOrder = 8
-    end
-    object LabelPosition: TLabel
-      Left = 330
-      Top = 178
-      Caption = 'Ordem'
-    end
-    object EditPosition: TEdit
-      Left = 330
-      Top = 197
-      Width = 100
-      TabOrder = 9
-    end
-    object CheckIncluded: TCheckBox
-      Left = 240
-      Top = 198
-      Width = 90
-      Caption = 'Incluso'
-      TabOrder = 10
-    end
-    object CheckActive: TCheckBox
-      Left = 12
-      Top = 258
-      Width = 130
-      Caption = 'Registro ativo'
-      TabOrder = 11
+  end
+  object EditorShell: TRhemCard
+    Left = 396
+    Top = 64
+    Width = 676
+    Height = 396
+    Align = alClient
+    AlignWithMargins = True
+    Margins.Left = 16
+    Margins.Top = 0
+    Margins.Right = 0
+    Margins.Bottom = 0
+    Padding.Left = 16
+    Padding.Top = 12
+    Padding.Right = 16
+    Padding.Bottom = 12
+    Title = 'Dados da pergunta'
+    TitleIcon = 'tag'
+    TabOrder = 2
+    object Editor: TScrollBox
+      Left = 16
+      Top = 46
+      Width = 644
+      Height = 338
+      Align = alClient
+      BorderStyle = bsNone
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      TabOrder = 0
+      object FieldQuestion: TRhemFormField
+        Left = 0
+        Top = 0
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'Pergunta'
+        TabOrder = 0
+        Required = True
+        object EditQuestion: TEdit
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          MaxLength = 160
+        end
+      end
+      object AnswersRow: TGridPanel
+        Left = 0
+        Top = 66
+        Width = 620
+        Height = 66
+        Align = alTop
+        BevelOuter = bvNone
+        ParentBackground = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 1
+        ColumnCollection = <
+          item
+            Value = 50.000000000000000000
+          end
+          item
+            Value = 50.000000000000000000
+          end>
+        ControlCollection = <
+          item
+            Column = 0
+            Control = FieldMinAnswers
+            Row = 0
+          end
+          item
+            Column = 1
+            Control = FieldMaxAnswers
+            Row = 0
+          end>
+        RowCollection = <
+          item
+            Value = 100.000000000000000000
+          end>
+        object FieldMinAnswers: TRhemFormField
+          Left = 0
+          Top = 0
+          Width = 310
+          Height = 58
+          Align = alClient
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 0
+          Margins.Right = 8
+          Margins.Bottom = 8
+          Caption = 'M'#237'nimo de respostas'
+          TabOrder = 0
+          object EditMinAnswers: TEdit
+            Left = 12
+            Top = 29
+            Width = 286
+            Height = 21
+            Anchors = [akLeft, akTop, akRight]
+            TabOrder = 0
+            MaxLength = 3
+            NumbersOnly = True
+          end
+        end
+        object FieldMaxAnswers: TRhemFormField
+          Left = 0
+          Top = 0
+          Width = 310
+          Height = 58
+          Align = alClient
+          AlignWithMargins = True
+          Margins.Left = 8
+          Margins.Top = 0
+          Margins.Right = 0
+          Margins.Bottom = 8
+          Caption = 'M'#225'ximo de respostas'
+          TabOrder = 1
+          object EditMaxAnswers: TEdit
+            Left = 12
+            Top = 29
+            Width = 286
+            Height = 21
+            Anchors = [akLeft, akTop, akRight]
+            TabOrder = 0
+            MaxLength = 3
+            NumbersOnly = True
+          end
+        end
+      end
+      object QuantitiesRow: TGridPanel
+        Left = 0
+        Top = 132
+        Width = 620
+        Height = 66
+        Align = alTop
+        BevelOuter = bvNone
+        ParentBackground = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 2
+        ColumnCollection = <
+          item
+            Value = 50.000000000000000000
+          end
+          item
+            Value = 50.000000000000000000
+          end>
+        ControlCollection = <
+          item
+            Column = 0
+            Control = FieldMinQuantity
+            Row = 0
+          end
+          item
+            Column = 1
+            Control = FieldMaxQuantity
+            Row = 0
+          end>
+        RowCollection = <
+          item
+            Value = 100.000000000000000000
+          end>
+        object FieldMinQuantity: TRhemFormField
+          Left = 0
+          Top = 0
+          Width = 310
+          Height = 58
+          Align = alClient
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 0
+          Margins.Right = 8
+          Margins.Bottom = 8
+          Caption = 'Quantidade m'#237'nima'
+          TabOrder = 0
+          object EditMinQuantity: TEdit
+            Left = 12
+            Top = 29
+            Width = 286
+            Height = 21
+            Anchors = [akLeft, akTop, akRight]
+            TabOrder = 0
+            MaxLength = 4
+            NumbersOnly = True
+          end
+        end
+        object FieldMaxQuantity: TRhemFormField
+          Left = 0
+          Top = 0
+          Width = 310
+          Height = 58
+          Align = alClient
+          AlignWithMargins = True
+          Margins.Left = 8
+          Margins.Top = 0
+          Margins.Right = 0
+          Margins.Bottom = 8
+          Caption = 'Quantidade m'#225'xima'
+          TabOrder = 1
+          object EditMaxQuantity: TEdit
+            Left = 12
+            Top = 29
+            Width = 286
+            Height = 21
+            Anchors = [akLeft, akTop, akRight]
+            TabOrder = 0
+            MaxLength = 4
+            NumbersOnly = True
+          end
+        end
+      end
+      object FieldPricing: TRhemFormField
+        Left = 0
+        Top = 198
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'C'#225'lculo do pre'#231'o'
+        TabOrder = 3
+        object ComboPricing: TComboBox
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          Style = csDropDownList
+          Items.Strings = (
+          'Pre'#231'o adicional'
+          'M'#233'dia dos sabores')
+        end
+      end
+      object FieldGroup: TRhemFormField
+        Left = 0
+        Top = 264
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'Pergunta cadastrada'
+        TabOrder = 4
+        Required = True
+        object ComboGroup: TComboBox
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          Style = csDropDownList
+        end
+      end
+      object FieldProduct: TRhemFormField
+        Left = 0
+        Top = 330
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'Produto (opcional)'
+        TabOrder = 5
+        object ComboProduct: TComboBox
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          Style = csDropDownList
+        end
+      end
+      object FieldAdditional: TRhemFormField
+        Left = 0
+        Top = 396
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'Adicional por unidade (R$)'
+        TabOrder = 6
+        object EditAdditional: TEdit
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          MaxLength = 15
+        end
+      end
+      object FieldPosition: TRhemFormField
+        Left = 0
+        Top = 462
+        Width = 620
+        Height = 58
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Caption = 'Ordem de exibi'#231''#227'o'
+        TabOrder = 7
+        object EditPosition: TEdit
+          Left = 12
+          Top = 29
+          Width = 596
+          Height = 21
+          Anchors = [akLeft, akTop, akRight]
+          TabOrder = 0
+          MaxLength = 4
+          NumbersOnly = True
+        end
+      end
+      object CheckIncluded: TCheckBox
+        Left = 0
+        Top = 528
+        Width = 620
+        Height = 26
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 6
+        Caption = 'Escolha inclusa, sem valor adicional'
+        TabOrder = 8
+      end
+      object CheckActive: TCheckBox
+        Left = 0
+        Top = 560
+        Width = 620
+        Height = 26
+        Align = alTop
+        Caption = 'Registro ativo'
+        TabOrder = 9
+      end
     end
   end
 end

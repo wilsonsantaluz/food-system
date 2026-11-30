@@ -10,7 +10,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  Vcl.ComCtrls, Vcl.Grids, RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  Vcl.ComCtrls, RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TOrdersFrame = class(TFrame, IDesktopPage)
@@ -70,14 +70,18 @@ type
     ButtonAddItem: TRhemButton;
     ButtonCancelItem: TRhemButton;
     ButtonSend: TRhemButton;
-    OptionsBox: TGroupBox;
-    GridOptions: TStringGrid;
+    OptionsCard: TRhemCard;
+    OptionsHeader: TRhemCard;
+    ButtonOptionLess: TRhemButton;
+    ButtonOptionMore: TRhemButton;
+    GridOptions: TRhemDataGrid;
     GridItems: TRhemDataGrid;
     FooterBar: TRhemCard;
     LabelMessage: TLabel;
-    procedure GridOptionsResize(Sender: TObject);
     procedure ComboProductChange(Sender: TObject);
-    procedure GridOptionsSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
+    procedure ButtonOptionMoreClick(Sender: TObject);
+    procedure ButtonOptionLessClick(Sender: TObject);
+    procedure GridOptionsRowActivate(Sender: TObject; ARow: TJSONObject);
     procedure ButtonNewClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure TabsOrdersChange(Sender: TObject);
@@ -100,7 +104,6 @@ type
     // Listas "id=texto" dos combos (o índice do combo é o índice da lista).
     FTabIds, FTables, FZones, FMethods, FCustomers, FAddresses, FSalonMenu, FDeliveryMenu, FProducts,
       FStages: TStringList;
-    FOptionIds: TStringList;
     FOptionProduct: string;
     FOptionsGeneration: Integer;
     FOptionsRunner: TApiRunner;
@@ -110,6 +113,8 @@ type
     function OrdersPath: string;
     function OrderPath(const ASuffix: string = ''): string;
     procedure ShowStatus(const AText: string);
+    procedure ChangeOptionQuantity(const ARow: TJSONObject; const ADelta: Integer);
+    procedure ResetOptionQuantities;
     procedure FillCombo(const ACombo: TComboBox; const AList: TStringList; const AEmpty: string = '');
     function SelectedId(const ACombo: TComboBox; const AList: TStringList): string;
     procedure LoadLookups;
@@ -175,11 +180,6 @@ var
 begin
   inherited;
   FOptionsRunner := TApiRunner.Create(Self);
-  FOptionIds := TStringList.Create;
-  GridOptions.Cells[0, 0] := 'Pergunta / limites';
-  GridOptions.Cells[1, 0] := 'Escolha';
-  GridOptions.Cells[2, 0] := 'Adicional (R$)';
-  GridOptions.Cells[3, 0] := 'Qtde.';
   FRunner := TApiRunner.Create(Self);
   FListRunner := TApiRunner.Create(Self);
   FLookupRunner := TApiRunner.Create(Self);
@@ -206,7 +206,6 @@ end;
 
 destructor TOrdersFrame.Destroy;
 begin
-  FOptionIds.Free;
   FOrder.Free;
   FTabIds.Free; FTables.Free; FZones.Free; FMethods.Free; FCustomers.Free; FAddresses.Free;
   FSalonMenu.Free; FDeliveryMenu.Free; FProducts.Free; FStages.Free; FOnAccount.Free;
@@ -276,7 +275,8 @@ procedure TOrdersFrame.SessionChanged;
 begin
   FOptionProduct := '';
   Inc(FOptionsGeneration);
-  OptionsBox.Visible := False;
+  OptionsCard.Visible := False;
+  GridOptions.ClearRows;
   FreeAndNil(FOrder);
   FTabIds.Clear;
   TabsOrders.Tabs.Clear;
@@ -759,21 +759,51 @@ begin
     end);
 end;
 
-procedure TOrdersFrame.GridOptionsResize(Sender: TObject);
-var Width: Integer;
+procedure TOrdersFrame.ChangeOptionQuantity(const ARow: TJSONObject; const ADelta: Integer);
+var Quantity, Limit: Integer;
 begin
-  if GridOptions = nil then Exit;
-  Width := GridOptions.ClientWidth - 12;
-  if Width < 80 then Exit;
-  GridOptions.ColWidths[0] := Width div 2;
-  GridOptions.ColWidths[1] := Width div 5;
-  GridOptions.ColWidths[2] := Width * 15 div 100;
-  GridOptions.ColWidths[3] := Width * 15 div 100;
+  if ARow = nil then
+  begin
+    ShowStatus('Selecione uma escolha na lista.');
+    Exit;
+  end;
+  Quantity := JsonInt(ARow, 'quantity') + ADelta;
+  Limit := JsonInt(ARow, 'max_quantity');
+  if Quantity < 0 then Quantity := 0;
+  if (Limit > 0) and (Quantity > Limit) then
+  begin
+    Quantity := Limit;
+    ShowStatus(Format('No máximo %d unidade(s) nesta pergunta.', [Limit]));
+  end;
+  ARow.RemovePair('quantity').Free;
+  ARow.AddPair('quantity', TJSONNumber.Create(Quantity));
+  GridOptions.Rebuild;
 end;
 
-procedure TOrdersFrame.GridOptionsSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
+procedure TOrdersFrame.ButtonOptionMoreClick(Sender: TObject);
 begin
-  CanSelect := (ACol = 3) and (ARow > 0) and (ARow <= FOptionIds.Count);
+  ChangeOptionQuantity(GridOptions.FocusedRow, 1);
+end;
+
+procedure TOrdersFrame.ButtonOptionLessClick(Sender: TObject);
+begin
+  ChangeOptionQuantity(GridOptions.FocusedRow, -1);
+end;
+
+procedure TOrdersFrame.GridOptionsRowActivate(Sender: TObject; ARow: TJSONObject);
+begin
+  ChangeOptionQuantity(ARow, 1);
+end;
+
+procedure TOrdersFrame.ResetOptionQuantities;
+var Row: TJSONObject;
+begin
+  for Row in GridOptions.Model.Rows do
+  begin
+    Row.RemovePair('quantity').Free;
+    Row.AddPair('quantity', TJSONNumber.Create(0));
+  end;
+  GridOptions.Rebuild;
 end;
 
 procedure TOrdersFrame.ComboProductChange(Sender: TObject);
@@ -785,10 +815,8 @@ begin
   Inc(FOptionsGeneration);
   Generation := FOptionsGeneration;
   FOptionProduct := '';
-  FOptionIds.Clear;
-  GridOptions.RowCount := 2;
-  GridOptions.Rows[1].Clear;
-  OptionsBox.Visible := False;
+  GridOptions.ClearRows;
+  OptionsCard.Visible := False;
   ButtonAddItem.Enabled := False;
   Product := SelectedId(ComboProduct, FProducts);
   if (Product = '') or (FSession = nil) or (FOrder = nil) then Exit;
@@ -798,7 +826,10 @@ begin
   FOptionsRunner.Run(
     function: TJSONValue begin Result := Client.Get(Token, Path); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var GroupValue, OptionValue: TJSONValue; Group, Option: TJSONObject; Row: Integer;
+    var
+      GroupValue, OptionValue: TJSONValue;
+      Group, Option, Row: TJSONObject;
+      Rows: TJSONArray;
     begin
       if FOrder = nil then Exit;
       if Generation <> FOptionsGeneration then
@@ -807,28 +838,37 @@ begin
         Exit;
       end;
       if AError <> '' then begin ShowStatus(AError); Exit; end;
-      for GroupValue in ArrayOf(AResult as TJSONObject, 'data') do
-      begin
-        Group := GroupValue as TJSONObject;
-        for OptionValue in Group.GetValue('options') as TJSONArray do
+      Rows := TJSONArray.Create;
+      try
+        for GroupValue in ArrayOf(AResult as TJSONObject, 'data') do
         begin
-          Option := OptionValue as TJSONObject;
-          FOptionIds.Add(JsonText(Option, 'id'));
-          Row := FOptionIds.Count;
-          GridOptions.RowCount := Row + 1;
-          GridOptions.Cells[0, Row] := Format('%s (%d a %d respostas; %d a %d un.)', [
-            JsonText(Group, 'question'), JsonInt(Group, 'min_answers'), JsonInt(Group, 'max_answers'),
-            JsonInt(Group, 'min_quantity'), JsonInt(Group, 'max_quantity')]);
-          GridOptions.Cells[1, Row] := JsonText(Option, 'description');
-          if JsonText(Group, 'pricing') = 'average' then
-            GridOptions.Cells[2, Row] := 'Media dos sabores'
-          else
-            GridOptions.Cells[2, Row] := FormatCents(JsonInt(Option, 'additional_cents'));
-          GridOptions.Cells[3, Row] := '0';
+          Group := GroupValue as TJSONObject;
+          for OptionValue in Group.GetValue('options') as TJSONArray do
+          begin
+            Option := OptionValue as TJSONObject;
+            Row := TJSONObject.Create;
+            Rows.AddElement(Row);
+            Row.AddPair('id', JsonText(Option, 'id'));
+            Row.AddPair('question', JsonText(Group, 'question'));
+            Row.AddPair('limits', Format('%d a %d resposta(s); %d a %d un.', [
+              JsonInt(Group, 'min_answers'), JsonInt(Group, 'max_answers'),
+              JsonInt(Group, 'min_quantity'), JsonInt(Group, 'max_quantity')]));
+            Row.AddPair('description', JsonText(Option, 'description'));
+            if JsonText(Group, 'pricing') = 'average' then
+              Row.AddPair('price_label', 'Média dos sabores')
+            else if JsonInt(Option, 'additional_cents') = 0 then
+              Row.AddPair('price_label', 'Incluso')
+            else
+              Row.AddPair('price_label', '+ ' + FormatCents(JsonInt(Option, 'additional_cents')));
+            Row.AddPair('max_quantity', TJSONNumber.Create(JsonInt(Group, 'max_quantity')));
+            Row.AddPair('quantity', TJSONNumber.Create(0));
+          end;
         end;
+        GridOptions.SetRows(Rows);
+        OptionsCard.Visible := Rows.Count > 0;
+      finally
+        Rows.Free;
       end;
-      OptionsBox.Visible := FOptionIds.Count > 0;
-      GridOptionsResize(nil);
       FOptionProduct := Product;
       ButtonAddItem.Enabled := JsonText(FOrder, 'status') = 'open';
     end);
@@ -836,8 +876,8 @@ end;
 
 procedure TOrdersFrame.ButtonAddItemClick(Sender: TObject);
 var
-  Quantity, I, Chosen: Integer;
-  Body, Option: TJSONObject;
+  Quantity, Chosen: Integer;
+  Body, Option, Row: TJSONObject;
   Options: TJSONArray;
 begin
   if FOrder = nil then
@@ -857,17 +897,13 @@ begin
   try
     Options := TJSONArray.Create;
     Body.AddPair('options', Options);
-    for I := 0 to FOptionIds.Count - 1 do
+    for Row in GridOptions.Model.Rows do
     begin
-      if not TryStrToInt(GridOptions.Cells[3, I + 1], Chosen) or (Chosen < 0) then
-      begin
-        ShowStatus('Informe quantidades inteiras nas escolhas (zero para nao selecionar).');
-        Exit;
-      end;
-      if Chosen = 0 then Continue;
+      Chosen := JsonInt(Row, 'quantity');
+      if Chosen <= 0 then Continue;
       Option := TJSONObject.Create;
       Options.AddElement(Option);
-      Option.AddPair('option_id', FOptionIds[I]);
+      Option.AddPair('option_id', JsonText(Row, 'id'));
       Option.AddPair('quantity', TJSONNumber.Create(Chosen));
     end;
     Body.AddPair('product_id', SelectedId(ComboProduct, FProducts));
@@ -877,6 +913,7 @@ begin
     Body.Free;
   end;
   EditQuantity.Text := '1';
+  ResetOptionQuantities;
 end;
 
 procedure TOrdersFrame.ButtonCancelItemClick(Sender: TObject);

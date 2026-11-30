@@ -216,7 +216,7 @@ begin
     Assert.IsTrue(Assigned(Form.PanelTheme.OnClick));
     Assert.IsTrue(Assigned(Form.ComboBoxCompany.OnChange));
     Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
-    Assert.AreEqual(59, IconsModule.ImageCollectionLight.Count);
+    Assert.AreEqual(60, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
     Assert.AreEqual(4, Form.Organization.CardPanelMain.CardCount); // grupos, empresas, filiais, fiscal

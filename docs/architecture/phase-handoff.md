@@ -24,6 +24,7 @@ faça commit.
 | Telas antes da Fase 5 (pedido do responsável, 2026-11-30): Desktop Caixa | feito, falta conferir o visual | commit "Tela de Caixa" |
 | Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | feito, falta conferir o visual e o uso real | commit "Tela de Pedidos" |
 | 5 Complementos e perguntas | feito; migracao 013, API, Desktop e capturas em dois temas (ver `../phase-5-report.md`) | commit "Complementos e perguntas (Fase 5)" |
+| Fase 5, telas no padrão: aba Complementos e "Personalizar" dos Pedidos com `TRhemCard`/`TRhemDataGrid`/`TRhemButton` (sem `TStringGrid`/`TGroupBox`); ícone `minus` | feito | commit "Telas da Fase 5 no padrão" |
 | 6 Impressão por setor | **proxima** | |
 | 7 Rachar conta e senha | pendente | |
 | 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | pendente | |
@@ -335,6 +336,9 @@ empresa.
   desconto e taxa de serviço, reabrir, receber (fiado usa o cliente do pedido) e cancelar. O
   `.dfm` foi gerado por script (`scratchpad`), mas é texto normal e abre no designer.
   Não tem: edição de `details` depois de aberto, entregador, transferência de mesa, pessoas.
+  Complementos (Fase 5): card "Personalizar" com `TRhemDataGrid` (pergunta, escolha, adicional,
+  qtde.); Adicionar/Retirar (ou duplo clique) mudam a quantidade da escolha focada, até o
+  `max_quantity` da pergunta. O servidor valida mínimos e máximos no lançamento.
 
 ## Dados de demonstração
 
