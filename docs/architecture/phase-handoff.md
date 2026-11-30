@@ -279,7 +279,8 @@ empresa.
 - `RhemAliceFood.Server.dproj` sem os caminhos do ACBr: compilar pela IDE falha; pelo script
   funciona.
 - Build oficial (`build\delphi`) refeito e banco real (`%LOCALAPPDATA%\RhemAliceFood`)
-  migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia. Backups:
+  migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia, e para a 011 no mesmo
+  dia (bancos ainda são beta). Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
   `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
   **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
   (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
