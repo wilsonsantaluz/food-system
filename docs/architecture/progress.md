@@ -287,11 +287,12 @@ Feito (commit abaixo): migração 007 (`establishment_fiscal`, `product_fiscal`,
 (`GET|PUT /v1/establishments/{id}/fiscal-settings`, `PUT .../certificate`) com CSC, PFX e senha
 cifrados por DPAPI e certificado validado pelo crypt32; `AdminTool import-consumer <FDB>`
 (substitui o catálogo da empresa de exemplo; lê só uma cópia do arquivo).
-Testes: build isolado OK; DUnitX core 65/65, desktop 38/38; `test-fiscal-api.py` 3/3; importação
+Testes: build isolado OK; DUnitX core 65/65, desktop 38/38; Python contracts 6, security 8,
+organization 8, catalog 12, sample-data 1, server-infra 14, fiscal 3 (todos OK); importação
 validada em banco descartável (136 produtos, 540 preços, 136 fiscais, repetível; menu-view OK).
 
 Próxima ação exata:
-1. Rodar as suítes Python com `RHEMALICE_FOOD_BUILD_DIR` (contracts, security, organization,
+1. (feito) Suítes Python com `RHEMALICE_FOOD_BUILD_DIR` (contracts, security, organization,
    catalog, sample-data, server-infra, fiscal) e corrigir o que falhar.
 2. Fechar o Desktop, rodar `scripts\test-delphi.cmd` (build oficial em `build\delphi`).
 3. No banco real: `RhemAliceFood.AdminTool.exe import-consumer "%LOCALAPPDATA%\RAL Tecnologia\CreateInstall\CONSUMER.FDB"`

@@ -202,6 +202,9 @@ Marque cada item: **[A]** aprova como recomendado · **[X]** alternativa (indica
   ativada, é emitida **imediatamente** ao quitar a comanda. CPF é opcional: sem CPF a nota
   sai para consumidor final.
 - Demais itens da tabela: aguardam marcação.
+- Cardápio (importação do Consumer): um produto por tamanho; pizza meio a meio cobra a
+  **média** dos sabores; preço do delivery igual ao do salão por enquanto; produtos podem ser
+  marcados como isentos da taxa de serviço (`service_fee_exempt` em `product-fiscal`).
 
 ## 13. Ordem de implementação sugerida (após aprovação)
 
