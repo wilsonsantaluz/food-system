@@ -171,15 +171,33 @@ begin
       F('identification', fkCode, True, 20),
       F('capacity', fkInteger, False, 0, 1, 999),
       F('position', fkInteger, False, 0, 0, 9999, 0)]),
+    // Perfis tributários (CFOP, CST/CSOSN, alíquotas): o cadastro do produto fica simples.
+    R('tax-profiles', 'tax_profiles', 'catalog', 'perfil tributário', rsCompany, 'name', 'name', [
+      F('name', fkText, True, 80),
+      F('ncm', fkDigits, False, 0, 8, 8),
+      F('cest', fkDigits, False, 0, 7, 7),
+      F('cfop', fkDigits, True, 0, 4, 4),
+      F('origin', fkChoice, False, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
+      F('icms_cst', fkChoice, True, 0, 0, 0, 0, '', '00,20,40,41,60,102,103,300,400,500,900'),
+      F('icms_rate_bps', fkInteger, False, 0, 0, 10000, 0),
+      F('pis_cst', fkChoice, False, 0, 0, 0, 0, '', '01,04,06,07,08,09,49,99'),
+      F('pis_rate_bps', fkInteger, False, 0, 0, 10000, 0),
+      F('cofins_cst', fkChoice, False, 0, 0, 0, 0, '', '01,04,06,07,08,09,49,99'),
+      F('cofins_rate_bps', fkInteger, False, 0, 0, 10000, 0),
+      F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),
+      F('ibs_cbs_class', fkDigits, False, 0, 6, 6),
+      F('is_default', fkBoolean, False, 0, 0, 0, 0)]),
     // Dados fiscais do produto (um registro por produto; NFC-e, ADR-0016/plano fiscal).
     // Recurso separado para que editar o produto não apague os dados fiscais.
     R('product-fiscal', 'product_fiscal', 'catalog', 'dados fiscais do produto', rsCompany, '', 'product_id', [
       F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      F('ncm', fkDigits, True, 0, 8, 8),
+      // Tudo opcional: o que ficar vazio vem do perfil tributário do produto ou do padrão.
+      F('tax_profile_id', fkReference, False, 0, 0, 0, 0, 'tax-profiles', '', True),
+      F('ncm', fkDigits, False, 0, 8, 8),
       F('cest', fkDigits, False, 0, 7, 7),
-      F('cfop', fkDigits, True, 0, 4, 4),
-      F('origin', fkChoice, True, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
-      F('icms_cst', fkDigits, True, 0, 2, 3),
+      F('cfop', fkDigits, False, 0, 4, 4),
+      F('origin', fkChoice, False, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
+      F('icms_cst', fkDigits, False, 0, 2, 3),
       F('pis_cst', fkDigits, False, 0, 2, 2),
       F('cofins_cst', fkDigits, False, 0, 2, 2),
       F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),

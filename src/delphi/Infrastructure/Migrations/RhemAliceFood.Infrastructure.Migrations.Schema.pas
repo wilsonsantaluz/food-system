@@ -284,6 +284,121 @@ begin
     'INSERT INTO permissions(code, scope_kind) VALUES (''fiscal.read'', ''establishment'')',
     'INSERT INTO permissions(code, scope_kind) VALUES (''fiscal.write'', ''company'')',
     GrantToInstallationRole(['fiscal.read', 'fiscal.write'])
+  ]), TMigration.New(8, '008_tax_profiles_orders_and_fiscal_documents', [
+    // Perfis tributários por empresa: o produto só precisa apontar um perfil (ou usar o padrão)
+    // e, se quiser, sobrescrever campos. Alíquotas em pontos-base (1800 = 18,00%).
+    'CREATE TABLE tax_profiles (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 80), ncm VARCHAR(8), cest VARCHAR(7), ' +
+      'cfop VARCHAR(4) NOT NULL, origin VARCHAR(1), icms_cst VARCHAR(3) NOT NULL, ' +
+      'icms_rate_bps INTEGER DEFAULT 0 NOT NULL CHECK (icms_rate_bps BETWEEN 0 AND 10000), ' +
+      'pis_cst VARCHAR(2), pis_rate_bps INTEGER DEFAULT 0 NOT NULL ' +
+      'CHECK (pis_rate_bps BETWEEN 0 AND 10000), cofins_cst VARCHAR(2), ' +
+      'cofins_rate_bps INTEGER DEFAULT 0 NOT NULL CHECK (cofins_rate_bps BETWEEN 0 AND 10000), ' +
+      'ibs_cbs_cst VARCHAR(3), ibs_cbs_class VARCHAR(6), ' +
+      'is_default SMALLINT DEFAULT 0 NOT NULL CHECK (is_default IN (0,1)), ' + Common + ', ' +
+      'CONSTRAINT uq_tax_profiles_company UNIQUE (id, company_id))',
+    StampTrigger('tax_profiles'),
+    'CREATE UNIQUE INDEX ux_tax_profiles_name ON tax_profiles COMPUTED BY (company_id || ''|'' || LOWER(name))',
+    // Um único perfil padrão ativo por empresa (NULL não conflita no índice único).
+    'CREATE UNIQUE INDEX ux_tax_profiles_default ON tax_profiles COMPUTED BY ' +
+      '(IIF(is_default = 1 AND active = 1, company_id, NULL))',
+    'ALTER TABLE product_fiscal ALTER COLUMN ncm DROP NOT NULL',
+    'ALTER TABLE product_fiscal ALTER COLUMN cfop DROP NOT NULL',
+    'ALTER TABLE product_fiscal ALTER COLUMN origin DROP NOT NULL',
+    'ALTER TABLE product_fiscal ALTER COLUMN icms_cst DROP NOT NULL',
+    'ALTER TABLE product_fiscal ADD tax_profile_id VARCHAR(36)',
+    'ALTER TABLE product_fiscal ADD CONSTRAINT fk_product_fiscal_profile FOREIGN KEY (tax_profile_id, company_id) ' +
+      'REFERENCES tax_profiles(id, company_id)',
+    // Taxa de serviço da filial (FC-02), em pontos-base; padrão 10%.
+    'ALTER TABLE establishments ADD service_fee_bps INTEGER DEFAULT 1000 NOT NULL ' +
+      'CHECK (service_fee_bps BETWEEN 0 AND 3000)',
+    // Comandas (D9): número sequencial por filial e dia; valores em centavos.
+    'CREATE TABLE order_counters (establishment_id VARCHAR(36) NOT NULL, business_date VARCHAR(10) NOT NULL, ' +
+      'last_number INTEGER NOT NULL, CONSTRAINT pk_order_counters PRIMARY KEY (establishment_id, business_date))',
+    'CREATE TABLE orders (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, establishment_id VARCHAR(36) NOT NULL, ' +
+      'business_date VARCHAR(10) NOT NULL, order_number INTEGER NOT NULL CHECK (order_number >= 1), ' +
+      'channel VARCHAR(10) NOT NULL CHECK (channel IN (''salon'',''counter'')), table_id VARCHAR(36), ' +
+      'status VARCHAR(10) NOT NULL CHECK (status IN (''open'',''closing'',''paid'',''cancelled'')), ' +
+      'people INTEGER CHECK (people IS NULL OR people BETWEEN 1 AND 999), customer_document VARCHAR(14), ' +
+      'opened_by VARCHAR(36) NOT NULL, closed_by VARCHAR(36), opened_at VARCHAR(24) NOT NULL, ' +
+      'closed_at VARCHAR(24), paid_at VARCHAR(24), subtotal_cents BIGINT DEFAULT 0 NOT NULL, ' +
+      'service_fee_bps INTEGER DEFAULT 0 NOT NULL, service_fee_cents BIGINT DEFAULT 0 NOT NULL, ' +
+      'discount_cents BIGINT DEFAULT 0 NOT NULL, discount_reason VARCHAR(140), total_cents BIGINT DEFAULT 0 NOT NULL, ' +
+      'paid_cents BIGINT DEFAULT 0 NOT NULL, change_cents BIGINT DEFAULT 0 NOT NULL, cancel_reason VARCHAR(140), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'CHECK (subtotal_cents >= 0 AND service_fee_cents >= 0 AND discount_cents >= 0 AND total_cents >= 0 ' +
+      'AND paid_cents >= 0 AND change_cents >= 0), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (table_id) REFERENCES dining_tables(id), ' +
+      'CONSTRAINT uq_orders_number UNIQUE (establishment_id, business_date, order_number))',
+    StampTrigger('orders'),
+    // CM-01: uma comanda aberta (ou em fechamento) por mesa.
+    'CREATE UNIQUE INDEX ux_orders_open_table ON orders COMPUTED BY ' +
+      '(IIF(status IN (''open'',''closing''), table_id, NULL))',
+    'CREATE INDEX ix_orders_status ON orders (establishment_id, status)',
+    'CREATE TABLE order_items (' + IdColumn + ', order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'line_number INTEGER NOT NULL CHECK (line_number >= 1), company_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, code VARCHAR(30) NOT NULL, description VARCHAR(160) NOT NULL, ' +
+      'unit_code VARCHAR(10) NOT NULL, quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 9999), ' +
+      'unit_price_cents BIGINT NOT NULL CHECK (unit_price_cents >= 0), total_cents BIGINT NOT NULL ' +
+      'CHECK (total_cents >= 0), note VARCHAR(140), ' +
+      'status VARCHAR(10) NOT NULL CHECK (status IN (''pending'',''sent'',''cancelled'')), ' +
+      'service_fee_exempt SMALLINT DEFAULT 0 NOT NULL CHECK (service_fee_exempt IN (0,1)), ' +
+      'created_by VARCHAR(36) NOT NULL, sent_at VARCHAR(24), cancelled_by VARCHAR(36), cancelled_at VARCHAR(24), ' +
+      'cancel_reason VARCHAR(140), ' + Stamps + ', ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_order_items_line UNIQUE (order_id, line_number))',
+    StampTrigger('order_items'),
+    'CREATE TABLE order_payments (' + IdColumn + ', order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'method VARCHAR(10) NOT NULL CHECK (method IN (''cash'',''pix'',''debit'',''credit'',''voucher'')), ' +
+      'amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), ' +
+      'change_cents BIGINT DEFAULT 0 NOT NULL CHECK (change_cents >= 0 AND change_cents < amount_cents), ' +
+      'reference VARCHAR(60), idempotency_key VARCHAR(64) NOT NULL, ' +
+      'status VARCHAR(10) DEFAULT ''confirmed'' NOT NULL CHECK (status IN (''confirmed'',''refunded'')), ' +
+      'created_by VARCHAR(36) NOT NULL, refunded_by VARCHAR(36), refund_reason VARCHAR(140), ' + Stamps + ', ' +
+      'CONSTRAINT uq_order_payments_key UNIQUE (order_id, idempotency_key))',
+    StampTrigger('order_payments'),
+    // Documentos fiscais (NFC-e modelo 65) e eventos. O XML autorizado/assinado fica no banco.
+    'CREATE TABLE fiscal_documents (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, order_id VARCHAR(36) REFERENCES orders(id), ' +
+      'model SMALLINT DEFAULT 65 NOT NULL CHECK (model IN (55,65)), series INTEGER NOT NULL, ' +
+      'doc_number INTEGER NOT NULL CHECK (doc_number >= 1), environment SMALLINT NOT NULL CHECK (environment IN (1,2)), ' +
+      'emission_type SMALLINT DEFAULT 1 NOT NULL CHECK (emission_type IN (1,9)), ' +
+      'status VARCHAR(12) NOT NULL CHECK (status IN (''pending'',''authorized'',''rejected'',''denied'',' +
+      '''contingency'',''cancelled'')), access_key VARCHAR(44), issued_at VARCHAR(24) NOT NULL, ' +
+      'authorized_at VARCHAR(24), protocol VARCHAR(20), status_code INTEGER, status_reason VARCHAR(255), ' +
+      'total_cents BIGINT NOT NULL CHECK (total_cents >= 0), customer_document VARCHAR(14), ' +
+      'xml BLOB SUB_TYPE TEXT CHARACTER SET UTF8, cancel_protocol VARCHAR(20), cancel_reason VARCHAR(255), ' +
+      'cancelled_at VARCHAR(24), attempts INTEGER DEFAULT 0 NOT NULL, ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'CONSTRAINT uq_fiscal_documents_number UNIQUE (establishment_id, model, series, doc_number, environment))',
+    StampTrigger('fiscal_documents'),
+    'CREATE INDEX ix_fiscal_documents_status ON fiscal_documents (establishment_id, status)',
+    'CREATE INDEX ix_fiscal_documents_order ON fiscal_documents (order_id)',
+    'CREATE TABLE fiscal_events (' + IdColumn + ', establishment_id VARCHAR(36) NOT NULL, ' +
+      'document_id VARCHAR(36) REFERENCES fiscal_documents(id), kind VARCHAR(20) NOT NULL, ' +
+      'status_code INTEGER, status_reason VARCHAR(255), protocol VARCHAR(20), created_by VARCHAR(36), ' +
+      'created_at VARCHAR(24) NOT NULL)',
+    StampTrigger('fiscal_events', False),
+    'CREATE INDEX ix_fiscal_events_document ON fiscal_events (document_id)',
+    'CREATE TABLE fiscal_invalidations (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, model SMALLINT DEFAULT 65 NOT NULL, series INTEGER NOT NULL, ' +
+      'first_number INTEGER NOT NULL, last_number INTEGER NOT NULL, environment SMALLINT NOT NULL, ' +
+      'reason VARCHAR(255) NOT NULL, status VARCHAR(12) NOT NULL CHECK (status IN (''authorized'',''rejected'')), ' +
+      'status_code INTEGER, status_reason VARCHAR(255), protocol VARCHAR(20), created_by VARCHAR(36) NOT NULL, ' +
+      Stamps + ', CHECK (first_number >= 1 AND last_number >= first_number), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('fiscal_invalidations'),
+    // Permissões de comandas, pagamentos e emissão/cancelamento fiscal (escopo filial).
+    'INSERT INTO permissions(code, scope_kind) SELECT code, ''establishment'' FROM (' +
+      'SELECT ''orders.read'' AS code FROM RDB$DATABASE UNION ALL SELECT ''orders.write'' FROM RDB$DATABASE ' +
+      'UNION ALL SELECT ''orders.cancel_item'' FROM RDB$DATABASE UNION ALL SELECT ''orders.close'' FROM RDB$DATABASE ' +
+      'UNION ALL SELECT ''orders.reopen'' FROM RDB$DATABASE UNION ALL SELECT ''payments.write'' FROM RDB$DATABASE ' +
+      'UNION ALL SELECT ''payments.refund'' FROM RDB$DATABASE UNION ALL SELECT ''fiscal.emit'' FROM RDB$DATABASE ' +
+      'UNION ALL SELECT ''fiscal.cancel'' FROM RDB$DATABASE)',
+    GrantToInstallationRole(['orders.read', 'orders.write', 'orders.cancel_item', 'orders.close',
+      'orders.reopen', 'payments.write', 'payments.refund', 'fiscal.emit', 'fiscal.cancel'])
   ])];
 end;
 

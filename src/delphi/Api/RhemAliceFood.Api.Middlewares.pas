@@ -60,7 +60,8 @@ uses
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Controllers.Organization,
-  RhemAliceFood.Api.Controllers.Fiscal, RhemAliceFood.Application.Services.FiscalSettings;
+  RhemAliceFood.Api.Controllers.Fiscal, RhemAliceFood.Application.Services.FiscalSettings,
+  RhemAliceFood.Application.Services.Orders;
 
 constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);
 begin
@@ -183,6 +184,7 @@ begin
   else if E is EApiBadRequest then Fail(400, E.Message)
   else if E is EApiPreconditionRequired then Fail(428, E.Message)
   else if E is EFiscalPreconditionRequired then Fail(428, E.Message)
+  else if E is EOrderConflict then Fail(409, E.Message)
   else if E is EFiscalProviderUnavailable then
   begin
     // Detalhe técnico (SEFAZ/TLS/tempo) só no log; nunca contém certificado, senha ou CSC.
@@ -205,6 +207,12 @@ begin
     // Somente tipo/código do driver: nunca SQL, parâmetros ou dados.
     FLog.Error(Format('%s %s kind=%d code=%d', [RequestId, E.ClassName,
       Ord(EFDDBEngineException(E).Kind), EFDDBEngineException(E).ErrorCode]));
+    Fail(500, 'internal_error');
+  end
+  else if E is EFDException then
+  begin
+    // Erro do FireDAC fora do driver (parâmetro, comando): só o código numérico.
+    FLog.Error(Format('%s %s fdcode=%d', [RequestId, E.ClassName, EFDException(E).FDCode]));
     Fail(500, 'internal_error');
   end
   else

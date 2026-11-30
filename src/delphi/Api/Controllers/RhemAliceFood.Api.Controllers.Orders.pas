@@ -1,0 +1,409 @@
+﻿unit RhemAliceFood.Api.Controllers.Orders;
+
+// Comandas de salão e balcão (proposta D9). Rotas por filial:
+//   GET  /v1/establishments/{e}/orders[?status=open|closing|paid|cancelled]
+//   POST /v1/establishments/{e}/orders                         {channel, table_id?, people?}
+//   GET  /v1/establishments/{e}/orders/{id}                    (ETag = versão)
+//   POST .../orders/{id}/items                                 {product_id, quantity?, note?}
+//   POST .../orders/{id}/items/{item_id}/cancel                {reason?} (obrigatório se enviado)
+//   POST .../orders/{id}/send                                  envia pendentes à produção
+//   POST .../orders/{id}/transfer      (If-Match)              {table_id}
+//   POST .../orders/{id}/close         (If-Match)              {service_fee?, discount_cents?,
+//                                                               discount_reason?, customer_document?}
+//   POST .../orders/{id}/reopen        (If-Match)
+//   POST .../orders/{id}/payments                              {method, amount_cents, reference?,
+//                                                               idempotency_key}
+//   POST .../orders/{id}/cancel        (If-Match)              {reason}
+// Quando o pagamento quita a comanda, a NFC-e é emitida em seguida (fora da transação) se a
+// filial tiver a NFC-e ativada; falha fiscal não desfaz o pagamento.
+
+interface
+
+uses
+  Horse, RhemAliceFood.Api.Controllers.Base;
+
+type
+  TOrdersController = class(TApiController)
+  private
+    procedure ListOrders(Req: THorseRequest; Res: THorseResponse);
+    procedure OpenOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure ReadOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure AddItem(Req: THorseRequest; Res: THorseResponse);
+    procedure CancelItem(Req: THorseRequest; Res: THorseResponse);
+    procedure SendOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure TransferOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure CloseOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure ReopenOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure PayOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure CancelOrder(Req: THorseRequest; Res: THorseResponse);
+  public
+    procedure RegisterRoutes; override;
+  end;
+
+  // Gancho chamado depois que um pagamento quita a comanda (a emissão fiscal se registra aqui).
+  TOrderPaidHook = reference to procedure(const ARequest: THorseRequest; const AEstablishmentId, AOrderId: string);
+
+var
+  OrderPaidHook: TOrderPaidHook;
+
+implementation
+
+uses
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
+
+const
+  Base = '/v1/establishments/:establishment_id/orders';
+
+function Service(const ARequest: THorseRequest): TOrderService;
+begin
+  Result := TApiScope.Resolve<TOrderService>(ARequest);
+end;
+
+function OptionalText(const ABody: TJSONObject; const AName: string): string;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then
+    Exit('');
+  if not (Value is TJSONString) then
+    raise EResourceValidation.Create('invalid_field:' + AName);
+  Result := Trim(Value.Value);
+end;
+
+function OptionalInt(const ABody: TJSONObject; const AName: string; const ADefault: Int64): Int64;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then
+    Exit(ADefault);
+  if not (Value is TJSONNumber) or not TryStrToInt64(Value.ToString, Result) then
+    raise EResourceValidation.Create('invalid_field:' + AName);
+end;
+
+function OptionalBool(const ABody: TJSONObject; const AName: string; const ADefault: Boolean): Boolean;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then
+    Exit(ADefault);
+  if not (Value is TJSONBool) then
+    raise EResourceValidation.Create('invalid_field:' + AName);
+  Result := TJSONBool(Value).AsBoolean;
+end;
+
+function Nullable(const AText: string): TJSONValue;
+begin
+  if AText = '' then Result := TJSONNull.Create else Result := TJSONString.Create(AText);
+end;
+
+function OrderJson(const AOrder: TOrder; const ADetails: Boolean): TJSONObject;
+var
+  Items, Payments: TJSONArray;
+  Item: TOrderItem;
+  Payment: TOrderPayment;
+  Line, Fiscal: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', AOrder.Id);
+  Result.AddPair('number', TJSONNumber.Create(AOrder.Number));
+  Result.AddPair('business_date', AOrder.BusinessDate);
+  Result.AddPair('channel', AOrder.Channel);
+  Result.AddPair('table_id', Nullable(AOrder.TableId));
+  Result.AddPair('table_identification', Nullable(AOrder.TableIdentification));
+  Result.AddPair('status', TOrderRules.StatusText(AOrder.Status));
+  if AOrder.People > 0 then
+    Result.AddPair('people', TJSONNumber.Create(AOrder.People))
+  else
+    Result.AddPair('people', TJSONNull.Create);
+  Result.AddPair('customer_document', Nullable(AOrder.CustomerDocument));
+  Result.AddPair('opened_at', AOrder.OpenedAt);
+  Result.AddPair('closed_at', Nullable(AOrder.ClosedAt));
+  Result.AddPair('paid_at', Nullable(AOrder.PaidAt));
+  Result.AddPair('subtotal_cents', TJSONNumber.Create(AOrder.SubtotalCents));
+  Result.AddPair('service_fee_bps', TJSONNumber.Create(AOrder.ServiceFeeBps));
+  Result.AddPair('service_fee_cents', TJSONNumber.Create(AOrder.ServiceFeeCents));
+  Result.AddPair('discount_cents', TJSONNumber.Create(AOrder.DiscountCents));
+  Result.AddPair('discount_reason', Nullable(AOrder.DiscountReason));
+  Result.AddPair('total_cents', TJSONNumber.Create(AOrder.TotalCents));
+  Result.AddPair('paid_cents', TJSONNumber.Create(AOrder.PaidCents));
+  Result.AddPair('change_cents', TJSONNumber.Create(AOrder.ChangeCents));
+  Result.AddPair('balance_cents', TJSONNumber.Create(AOrder.BalanceCents));
+  Result.AddPair('cancel_reason', Nullable(AOrder.CancelReason));
+  Result.AddPair('version', TJSONNumber.Create(AOrder.Version));
+  if not ADetails then
+    Exit;
+  Items := TJSONArray.Create;
+  Result.AddPair('items', Items);
+  for Item in AOrder.Items do
+  begin
+    Line := TJSONObject.Create;
+    Line.AddPair('id', Item.Id);
+    Line.AddPair('line', TJSONNumber.Create(Item.LineNumber));
+    Line.AddPair('product_id', Item.ProductId);
+    Line.AddPair('code', Item.Code);
+    Line.AddPair('description', Item.Description);
+    Line.AddPair('unit_code', Item.UnitCode);
+    Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
+    Line.AddPair('unit_price_cents', TJSONNumber.Create(Item.UnitPriceCents));
+    Line.AddPair('total_cents', TJSONNumber.Create(Item.TotalCents));
+    Line.AddPair('note', Nullable(Item.Note));
+    Line.AddPair('status', TOrderRules.ItemStatusText(Item.Status));
+    Line.AddPair('service_fee_exempt', TJSONBool.Create(Item.ServiceFeeExempt));
+    Line.AddPair('sent_at', Nullable(Item.SentAt));
+    Line.AddPair('cancel_reason', Nullable(Item.CancelReason));
+    Line.AddPair('created_at', Item.CreatedAt);
+    Items.AddElement(Line);
+  end;
+  Payments := TJSONArray.Create;
+  Result.AddPair('payments', Payments);
+  for Payment in AOrder.Payments do
+  begin
+    Line := TJSONObject.Create;
+    Line.AddPair('id', Payment.Id);
+    Line.AddPair('method', TOrderRules.MethodText(Payment.Method));
+    Line.AddPair('amount_cents', TJSONNumber.Create(Payment.AmountCents));
+    Line.AddPair('change_cents', TJSONNumber.Create(Payment.ChangeCents));
+    Line.AddPair('reference', Nullable(Payment.Reference));
+    Line.AddPair('status', Payment.Status);
+    Line.AddPair('created_at', Payment.CreatedAt);
+    Payments.AddElement(Line);
+  end;
+  if AOrder.Fiscal.Present then
+  begin
+    Fiscal := TJSONObject.Create;
+    Fiscal.AddPair('document_id', AOrder.Fiscal.DocumentId);
+    Fiscal.AddPair('status', AOrder.Fiscal.Status);
+    Fiscal.AddPair('series', TJSONNumber.Create(AOrder.Fiscal.Series));
+    Fiscal.AddPair('number', TJSONNumber.Create(AOrder.Fiscal.Number));
+    Fiscal.AddPair('access_key', Nullable(AOrder.Fiscal.AccessKey));
+    Result.AddPair('fiscal', Fiscal);
+  end
+  else
+    Result.AddPair('fiscal', TJSONNull.Create);
+end;
+
+procedure WriteOrder(const AResponse: THorseResponse; const AOrder: TOrder; const AStatus: Integer = 200);
+begin
+  WriteEtag(AResponse, AOrder.Version);
+  WriteJson(AResponse, AStatus, OrderJson(AOrder, True));
+end;
+
+procedure TOrdersController.RegisterRoutes;
+begin
+  THorse.Get(Base, ListOrders);
+  THorse.Post(Base, OpenOrder);
+  THorse.Get(Base + '/:order_id', ReadOrder);
+  THorse.Post(Base + '/:order_id/items', AddItem);
+  THorse.Post(Base + '/:order_id/items/:item_id/cancel', CancelItem);
+  THorse.Post(Base + '/:order_id/send', SendOrder);
+  THorse.Post(Base + '/:order_id/transfer', TransferOrder);
+  THorse.Post(Base + '/:order_id/close', CloseOrder);
+  THorse.Post(Base + '/:order_id/reopen', ReopenOrder);
+  THorse.Post(Base + '/:order_id/payments', PayOrder);
+  THorse.Post(Base + '/:order_id/cancel', CancelOrder);
+end;
+
+procedure TOrdersController.ListOrders(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Orders: TArray<TOrder>;
+  Order: TOrder;
+  Data: TJSONArray;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Orders := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'),
+    Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Order in Orders do
+    Data.AddElement(OrderJson(Order, False));
+  WriteJson(Res, 200, ListEnvelope(Data, 1, Length(Orders), Length(Orders)));
+end;
+
+procedure TOrdersController.OpenOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['channel', 'table_id', 'people']);
+    Order := Service(Req).Open(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'channel'),
+      OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order, 201);
+end;
+
+procedure TOrdersController.ReadOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  WriteOrder(Res, Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Context.RequestId, Context.RemoteIp));
+end;
+
+procedure TOrdersController.AddItem(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['product_id', 'quantity', 'note']);
+    Order := Service(Req).AddItem(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      TextField(Body, 'product_id'), OptionalInt(Body, 'quantity', 1), OptionalText(Body, 'note'),
+      Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order, 201);
+end;
+
+procedure TOrdersController.CancelItem(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['reason']);
+    Order := Service(Req).CancelItem(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      Req.Params['item_id'], OptionalText(Body, 'reason'), Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.SendOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  WriteOrder(Res, Service(Req).Send(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Context.RequestId, Context.RemoteIp));
+end;
+
+procedure TOrdersController.TransferOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+  Expected: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['table_id']);
+    Order := Service(Req).Transfer(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      TextField(Body, 'table_id'), Expected, Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.CloseOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Request: TCloseRequest;
+  Order: TOrder;
+  Expected: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['service_fee', 'discount_cents', 'discount_reason', 'customer_document']);
+    Request.ServiceFee := OptionalBool(Body, 'service_fee', True);
+    Request.DiscountCents := OptionalInt(Body, 'discount_cents', 0);
+    Request.DiscountReason := OptionalText(Body, 'discount_reason');
+    Request.CustomerDocument := OptionalText(Body, 'customer_document');
+    Order := Service(Req).Close(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      Request, Expected, Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.ReopenOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  WriteOrder(Res, Service(Req).Reopen(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
+end;
+
+procedure TOrdersController.PayOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Request: TPaymentRequest;
+  Order: TOrder;
+  Establishment: string;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['method', 'amount_cents', 'reference', 'idempotency_key']);
+    if not TOrderRules.TryParseMethod(TextField(Body, 'method'), Request.Method) then
+      raise EResourceValidation.Create('invalid_field:method');
+    Request.AmountCents := OptionalInt(Body, 'amount_cents', 0);
+    Request.Reference := OptionalText(Body, 'reference');
+    Request.IdempotencyKey := TextField(Body, 'idempotency_key');
+    Establishment := Req.Params['establishment_id'];
+    Order := Service(Req).Pay(BearerToken(Req), Establishment, Req.Params['order_id'], Request,
+      Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  if (Order.Status = osPaid) and not Order.Fiscal.Present and Assigned(OrderPaidHook) then
+  begin
+    // Emissão imediata (decisão FI-01..03): erro fiscal não desfaz o pagamento; a nota fica
+    // pendente ou em contingência e é retransmitida depois.
+    try
+      OrderPaidHook(Req, Establishment, Order.Id);
+    except
+    end;
+    Order := Service(Req).Read(BearerToken(Req), Establishment, Order.Id, Context.RequestId, Context.RemoteIp);
+  end;
+  WriteOrder(Res, Order);
+end;
+
+procedure TOrdersController.CancelOrder(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+  Expected: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['reason']);
+    Order := Service(Req).Cancel(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+      OptionalText(Body, 'reason'), Expected, Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+end.

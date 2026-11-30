@@ -173,6 +173,23 @@ class FiscalApiTests(unittest.TestCase):
         self.ok("POST", base + "/product-fiscal", body, status=409)
         listed = self.ok("GET", base + "/product-fiscal?product_id=" + product["id"])[1]
         self.assertEqual(1, listed["meta"]["total"])
+        # Perfis tributários: um padrão por empresa; o produto pode ter só o perfil (sem NCM/CFOP).
+        food = self.ok("POST", base + "/tax-profiles", {"name": "Alimentação - Simples", "ncm": "21069090",
+                                                        "cfop": "5102", "icms_cst": "102", "is_default": True},
+                       status=201)[1]
+        self.assertEqual(0, food["icms_rate_bps"])
+        self.ok("POST", base + "/tax-profiles", {"name": "Outro padrão", "cfop": "5102", "icms_cst": "102",
+                                                 "is_default": True}, status=409)
+        self.ok("POST", base + "/tax-profiles", {"name": "Inválido", "cfop": "5102", "icms_cst": "101"}, status=422)
+        drinks = self.ok("POST", base + "/tax-profiles", {"name": "Bebidas ST", "cfop": "5405", "icms_cst": "500"},
+                         status=201)[1]
+        other = self.ok("POST", base + "/products", {"code": "P2", "description": "Refrigerante",
+                                                      "category_id": category["id"], "unit_id": unit["id"]},
+                        status=201)[1]
+        only_profile = self.ok("POST", base + "/product-fiscal", {"product_id": other["id"],
+                                                                  "tax_profile_id": drinks["id"]}, status=201)[1]
+        self.assertIsNone(only_profile["ncm"])
+        self.assertEqual(drinks["id"], only_profile["tax_profile_id"])
 
 
 if __name__ == "__main__":
