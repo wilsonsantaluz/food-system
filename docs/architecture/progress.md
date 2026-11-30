@@ -225,3 +225,57 @@ nem SQL escrito à mão nos repositórios.
   preços, ambientes, mesas) — próximo: Catalog (Category, Unit, Product).
 - `Repositories.Access` e `Repositories.Identity` (usuários, perfis, sessões).
 - `Repositories.Audit` e `Security.OrganizationAccess` ficam em SQL por decisão (ADR-0014).
+
+## Consolidação da infraestrutura (2026-11-29) — concluída
+
+Decisões do responsável: Horse + HTTP.sys (ADR-0015), Firebird 5 Embedded (ADR-0016),
+autenticação sem lock global e `last_used_at` a cada 60 s, Linux/Docker futuro (epoll).
+
+### Implementado
+
+- Horse 3.3.16 (provider HTTP.sys embutido); Indy removido do servidor. Middlewares:
+  contexto/Request ID, erros no envelope do contrato (inclui 404/405 do roteador),
+  limites de corpo (413), Host/Origin/CORS configuráveis, React estático (SPA, cache,
+  path traversal), escopo de serviços por requisição em `Req.Services`, log em arquivo.
+- Controllers Sessions, EconomicGroups, Companies, Establishments, Access e Records no
+  Horse, com URLs, payloads, status, ETags e códigos de erro preservados.
+- `TServerHost` compartilhado por console e serviço do Windows (`--service <nome>`);
+  `scripts/install-service.ps1` (início automático, LocalSystem, reinício após falha).
+- Configuração `RhemAliceFood.Server.ini` + `RHEMALICE_FOOD_*` (bind, porta, hosts, origens,
+  WebRoot, TrustProxy, DataDir, LogDir). Desktop `RHEMALICE_FOOD_API_URL`; web `VITE_API_BASE_URL`.
+- Firebird 5 Embedded: esquema baseline, Trysil FirebirdSQL, repositórios portados,
+  `AdminTool import-sqlite`, `DbProbe` para testes. Banco de demonstração importado
+  (24 tabelas, nenhuma diferença; SQLite preservado ao lado).
+- `Authenticate` sem lock global; 503 `database_busy` para conflito de lock.
+- Docs: ADR-0015, ADR-0016, revisões ADR-0006/0014, `architecture.md`, `deployment.md`,
+  `module-development-guide.md`, AGENTS.md (Florence, sem Indy), CLAUDE.md, THIRD-PARTY.md.
+
+### Testes (build oficial em `build\delphi`)
+
+- `scripts	est-delphi.cmd`: todos os projetos compilam; DUnitX core 65/65, desktop 38/38.
+- Python: contracts 6/6, security 8/8, organization 8/8, catalog 12/12, sample-data 1/1,
+  server-infra 14/14 (LAN real com bind 0.0.0.0, CORS, SPA, limites, rollback, UTF-8,
+  shutdown gracioso, serviço do Windows com restart preservando sessão, carga).
+- Carga (32 clientes, 3600 req mistas): 0 falhas (SQLite: ~2% de 500). Handles
+  1302→1374→1427→1427, threads 86→91, memória privada 153→171 MB com platô entre as últimas
+  rodadas. Throughput medido 69 req/s incluindo as pausas de medição (PowerShell); o
+  número sem medição não foi isolado.
+- Web: Vitest 16/16, `npm run build` OK. `.dproj` do servidor compila pelo MSBuild.
+
+### Limitações conhecidas
+
+- HTTP.sys: escutar fora do localhost sem elevação exige `netsh http add urlacl`.
+- IP remoto de clientes IPv6 aparece como 127.0.0.1 (Horse 3.3.16).
+- Migrações Firebird não são atômicas por lote (DDL exige COMMIT); falha não é registrada.
+- HTTPS por reverse proxy ou `netsh http add sslcert` (não automatizado).
+- Motor declarativo (Records) ainda atende Category, Unit, Product, Price, Menu e Floor;
+  a migração desses módulos para entidades Trysil não foi feita nesta sessão.
+- Build Linux (epoll, libfbclient.so, sem Vcl.SvcMgr) não implementado.
+
+### Próxima ação exata
+
+1. Primeira funcionalidade comercial: **comandas/pedidos de mesa** (abrir comanda por mesa,
+   lançar itens com preço vigente do `menu-view`, fechar), como módulo novo pelo
+   `module-development-guide.md`, depois de aprovadas as regras de negócio (D9).
+2. Em paralelo, quando tocados: Product/Price/Menu do motor declarativo para entidades
+   Trysil (ADR-0011), começando por Category (cadastro simples de referência).

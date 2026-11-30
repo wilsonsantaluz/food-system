@@ -1,7 +1,7 @@
-unit RhemAliceFood.OrganizationRepository.Tests;
+﻿unit RhemAliceFood.OrganizationRepository.Tests;
 
 // Repositórios de organização sobre o Trysil, contra o esquema real (migrações 001-006)
-// num SQLite temporário: inserção, busca, atualização, versão, FK, CNPJ único,
+// num Firebird temporário: inserção, busca, atualização, versão, FK, CNPJ único,
 // paginação e rollback.
 
 interface
@@ -59,11 +59,11 @@ uses
 
 procedure TOrganizationRepositoryTests.Setup;
 var
-  Database: TSqliteUnitOfWork;
+  Database: TDbUnitOfWork;
 begin
   FDirectory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.OrgRepo.Tests.' + GUIDToString(TGUID.NewGuid));
-  FConfig.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
-  Database := TSqliteUnitOfWork.Create(FConfig);
+  FConfig.DatabasePath := TPath.Combine(FDirectory, 'fixture.fdb');
+  Database := TDbUnitOfWork.Create(FConfig);
   try
     TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
   finally

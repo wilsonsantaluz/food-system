@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, createApi, formatCents, groupTablesByRoom } from "./api";
+import { ApiError, apiBaseUrl, createApi, formatCents, groupTablesByRoom } from "./api";
 import type { DiningTable, MenuItem, Room } from "./api";
 import { FloorGrid, LoginForm, MenuList, OperationalApp } from "./operational";
 
@@ -69,5 +69,24 @@ describe("operational rendering", () => {
     expect(markup).toContain('autoComplete="current-password"');
     const error = renderToStaticMarkup(<LoginForm busy={false} error="Usuário ou senha inválidos." onSubmit={() => {}} />);
     expect(error).toContain('role="alert"');
+  });
+});
+
+describe("apiBaseUrl", () => {
+  it("usa a mesma origem quando não configurada", () => {
+    expect(apiBaseUrl(undefined)).toBe("");
+    expect(apiBaseUrl("  ")).toBe("");
+  });
+  it("normaliza a URL configurada e rejeita esquemas não HTTP", () => {
+    expect(apiBaseUrl("https://servidor.local:8443/")).toBe("https://servidor.local:8443");
+    expect(apiBaseUrl("http://192.168.0.10:8090")).toBe("http://192.168.0.10:8090");
+    expect(() => apiBaseUrl("ftp://servidor")).toThrow();
+  });
+  it("prefixa as chamadas com a URL base", async () => {
+    const calls: string[] = [];
+    const api = createApi(async (url) => { calls.push(String(url)); return new Response(null, { status: 204 }); },
+      apiBaseUrl("http://192.168.0.10:8090/"));
+    await api.signOut("tok");
+    expect(calls).toEqual(["http://192.168.0.10:8090/v1/sessions/current"]);
   });
 });

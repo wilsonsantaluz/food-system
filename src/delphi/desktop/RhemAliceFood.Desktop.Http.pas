@@ -42,10 +42,15 @@ type
     class function PortFromEnvironment: Integer; static;
   end;
 
+// URL base da API. RHEMALICE_FOOD_API_URL (ex.: https://servidor.local ou
+// http://192.168.0.10:8090) aponta o Desktop para um servidor da rede; sem ela, o
+// servidor local em http://127.0.0.1:<porta>.
+function ApiBaseUrl(const APort: Integer): string;
+
 implementation
 
 uses
-  System.JSON, System.Net.HttpClient, System.Net.URLClient,
+  System.StrUtils, System.JSON, System.Net.HttpClient, System.Net.URLClient,
   System.Net.HttpClient.Win;
 
 class function TApiHealthClient.PortFromEnvironment: Integer;
@@ -58,13 +63,27 @@ begin
     raise EArgumentException.Create('RHEMALICE_FOOD_API_PORT deve estar entre 1 e 65535.');
 end;
 
+function ApiBaseUrl(const APort: Integer): string;
+begin
+  Result := Trim(GetEnvironmentVariable('RHEMALICE_FOOD_API_URL'));
+  if Result <> '' then
+  begin
+    if not (StartsText('http://', Result) or StartsText('https://', Result)) then
+      raise EArgumentException.Create('RHEMALICE_FOOD_API_URL deve começar com http:// ou https://.');
+    while Result.EndsWith('/') do
+      Result := Result.Substring(0, Result.Length - 1);
+    Exit;
+  end;
+  Result := 'http://127.0.0.1:' + IntToStr(APort);
+end;
+
 constructor TApiHealthClient.Create(const APort: Integer; const ATransport: IHttpTransport);
 begin
   inherited Create;
   if (APort < 1) or (APort > 65535) then
     raise EArgumentException.Create('Porta inválida.');
   if ATransport = nil then raise EArgumentNilException.Create('ATransport');
-  FBaseUrl := 'http://127.0.0.1:' + IntToStr(APort);
+  FBaseUrl := ApiBaseUrl(APort);
   FTransport := ATransport;
 end;
 

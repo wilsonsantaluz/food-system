@@ -80,8 +80,8 @@ begin
   except
     on E: EFDDBEngineException do
     begin
+      if IsDuplicateKey(E) then raise ERecordDuplicate.Create('duplicate_record');
       case E.Kind of
-        ekUKViolated: raise ERecordDuplicate.Create('duplicate_record');
         ekFKViolated: raise ESecurityValidation.Create('invalid_reference');
       end;
       raise;
@@ -99,15 +99,16 @@ begin
 end;
 
 function TAccessRepository.ListUsers(const ASearch: string; const AActive, APage, APageSize: Integer): TUserPage;
-const Where = ' FROM users WHERE (:active=-1 OR active=:active) AND (:q='''' OR ' +
-  'instr(lower(login),lower(:q))>0 OR instr(lower(display_name),lower(:q))>0)';
+const Where = ' FROM users WHERE (CAST(:active AS INTEGER)=-1 OR active=:active) AND ' +
+  '(CAST(:q AS VARCHAR(200))='''' OR POSITION(LOWER(CAST(:q AS VARCHAR(200))) IN LOWER(login))>0 OR ' +
+  'POSITION(LOWER(CAST(:q AS VARCHAR(200))) IN LOWER(display_name))>0)';
 var Q: TFDQuery; Count: Integer;
 begin
   Q := Open('SELECT count(*) AS total' + Where, [AActive, ASearch]);
   try Result.Total := Q.FieldByName('total').AsLargeInt; finally Q.Free; end;
   Result.Page := APage; Result.PageSize := APageSize;
-  Q := Open('SELECT id,login,display_name,active,version' + Where + ' ORDER BY login LIMIT :size OFFSET :offset',
-    [AActive, ASearch, APageSize, (APage - 1) * APageSize]);
+  Q := Open('SELECT id,login,display_name,active,version' + Where + ' ORDER BY login OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY',
+    [AActive, ASearch, (APage - 1) * APageSize, APageSize]);
   try
     Count := 0; SetLength(Result.Items, APageSize);
     while not Q.Eof do begin Result.Items[Count] := ReadUser(Q); Inc(Count); Q.Next; end;
@@ -187,13 +188,13 @@ end;
 
 const
   RoleSelect = 'SELECT r.id,r.name,r.scope_kind,coalesce(r.company_id,'''') AS company_id,r.active,r.version,' +
-    'coalesce((SELECT group_concat(code) FROM (SELECT rp.permission_code AS code FROM role_permissions rp ' +
-    'WHERE rp.role_id=r.id ORDER BY rp.permission_code)),'''') AS codes FROM roles r';
+    'coalesce((SELECT LIST(x.code, '','') FROM (SELECT rp.permission_code AS code FROM role_permissions rp ' +
+    'WHERE rp.role_id=r.id ORDER BY rp.permission_code) x),'''') AS codes FROM roles r';
 
 function TAccessRepository.ListRoles(const ACompanyId: string): TArray<TRoleView>;
 var Q: TFDQuery;
 begin
-  Q := Open(RoleSelect + ' WHERE (:company='''' OR r.company_id=:company) ORDER BY r.scope_kind, r.name', [ACompanyId]);
+  Q := Open(RoleSelect + ' WHERE (CAST(:company AS VARCHAR(400))='''' OR r.company_id=:company) ORDER BY r.scope_kind, r.name', [ACompanyId]);
   try Result := ReadRoles(Q, InitialRoleId); finally Q.Free; end;
 end;
 
@@ -208,7 +209,7 @@ end;
 
 procedure TAccessRepository.InsertRole(const ARole: TRoleView);
 begin
-  Execute('INSERT INTO roles(id,name,scope_kind,company_id,active,version) VALUES (:id,:name,:scope,NULLIF(:company,''''),1,1)',
+  Execute('INSERT INTO roles(id,name,scope_kind,company_id,active,version) VALUES (:id,:name,:scope,NULLIF(CAST(:company AS VARCHAR(400)),''''),1,1)',
     [ARole.Id, ARole.Name, ARole.ScopeKind, ARole.CompanyId]);
 end;
 
@@ -221,7 +222,7 @@ begin
   except
     on E: EFDDBEngineException do
     begin
-      if E.Kind = ekUKViolated then raise ERecordDuplicate.Create('duplicate_record');
+      if IsDuplicateKey(E) then raise ERecordDuplicate.Create('duplicate_record');
       raise;
     end;
   end;
@@ -277,7 +278,7 @@ end;
 procedure TAccessRepository.InsertBinding(const ABinding: TBindingView);
 begin
   Execute('INSERT INTO role_bindings(id,user_id,role_id,scope_kind,company_id,establishment_id) ' +
-    'VALUES (:id,:user,:role,:scope,NULLIF(:company,''''),NULLIF(:establishment,''''))',
+    'VALUES (:id,:user,:role,:scope,NULLIF(CAST(:company AS VARCHAR(400)),''''),NULLIF(CAST(:establishment AS VARCHAR(400)),''''))',
     [ABinding.Id, ABinding.UserId, ABinding.RoleId, ABinding.ScopeKind, ABinding.CompanyId, ABinding.EstablishmentId]);
 end;
 

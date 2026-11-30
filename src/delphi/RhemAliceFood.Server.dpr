@@ -1,13 +1,15 @@
 ﻿program RhemAliceFood.Server;
 
-// Equivalente ao Program.cs: lê a configuração, aplica as migrações versionadas,
-// monta o grafo pela Composition Root (Bootstrap) e inicia a API local.
+// Equivalente ao Program.cs: escolhe o modo de execução e delega ao host compartilhado.
+//   RhemAliceFood.Server.exe             modo console (desenvolvimento/debug; Enter encerra)
+//   RhemAliceFood.Server.exe --service [nome]   modo serviço do Windows (scripts\install-service.ps1)
+// Configuração, migrações, Composition Root, middlewares e controllers são os mesmos.
 
 {$APPTYPE CONSOLE}
 
 uses
+  Winapi.Windows,
   System.SysUtils,
-  System.IOUtils,
   RhemAliceFood.Domain.Exceptions in 'Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas',
   RhemAliceFood.Domain.ValueObjects.EntityId in 'Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.EntityId.pas',
   RhemAliceFood.Domain.ValueObjects.DisplayName in 'Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.DisplayName.pas',
@@ -24,6 +26,7 @@ uses
   RhemAliceFood.Application.Interfaces.UnitOfWork in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',
+  RhemAliceFood.Application.Interfaces.ServerLog in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.ServerLog.pas',
   RhemAliceFood.Application.DTOs.Organization in 'Application\DTOs\RhemAliceFood.Application.DTOs.Organization.pas',
   RhemAliceFood.Application.Services.Security in 'Application\Services\RhemAliceFood.Application.Services.Security.pas',
   RhemAliceFood.Application.Services.Organization in 'Application\Services\RhemAliceFood.Application.Services.Organization.pas',
@@ -43,7 +46,10 @@ uses
   RhemAliceFood.Infrastructure.Repositories.Records in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Records.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
   RhemAliceFood.Infrastructure.Security.OrganizationAccess in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.OrganizationAccess.pas',
+  RhemAliceFood.Infrastructure.Logging.FileLog in 'Infrastructure\Logging\RhemAliceFood.Infrastructure.Logging.FileLog.pas',
   RhemAliceFood.Api.Common in 'Api\RhemAliceFood.Api.Common.pas',
+  RhemAliceFood.Api.RequestContext in 'Api\RhemAliceFood.Api.RequestContext.pas',
+  RhemAliceFood.Api.Middlewares in 'Api\RhemAliceFood.Api.Middlewares.pas',
   RhemAliceFood.Api.Controllers.Base in 'Api\Controllers\RhemAliceFood.Api.Controllers.Base.pas',
   RhemAliceFood.Api.Controllers.Organization in 'Api\Controllers\RhemAliceFood.Api.Controllers.Organization.pas',
   RhemAliceFood.Api.Controllers.EconomicGroups in 'Api\Controllers\RhemAliceFood.Api.Controllers.EconomicGroups.pas',
@@ -53,44 +59,41 @@ uses
   RhemAliceFood.Api.Controllers.Records in 'Api\Controllers\RhemAliceFood.Api.Controllers.Records.pas',
   RhemAliceFood.Api.Controllers.Sessions in 'Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas',
   RhemAliceFood.Api.Server in 'Api\RhemAliceFood.Api.Server.pas',
+  RhemAliceFood.Bootstrap.Settings in 'Bootstrap\RhemAliceFood.Bootstrap.Settings.pas',
   RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas',
-  RhemAliceFood.Bootstrap.DependencyInjection in 'Bootstrap\RhemAliceFood.Bootstrap.DependencyInjection.pas';
+  RhemAliceFood.Bootstrap.DependencyInjection in 'Bootstrap\RhemAliceFood.Bootstrap.DependencyInjection.pas',
+  RhemAliceFood.Bootstrap.Host in 'Bootstrap\RhemAliceFood.Bootstrap.Host.pas',
+  RhemAliceFood.Bootstrap.WindowsService in 'Bootstrap\RhemAliceFood.Bootstrap.WindowsService.pas';
 
-function ReadApiPort: Word;
 var
-  PortText: string;
-  PortValue: Integer;
+  Host: TServerHost;
+
+function ConsoleControl(ACtrlType: DWORD): BOOL; stdcall;
 begin
-  PortText := GetEnvironmentVariable('RHEMALICE_FOOD_API_PORT');
-  if PortText = '' then
-    Exit(8090);
-  if not TryStrToInt(PortText, PortValue) or (PortValue < 1) or (PortValue > High(Word)) then
-    raise EConvertError.Create('RHEMALICE_FOOD_API_PORT deve ser um numero entre 1 e 65535.');
-  Result := PortValue;
+  // Ctrl+C / fechar a janela: drena as requisições ativas antes do encerramento padrão.
+  if Assigned(Host) then
+    Host.Stop;
+  Result := False;
 end;
 
-var
-  Config: TDatabaseConfig;
-  Database: TSqliteUnitOfWork;
-  Server: TRhemAliceFoodApiServer;
-  Port: Word;
 begin
+  if SameText(ParamStr(1), '--service') or SameText(ParamStr(1), '/service') then
+  begin
+    // ParamStr(2): nome registrado no SCM (padrão RhemAliceFoodServer).
+    RunWindowsService(ParamStr(2));
+    Exit;
+  end;
   try
-    Port := ReadApiPort;
-    Config := TDatabaseConfig.FromEnvironment;
-    // Migrações versionadas antes de abrir a porta (ADR-0002).
-    Database := TSqliteUnitOfWork.Create(Config);
+    Host := TServerHost.Create(False);
     try
-      TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
+      Host.Start;
+      SetConsoleCtrlHandler(@ConsoleControl, True);
+      WriteLn('Pressione Enter para encerrar.');
+      ReadLn;
+      Host.Stop;
     finally
-      Database.Free;
-    end;
-    Server := TCompositionRoot.CreateApiServer(Port, Config,
-      TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
-    try
-      Server.Run;
-    finally
-      Server.Free;
+      SetConsoleCtrlHandler(@ConsoleControl, False);
+      FreeAndNil(Host);
     end;
   except
     on E: Exception do

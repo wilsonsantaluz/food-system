@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Security.OrganizationAccess;
+﻿unit RhemAliceFood.Infrastructure.Security.OrganizationAccess;
 
 // Autorização das rotas de organização: sessão viva + permissão concedida por vínculo
 // de instalação com perfil ativo de instalação (ADR-0004/0008). A regra de concessão é
@@ -35,7 +35,7 @@ uses
 const
   LiveSession = 'EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id ' +
     'WHERE u.id=:actor AND u.active=1 AND s.token_hash=:token_hash AND s.revoked_at IS NULL ' +
-    'AND s.expires_at>:now AND s.last_used_at<=:now AND :now-s.last_used_at<:idle)';
+    'AND s.expires_at>:now AND s.last_used_at<=:now AND CAST(:now AS BIGINT)-s.last_used_at<CAST(:idle AS INTEGER))';
   Grant = 'EXISTS(SELECT 1 FROM role_bindings b JOIN roles r ON r.id=b.role_id ' +
     'JOIN role_permissions rp ON rp.role_id=r.id JOIN permissions p ON p.code=rp.permission_code ' +
     'WHERE b.user_id=:actor AND b.scope_kind=''installation'' AND r.scope_kind=''installation'' ' +
@@ -70,7 +70,7 @@ begin
   try
     Query.Connection := FDb.Connection;
     Query.SQL.Text := 'SELECT CASE WHEN ' + LiveSession + ' THEN 1 ELSE 0 END AS alive, ' +
-      'CASE WHEN ' + Grant + ' THEN 1 ELSE 0 END AS allowed';
+      'CASE WHEN ' + Grant + ' THEN 1 ELSE 0 END AS allowed FROM RDB$DATABASE';
     Query.ParamByName('actor').AsString := AIdentity.UserId;
     Query.ParamByName('token_hash').AsString := AIdentity.TokenHash;
     Query.ParamByName('now').AsLargeInt := Result.At;

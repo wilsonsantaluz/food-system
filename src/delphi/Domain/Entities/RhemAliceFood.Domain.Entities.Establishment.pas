@@ -10,10 +10,10 @@ uses
 
 type
   [TTable('establishments')]
-  [TSequence('establishments')]
+  [TSequence('seq_establishments')]
   TEstablishment = class
   strict private
-    // Chave técnica do ORM (rowid do SQLite). A chave de negócio é Id (UUID).
+    // Chave técnica do ORM (coluna rowid + gerador seq_<tabela>). A chave de negócio é Id (UUID).
     [TPrimaryKey]
     [TColumn('rowid')]
     FRowId: TTPrimaryKey;

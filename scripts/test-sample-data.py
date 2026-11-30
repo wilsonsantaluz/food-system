@@ -1,7 +1,7 @@
 """Sample data migration: applied by AdminTool, repeatable, isolated history, served by the real API."""
 import importlib.util
 from pathlib import Path
-import sqlite3
+import fbdb
 import subprocess
 import unittest
 
@@ -22,7 +22,7 @@ class SampleDataTests(unittest.TestCase):
     sign_in = security.SecurityApiTests.sign_in
 
     def db(self):
-        return sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
+        return fbdb.connect(Path(self.directory.name))
 
     def test_sample_is_explicit_repeatable_and_isolated(self):
         self.assertNotEqual(0, sample(self.env, "sim").returncode)  # confirmação obrigatória

@@ -1,0 +1,10 @@
+{
+  "name": "Horse",
+  "source": "https://github.com/HashLoad/horse",
+  "tag": "3.3.16",
+  "commit": "1a4157e0897a0d483ce02da1a15cdeff377e737f",
+  "license": "MIT",
+  "units": ["src"],
+  "provider": "HTTP.sys (Horse.Provider.HttpSys, define HORSE_PROVIDER_HTTPSYS), embutido no Horse",
+  "verified_with": "Delphi 13 Florence (dcc32 37.0), Win32"
+}

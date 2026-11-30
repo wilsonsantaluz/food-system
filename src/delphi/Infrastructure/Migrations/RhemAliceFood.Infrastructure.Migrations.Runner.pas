@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Migrations.Runner;
+﻿unit RhemAliceFood.Infrastructure.Migrations.Runner;
 
 interface
 
@@ -27,9 +27,12 @@ implementation
 
 uses
   System.SysUtils,
+  System.Classes,
+  System.DateUtils,
   System.Hash,
   FireDAC.Stan.Param,
-  Data.DB;
+  Data.DB,
+  RhemAliceFood.Infrastructure.Context.Database;
 
 class function TMigration.New(const AVersion: Integer; const AName: string;
   const AStatements: array of string): TMigration;
@@ -59,6 +62,7 @@ var
   Query: TFDQuery;
   I, AppliedCount, PreviousVersion: Integer;
   Statement: string;
+  Lock: TFileStream;
 begin
   if AConnection.InTransaction then
     raise EInvalidOpException.Create('Migracoes exigem uma conexao sem transacao ativa.');
@@ -74,47 +78,47 @@ begin
     PreviousVersion := AMigrations[I].Version;
   end;
 
+  Lock := AcquireDatabaseLock(AConnection.Params.Values['Database']);
   Query := TFDQuery.Create(nil);
   try
     Query.Connection := AConnection;
-    AConnection.StartTransaction;
-    try
-      AConnection.ExecSQL('CREATE TABLE IF NOT EXISTS ' + AHistory + ' (' +
-        'version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, ' +
-        'applied_at TEXT NOT NULL DEFAULT (strftime(''%Y-%m-%dT%H:%M:%fZ'', ''now'')))');
-      Query.Open('SELECT version, name, checksum FROM ' + AHistory + ' ORDER BY version');
-      AppliedCount := 0;
-      while not Query.Eof do
-      begin
-        if AppliedCount >= Length(AMigrations) then
-          raise EInvalidOpException.Create('Banco possui migracoes desconhecidas por esta versao.');
-        if (Query.FieldByName('version').AsInteger <> AMigrations[AppliedCount].Version) or
-          (Query.FieldByName('name').AsString <> AMigrations[AppliedCount].Name) or
-          (Query.FieldByName('checksum').AsString <> AMigrations[AppliedCount].Checksum) then
-          raise EInvalidOpException.Create('Historico ou checksum de migracao divergente.');
-        Inc(AppliedCount);
-        Query.Next;
-      end;
-      Query.Close;
-      for I := AppliedCount to High(AMigrations) do
-      begin
-        for Statement in AMigrations[I].Statements do
-          AConnection.ExecSQL(Statement);
-        Query.SQL.Text := 'INSERT INTO ' + AHistory + '(version, name, checksum) ' +
-          'VALUES (:version, :name, :checksum)';
-        Query.ParamByName('version').AsInteger := AMigrations[I].Version;
-        Query.ParamByName('name').AsString := AMigrations[I].Name;
-        Query.ParamByName('checksum').AsString := AMigrations[I].Checksum;
-        Query.ExecSQL;
-      end;
-      AConnection.Commit;
-    except
-      if AConnection.InTransaction then
-        AConnection.Rollback;
-      raise;
+    if Integer(AConnection.ExecSQLScalar('SELECT COUNT(*) FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = :n',
+      [UpperCase(AHistory)])) = 0 then
+      AConnection.ExecSQL('CREATE TABLE ' + AHistory + ' (version INTEGER NOT NULL PRIMARY KEY, ' +
+        'name VARCHAR(120) NOT NULL, checksum VARCHAR(64) NOT NULL, applied_at VARCHAR(24) NOT NULL)');
+    Query.Open('SELECT version, name, checksum FROM ' + AHistory + ' ORDER BY version');
+    AppliedCount := 0;
+    while not Query.Eof do
+    begin
+      if AppliedCount >= Length(AMigrations) then
+        raise EInvalidOpException.Create('Banco possui migracoes desconhecidas por esta versao.');
+      if (Query.FieldByName('version').AsInteger <> AMigrations[AppliedCount].Version) or
+        (Query.FieldByName('name').AsString <> AMigrations[AppliedCount].Name) or
+        (Query.FieldByName('checksum').AsString <> AMigrations[AppliedCount].Checksum) then
+        raise EInvalidOpException.Create('Historico ou checksum de migracao divergente.');
+      Inc(AppliedCount);
+      Query.Next;
+    end;
+    Query.Close;
+    // No Firebird, objetos criados só podem ser usados depois do COMMIT da DDL: cada instrução
+    // roda em autocommit e a migração só entra no histórico depois de todas. O lock acima
+    // impede execução concorrente; uma falha interrompe a inicialização com o erro original.
+    for I := AppliedCount to High(AMigrations) do
+    begin
+      for Statement in AMigrations[I].Statements do
+        AConnection.ExecSQL(Statement);
+      Query.SQL.Text := 'INSERT INTO ' + AHistory + '(version, name, checksum, applied_at) ' +
+        'VALUES (:version, :name, :checksum, :applied_at)';
+      Query.ParamByName('version').AsInteger := AMigrations[I].Version;
+      Query.ParamByName('name').AsString := AMigrations[I].Name;
+      Query.ParamByName('checksum').AsString := AMigrations[I].Checksum;
+      Query.ParamByName('applied_at').AsString := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz"Z"',
+        TTimeZone.Local.ToUniversalTime(Now));
+      Query.ExecSQL;
     end;
   finally
     Query.Free;
+    Lock.Free;
   end;
 end;
 

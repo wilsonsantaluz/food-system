@@ -1,4 +1,4 @@
-"""Real Indy + AdminTool + SQLite integration using disposable public fixtures."""
+"""Real HTTP server (Horse) + AdminTool + SQLite integration using disposable public fixtures."""
 import concurrent.futures
 from contextlib import closing
 import hashlib
@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import socket
-import sqlite3
+import fbdb
 import subprocess
 import tempfile
 import time
@@ -15,7 +15,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "build/delphi"
+# RHEMALICE_FOOD_BUILD_DIR: binários de um build isolado (o mesmo do build-delphi.cmd).
+BIN = Path(os.environ.get("RHEMALICE_FOOD_BUILD_DIR") or ROOT / "build/delphi")
 PUBLIC_PASSWORD = "RhemAliceFood public integration fixture 2026!"
 LOGIN = "fixture.admin"
 
@@ -66,7 +67,7 @@ class SecurityApiTests(unittest.TestCase):
             cls.process.kill()
             output, error = cls.process.communicate()
             cls.directory.cleanup()
-            raise RuntimeError("Indy fixture did not start: " + error)
+            raise RuntimeError("Server fixture did not start: " + error)
 
     @classmethod
     def tearDownClass(cls):
@@ -125,12 +126,13 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual(LOGIN, body["login"])
         self.assertEqual({"id", "login", "display_name"}, set(body))
-        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
+        with closing(fbdb.connect(Path(self.directory.name))) as database:
             row = database.execute("SELECT token_hash FROM sessions WHERE token_hash=?",
                                    [hashlib.sha256(token.encode("ascii")).hexdigest()]).fetchone()
             self.assertIsNotNone(row)
             self.assertNotEqual(token, row[0])
-            columns = {r[1] for r in database.execute("PRAGMA table_info(sessions)")}
+            columns = {r[0].strip().lower() for r in database.execute(
+                "SELECT RDB$FIELD_NAME FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME='SESSIONS'")}
             self.assertNotIn("token", columns)
         self.assertEqual(204, self.request("DELETE", "/v1/sessions/current", token=token)[0])
         self.assertEqual(401, self.request("GET", "/v1/sessions/current", token=token)[0])
@@ -169,7 +171,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(1, repeated.returncode)
         self.assertNotIn(PUBLIC_PASSWORD, repeated.stdout + repeated.stderr)
         self.assertIn("bootstrap_already_consumed", repeated.stderr)
-        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
+        with closing(fbdb.connect(Path(self.directory.name))) as database:
             self.assertEqual(1, database.execute("SELECT count(*) FROM users").fetchone()[0])
 
     def test_recovery_requires_confirmation_and_revokes_sessions(self):
@@ -181,7 +183,7 @@ class SecurityApiTests(unittest.TestCase):
         self.assertEqual(0, recovered.returncode)
         self.assertEqual(401, self.request("GET", "/v1/sessions/current", token=token)[0])
         self.sign_in()
-        with closing(sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")) as database:
+        with closing(fbdb.connect(Path(self.directory.name))) as database:
             recovery = database.execute("SELECT actor_id,resource_id FROM audit_events WHERE action='security.local_recovery' AND outcome='success'").fetchone()
             self.assertIsNone(recovery[0])  # no fabricated authenticated actor at the console
             self.assertIsNotNone(recovery[1])
@@ -201,7 +203,7 @@ class SecurityApiTests(unittest.TestCase):
             results = list(executor.map(lambda _: tool(environment), range(2)))
         self.assertEqual([0, 1], sorted(result.returncode for result in results))
         self.assertIn("bootstrap_already_consumed", next(r.stderr for r in results if r.returncode != 0))
-        with closing(sqlite3.connect(race / "rhemalice-food.sqlite3")) as database:
+        with closing(fbdb.connect(race)) as database:
             self.assertEqual(1, database.execute("SELECT count(*) FROM users").fetchone()[0])
             self.assertEqual(1, database.execute("SELECT count(*) FROM bootstrap_state").fetchone()[0])
 

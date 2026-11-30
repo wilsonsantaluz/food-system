@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Services.Security;
+﻿unit RhemAliceFood.Application.Services.Security;
 
 interface
 
@@ -7,6 +7,12 @@ uses
 
 type
   ESecurityValidation = class(Exception);
+
+const
+  // Intervalo mínimo entre gravações de sessions.last_used_at (precisão da inatividade).
+  SessionTouchSeconds = 60;
+
+type
   ESignInDenied = class(Exception);
   ESessionDenied = class(Exception);
   EBootstrapUnavailable = class(Exception);
@@ -302,17 +308,18 @@ end;
 function TSecurityService.Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
 var Session: TStoredSession; User: TSecurityUser; Now: Int64; Valid: Boolean; C: Char;
 begin
+  // Caminho de leitura sem o lock global de identidade (decisão de 2026-11-29): requisições
+  // autenticadas não se enfileiram mais umas atrás das outras. last_used_at é gravado no máximo
+  // a cada SessionTouchSeconds; a expiração por inatividade fica com essa precisão.
   Session := Default(TStoredSession);
   Valid := Length(AToken) = 64;
   for C in AToken do Valid := Valid and CharInSet(C, ['0'..'9', 'a'..'f']);
   FUnitOfWork.BeginTransaction;
   try
-    FRepository.AcquireWriteLock;
-    // Read the clock after the lock. Reading it before let a request that waited for the
-    // lock see last_used_at > now (touched by a parallel request) and revoke a valid session.
-    Now := FClock.UnixSeconds;
     if Valid then
       Valid := FRepository.FindSession(LowerCase(THashSHA2.GetHashString(AToken)), Session);
+    // Relógio lido depois da sessão: um toque concorrente já confirmado nunca fica no "futuro".
+    Now := FClock.UnixSeconds;
     if Valid then
       Valid := (Session.RevokedAt = 0) and (Session.ExpiresAt > Now) and
         (Session.LastUsedAt <= Now) and (Now - Session.LastUsedAt < FPolicy.IdleSeconds);
@@ -320,7 +327,8 @@ begin
     if Valid then Valid := User.Active;
     if Valid then
     begin
-      FRepository.TouchSession(Session.TokenHash, Now);
+      if Now - Session.LastUsedAt >= SessionTouchSeconds then
+        FRepository.TouchSession(Session.TokenHash, Now);
       Result.UserId := User.Id; Result.Login := User.Login;
       Result.DisplayName := User.DisplayName; Result.TokenHash := Session.TokenHash;
     end

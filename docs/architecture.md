@@ -26,78 +26,70 @@ permitir substituicao e evolucao sem acesso direto a detalhes de persistencia.
 
 ## Estrutura do servidor (`src/delphi`)
 
-Organizada como um projeto ASP.NET + Entity Framework (ADR-0012, ADR-0014). A unit
-segue a pasta (`RhemAliceFood.<Camada>.<Pasta>.<Nome>`):
+Organizada como um projeto ASP.NET Core + Entity Framework (ADR-0012, ADR-0014, ADR-0015,
+ADR-0016). A unit segue a pasta (`RhemAliceFood.<Camada>.<Pasta>.<Nome>`). Para criar um
+módulo, siga [module-development-guide.md](architecture/module-development-guide.md).
 
 ```
 Domain/
   Entities/        EconomicGroup, Company, Establishment (mapeadas pelo Trysil, com regras)
   ValueObjects/    EntityId, DisplayName, Cnpj
   Exceptions/      erros de regra de negócio (código estável da API)
-  Interfaces/      contratos de repositório (IEconomicGroupRepository, ...)
-  Rules/           regras do motor declarativo de cadastros (ADR-0008, temporário)
+  Interfaces/      contratos de repositório
+  Rules/           motor declarativo de cadastros simples (ADR-0008/0011)
 Application/
   Services/        casos de uso (Organization, Security, Access, Records)
-  DTOs/            entrada/saída dos serviços
-  Interfaces/      UnitOfWork, OrganizationAccess, AuditLog
+  DTOs/ Interfaces/ UnitOfWork, OrganizationAccess, AuditLog, ServerLog
 Infrastructure/
-  Context/         AppDbContext (Trysil, um por requisição) e Database (FireDAC/SQLite)
-  Migrations/      Runner, Schema (migrações versionadas), SampleData (exemplo)
-  Repositories/    Base (TRepository<T>), EconomicGroup, Company, Establishment, Audit,
-                   Identity, Access, Records
-  Security/        Sodium (Argon2id), OrganizationAccess (autorização)
+  Context/         Database (Firebird Embedded, TDbUnitOfWork) e AppDbContext (Trysil)
+  Migrations/      Runner, Schema, SampleData, SqliteImport (migração única do SQLite)
+  Repositories/    TRepository<T> + repositórios por entidade; Identity, Access, Records, Audit
+  Security/        Sodium (Argon2id), OrganizationAccess
+  Logging/         FileLog (log diário em <DataDir>\logs)
 Api/
-  Controllers/     EconomicGroups, Companies, Establishments, Sessions, Access, Records
-  Server           roteamento, limites HTTP e tratamento de exceções
-Bootstrap/         DependencyInjection (Composition Root) e Security (autenticação)
-RhemAliceFood.Server.dpr   equivalente ao Program.cs
+  Controllers/     Sessions, EconomicGroups, Companies, Establishments, Access, Records
+  Middlewares      contexto, erros, limites, Host/Origin/CORS, React estático, escopo
+  RequestContext   contexto por requisição e resolução de serviços (Req.Services)
+  Server           host Horse (HTTP.sys), /health, start/stop gracioso
+Bootstrap/         Settings (.ini + ambiente), DependencyInjection (Composition Root),
+                   Host (ciclo de vida), WindowsService, Security
+RhemAliceFood.Server.dpr   equivalente ao Program.cs (console ou --service)
 ```
 
-Fluxo de uma requisição: Server → Controller → Service (transação, autorização,
-regras da entidade) → Repository (Trysil) → AppDbContext → SQLite.
+Fluxo de uma requisição: HTTP.sys → Horse → middlewares → Controller → Service
+(transação curta, autenticação, autorização, regras, auditoria) → Repository (Trysil ou SQL
+parametrizado) → TAppDbContext/TDbUnitOfWork → Firebird Embedded. Serviços são criados por
+requisição (factories registradas em `Req.Services`) e liberados pelo Horse ao final,
+inclusive após exceções.
 
-## Fluxo e persistencia
+## Persistência
 
-Clientes -> API/servicos de aplicacao -> dominio e interfaces de repositorio ->
-adaptadores FireDAC -> SQLite local.
+Firebird 5 Embedded (ADR-0016) em `<DataDir>hemalice-food.fdb`, acessado somente pelo
+servidor (e pelo AdminTool local). Uma conexão por serviço da requisição, transações
+READ COMMITTED com espera de lock, migrações versionadas com checksum
+(`schema_migrations`) aplicadas antes de abrir a porta. Dinheiro em centavos `BIGINT`.
 
-O SQLite/FireDAC esta implementado na Infrastructure com uma conexao por
-unidade de trabalho. Application expoe `IUnitOfWork` sem tipos FireDAC; futuros
-repositorios recebem a conexao na composicao da infraestrutura. O esquema e os
-casos de uso comerciais permanecem por implementar. Migracoes tem versao monotona,
-checksum SHA-256 e aplicacao transacional registrada em `schema_migrations`.
-O servidor inicializa esse historico antes do listener. Consulte ADR-0002.
-As chaves de negocio ainda dependem da aprovacao do modelo de dados.
+## Rede, clientes e operação
 
-## Limites de confianca e operacao
-
-A rota atual `GET /health` e exclusivamente local e escuta em `127.0.0.1`.
-Ela informa disponibilidade do processo e nao atesta conexao com banco,
-autenticacao ou prontidao de modulos ainda inexistentes. Rotas de negocio
-nao podem ser tratadas como publicas sem politica de autenticacao e autorizacao
-aprovada.
-
-O funcionamento operacional local e um requisito. Sincronizacao e integracoes
-externas nao podem ser pre-requisitos para vendas ou outras operacoes ainda nao
-especificadas.
+- Binding/porta/hosts/origens configuráveis; loopback por padrão, rede local com
+  `Bind=0.0.0.0` + `AllowedHosts` ([deployment.md](deployment.md)).
+- Desktop VCL (`RHEMALICE_FOOD_API_URL`), React (`VITE_API_BASE_URL` ou mesma origem) e
+  futuros apps consomem só a API. O React pode ser publicado pelo próprio servidor
+  (`WebRoot`, SPA com cache imutável de `assets/`), sem Node.js em produção.
+- O servidor tem ciclo de vida próprio: console para debug e serviço do Windows em produção;
+  fechar o Desktop não afeta a API.
+- `GET /health` indica processo ativo; não atesta banco nem módulos.
+- Operação comercial não depende de internet. NFEServer segue como serviço fiscal à parte.
 
 ## Tecnologias
 
-Delphi 13 Athens e VCL; FireDAC e SQLite; Horse somente apos validacao da
-versao/licenca e sua incorporacao controlada; React, TypeScript, Vite, Vitest,
-PWA e DUnitX; ACBr futuramente para integracoes fiscais e impressao, sujeito a
-validacao.
+Delphi 13 Florence (Win32) e VCL; Horse 3.3.16 + HTTP.sys; Trysil 2.1.0 + FireDAC;
+Firebird 5 Embedded; libsodium (Argon2id); React, TypeScript, Vite, Vitest; DUnitX.
+ACBr futuramente para integrações fiscais e impressão, sujeito a validação.
 
-## Cliente desktop na Etapa 2.1
+## Cliente desktop
 
-`RhemAliceFood.Desktop.dpr` depende somente das units Desktop e bibliotecas Delphi
-de interface/HTTP, sem referencias a FireDAC, SQLite ou infraestrutura do servidor.
-O transporte `System.Net.HttpClient` implementa `IHttpTransport` e o contrato
-`IHealthClient` verifica exclusivamente o health do adaptador Indy preservado.
-Uma thread dedicada consulta a API; somente a thread principal atualiza controles.
-Navegacao e preferencias visuais continuam disponiveis com a API desligada.
-
-A area central hospeda frames reutilizaveis, sem MDI. Preferencias locais de estilo
-sao arquivos de configuracao do cliente, separados do banco de dados da API.
-Consulte [ADR-0003](adr/0003-vcl-desktop-shell.md) e
-[relatorio da Etapa 2.1](phase-2.1-report.md).
+`RhemAliceFood.Desktop.dpr` depende somente das units Desktop e bibliotecas Delphi de
+interface/HTTP (`System.Net.HttpClient`), sem FireDAC, banco ou infraestrutura do servidor.
+Uma thread dedicada consulta a API; só a thread principal atualiza controles. A área central
+hospeda frames reutilizáveis (ADR-0003, ADR-0007).

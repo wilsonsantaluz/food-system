@@ -1,17 +1,17 @@
-unit RhemAliceFood.Infrastructure.Context.AppDbContext;
+﻿unit RhemAliceFood.Infrastructure.Context.AppDbContext;
 
 // Contexto de persistência (equivalente ao DbContext do Entity Framework), com Trysil
-// (BSD-3-Clause, ADR-0014) sobre o SQLite do produto. Um por requisição.
+// (BSD-3-Clause, ADR-0014) sobre o Firebird 5 Embedded do produto (ADR-0016). Um por requisição.
 //
 // - As entidades carregadas ou criadas pertencem ao contexto (identity map) e são
 //   liberadas com ele: repositórios e serviços nunca chamam Free em entidades.
-// - A conexão é uma subclasse de TTSQLiteConnection que aplica a MESMA configuração de
-//   TSqliteUnitOfWork (ADR-0002/0006): BEGIN IMMEDIATE (xiSnapshot), LockWait, BusyTimeout 5 s,
-//   sem shared cache, journal DELETE, synchronous FULL e foreign_keys ON.
+// - A conexão é uma subclasse de TTFirebirdSQLConnection com a MESMA configuração de
+//   TDbUnitOfWork: read committed com espera de lock (WAIT).
 // - A TFDConnection nativa fica exposta para o SQL que não é CRUD (autorização, auditoria),
 //   de modo que tudo roda na mesma transação.
-// - A chave técnica do Trysil (Int32) é o rowid implícito do SQLite. O UUID da coluna "id"
-//   continua sendo a chave de negócio; o rowid não sai da Infrastructure.
+// - A chave técnica do Trysil (Int32) é a coluna rowid, preenchida pelo gerador seq_<tabela>
+//   (TSequence). O UUID da coluna "id" continua sendo a chave de negócio; o rowid não sai da
+//   Infrastructure.
 // - O esquema exige version >= 1 (ETag inicial "1"), mas o INSERT do Trysil grava o literal 0.
 //   A sintaxe de INSERT é substituída para gravar 1; o UPDATE continua sendo
 //   "WHERE rowid = :pk AND version = :version" com version = version + 1.
@@ -20,18 +20,17 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client,
-  Trysil.Context, Trysil.Data.SqlSyntax, Trysil.Data.FireDAC.SQLite,
+  Trysil.Context, Trysil.Data.SqlSyntax, Trysil.Data.FireDAC.FirebirdSQL,
   RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
 
 type
-  TRhemSQLiteConnection = class(TTSQLiteConnection)
+  TRhemFirebirdConnection = class(TTFirebirdSQLConnection)
   strict private
     FNative: TFDConnection;
   strict protected
     function CreateSyntaxClasses: TTSyntaxClasses; override;
     procedure DoConfigureConnection(const AConnection: TFDConnection); override;
   public
-    procedure AfterConstruction; override;
     property Native: TFDConnection read FNative;
   end;
 
@@ -39,7 +38,7 @@ type
   // Dona da conexão, do contexto Trysil e das entidades; repositórios só os emprestam.
   TAppDbContext = class(TInterfacedObject, IUnitOfWork)
   private
-    FConnection: TRhemSQLiteConnection;
+    FConnection: TRhemFirebirdConnection;
     FContext: TTContext;
     function GetNative: TFDConnection;
   public
@@ -55,14 +54,14 @@ type
     property Connection: TFDConnection read GetNative;
   end;
 
-// Instante UTC no mesmo formato do DEFAULT do esquema: strftime('%Y-%m-%dT%H:%M:%fZ','now').
+// Instante UTC no formato ISO-8601 do esquema (AAAA-MM-DDTHH:MM:SS.sssZ).
 function UtcTimestamp: string;
 
 implementation
 
 uses
   System.Classes, System.DateUtils, System.Generics.Collections,
-  FireDAC.Stan.Option, FireDAC.ConsoleUI.Wait, Trysil.Data.SqlSyntax.SQLite;
+  FireDAC.Stan.Option, FireDAC.ConsoleUI.Wait, FireDAC.Phys.FB, Trysil.Data.SqlSyntax.FirebirdSQL;
 
 type
   TVersionOneInsertSyntax = class(TTInsertSyntax)
@@ -70,7 +69,7 @@ type
     function GetParameters: String; override;
   end;
 
-  TRhemSQLiteSyntaxClasses = class(TTSQLiteSyntaxClasses)
+  TRhemFirebirdSyntaxClasses = class(TTFirebirdSQLSyntaxClasses)
   public
     function Insert: TTCommandSyntaxClass; override;
   end;
@@ -99,33 +98,25 @@ begin
   Result := String.Join(', ', Items);
 end;
 
-{ TRhemSQLiteSyntaxClasses }
+{ TRhemFirebirdSyntaxClasses }
 
-function TRhemSQLiteSyntaxClasses.Insert: TTCommandSyntaxClass;
+function TRhemFirebirdSyntaxClasses.Insert: TTCommandSyntaxClass;
 begin
   Result := TVersionOneInsertSyntax;
 end;
 
-{ TRhemSQLiteConnection }
+{ TRhemFirebirdConnection }
 
-function TRhemSQLiteConnection.CreateSyntaxClasses: TTSyntaxClasses;
+function TRhemFirebirdConnection.CreateSyntaxClasses: TTSyntaxClasses;
 begin
-  Result := TRhemSQLiteSyntaxClasses.Create;
+  Result := TRhemFirebirdSyntaxClasses.Create;
 end;
 
-procedure TRhemSQLiteConnection.DoConfigureConnection(const AConnection: TFDConnection);
+procedure TRhemFirebirdConnection.DoConfigureConnection(const AConnection: TFDConnection);
 begin
   inherited;
   FNative := AConnection;
-  // Mesmas opções de TSqliteUnitOfWork: reserva o escritor antes da leitura e respeita BusyTimeout.
-  AConnection.UpdateOptions.LockWait := True;
-  AConnection.TxOptions.Isolation := xiSnapshot;
-end;
-
-procedure TRhemSQLiteConnection.AfterConstruction;
-begin
-  inherited;
-  FNative.ExecSQL('PRAGMA foreign_keys = ON');
+  ConfigureTransactions(AConnection);
 end;
 
 { TAppDbContext }
@@ -141,14 +132,13 @@ begin
     Result := 'RhemAliceFood.' + IntToStr(Registered.Count + 1);
     Params := TStringList.Create;
     try
-      Params.Add('Database=' + AConfig.DatabasePath);
-      Params.Add('LockingMode=Normal');
-      Params.Add('BusyTimeout=5000');
-      // Shared cache do FireDAC devolve SQLITE_LOCKED sob concorrência (ver TSqliteUnitOfWork).
-      Params.Add('SharedCache=False');
-      Params.Add('Synchronous=Full');
-      Params.Add('JournalMode=Delete');
-      TTSQLiteConnection.RegisterConnection(Result, Params);
+      FirebirdParams(AConfig, Params);
+      if TTFirebirdSQLConnection.Driver.VendorLib = '' then
+      begin
+        TTFirebirdSQLConnection.Driver.VendorLib := FirebirdClientLibrary;
+        (TTFirebirdSQLConnection.Driver.DriverLink as TFDPhysFBDriverLink).Embedded := True;
+      end;
+      TTFirebirdSQLConnection.RegisterConnection(Result, Params);
     finally
       Params.Free;
     end;
@@ -161,7 +151,7 @@ end;
 constructor TAppDbContext.Create(const AConfig: TDatabaseConfig);
 begin
   inherited Create;
-  FConnection := TRhemSQLiteConnection.Create(RegisterDatabase(AConfig));
+  FConnection := TRhemFirebirdConnection.Create(RegisterDatabase(AConfig));
   // Identity map ligado: o contexto é dono de todas as entidades (como o DbContext do EF).
   FContext := TTContext.Create(FConnection, True);
 end;

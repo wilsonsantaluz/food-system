@@ -77,3 +77,16 @@ Não há SQL, hash de senha ou dependência criptográfica nativa no desktop.
 002: identidade, guarda, tentativas, sessões, auditoria e estrutura RBAC sem poderes
 comerciais. 003: CNPJ único, inclusive inativos/empresas distintas; nulos permitidos.
 Duplicidade legada bloqueia upgrade, sem deduplicação silenciosa.
+
+## Revisões
+
+- **2026-11-29 — rede local e banco (ADR-0015/0016).** A API deixa de ser exclusivamente
+  `127.0.0.1`: binding, porta, hosts permitidos e origens de navegador são configuráveis
+  (`RhemAliceFood.Server.ini` ou `RHEMALICE_FOOD_*`). Loopback continua o padrão de
+  desenvolvimento; o modo rede local (`Bind=0.0.0.0`) exige `AllowedHosts` e, em
+  produção, HTTPS por reverse proxy (`TrustProxy=true`). O Host é sempre validado.
+  Navegadores só passam com `Origin` igual à própria origem (React publicado pelo servidor)
+  ou listado em `AllowedOrigins`. As reservas de escrita SQLite foram substituídas pelo
+  Firebird; `Authenticate` não usa mais o lock global e grava `last_used_at` no máximo a
+  cada 60 s (decisão do responsável). Login, logout, recuperação e bloqueio de tentativas
+  permanecem como descritos acima.

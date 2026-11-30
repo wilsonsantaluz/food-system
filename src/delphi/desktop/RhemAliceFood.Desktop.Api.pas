@@ -286,7 +286,7 @@ begin
   try
     Client.ConnectionTimeout := 2000; Client.ResponseTimeout := 5000;
     Client.HandleRedirects := False; Client.ProxySettings := TProxySettings.Create('', 0);
-    Response := Client.Get('http://127.0.0.1:' + IntToStr(FPort) + APath, Stream,
+    Response := Client.Get(ApiBaseUrl(FPort) + APath, Stream,
       [TNameValuePair.Create('Authorization', 'Bearer ' + AToken)]);
     if Response.StatusCode <> 200 then
       raise EApiError.Create(Response.StatusCode, 'http_' + IntToStr(Response.StatusCode), '');

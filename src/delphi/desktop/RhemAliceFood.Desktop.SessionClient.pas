@@ -72,7 +72,7 @@ constructor TNetAdminTransport.Create(const APort: Integer);
 begin
   inherited Create;
   if (APort < 1) or (APort > 65535) then raise EArgumentException.Create('Porta inválida.');
-  FBaseUrl := 'http://127.0.0.1:' + IntToStr(APort);
+  FBaseUrl := ApiBaseUrl(APort);
 end;
 
 function TNetAdminTransport.Send(const ARequest: TAdminRequest): THttpResult;

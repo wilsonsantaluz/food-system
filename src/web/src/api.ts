@@ -76,6 +76,16 @@ function requireId(id: string): string {
   return id;
 }
 
+// URL base da API. Vazia = mesma origem (React publicado pelo servidor Horse ou proxy do
+// Vite). VITE_API_BASE_URL aponta um build hospedado fora do servidor (ex.: PWA) para a API;
+// essa origem precisa constar em AllowedOrigins no servidor.
+export function apiBaseUrl(configured: string | undefined): string {
+  const value = (configured ?? "").trim();
+  if (value === "") return "";
+  if (!/^https?:\/\/[^/]+/i.test(value)) throw new Error("VITE_API_BASE_URL deve começar com http:// ou https://");
+  return value.replace(/\/+$/, "");
+}
+
 export function createApi(fetchFn: FetchLike, baseUrl = "") {
   async function call<T>(method: string, path: string, token: string | null, body?: unknown, expected = 200): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };

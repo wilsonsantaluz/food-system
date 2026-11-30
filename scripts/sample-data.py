@@ -21,7 +21,8 @@ rows = []
 
 
 def insert(table, values):
-    cols = ",".join(values)
+    # "position" é palavra reservada no Firebird (ADR-0016).
+    cols = ",".join('"POSITION"' if c == "position" else c for c in values)
     vals = ",".join(q(v) if isinstance(v, str) else ("NULL" if v is None else str(v)) for v in values.values())
     rows.append(f"INSERT INTO {table}({cols}) VALUES ({vals})")
 

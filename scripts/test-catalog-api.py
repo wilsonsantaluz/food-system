@@ -8,7 +8,7 @@ import concurrent.futures
 from contextlib import contextmanager
 import importlib.util
 from pathlib import Path
-import sqlite3
+import fbdb
 import struct
 import unittest
 import uuid
@@ -73,7 +73,7 @@ class CatalogApiTests(unittest.TestCase):
 
     @contextmanager
     def database(self):
-        connection = sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
+        connection = fbdb.connect(Path(self.directory.name))
         try:
             yield connection
             connection.commit()

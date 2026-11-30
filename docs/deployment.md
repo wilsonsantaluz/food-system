@@ -1,0 +1,69 @@
+# Implantação do RhemAlice-Food Server
+
+O servidor é independente dos clientes. Desktop, React/PWA, tablets e integrações acessam
+só a API REST. O banco (Firebird Embedded) fica no servidor e nunca é exposto na rede.
+
+## Pacote
+
+Saída do `scripts\build-delphi.cmd` (padrão `build\delphi`):
+
+- `RhemAliceFood.Server.exe` e `RhemAliceFood.AdminTool.exe`;
+- `libsodium.dll` e a pasta `firebird\` (runtime embutido + `firebird.conf` do projeto);
+- licenças `Horse-LICENSE.txt`, `Trysil-LICENSE.md`, `firebird\IDPLicense.txt`/`IPLicense.txt`;
+- opcional: build do React (`src\web\dist`) para publicar pelo servidor.
+
+## Configuração (`RhemAliceFood.Server.ini` ao lado do executável)
+
+```ini
+[Server]
+DataDir=C:\ProgramData\RhemAliceFood
+Bind=0.0.0.0
+Port=8090
+AllowedHosts=192.168.0.10,servidor-pdv,pdv.minhaempresa.local
+AllowedOrigins=
+WebRoot=C:\RhemAliceFood\web
+TrustProxy=false
+```
+
+Variáveis `RHEMALICE_FOOD_*` têm precedência sobre o `.ini`. Sem configuração: loopback
+`127.0.0.1:8090` e dados em `%LOCALAPPDATA%\RhemAliceFood` (console) ou
+`%ProgramData%\RhemAliceFood` (serviço). Logs: `<DataDir>\logs\server-AAAA-MM-DD.log`.
+
+## Primeira instalação
+
+1. Copie o pacote para, por exemplo, `C:\RhemAliceFood`.
+2. Banco novo: `RhemAliceFood.AdminTool.exe bootstrap` (cria o administrador). Vindo da versão
+   SQLite: `RhemAliceFood.AdminTool.exe import-sqlite` (o `.sqlite3` é preservado).
+3. Serviço (PowerShell elevado):
+   `powershell -ExecutionPolicy Bypass -File scripts\install-service.ps1 -BinaryPath C:\RhemAliceFood\RhemAliceFood.Server.exe`
+   Início automático (atrasado), LocalSystem, sem usuário logado, reinício após falha.
+   Parar/iniciar: `sc stop RhemAliceFoodServer` / `sc start RhemAliceFoodServer`.
+   Remover: `install-service.ps1 -Uninstall` (dados e configuração ficam).
+4. Firewall: libere só a porta da API na rede privada
+   (`New-NetFirewallRule -DisplayName "RhemAlice-Food API" -Direction Inbound -Protocol TCP -LocalPort 8090 -Profile Private -Action Allow`).
+
+Modo console para diagnóstico: `RhemAliceFood.Server.exe` (Enter encerra). Fora do
+loopback e sem elevação, reserve a URL do HTTP.sys uma vez:
+`netsh http add urlacl url=http://+:8090/ user=Todos`.
+
+## Rede local (tablets, celulares, computadores)
+
+- `Bind=0.0.0.0` e `AllowedHosts` com o IP fixo e/ou nome do servidor; o cabeçalho Host de
+  outros nomes é recusado (`invalid_host`).
+- React publicado pelo servidor (`WebRoot`): os dispositivos abrem `http(s)://servidor:porta/`;
+  as rotas `/v1` e `/health` continuam iguais.
+- Desktop VCL em outra máquina: `RHEMALICE_FOOD_API_URL=https://pdv.minhaempresa.local`.
+- React hospedado fora do servidor: build com `VITE_API_BASE_URL` e a origem em `AllowedOrigins`.
+
+## HTTPS em produção
+
+Credenciais e tokens não devem trafegar em HTTP sem proteção. Use um reverse proxy HTTPS
+na mesma máquina (IIS + ARR, Caddy ou nginx) apontando para `http://127.0.0.1:8090`,
+mantenha `Bind=127.0.0.1`, `TrustProxy=true` (usa `X-Forwarded-For`/`X-Forwarded-Proto`)
+e `AllowedHosts` com o nome do certificado. Alternativa nativa: certificado no HTTP.sys
+(`netsh http add sslcert`), com o provider ajustado para HTTPS.
+
+## Backup
+
+Online: `firebird\gbak.exe -b C:\ProgramData\RhemAliceFood\rhemalice-food.fdb backup.fbk -user SYSDBA`.
+Também copie `<DataDir>\images`. Restauração: `gbak -c` com o serviço parado.

@@ -10,12 +10,18 @@ rem RHEMALICE_FOOD_BUILD_DIR permite compilar fora de build\delphi (por exemplo,
 set "OUTPUT_DIR=%PROJECT_ROOT%\build\delphi"
 if defined RHEMALICE_FOOD_BUILD_DIR set "OUTPUT_DIR=%RHEMALICE_FOOD_BUILD_DIR%"
 set "DUNITX_SOURCE=%DELPHI_ROOT%\source\DUnitX"
-set "INDY_SOURCE=%DELPHI_ROOT%\source\Indy10\Core"
 set "VTV_SOURCE=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Source"
 set "VTV_DESIGN=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Design"
 set "COMPONENTS=%PROJECT_ROOT%\src\delphi\components"
 set "TRYSIL=%PROJECT_ROOT%\build\deps\Trysil\Trysil"
 set "TRYSIL_UNITS=%TRYSIL%;%TRYSIL%\Data;%TRYSIL%\Data\FireDAC;%TRYSIL%\Data\SqlSyntax"
+set "HORSE=%PROJECT_ROOT%\build\deps\horse\src"
+set "FIREBIRD=%PROJECT_ROOT%\build\deps\firebird-5.0.4-x86"
+rem Transporte HTTP do Horse (ADR-0015): HTTPSYS (padrao), IOCP ou INDY (provider padrao do Horse).
+if not defined RHEMALICE_FOOD_HTTP_PROVIDER set "RHEMALICE_FOOD_HTTP_PROVIDER=HTTPSYS"
+set "HORSE_DEFINE="
+if /I "%RHEMALICE_FOOD_HTTP_PROVIDER%"=="HTTPSYS" set "HORSE_DEFINE=-DHORSE_PROVIDER_HTTPSYS"
+if /I "%RHEMALICE_FOOD_HTTP_PROVIDER%"=="IOCP" set "HORSE_DEFINE=-DHORSE_PROVIDER_IOCP"
 
 if not exist "%DELPHI_BIN%\rsvars.bat" (
   echo Delphi 13 nao encontrado em "%DELPHI_BIN%".
@@ -32,14 +38,29 @@ if not exist "%TRYSIL%\Trysil.Context.pas" (
   exit /b 1
 )
 
+if not exist "%HORSE%\Horse.pas" (
+  echo Horse ausente. Execute: powershell -ExecutionPolicy Bypass -File scripts\prepare-horse.ps1
+  exit /b 1
+)
+
+if not exist "%FIREBIRD%\plugins\engine13.dll" (
+  echo Firebird Embedded ausente. Execute: powershell -ExecutionPolicy Bypass -File scripts\prepare-firebird.ps1
+  exit /b 1
+)
+
 call "%DELPHI_BIN%\rsvars.bat"
 if errorlevel 1 exit /b 1
 
 if not exist "%OUTPUT_DIR%\dcu" mkdir "%OUTPUT_DIR%\dcu"
+rem Firebird Embedded (ADR-0016): runtime em <saida>\firebird, sem servico nem instalacao.
+robocopy "%FIREBIRD%" "%OUTPUT_DIR%\firebird" /E /NFL /NDL /NJH /NJS /NP /XD doc examples include lib misc system32 udr /XF firebird.exe fbguard.exe instsvc.exe instreg.exe instclient.exe install_service.bat uninstall_service.bat SECURITY5.FDB fbtracemgr.exe gpre.exe gsplit.exe fb_lock_print.exe fbsvcmgr.exe gsec.exe firebird.conf databases.conf replication.conf >nul
+if errorlevel 8 exit /b 1
+copy /Y "%PROJECT_ROOT%\dependencies\firebird.conf" "%OUTPUT_DIR%\firebird\firebird.conf" >nul
+if errorlevel 1 exit /b 1
 if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%INDY_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%" -I"%HORSE%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
 if errorlevel 1 goto :compileFailed
@@ -75,6 +96,8 @@ if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.CryptoProbe.dpr
+if errorlevel 1 goto :compileFailed
+"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.DbProbe.dpr
 if errorlevel 1 goto :compileFailed
 popd
 

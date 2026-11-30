@@ -1,4 +1,4 @@
-unit RhemAliceFood.Identity.Tests;
+﻿unit RhemAliceFood.Identity.Tests;
 
 interface
 
@@ -18,7 +18,7 @@ type
   TIdentityTests = class
   private
     FDirectory: string;
-    FDatabase: TSqliteUnitOfWork;
+    FDatabase: TDbUnitOfWork;
     FWork: IUnitOfWork;
     FHasher: IPasswordHasher;
     FTokens: ITokenGenerator;
@@ -65,8 +65,8 @@ var
   Policy: TSessionPolicy;
 begin
   FDirectory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Identity.Tests.' + GUIDToString(TGUID.NewGuid));
-  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
-  FDatabase := TSqliteUnitOfWork.Create(Config); FWork := FDatabase;
+  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.fdb');
+  FDatabase := TDbUnitOfWork.Create(Config); FWork := FDatabase;
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
   Crypto := TSodiumCrypto.Create(TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
   FHasher := Crypto; FTokens := Crypto;
@@ -206,8 +206,9 @@ end;
 
 procedure TIdentityTests.AuditFailureRollsBackNewSession;
 begin
-  FDatabase.Connection.ExecSQL('CREATE TRIGGER fixture_audit_failure BEFORE INSERT ON audit_events ' +
-    'WHEN NEW.action=''security.login'' BEGIN SELECT RAISE(ABORT,''fixture audit failure''); END');
+  FDatabase.Connection.ExecSQL('CREATE EXCEPTION fixture_audit_failure ''fixture audit failure''');
+  FDatabase.Connection.ExecSQL('CREATE TRIGGER fixture_audit_failure_t FOR audit_events ACTIVE BEFORE INSERT AS ' +
+    'BEGIN IF (NEW.action=''security.login'') THEN EXCEPTION fixture_audit_failure; END');
   Assert.WillRaise(procedure begin SignIn; end);
   Assert.AreEqual(0, Count('SELECT count(*) FROM sessions'));
   Assert.IsFalse(FWork.IsActive);

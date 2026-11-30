@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Repositories.Base;
+﻿unit RhemAliceFood.Infrastructure.Repositories.Base;
 
 // Repositório genérico sobre o Trysil (equivalente a um Repository<T> com Entity Framework).
 // - Sem SQL escrito à mão: o Trysil gera SELECT/INSERT/UPDATE; filtros são parametrizados.
@@ -39,7 +39,7 @@ implementation
 
 uses
   Data.DB, FireDAC.Stan.Error, Trysil.Filter, Trysil.Generics.Collections, Trysil.Exceptions,
-  RhemAliceFood.Domain.Exceptions;
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Infrastructure.Context.Database;
 
 constructor TRepository<T>.Create(const ADb: TAppDbContext);
 begin
@@ -59,9 +59,10 @@ procedure TRepository<T>.Translate(const E: Exception);
 begin
   if E is ETConcurrentUpdateException then
     raise EVersionConflict.Create('version_conflict');
+  if IsDuplicateKey(E) then
+    raise EDuplicateRecord.Create('duplicate_record');
   if E is EFDDBEngineException then
     case EFDDBEngineException(E).Kind of
-      ekUKViolated: raise EDuplicateRecord.Create('duplicate_record');
       ekFKViolated: raise EDomainValidation.Create('invalid_parent');
     end;
 end;
@@ -107,12 +108,12 @@ var
   I: Integer;
 begin
   RequireTransaction;
-  // Filtros opcionais; busca literal (instr), sensível a maiúsculas; ordem estável por id.
+  // Filtros opcionais; busca literal (POSITION), sensível a maiúsculas; ordem estável por id.
   Conditions := [];
   if AQuery.Active <> -1 then
     Conditions := Conditions + ['active = :active'];
   if AQuery.Search <> '' then
-    Conditions := Conditions + ['instr(name, :q) > 0'];
+    Conditions := Conditions + ['POSITION(CAST(:q AS VARCHAR(120)) IN name) > 0'];
   if (ParentColumn <> '') and (AQuery.ParentId <> '') then
     Conditions := Conditions + [ParentColumn + ' = :parent'];
   Filter := TTFilter.Create(String.Join(' AND ', Conditions),

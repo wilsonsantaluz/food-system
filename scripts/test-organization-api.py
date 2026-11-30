@@ -1,7 +1,7 @@
-"""Authorized organization CRUD against real Indy and disposable SQLite fixtures."""
+"""Authorized organization CRUD against the real API and disposable SQLite fixtures."""
 from contextlib import contextmanager
 from pathlib import Path
-import sqlite3
+import fbdb
 import time
 import unittest
 import uuid
@@ -23,7 +23,7 @@ class OrganizationApiTests(unittest.TestCase):
 
     @contextmanager
     def database(self):
-        connection = sqlite3.connect(Path(self.directory.name) / "rhemalice-food.sqlite3")
+        connection = fbdb.connect(Path(self.directory.name))
         try:
             yield connection
             connection.commit()
@@ -139,8 +139,9 @@ class OrganizationApiTests(unittest.TestCase):
     def test_audit_failure_rolls_back_entity(self):
         with self.database() as db:
             count = db.execute("SELECT count(*) FROM economic_groups").fetchone()[0]
-            db.execute("CREATE TRIGGER public_fixture_audit_failure BEFORE INSERT ON audit_events "
-                       "WHEN NEW.action='groups.write.create' BEGIN SELECT RAISE(ABORT,'public fixture'); END")
+            db.execute("CREATE EXCEPTION public_fixture 'public fixture'")
+            db.execute("CREATE TRIGGER public_fixture_audit_failure FOR audit_events ACTIVE BEFORE INSERT AS BEGIN "
+                       "IF (NEW.action='groups.write.create') THEN EXCEPTION public_fixture; END")
         try:
             self.assertEqual(500, self.request("POST", "/v1/economic-groups", {"name": "Must roll back"}, token=self.token)[0])
             with self.database() as db:
@@ -148,6 +149,7 @@ class OrganizationApiTests(unittest.TestCase):
         finally:
             with self.database() as db:
                 db.execute("DROP TRIGGER public_fixture_audit_failure")
+                db.execute("DROP EXCEPTION public_fixture")
 
     def test_invalid_parent_and_invalid_document_are_not_persisted(self):
         self.assertEqual(422, self.request("POST", "/v1/companies",

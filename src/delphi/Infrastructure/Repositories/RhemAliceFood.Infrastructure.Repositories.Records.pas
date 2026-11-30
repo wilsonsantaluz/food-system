@@ -73,30 +73,45 @@ const
   // Sessão viva verificada novamente dentro da transação da operação.
   LiveSessionSql = 'EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id ' +
     'WHERE u.id=:actor AND u.active=1 AND s.token_hash=:token_hash AND s.revoked_at IS NULL ' +
-    'AND s.expires_at>:now AND s.last_used_at<=:now AND :now-s.last_used_at<:idle)';
+    'AND s.expires_at>:now AND s.last_used_at<=:now AND CAST(:now AS BIGINT)-s.last_used_at<CAST(:idle AS INTEGER))';
   // Vínculo de instalação vale para tudo; vínculo de empresa vale para a empresa e
   // suas filiais ativas; vínculo de filial vale para a filial e, se ABranchRead,
   // para leitura dos cadastros compartilhados da empresa. Perfis inativos não valem.
   GrantSql = 'EXISTS(SELECT 1 FROM role_bindings b JOIN roles r ON r.id=b.role_id AND r.active=1 ' +
     'JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission_code=:permission ' +
     'WHERE b.user_id=:actor AND (b.scope_kind=''installation'' OR (' +
-    ':company<>'''' AND b.company_id=:company AND ' +
+    'CAST(:company AS VARCHAR(36))<>'''' AND b.company_id=:company AND ' +
     'EXISTS(SELECT 1 FROM companies c WHERE c.id=:company AND c.active=1) AND ' +
-    '(:establishment='''' OR EXISTS(SELECT 1 FROM establishments e WHERE e.id=:establishment ' +
+    '(CAST(:establishment AS VARCHAR(36))='''' OR EXISTS(SELECT 1 FROM establishments e WHERE e.id=:establishment ' +
     'AND e.company_id=:company AND e.active=1)) AND (b.scope_kind=''company'' OR ' +
     '(b.scope_kind=''establishment'' AND EXISTS(SELECT 1 FROM establishments be WHERE ' +
-    'be.id=b.establishment_id AND be.active=1) AND ((:establishment<>'''' AND ' +
-    'b.establishment_id=:establishment) OR (:establishment='''' AND :branch_read=1)))))))';
+    'be.id=b.establishment_id AND be.active=1) AND ((CAST(:establishment AS VARCHAR(36))<>'''' AND ' +
+    'b.establishment_id=:establishment) OR (CAST(:establishment AS VARCHAR(36))='''' AND :branch_read=1)))))))';
 
 implementation
 
 uses
+  System.RegularExpressions,
   System.IOUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
   RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Repositories.Identity;
 
 function NowIso: string;
 begin
-  Result := 'strftime(''%Y-%m-%dT%H:%M:%fZ'',''now'')';
+  Result := 'utc_now()';
+end;
+
+// "position" é palavra reservada no Firebird: colunas do motor saem entre aspas maiúsculas.
+function Col(const AName: string): string;
+begin
+  if SameText(AName, 'position') then
+    Result := '"POSITION"'
+  else
+    Result := AName;
+end;
+
+function QuoteReserved(const AClause: string): string;
+begin
+  Result := TRegEx.Replace(AClause, '\bposition\b', '"POSITION"', [roIgnoreCase]);
 end;
 
 { TScopedAuthorizer }
@@ -119,7 +134,7 @@ begin
   try
     Q.Connection := FConnection;
     Q.SQL.Text := 'SELECT CASE WHEN ' + LiveSessionSql + ' THEN 1 ELSE 0 END AS alive, ' +
-      'CASE WHEN ' + GrantSql + ' THEN 1 ELSE 0 END AS allowed';
+      'CASE WHEN ' + GrantSql + ' THEN 1 ELSE 0 END AS allowed FROM RDB$DATABASE';
     Q.ParamByName('actor').AsString := AIdentity.UserId;
     Q.ParamByName('token_hash').AsString := AIdentity.TokenHash;
     Q.ParamByName('now').AsLargeInt := Result.At;
@@ -134,7 +149,8 @@ begin
   finally Q.Free; end;
   if Alive and Allowed then Exit;
   FConnection.ExecSQL('INSERT INTO audit_events(actor_id,action,outcome,request_id,origin,occurred_at,resource_id) ' +
-    'VALUES (NULLIF(:actor,''''),:action,''denied'',:request,:origin,:now,NULLIF(:resource,''''))',
+    'VALUES (NULLIF(CAST(:actor AS VARCHAR(36)),''''),:action,''denied'',:request,:origin,:now,' +
+    'NULLIF(CAST(:resource AS VARCHAR(400)),''''))',
     [AIdentity.UserId, 'authorization.' + APermission, ARequestId, AOrigin, Result.At,
      AScope.EstablishmentId + AScope.CompanyId]);
   if not Alive then raise ESessionDenied.Create('invalid_session');
@@ -194,7 +210,7 @@ begin
   Result := 'id,company_id,';
   if ARule.Scope = rsEstablishment then Result := Result + 'establishment_id,'
   else Result := Result + ''''' AS establishment_id,';
-  for Field in ARule.Fields do Result := Result + Field.Name + ',';
+  for Field in ARule.Fields do Result := Result + Col(Field.Name) + ',';
   Result := Result + 'active,version,created_at,updated_at';
 end;
 
@@ -229,8 +245,8 @@ begin
     on E: EFDDBEngineException do
     begin
       if Pos('price_overlap', E.Message) > 0 then raise ERecordDuplicate.Create('price_overlap');
+      if IsDuplicateKey(E) then raise ERecordDuplicate.Create('duplicate_record');
       case E.Kind of
-        ekUKViolated: raise ERecordDuplicate.Create('duplicate_record');
         ekFKViolated: raise EResourceValidation.Create('invalid_reference');
       end;
       raise;
@@ -282,33 +298,39 @@ var Q: TFDQuery; Where, Order: string; I, Count: Integer;
     for J := 0 to High(AQuery.Filters) do BindValue(Q, 'f' + IntToStr(J), AQuery.Filters[J]);
   end;
 begin
-  Where := ' FROM ' + ARule.Table + ' WHERE ' + ScopeWhere(ARule) + ' AND (:active=-1 OR active=:active)';
-  // Busca literal (instr), sem curingas nem SQL do cliente.
+  Where := ' FROM ' + ARule.Table + ' WHERE ' + ScopeWhere(ARule) +
+    ' AND (CAST(:active AS INTEGER)=-1 OR active=:active)';
+  // Busca literal (POSITION), sem curingas nem SQL do cliente.
   if ARule.SearchField <> '' then
-    Where := Where + ' AND (:q='''' OR instr(lower(' + ARule.SearchField + '),lower(:q))>0)';
+    Where := Where + ' AND (CAST(:q AS VARCHAR(200))='''' OR POSITION(LOWER(CAST(:q AS VARCHAR(200))) IN LOWER(' +
+      Col(ARule.SearchField) + '))>0)';
   for I := 0 to High(AQuery.Filters) do
   begin
     if (ARule.FieldIndex(AQuery.Filters[I].Name) < 0) or
       not ARule.Fields[ARule.FieldIndex(AQuery.Filters[I].Name)].Filter then
       raise EResourceValidation.Create('invalid_filter');
-    Where := Where + ' AND ' + AQuery.Filters[I].Name + '=:f' + IntToStr(I);
+    Where := Where + ' AND ' + Col(AQuery.Filters[I].Name) + '=:f' + IntToStr(I);
   end;
   Q := NewQuery('SELECT count(*) AS total' + Where);
   try BindAll; Q.Open; Result.Total := Q.FieldByName('total').AsLargeInt;
   finally Q.Free; end;
   Result.Page := AQuery.Page; Result.PageSize := AQuery.PageSize;
   // Ordenação pedida pelo cliente: somente nomes de campo da regra (nunca texto livre do cliente).
-  Order := ARule.OrderBy;
+  Order := QuoteReserved(ARule.OrderBy);
   if AQuery.SortField <> '' then
   begin
     if (AQuery.SortField <> 'active') and (ARule.FieldIndex(AQuery.SortField) < 0) then
       raise EResourceValidation.Create('invalid_sort');
-    Order := AQuery.SortField + ' COLLATE NOCASE';
+    // Sem distinção de maiúsculas em texto (como o COLLATE NOCASE anterior).
+    Order := Col(AQuery.SortField);
+    if (AQuery.SortField <> 'active') and
+      not (ARule.Fields[ARule.FieldIndex(AQuery.SortField)].Kind in [fkInteger, fkMoney, fkBoolean]) then
+      Order := 'LOWER(' + Order + ')';
     if AQuery.SortDescending then Order := Order + ' DESC';
-    Order := Order + ', ' + ARule.OrderBy;
+    Order := Order + ', ' + QuoteReserved(ARule.OrderBy);
   end;
   Q := NewQuery('SELECT ' + SelectList(ARule) + Where + ' ORDER BY ' + Order +
-    ', id LIMIT :size OFFSET :offset');
+    ', id OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY');
   try
     BindAll;
     Q.ParamByName('size').AsInteger := AQuery.PageSize;
@@ -356,7 +378,7 @@ begin
   end;
   for I := 0 to High(ARule.Fields) do
   begin
-    Names := Names + ',' + ARule.Fields[I].Name; Values := Values + ',:v' + IntToStr(I);
+    Names := Names + ',' + Col(ARule.Fields[I].Name); Values := Values + ',:v' + IntToStr(I);
   end;
   Q := NewQuery('INSERT INTO ' + ARule.Table + '(' + Names + ',active,version) VALUES (' +
     Values + ',:active,1)');
@@ -375,7 +397,7 @@ var Q: TFDQuery; SetClause: string; I: Integer;
 begin
   SetClause := '';
   for I := 0 to High(ARule.Fields) do
-    SetClause := SetClause + ARule.Fields[I].Name + '=:v' + IntToStr(I) + ',';
+    SetClause := SetClause + Col(ARule.Fields[I].Name) + '=:v' + IntToStr(I) + ',';
   Q := NewQuery('UPDATE ' + ARule.Table + ' SET ' + SetClause +
     'active=:active,version=version+1,updated_at=' + NowIso +
     ' WHERE id=:id AND version=:expected AND ' + ScopeWhere(ARule));
@@ -393,7 +415,7 @@ end;
 procedure TRecordRepository.Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
 begin
   FConnection.ExecSQL('INSERT INTO audit_events(actor_id,company_id,establishment_id,action,outcome,' +
-    'request_id,origin,occurred_at,resource_id) VALUES (:actor,:company,NULLIF(:establishment,''''),' +
+    'request_id,origin,occurred_at,resource_id) VALUES (:actor,:company,NULLIF(CAST(:establishment AS VARCHAR(36)),''''),' +
     ':action,''success'',:request,:origin,:now,:resource)',
     [AContext.Identity.UserId, AContext.Scope.CompanyId, AContext.Scope.EstablishmentId, AAction,
      AContext.RequestId, AContext.Origin, AContext.At, AResourceId]);
@@ -406,9 +428,9 @@ begin
   // gatilho). Sem preço vigente o item aparece sem valor: não há preço padrão.
   // Disponibilidade: produto só some se houver registro ativo marcando indisponível.
   Q := NewQuery('SELECT m.id AS menu_id, m.name AS menu_name, p.id AS product_id, p.code, ' +
-    'p.description, c.name AS category_name, u.code AS unit_code, mi.position, ' +
+    'p.description, c.name AS category_name, u.code AS unit_code, mi."POSITION", ' +
     'pr.amount_cents, (SELECT i.id FROM product_images i WHERE i.product_id=p.id AND ' +
-    'i.company_id=p.company_id ORDER BY i.position, i.created_at, i.id LIMIT 1) AS image_id ' +
+    'i.company_id=p.company_id ORDER BY i."POSITION", i.created_at, i.id FETCH FIRST 1 ROW ONLY) AS image_id ' +
     'FROM menus m JOIN menu_items mi ON mi.menu_id=m.id AND mi.establishment_id=m.establishment_id ' +
     'JOIN products p ON p.id=mi.product_id AND p.company_id=m.company_id ' +
     'JOIN categories c ON c.id=p.category_id AND c.company_id=p.company_id ' +
@@ -420,7 +442,7 @@ begin
     'AND m.active=1 AND mi.active=1 AND mi.available=1 AND p.active=1 AND c.active=1 ' +
     'AND NOT EXISTS(SELECT 1 FROM product_availability a WHERE a.establishment_id=m.establishment_id ' +
     'AND a.product_id=p.id AND a.active=1 AND a.available=0) ' +
-    'ORDER BY m.name, m.id, mi.position, p.description');
+    'ORDER BY m.name, m.id, mi."POSITION", p.description');
   try
     Q.ParamByName('at').AsString := AAt;
     Q.ParamByName('establishment').AsString := AScope.EstablishmentId;
@@ -452,7 +474,7 @@ begin
   Q := NewQuery('SELECT (SELECT count(*) FROM categories WHERE company_id=:c) AS categories, ' +
     '(SELECT count(*) FROM units WHERE company_id=:c) AS units, ' +
     '(SELECT count(*) FROM products WHERE company_id=:c) AS products, ' +
-    '(SELECT count(*) FROM products WHERE company_id=:c AND active=1) AS active_products');
+    '(SELECT count(*) FROM products WHERE company_id=:c AND active=1) AS active_products FROM RDB$DATABASE');
   try
     Q.ParamByName('c').AsString := AScope.CompanyId; Q.Open;
     Result.Categories := Q.FieldByName('categories').AsInteger;
@@ -462,7 +484,7 @@ begin
   finally Q.Free; end;
   Q := NewQuery('SELECT c.name, count(p.id) AS total FROM categories c LEFT JOIN products p ' +
     'ON p.category_id=c.id AND p.company_id=c.company_id AND p.active=1 ' +
-    'WHERE c.company_id=:c AND c.active=1 GROUP BY c.id, c.name, c.position ORDER BY c.position, c.name');
+    'WHERE c.company_id=:c AND c.active=1 GROUP BY c.id, c.name, c."POSITION" ORDER BY c."POSITION", c.name');
   try
     Q.ParamByName('c').AsString := AScope.CompanyId; Q.Open; Count := 0;
     Result.ProductsByCategory := nil;
@@ -489,13 +511,13 @@ begin
   Result.Position := AQuery.FieldByName('position').AsInteger;
 end;
 
-const ImageColumns = 'id,product_id,media_type,sha256,created_at,byte_size,width,height,position';
+const ImageColumns = 'id,product_id,media_type,sha256,created_at,byte_size,width,height,"POSITION"';
 
 function TRecordRepository.ListImages(const AScope: TRecordScope; const AProductId: string): TArray<TProductImage>;
 var Q: TFDQuery; Count: Integer;
 begin
   Q := NewQuery('SELECT ' + ImageColumns + ' FROM product_images WHERE company_id=:c AND product_id=:p ' +
-    'ORDER BY position, created_at, id');
+    'ORDER BY "POSITION", created_at, id');
   try
     Q.ParamByName('c').AsString := AScope.CompanyId; Q.ParamByName('p').AsString := AProductId;
     Q.Open; Count := 0; Result := nil;
@@ -520,7 +542,7 @@ end;
 procedure TRecordRepository.InsertImage(const AScope: TRecordScope; const AImage: TProductImage);
 var Q: TFDQuery;
 begin
-  Q := NewQuery('INSERT INTO product_images(id,company_id,product_id,media_type,byte_size,width,height,sha256,position) ' +
+  Q := NewQuery('INSERT INTO product_images(id,company_id,product_id,media_type,byte_size,width,height,sha256,"POSITION") ' +
     'VALUES (:id,:c,:p,:media,:size,:w,:h,:sha,:pos)');
   try
     Q.ParamByName('id').AsString := AImage.Id; Q.ParamByName('c').AsString := AScope.CompanyId;

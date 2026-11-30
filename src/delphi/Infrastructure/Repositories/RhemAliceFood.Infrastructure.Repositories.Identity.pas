@@ -58,7 +58,7 @@ begin inherited Create; FConnection := AConnection; end;
 procedure TIdentityRepository.AcquireWriteLock;
 begin
   if not FConnection.InTransaction then raise EInvalidOpException.Create('identity_requires_transaction');
-  FConnection.ExecSQL('UPDATE identity_lock SET value=value WHERE id=1');
+  FConnection.ExecSQL('UPDATE identity_lock SET "VALUE"="VALUE" WHERE id=1');
 end;
 
 function TIdentityRepository.BootstrapExists: Boolean;
@@ -143,9 +143,8 @@ end;
 
 procedure TIdentityRepository.SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
 begin
-  FConnection.ExecSQL('INSERT INTO login_attempts(identity_key,origin,window_start,failures,blocked_until) ' +
-    'VALUES (:key,:origin,:start,:failures,:blocked) ON CONFLICT(identity_key,origin) DO UPDATE SET ' +
-    'window_start=excluded.window_start, failures=excluded.failures, blocked_until=excluded.blocked_until',
+  FConnection.ExecSQL('UPDATE OR INSERT INTO login_attempts(identity_key,origin,window_start,failures,blocked_until) ' +
+    'VALUES (:key,:origin,:start,:failures,:blocked) MATCHING (identity_key,origin)',
     [AKey, AOrigin, AAttempt.WindowStart, AAttempt.Failures, AAttempt.BlockedUntil]);
 end;
 
@@ -181,7 +180,7 @@ begin
 end;
 
 procedure TIdentityRepository.TouchSession(const AHash: string; const ANow: Int64);
-begin FConnection.ExecSQL('UPDATE sessions SET last_used_at=:now WHERE token_hash=:hash', [ANow, AHash]); end;
+begin FConnection.ExecSQL('UPDATE sessions SET last_used_at=:now WHERE token_hash=:hash AND last_used_at<:now', [ANow, AHash]); end;
 
 procedure TIdentityRepository.RevokeSession(const AHash: string; const ANow: Int64);
 begin FConnection.ExecSQL('UPDATE sessions SET revoked_at=:now WHERE token_hash=:hash AND revoked_at IS NULL', [ANow, AHash]); end;
@@ -193,7 +192,7 @@ procedure TIdentityRepository.Audit(const AAction, AOutcome, AActorId, ARequestI
   const ANow: Int64; const AResourceId: string);
 begin
   FConnection.ExecSQL('INSERT INTO audit_events(actor_id,action,outcome,request_id,origin,occurred_at,resource_id) ' +
-    'VALUES (NULLIF(:actor,''''),:action,:outcome,:request,:origin,:now,NULLIF(:resource,''''))',
+    'VALUES (NULLIF(CAST(:actor AS VARCHAR(400)),''''),:action,:outcome,:request,:origin,:now,NULLIF(CAST(:resource AS VARCHAR(400)),''''))',
     [AActorId, AAction, AOutcome, ARequestId, AOrigin, ANow, AResourceId]);
 end;
 

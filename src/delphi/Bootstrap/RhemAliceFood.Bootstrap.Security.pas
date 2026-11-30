@@ -50,11 +50,11 @@ end;
 
 function TIdentityServiceFactory.CreateService: TSecurityService;
 var
-  Database: TSqliteUnitOfWork;
+  Database: TDbUnitOfWork;
   Work: IUnitOfWork;
   Repository: IIdentityRepository;
 begin
-  Database := TSqliteUnitOfWork.Create(FConfig);
+  Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Repository := TIdentityRepository.Create(Database.Connection);
   Result := TSecurityService.Create(Work, Repository, FHasher, FTokens, FClock, FPolicy, FDummyHash);

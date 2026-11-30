@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
-import { createApi } from "./api";
+import { apiBaseUrl, createApi } from "./api";
 import { OperationalApp } from "./operational";
 import "./styles.css";
 
@@ -17,6 +17,6 @@ const laboratory = window.location.hash === "#laboratorio";
 
 createRoot(rootElement).render(
   <StrictMode>
-    {laboratory ? <App /> : <OperationalApp api={createApi(window.fetch.bind(window))} />}
+    {laboratory ? <App /> : <OperationalApp api={createApi(window.fetch.bind(window), apiBaseUrl(import.meta.env.VITE_API_BASE_URL))} />}
   </StrictMode>,
 );

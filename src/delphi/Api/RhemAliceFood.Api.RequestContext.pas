@@ -1,0 +1,71 @@
+unit RhemAliceFood.Api.RequestContext;
+
+// Contexto por requisição (equivalente ao HttpContext do ASP.NET Core), guardado no
+// mecanismo de escopo do próprio Horse (THorseRequest.Services): é criado pelo primeiro
+// middleware e liberado pelo Horse ao fim da requisição, inclusive após exceções.
+//
+// Também é por Req.Services que os controllers obtêm os serviços de aplicação do escopo
+// da requisição. A Composition Root registra factories preguiçosas (AddFactory): o serviço
+// (com seu TAppDbContext/conexão próprios) só nasce se a rota o usar e é liberado pelo Horse.
+// Não há estado de usuário global nem threadvar.
+
+interface
+
+uses
+  System.SysUtils, Horse;
+
+type
+  TApiRequestContext = class
+  private
+    FRequestId: string;
+    FRemoteIp: string;
+    FStartedAt: UInt64;
+  public
+    constructor Create(const ARemoteIp: string);
+    property RequestId: string read FRequestId;
+    // IP do cliente (X-Forwarded-For somente com TrustProxy).
+    property RemoteIp: string read FRemoteIp;
+    property StartedAt: UInt64 read FStartedAt;
+    class function Current(const ARequest: THorseRequest): TApiRequestContext; static;
+  end;
+
+  TApiScope = class
+  public
+    // Serviço registrado pela Composition Root para esta requisição. Pertence ao Horse.
+    class function Resolve<T: class>(const ARequest: THorseRequest): T; static;
+  end;
+
+implementation
+
+uses
+  Winapi.Windows;
+
+constructor TApiRequestContext.Create(const ARemoteIp: string);
+var
+  Id: TGUID;
+begin
+  inherited Create;
+  CreateGUID(Id);
+  FRequestId := GUIDToString(Id);
+  FRemoteIp := ARemoteIp;
+  FStartedAt := GetTickCount64;
+end;
+
+class function TApiRequestContext.Current(const ARequest: THorseRequest): TApiRequestContext;
+begin
+  Result := TApiRequestContext(ARequest.Services.Resolve(TApiRequestContext));
+  if Result = nil then
+    raise EInvalidOpException.Create('request_context_missing');
+end;
+
+class function TApiScope.Resolve<T>(const ARequest: THorseRequest): T;
+var
+  Instance: TObject;
+begin
+  Instance := ARequest.Services.Resolve(T);
+  if not (Instance is T) then
+    raise EInvalidOpException.Create('service_not_registered:' + T.ClassName);
+  Result := T(Instance);
+end;
+
+end.

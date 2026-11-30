@@ -91,7 +91,9 @@
         <DCC_N>false</DCC_N>
         <DCC_S>false</DCC_S>
         <DCC_ImageBase>00400000</DCC_ImageBase>
-        <DCC_UnitSearchPath>..\..\build\deps\Trysil\Trysil;..\..\build\deps\Trysil\Trysil\Data;..\..\build\deps\Trysil\Trysil\Data\FireDAC;..\..\build\deps\Trysil\Trysil\Data\SqlSyntax;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_Define>HORSE_PROVIDER_HTTPSYS;$(DCC_Define)</DCC_Define>
+        <DCC_IncludePath>..\..\build\deps\horse\src;$(DCC_IncludePath)</DCC_IncludePath>
+        <DCC_UnitSearchPath>..\..\build\deps\horse\src;..\..\build\deps\Trysil\Trysil;..\..\build\deps\Trysil\Trysil\Data;..\..\build\deps\Trysil\Trysil\Data\FireDAC;..\..\build\deps\Trysil\Trysil\Data\SqlSyntax;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <SanitizedProjectName>RhemAliceFood_Server</SanitizedProjectName>
         <VerInfo_Locale>1046</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0.0.0;Comments=;CFBundleName=</VerInfo_Keys>
@@ -186,7 +188,7 @@
         <BT_BuildType>Debug</BT_BuildType>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_2_Win32)'!=''">
-        <DCC_ExeOutput>C:\Work\Genilson\RhemAliceFood\build\delphi</DCC_ExeOutput>
+        <DCC_ExeOutput>..\..\build\delphi</DCC_ExeOutput>
         <VerInfo_Locale>1033</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
         <Manifest_File>(None)</Manifest_File>

@@ -44,6 +44,18 @@ migração ficaram inalterados.
 - Exceção documentada: `audit_events` (sem coluna de versão) e a regra de concessão
   com vários `EXISTS` (`Infrastructure/Security`) continuam em SQL parametrizado.
 
+## Revisão 2026-11-29 — reconciliação e Firebird (ADR-0016)
+
+A tabela "Como o Trysil foi encaixado" descreve o piloto original (classes de linha na
+Infrastructure convertidas para records de domínio). **Ela está substituída** pela revisão
+acima: o padrão vigente é **uma única classe por entidade**, em `Domain/Entities`, mapeada
+diretamente com `Trysil.Attributes`/`Trysil.Types` e com o comportamento de negócio. Não se
+cria uma segunda representação só para tirar atributos de ORM. No Firebird, a chave técnica
+`rowid` é coluna real preenchida pelo gerador `seq_<tabela>` (`[TSequence]`), a conexão é
+`TRhemFirebirdConnection` (mesma troca da sintaxe de INSERT para gravar `version = 1`) e as
+transações seguem o ADR-0016. As linhas da tabela sobre configuração SQLite, `MAX(rowid)+1`
+e `VACUUM` deixam de valer.
+
 ## Consequências
 
 - Cada tabela migrada ganha uma classe de linha com atributos e uma conversão para o

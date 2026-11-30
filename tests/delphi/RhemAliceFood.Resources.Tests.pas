@@ -196,7 +196,7 @@ end;
 
 procedure TResourceTests.MigrationUpgradeGrantsNewPermissionsAndEnforcesOverlap;
 var
-  Directory: string; Config: TDatabaseConfig; Database: TSqliteUnitOfWork;
+  Directory: string; Config: TDatabaseConfig; Database: TDbUnitOfWork;
   All, Old: TArray<TMigration>; I: Integer;
 const
   Admin = '33333333-3333-4333-8333-333333333333';
@@ -208,8 +208,8 @@ const
   Product = '88888888-8888-4888-8888-888888888888';
 begin
   Directory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Resources.Tests.' + GUIDToString(TGUID.NewGuid));
-  Config.DatabasePath := TPath.Combine(Directory, 'fixture.sqlite3');
-  Database := TSqliteUnitOfWork.Create(Config);
+  Config.DatabasePath := TPath.Combine(Directory, 'fixture.fdb');
+  Database := TDbUnitOfWork.Create(Config);
   try
     // Instalação existente na versão 004, já inicializada.
     All := TProductionMigrations.All;

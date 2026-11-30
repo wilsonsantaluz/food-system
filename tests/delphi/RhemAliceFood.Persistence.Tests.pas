@@ -1,4 +1,4 @@
-unit RhemAliceFood.Persistence.Tests;
+﻿unit RhemAliceFood.Persistence.Tests;
 
 interface
 
@@ -13,7 +13,7 @@ type
   TPersistenceTests = class
   private
     FDirectory: string;
-    FDatabase: TSqliteUnitOfWork;
+    FDatabase: TDbUnitOfWork;
     function FixtureMigration: TMigration;
     function Scalar(const ASql: string): Integer;
   public
@@ -46,8 +46,8 @@ var
 begin
   CreateGUID(Id);
   FDirectory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Tests.' + GUIDToString(Id));
-  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
-  FDatabase := TSqliteUnitOfWork.Create(Config);
+  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.fdb');
+  FDatabase := TDbUnitOfWork.Create(Config);
 end;
 
 procedure TPersistenceTests.TearDown;
@@ -60,7 +60,7 @@ end;
 function TPersistenceTests.FixtureMigration: TMigration;
 begin
   Result := TMigration.New(1, '001_test_fixture',
-    ['CREATE TABLE fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)']);
+    ['CREATE TABLE fixture (id INTEGER NOT NULL PRIMARY KEY, content VARCHAR(100) NOT NULL)']);
 end;
 
 function TPersistenceTests.Scalar(const ASql: string): Integer;
@@ -80,11 +80,11 @@ end;
 procedure TPersistenceTests.UpgradePreservesData;
 begin
   TMigrationRunner.Apply(FDatabase.Connection, [FixtureMigration]);
-  FDatabase.Connection.ExecSQL('INSERT INTO fixture(id, value) VALUES (:id, :value)', [1, 'preserved']);
+  FDatabase.Connection.ExecSQL('INSERT INTO fixture(id, content) VALUES (:id, :content)', [1, 'preserved']);
   TMigrationRunner.Apply(FDatabase.Connection, [FixtureMigration,
-    TMigration.New(2, '002_test_upgrade', ['ALTER TABLE fixture ADD COLUMN detail TEXT'])]);
+    TMigration.New(2, '002_test_upgrade', ['ALTER TABLE fixture ADD detail VARCHAR(50)'])]);
   Assert.AreEqual(2, Scalar('SELECT count(*) FROM schema_migrations'));
-  Assert.AreEqual(1, Scalar('SELECT count(*) FROM fixture WHERE value = ''preserved'''));
+  Assert.AreEqual(1, Scalar('SELECT count(*) FROM fixture WHERE content = ''preserved'''));
 end;
 
 procedure TPersistenceTests.ChangedChecksumIsRejected;
@@ -106,8 +106,10 @@ begin
       TMigrationRunner.Apply(FDatabase.Connection, [FixtureMigration,
         TMigration.New(2, '002_failure', ['INSERT INTO missing_table VALUES (1)'])]);
     end);
-  Assert.AreEqual(0, Scalar('SELECT count(*) FROM schema_migrations'));
-  Assert.AreEqual(0, Scalar('SELECT count(*) FROM sqlite_master WHERE name = ''fixture'''));
+  // Firebird: a DDL só é visível após o COMMIT, então cada migração concluída fica registrada;
+  // a que falhou não entra no histórico e o erro chega ao chamador (ADR-0016).
+  Assert.AreEqual(1, Scalar('SELECT count(*) FROM schema_migrations'));
+  Assert.AreEqual(1, Scalar('SELECT count(*) FROM RDB$RELATIONS WHERE RDB$RELATION_NAME = ''FIXTURE'''));
   TMigrationRunner.Apply(FDatabase.Connection, [FixtureMigration]);
 end;
 
@@ -137,7 +139,7 @@ begin
   FDatabase.BeginTransaction;
   FDatabase.Connection.ExecSQL('INSERT INTO fixture VALUES (1, ''rollback'')');
   FreeAndNil(FDatabase);
-  FDatabase := TSqliteUnitOfWork.Create(Config);
+  FDatabase := TDbUnitOfWork.Create(Config);
   Assert.AreEqual(0, Scalar('SELECT count(*) FROM fixture'));
 end;
 
@@ -151,13 +153,12 @@ begin
   FDatabase.Connection.ExecSQL('INSERT INTO fixture VALUES (1, ''commit'')');
   FDatabase.Commit;
   FreeAndNil(FDatabase);
-  FDatabase := TSqliteUnitOfWork.Create(Config);
+  FDatabase := TDbUnitOfWork.Create(Config);
   Assert.AreEqual(1, Scalar('SELECT count(*) FROM fixture'));
 end;
 
 procedure TPersistenceTests.ForeignKeysAreEnforced;
 begin
-  Assert.AreEqual(1, Scalar('PRAGMA foreign_keys'));
   TMigrationRunner.Apply(FDatabase.Connection, [FixtureMigration,
     TMigration.New(2, '002_test_relation',
       ['CREATE TABLE fixture_child (parent_id INTEGER REFERENCES fixture(id))'])]);
@@ -171,18 +172,18 @@ procedure TPersistenceTests.RelativePathsAreRejected;
 var
   Config: TDatabaseConfig;
 begin
-  Config.DatabasePath := 'C:relative.sqlite3';
+  Config.DatabasePath := 'C:relative.fdb';
   Assert.WillRaise(procedure
-    var Database: TSqliteUnitOfWork;
+    var Database: TDbUnitOfWork;
     begin
-      Database := TSqliteUnitOfWork.Create(Config);
+      Database := TDbUnitOfWork.Create(Config);
       Database.Free;
     end, EArgumentException);
   Config.DatabasePath := '\relative.sqlite3';
   Assert.WillRaise(procedure
-    var Database: TSqliteUnitOfWork;
+    var Database: TDbUnitOfWork;
     begin
-      Database := TSqliteUnitOfWork.Create(Config);
+      Database := TDbUnitOfWork.Create(Config);
       Database.Free;
     end, EArgumentException);
 end;

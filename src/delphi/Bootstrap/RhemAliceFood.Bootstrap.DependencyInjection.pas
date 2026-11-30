@@ -1,23 +1,28 @@
-unit RhemAliceFood.Bootstrap.DependencyInjection;
+﻿unit RhemAliceFood.Bootstrap.DependencyInjection;
 
-// Composition Root do servidor (ADR-0012), equivalente ao ConfigureServices do ASP.NET,
-// sem container: tudo é montado aqui, por construtor.
+// Composition Root do servidor (ADR-0012), equivalente ao ConfigureServices + Configure do
+// ASP.NET Core, sem container: tudo é montado aqui, por construtor.
 //
 // Lifetimes:
-// - Processo: configuração, libsodium, relógio, política de sessão, controllers, servidor.
-// - Requisição: contexto de persistência (conexão + transação), repositórios e serviço,
-//   criados pelas factories abaixo e liberados pelo controller ao fim da requisição.
+// - Processo (singleton): configuração, log, libsodium, relógio, política de sessão,
+//   factories, pipeline, controllers e servidor.
+// - Requisição (scoped): serviço de aplicação com seu contexto de persistência (TAppDbContext
+//   ou TDbUnitOfWork: conexão própria, transações curtas) e repositórios. As factories
+//   são registradas no escopo do Horse (Req.Services.AddFactory) pelo middleware Scope; o
+//   serviço só é criado se a rota o resolver e é liberado pelo Horse ao fim da requisição,
+//   inclusive quando há exceção. Nada de conexão, sessão ORM ou usuário compartilhado.
 
 interface
 
 uses
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Api.Server;
+  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Bootstrap.Settings,
+  RhemAliceFood.Api.Server;
 
 type
   TCompositionRoot = class
   public
-    // Cria o servidor com todos os controllers. O chamador é dono do servidor.
-    class function CreateApiServer(const APort: Word; const AConfig: TDatabaseConfig;
+    // Cria o servidor com pipeline e controllers. O chamador é dono do servidor.
+    class function CreateApiServer(const ASettings: TServerSettings; const ALog: IServerLog;
       const ASodiumLibraryPath: string): TRhemAliceFoodApiServer; static;
   end;
 
@@ -37,14 +42,16 @@ uses
   RhemAliceFood.Infrastructure.Repositories.Access,
   RhemAliceFood.Infrastructure.Repositories.Records,
   RhemAliceFood.Infrastructure.Security.OrganizationAccess,
-  RhemAliceFood.Api.Controllers.Base,
+  RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Api.Middlewares,
   RhemAliceFood.Api.Controllers.EconomicGroups,
   RhemAliceFood.Api.Controllers.Companies,
   RhemAliceFood.Api.Controllers.Establishments,
   RhemAliceFood.Api.Controllers.Access,
   RhemAliceFood.Api.Controllers.Records,
   RhemAliceFood.Api.Controllers.Sessions,
-  RhemAliceFood.Bootstrap.Security;
+  RhemAliceFood.Bootstrap.Security,
+  Horse;
 
 type
   // Grupos, empresas e estabelecimentos: Trysil (TAppDbContext) + repositórios por entidade.
@@ -136,12 +143,12 @@ end;
 function TAccessServiceFactory.CreateAccessService: TAccessService;
 var
   Security: TSecurityService;
-  Database: TSqliteUnitOfWork;
+  Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
   Security := FSecurity.CreateService;
   try
-    Database := TSqliteUnitOfWork.Create(FConfig);
+    Database := TDbUnitOfWork.Create(FConfig);
     Work := Database;
     Result := TAccessService.Create(Work, TAccessRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
@@ -166,12 +173,12 @@ end;
 function TRecordServiceFactory.CreateRecordService: TRecordService;
 var
   Security: TSecurityService;
-  Database: TSqliteUnitOfWork;
+  Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
   Security := FSecurity.CreateService;
   try
-    Database := TSqliteUnitOfWork.Create(FConfig);
+    Database := TDbUnitOfWork.Create(FConfig);
     Work := Database;
     Result := TRecordService.Create(Work, TRecordRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
@@ -184,29 +191,64 @@ end;
 
 { TCompositionRoot }
 
-class function TCompositionRoot.CreateApiServer(const APort: Word; const AConfig: TDatabaseConfig;
+class function TCompositionRoot.CreateApiServer(const ASettings: TServerSettings; const ALog: IServerLog;
   const ASodiumLibraryPath: string): TRhemAliceFoodApiServer;
 var
+  Config: TDatabaseConfig;
   Identity: TIdentityServiceFactory;
   Security: ISecurityServiceFactory;
   Organization: IOrganizationServiceFactory;
   Access: IAccessServiceFactory;
   Records: IRecordServiceFactory;
+  Policy: TApiPolicy;
+  Pipeline: TApiPipeline;
 begin
-  Identity := TIdentityServiceFactory.Create(AConfig, ASodiumLibraryPath);
+  Config := ASettings.Database;
+  Identity := TIdentityServiceFactory.Create(Config, ASodiumLibraryPath);
   Security := Identity;
-  Organization := TOrganizationServiceFactory.Create(AConfig, Security, Identity.Clock,
+  Organization := TOrganizationServiceFactory.Create(Config, Security, Identity.Clock,
     Identity.Policy.IdleSeconds);
-  Access := TAccessServiceFactory.Create(AConfig, Security, Identity.Clock, Identity.Policy.IdleSeconds);
-  Records := TRecordServiceFactory.Create(AConfig, Security, Identity.Policy.IdleSeconds);
-  // Ordem = prioridade de rota (organização antes dos cadastros aninhados em /v1/companies/{id}/...).
-  Result := TRhemAliceFoodApiServer.Create(APort, [
-    TEconomicGroupsController.Create(Organization, Security, APort),
-    TCompaniesController.Create(Organization, Security, APort),
-    TEstablishmentsController.Create(Organization, Security, APort),
-    TAccessController.Create(Access, APort),
-    TRecordsController.Create(Records, APort),
-    TSessionsController.Create(Security, APort)]);
+  Access := TAccessServiceFactory.Create(Config, Security, Identity.Clock, Identity.Policy.IdleSeconds);
+  Records := TRecordServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+
+  Policy.Port := ASettings.Port;
+  Policy.AllowedHosts := ASettings.AllowedHosts;
+  Policy.AllowedOrigins := ASettings.AllowedOrigins;
+  Policy.WebRoot := ASettings.WebRoot;
+  Policy.TrustProxy := ASettings.TrustProxy;
+  Pipeline := TApiPipeline.Create(Policy, ALog,
+    procedure(const ARequest: THorseRequest)
+    begin
+      // Serviços do escopo da requisição (criados sob demanda, liberados pelo Horse).
+      ARequest.Services.AddFactory(TSecurityService,
+        function: TObject
+        begin
+          Result := Security.CreateService;
+        end);
+      ARequest.Services.AddFactory(TOrganizationService,
+        function: TObject
+        begin
+          Result := Organization.CreateOrganizationService;
+        end);
+      ARequest.Services.AddFactory(TAccessService,
+        function: TObject
+        begin
+          Result := Access.CreateAccessService;
+        end);
+      ARequest.Services.AddFactory(TRecordService,
+        function: TObject
+        begin
+          Result := Records.CreateRecordService;
+        end);
+    end);
+
+  Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
+    TSessionsController.Create,
+    TEconomicGroupsController.Create,
+    TCompaniesController.Create,
+    TEstablishmentsController.Create,
+    TAccessController.Create,
+    TRecordsController.Create]);
 end;
 
 end.

@@ -32,3 +32,18 @@ inicial precisa do fonte/cache e do MSBuild/VC instalado; execução posterior �
 - Licença: BSD-3-Clause. `scripts/prepare-trysil.ps1` copia a licença para
   `build\delphi\Trysil-LICENSE.md`; distribuí-la junto ao servidor.
 - Compilado a partir do fonte nas units do servidor (sem pacotes nem DLL). Decisão: ADR-0014.
+
+## Horse (framework REST)
+
+- Fonte oficial: https://github.com/HashLoad/horse
+- Versão/commit: `horse.lock.json` (3.3.16, commit fixado). Licença: MIT.
+- `scripts/prepare-horse.ps1` clona em `build\deps\horse` e copia a licença para a saída
+  (`Horse-LICENSE.txt`). Compilado do fonte; provider HTTP.sys embutido (sem DLL). ADR-0015.
+
+## Firebird 5 Embedded (banco)
+
+- Fonte oficial: https://github.com/FirebirdSQL/firebird/releases (zip Win32 oficial).
+- Versão e SHA-256: `firebird.lock.json` (5.0.4.1812). Licenças: IDPL 1.0 e IPL 1.0
+  (`IDPLicense.txt`/`IPLicense.txt`, distribuídas na pasta `firebird`).
+- `scripts/prepare-firebird.ps1` baixa e confere o hash; o build copia o runtime para
+  `<saída>\firebird` com `dependencies\firebird.conf`. Sem instalação nem serviço. ADR-0016.

@@ -10,6 +10,7 @@ uses
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
   RhemAliceFood.Infrastructure.Migrations.SampleData in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SampleData.pas',
+  RhemAliceFood.Infrastructure.Migrations.SqliteImport in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SqliteImport.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
   RhemAliceFood.Infrastructure.Repositories.Identity in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Identity.pas',
   RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas';
@@ -33,18 +34,35 @@ end;
 
 var
   Config: TDatabaseConfig;
-  Database: TSqliteUnitOfWork;
+  Database: TDbUnitOfWork;
   Factory: ISecurityServiceFactory;
   Service: TSecurityService;
-  Command, Expected, Confirmation, Login, DisplayName, Password, Repeated, RequestId: string;
+  Command, Expected, Confirmation, Login, DisplayName, Password, Repeated, RequestId, Source: string;
+  Imported: TImportSummary;
 begin
   try
-    if (ParamCount <> 1) or not ((ParamStr(1) = 'bootstrap') or (ParamStr(1) = 'recover') or
-      (ParamStr(1) = 'sample')) then
-      raise ESecurityValidation.Create('Uso: RhemAliceFood.AdminTool.exe bootstrap|recover|sample. Senhas somente pela entrada padrao.');
+    if (ParamCount < 1) or (ParamCount > 2) or not ((ParamStr(1) = 'bootstrap') or (ParamStr(1) = 'recover') or
+      (ParamStr(1) = 'sample') or (ParamStr(1) = 'import-sqlite')) or
+      ((ParamCount = 2) and (ParamStr(1) <> 'import-sqlite')) then
+      raise ESecurityValidation.Create('Uso: RhemAliceFood.AdminTool.exe bootstrap|recover|sample|import-sqlite [arquivo]. ' +
+        'Senhas somente pela entrada padrao.');
     Command := ParamStr(1);
     Config := TDatabaseConfig.FromEnvironment;
     WriteLn('Banco local: ' + Config.DatabasePath);
+    if Command = 'import-sqlite' then
+    begin
+      // Migração única do banco SQLite anterior para o Firebird (ADR-0016). O SQLite não é alterado.
+      Source := TPath.Combine(ExtractFileDir(Config.DatabasePath), 'rhemalice-food.sqlite3');
+      if ParamCount = 2 then Source := ParamStr(2);
+      WriteLn('Importa todos os dados de ' + Source + ' para o banco Firebird vazio acima.');
+      WriteLn('O arquivo SQLite e preservado sem alteracoes.');
+      WriteLn('Para confirmar, digite exatamente: IMPORTAR SQLITE');
+      ReadLn(Confirmation);
+      if Confirmation <> 'IMPORTAR SQLITE' then raise ESecurityValidation.Create('confirmation_required');
+      Imported := TSqliteImporter.Import(Source, Config);
+      WriteLn(Format('Importacao concluida: %d tabelas, %d linhas.', [Imported.Tables, Imported.Rows]));
+      Exit;
+    end;
     if Command = 'sample' then
     begin
       // Dados sinteticos de exemplo (restaurante ficticio). Migracao versionada com historico
@@ -54,7 +72,7 @@ begin
       WriteLn('Para confirmar, digite exatamente: CARREGAR EXEMPLO');
       ReadLn(Confirmation);
       if Confirmation <> 'CARREGAR EXEMPLO' then raise ESecurityValidation.Create('confirmation_required');
-      Database := TSqliteUnitOfWork.Create(Config);
+      Database := TDbUnitOfWork.Create(Config);
       try
         TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
         TMigrationRunner.Apply(Database.Connection, TSampleMigrations.All, 'sample_migrations');
@@ -79,7 +97,7 @@ begin
     Write('Nova senha (minimo 15 caracteres): '); Password := ReadPassword;
     Write('Repita a senha: '); Repeated := ReadPassword;
     if Password <> Repeated then raise ESecurityValidation.Create('password_confirmation_mismatch');
-    Database := TSqliteUnitOfWork.Create(Config);
+    Database := TDbUnitOfWork.Create(Config);
     try TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
     finally Database.Free; end;
     Factory := TIdentityServiceFactory.Create(Config, TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
@@ -95,6 +113,22 @@ begin
     on E: ESecurityValidation do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;
     on E: EBootstrapUnavailable do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;
     on E: EInOutError do begin WriteLn(ErrOutput, 'io_failed: ' + E.Message); ExitCode := 1; end;
+    on E: EInvalidOpException do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;
+    on E: EFileNotFoundException do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;
+    on E: EFDException do
+      if not (E is EFDDBEngineException) then
+      begin
+        // Erro do FireDAC (não do banco): sem valores de parâmetros.
+        WriteLn(ErrOutput, 'database_failed: ' + E.Message); ExitCode := 1;
+      end
+      else if EFDDBEngineException(E).ErrorCount > 0 then
+      begin
+        WriteLn(ErrOutput, 'database_failed: ' + IntToStr(EFDDBEngineException(E).Errors[0].ErrorCode)); ExitCode := 1;
+      end
+      else
+      begin
+        WriteLn(ErrOutput, 'database_failed'); ExitCode := 1;
+      end;
     on E: EFDDBEngineException do
     begin
       if E.ErrorCount > 0 then WriteLn(ErrOutput, 'database_failed: ' + IntToStr(E.Errors[0].ErrorCode))

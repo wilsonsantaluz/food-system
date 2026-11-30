@@ -11,10 +11,10 @@ uses
 
 type
   [TTable('economic_groups')]
-  [TSequence('economic_groups')]
+  [TSequence('seq_economic_groups')]
   TEconomicGroup = class
   strict private
-    // Chave técnica do ORM (rowid do SQLite). A chave de negócio é Id (UUID).
+    // Chave técnica do ORM (coluna rowid + gerador seq_<tabela>). A chave de negócio é Id (UUID).
     [TPrimaryKey]
     [TColumn('rowid')]
     FRowId: TTPrimaryKey;

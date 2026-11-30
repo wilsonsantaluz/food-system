@@ -1,4 +1,4 @@
-unit RhemAliceFood.Organization.Tests;
+﻿unit RhemAliceFood.Organization.Tests;
 
 // Regras de domínio de organização (entidades e Value Objects) e garantias do esquema.
 
@@ -14,7 +14,7 @@ type
   TOrganizationTests = class
   private
     FDirectory: string;
-    FDatabase: TSqliteUnitOfWork;
+    FDatabase: TDbUnitOfWork;
     FGroup: TEconomicGroup;
     FCompany: TCompany;
   public
@@ -62,8 +62,8 @@ var
   Config: TDatabaseConfig;
 begin
   FDirectory := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Organization.Tests.' + GUIDToString(TGUID.NewGuid));
-  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.sqlite3');
-  FDatabase := TSqliteUnitOfWork.Create(Config);
+  Config.DatabasePath := TPath.Combine(FDirectory, 'fixture.fdb');
+  FDatabase := TDbUnitOfWork.Create(Config);
   TMigrationRunner.Apply(FDatabase.Connection, TProductionMigrations.All);
   FGroup := TEconomicGroup.Create;
   FGroup.Define('Fixture group');

@@ -3,9 +3,9 @@ import type { ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 
 // Integração same-origin em ambiente controlado (dev/preview): o navegador fala só com o
-// Vite, que encaminha /v1 para a API Indy local. Somente consultas (GET), login e logout
+// Vite, que encaminha /v1 para a API local (Horse). Somente consultas (GET), login e logout
 // passam; qualquer outro método é recusado aqui. O cabeçalho Origin é removido porque a
-// API Indy rejeita navegadores diretamente. Produção exige HTTPS, cookie HttpOnly e CSRF
+// API só aceita a própria origem ou AllowedOrigins. Produção exige HTTPS, cookie HttpOnly e CSRF
 // (pendente de aprovação) - ver docs/security-proposal.md.
 const apiPort = Number(process.env.RHEMALICE_FOOD_API_PORT ?? "8090");
 const allowed = (method: string, url: string) =>

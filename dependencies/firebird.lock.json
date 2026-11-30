@@ -1,0 +1,9 @@
+{
+  "name": "Firebird Embedded",
+  "version": "5.0.4.1812",
+  "source": "https://github.com/FirebirdSQL/firebird/releases/download/v5.0.4/Firebird-5.0.4.1812-0-windows-x86.zip",
+  "sha256": "e46747ee167fb0b305bf2a7cec70964fa2499f58a7e5f89e64ff0ebac8f4768a",
+  "license": "IDPL 1.0 / IPL 1.0 (IDPLicense.txt, IPLicense.txt no pacote)",
+  "architecture": "Win32 (mesma do servidor)",
+  "runtime": "build/delphi/firebird (fbclient.dll, plugins/engine13.dll e firebird.conf do projeto)"
+}
