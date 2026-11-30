@@ -1,6 +1,7 @@
 # Plano: incorporação da emissão fiscal (nfeserver → RhemAlice-Food)
 
-- **Status:** PLANO — aguarda as decisões da seção 5.
+- **Status:** PLANO — decisões F1–F8 **aprovadas como recomendadas** (2026-11-30); F8: o
+  responsável providencia certificado A1 e CSC de homologação.
 - **Data:** 2026-11-30
 - **Origem:** decisão do responsável de não usar o NFEServer separado (substitui D10) e de
   trazer emissão, cancelamento e demais serviços para a API, **sem** manifestação do
@@ -83,7 +84,12 @@ Api/Controllers        FiscalController: /v1/establishments/{id}/fiscal/...
 Testes automatizados usam um provider falso. A homologação real exige certificado A1 e CSC
 de homologação; sem eles, as etapas 3 a 5 não podem ser validadas de ponta a ponta.
 
-## 5. Decisões necessárias
+## 5. Decisões (aprovadas como recomendadas em 2026-11-30)
+
+Observação do responsável: a NFC-e é exigida pela legislação dos clientes que faturam acima do
+limite do MEI (cerca de R$ 81 mil/ano); os clientes pequenos em geral não emitem. Por isso a
+emissão é **opcional por estabelecimento** e, quando ativada, o **CSC é obrigatório**. Os
+campos fiscais do produto devem prever **IBS/CBS** (reforma tributária) desde o início.
 
 | # | Pergunta | Recomendação |
 |---|---|---|
