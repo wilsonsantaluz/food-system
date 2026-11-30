@@ -323,7 +323,7 @@ empresa.
   funciona.
 - Build oficial (`build\delphi`) refeito e banco real (`%LOCALAPPDATA%\RhemAliceFood`)
   migrado da 007 para a 010 em 2026-11-30, com ensaio antes numa cópia, e para a 011 no mesmo
-  dia (bancos ainda são beta). **A 012 (Fase 4) ainda não foi aplicada no banco real.** Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
+  dia (bancos ainda são beta). A 012 (Fase 4) foi aplicada no banco real em 2026-11-30, sem backup (pedido do responsável; banco beta). Backups: `RHEMALICE-FOOD.pre-011.20261130-093952.fdb.bak`,
   `RHEMALICE-FOOD.pre-010.20261130-092117.fdb.bak` e `rhemalice-food.pre-consumer.fdb.bak`.
   **A cada migração nova:** feche o app, refaça o build oficial e suba o servidor uma vez
   (ele aplica as migrações ao iniciar). Um servidor antigo recusa banco com migração mais nova.
