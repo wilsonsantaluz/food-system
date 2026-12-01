@@ -20,7 +20,9 @@ uses
   RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
   RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Engine in 'setup\RhemAliceFood.Setup.Engine.pas',
-  RhemAliceFood.Setup.Main in 'setup\RhemAliceFood.Setup.Main.pas' {SetupForm};
+  RhemAliceFood.Setup.Main in 'setup\RhemAliceFood.Setup.Main.pas' {SetupForm},
+  Vcl.Themes,
+  Vcl.Styles;
 
 {$R 'RhemAliceFood.Setup.res'}
 
@@ -109,6 +111,7 @@ begin
     Exit;
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
+  TStyleManager.TrySetStyle('Glow');
   Application.Title := 'RhemAlice-Food - Instala' + #231 + #227 + 'o';
   Application.CreateForm(TSetupForm, SetupForm);
   SetupForm.Source := DefaultSource;
