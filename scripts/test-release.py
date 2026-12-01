@@ -77,6 +77,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(64, len(manifest["package"]["sha256"]))
         self.assertTrue((self.output / "latest.json.sig").read_text().strip())
 
+    def test_existing_release_is_not_overwritten(self):
+        manifest = (self.output / 'latest.json').read_bytes()
+        result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                                 str(ROOT / 'scripts/publish-release.ps1'), '-BuildDir', str(BIN),
+                                 '-Output', str(self.output), '-Version', '9.8.7'],
+                                capture_output=True, timeout=60)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(manifest, (self.output / 'latest.json').read_bytes())
+
     def test_setup_verifies_and_extracts_from_local_folder(self):
         code, log, target = self.verify(self.output)
         self.assertEqual(0, code, log)

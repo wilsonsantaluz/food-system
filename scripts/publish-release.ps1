@@ -83,8 +83,18 @@ foreach ($required in @('RhemAliceFood.Server.exe', 'RhemAliceFood.Desktop.exe',
 $key = Get-SigningKey
 
 New-Item -ItemType Directory -Force $Output | Out-Null
+$zipName = "rhemalice-food-$Version.zip"
+$setupName = "RhemAliceFood.Setup-$Version.exe"
+foreach ($artifact in @($zipName, $setupName)) {
+    if (Test-Path (Join-Path $Output $artifact)) { throw "Artefato já existe: $artifact. Use uma nova versão ou outra pasta de saída." }
+}
+if ($Upload) {
+    if ($RemotePath -notmatch '^/[A-Za-z0-9_./-]+$') { throw 'RemotePath inválido.' }
+    & ssh.exe -o BatchMode=yes $RemoteHost "test ! -e '$RemotePath/$zipName' && test ! -e '$RemotePath/$setupName'"
+    if ($LASTEXITCODE -ne 0) { throw 'Destino inacessível ou versão já publicada; nenhum artefato foi enviado.' }
+}
 $stage = Join-Path $Output "stage-$Version"
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+if (Test-Path $stage) { throw "Staging já existe: $stage. Use outra pasta de saída." }
 New-Item -ItemType Directory -Force $stage, (Join-Path $stage 'scripts') | Out-Null
 $exclude = @('RhemAliceFood.Tests.exe', 'RhemAliceFood.Desktop.TestRunner.exe', 'RhemAliceFood.ComponentGallery.exe',
              'RhemAliceFood.HttpProbe.exe', 'RhemAliceFood.CryptoProbe.exe', 'RhemAliceFood.DbProbe.exe',
@@ -94,13 +104,10 @@ if ($LASTEXITCODE -ge 8) { throw "Falha ao montar o pacote ($LASTEXITCODE)." }
 Copy-Item (Join-Path $PSScriptRoot 'install-server.ps1'), (Join-Path $PSScriptRoot 'install-service.ps1') (Join-Path $stage 'scripts')
 [IO.File]::WriteAllText((Join-Path $stage 'version.txt'), $Version, (New-Object Text.UTF8Encoding($false)))
 
-$zipName = "rhemalice-food-$Version.zip"
-$setupName = "RhemAliceFood.Setup-$Version.exe"
 $zip = Join-Path $Output $zipName
 $setup = Join-Path $Output $setupName
-if (Test-Path $zip) { Remove-Item $zip -Force }
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
-Copy-Item (Join-Path $BuildDir 'RhemAliceFood.Setup.exe') $setup -Force
+Copy-Item (Join-Path $BuildDir 'RhemAliceFood.Setup.exe') $setup
 Remove-Item $stage -Recurse -Force
 
 function Describe-File([string]$Path) {

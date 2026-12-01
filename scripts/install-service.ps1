@@ -15,7 +15,7 @@
 #>
 param(
     [string]$BinaryPath,
-    [string]$Name = 'RhemAliceFoodServer',
+    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*$')][string]$Name = 'RhemAliceFoodServer',
     [switch]$Uninstall,
     [switch]$NoStart
 )
@@ -48,13 +48,29 @@ if (-not (Test-Path (Join-Path (Split-Path $BinaryPath) 'libsodium.dll'))) {
 }
 $command = "`"$BinaryPath`" --service $Name"
 if ($existing) {
-    Invoke-Sc @('config', $Name, 'binPath=', $command, 'start=', 'delayed-auto')
+    if ($existing.Status -ne 'Stopped') {
+        Stop-Service -Name $Name -Force
+        (Get-Service $Name).WaitForStatus('Stopped', '00:00:30')
+    }
+    # CIM passes the command as a string, without native argv quote conversion (PS 5.1/7).
+    $service = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+    $changed = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments @{
+        PathName = $command; DisplayName = 'RhemAlice-Food Server'; StartMode = 'Automatic'
+    }
+    if ($changed.ReturnValue -ne 0) { throw "Win32_Service.Change falhou ($($changed.ReturnValue))." }
 } else {
-    Invoke-Sc @('create', $Name, 'binPath=', $command, 'start=', 'delayed-auto', 'DisplayName=', 'RhemAlice-Food Server')
+    New-Service -Name $Name -BinaryPathName $command -DisplayName 'RhemAlice-Food Server' `
+        -StartupType Automatic -Description 'API REST do RhemAlice-Food (Horse + HTTP.sys).' | Out-Null
 }
-Invoke-Sc @('description', $Name, 'API REST do RhemAlice-Food (Horse + HTTP.sys).')
+# Only simple, quote-free arguments go through sc.exe, on both PowerShell versions.
+Invoke-Sc @('config', $Name, 'start=', 'delayed-auto')
 Invoke-Sc @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/5000/restart/5000/restart/30000')
 Invoke-Sc @('failureflag', $Name, '1')
+$registered = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+if ($registered.ImagePath -cne $command -or $registered.Start -ne 2 -or $registered.DelayedAutoStart -ne 1) {
+    throw "Registro do serviço inválido: ImagePath/inicialização de $Name."
+}
+Write-Host "ImagePath conferido: $($registered.ImagePath)"
 if (-not $NoStart) {
     Start-Service -Name $Name
     (Get-Service $Name).WaitForStatus('Running', '00:00:30')

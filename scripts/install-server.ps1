@@ -41,7 +41,7 @@ param(
     [string[]]$HostNames = @(),
     [string]$PublicHost = '',
     [string]$CertificateThumbprint = '',
-    [string]$Name = 'RhemAliceFoodServer',
+    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*$')][string]$Name = 'RhemAliceFoodServer',
     [switch]$Uninstall,
     [switch]$RemoveCertificates,
     [switch]$RemoveFiles,
@@ -70,12 +70,28 @@ $UrlAclSddl = 'D:(A;;GX;;;BU)'  # Usuários (independente do idioma do Windows)
 
 function Step([string]$Text) { Write-Host "==> $Text" }
 
-function Invoke-Netsh([string[]]$Arguments, [switch]$AllowFailure) {
+function Invoke-Netsh([string[]]$Arguments) {
     $output = & netsh.exe @Arguments 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0 -and -not $AllowFailure) {
+    if ($LASTEXITCODE -ne 0) {
         throw "netsh $($Arguments -join ' ') falhou ($LASTEXITCODE): $output"
     }
     return $LASTEXITCODE -eq 0
+}
+
+function Get-HttpEntry([string]$Kind, [string]$Selector) {
+    $output = & netsh.exe http show $Kind $Selector 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $value = $Selector.Substring($Selector.IndexOf('=') + 1)
+    if ($code -eq 0) {
+        if ($output -match [regex]::Escape($value)) { return $output }
+        return $null
+    }
+    # netsh reports missing entries as exit 1 on some Windows versions, 2 on others.
+    # Confirm absence with a successful enumeration; never suppress a failed enumeration.
+    $all = & netsh.exe http show $Kind 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "netsh show $Kind falhou ($LASTEXITCODE): $all" }
+    if ($all -match [regex]::Escape($value)) { throw "netsh show $Kind $Selector falhou ($code): $output" }
+    return $null
 }
 
 function Read-Ini([string]$Path) {
@@ -124,16 +140,25 @@ function Get-NamesTag([string[]]$Names) {
 
 function Remove-UrlAcls([int[]]$Ports) {
     foreach ($p in $Ports) {
-        Invoke-Netsh @('http', 'delete', 'urlacl', "url=http://+:$p/") -AllowFailure | Out-Null
-        Invoke-Netsh @('http', 'delete', 'urlacl', "url=https://+:$p/") -AllowFailure | Out-Null
+        foreach ($url in @("http://+:$p/", "https://+:$p/")) {
+            if (Get-HttpEntry 'urlacl' "url=$url") {
+                Invoke-Netsh @('http', 'delete', 'urlacl', "url=$url") | Out-Null
+            }
+        }
     }
 }
 
 function Stop-ServerService {
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($service -and $service.Status -ne 'Stopped') {
+        $serviceProcessId = (Get-CimInstance Win32_Service -Filter "Name='$Name'").ProcessId
         Stop-Service -Name $Name -Force
         (Get-Service $Name).WaitForStatus('Stopped', '00:00:30')
+        # SCM Stopped can precede process exit; do not copy over DLLs still in use.
+        if ($serviceProcessId -gt 0) {
+            $process = Get-Process -Id $serviceProcessId -ErrorAction SilentlyContinue
+            if ($process) { $process | Wait-Process -Timeout 60 }
+        }
     }
 }
 
@@ -154,8 +179,8 @@ if ($Uninstall) {
     Step 'HTTP.sys (URL ACL e associação SSL)'
     Remove-UrlAcls $ports
     foreach ($p in $ports) {
-        $binding = & netsh.exe http show sslcert "ipport=0.0.0.0:$p" 2>&1 | Out-String
-        if ($LASTEXITCODE -eq 0 -and $binding -match [regex]::Escape($AppId)) {
+        $binding = Get-HttpEntry 'sslcert' "ipport=0.0.0.0:$p"
+        if ($binding -and $binding -match [regex]::Escape($AppId)) {
             Invoke-Netsh @('http', 'delete', 'sslcert', "ipport=0.0.0.0:$p") | Out-Null
         }
     }
@@ -177,6 +202,20 @@ if ($Uninstall) {
 if (-not $PackageDir) {
     $PackageDir = if ($env:RHEMALICE_FOOD_BUILD_DIR) { $env:RHEMALICE_FOOD_BUILD_DIR } else { Join-Path (Split-Path -Parent $PSScriptRoot) 'build\delphi' }
 }
+# Repair/update keeps existing managed settings unless explicitly overridden.
+$current = Read-Ini $IniPath
+foreach ($key in @('Port', 'HttpsPort', 'PublicHost')) {
+    if (-not $PSBoundParameters.ContainsKey($key) -and $current.ContainsKey($key)) {
+        Set-Variable -Name $key -Value $current[$key]
+    }
+}
+if ($Port -eq $HttpsPort) { throw '-Port e -HttpsPort devem ser diferentes.' }
+if (-not $PSBoundParameters.ContainsKey('HostNames') -and $current.ContainsKey('AllowedHosts')) {
+    $HostNames = @($current['AllowedHosts'] -split ',' | Where-Object { $_ -notmatch '^\d{1,3}(\.\d{1,3}){3}$' })
+}
+if (-not $PSBoundParameters.ContainsKey('CertificateThumbprint') -and $current.ContainsKey('CertificateThumbprint')) {
+    $CertificateThumbprint = $current['CertificateThumbprint']
+}
 $PackageDir = (Resolve-Path $PackageDir).Path
 foreach ($required in @('RhemAliceFood.Server.exe', 'libsodium.dll', 'firebird')) {
     if (-not (Test-Path (Join-Path $PackageDir $required))) { throw "Pacote incompleto: falta $required em $PackageDir." }
@@ -189,7 +228,7 @@ Step "Binários em $InstallDir"
 Stop-ServerService
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $exclude = @('RhemAliceFood.Tests.exe', 'RhemAliceFood.Desktop.TestRunner.exe', 'RhemAliceFood.ComponentGallery.exe',
-             'RhemAliceFood.HttpProbe.exe', 'RhemAliceFood.CryptoProbe.exe', 'RhemAliceFood.DbProbe.exe', '*.ini', '*.res', '*.log')
+             'RhemAliceFood.HttpProbe.exe', 'RhemAliceFood.CryptoProbe.exe', 'RhemAliceFood.DbProbe.exe', '*.ini', '*.res', '*.log', '*.fdb', '*.fbk')
 & robocopy.exe $PackageDir $InstallDir /E /R:3 /W:2 /NFL /NDL /NJH /NJS /NP /XD dcu __history __recovery /XF @exclude | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar o pacote ($LASTEXITCODE)." }
 if (Test-Path (Join-Path $PackageDir 'web')) {
@@ -216,13 +255,14 @@ $settings = [ordered]@{
     WebRoot      = (Join-Path $InstallDir 'web')
 }
 if ($PublicHost) { $settings['PublicHost'] = $PublicHost.ToLowerInvariant() }
+if ($CertificateThumbprint) { $settings['CertificateThumbprint'] = $CertificateThumbprint }
 Write-Ini $IniPath $settings
 
 Step 'Certificado TLS'
 if ($CertificateThumbprint) {
     $serverCert = Get-Item "Cert:\LocalMachine\My\$($CertificateThumbprint -replace '\s', '')" -ErrorAction SilentlyContinue
-    if (-not $serverCert -or -not $serverCert.HasPrivateKey) {
-        throw 'O certificado informado não está em LocalMachine\My com chave privada.'
+    if (-not $serverCert -or -not $serverCert.HasPrivateKey -or $serverCert.NotBefore -gt (Get-Date) -or $serverCert.NotAfter -le (Get-Date)) {
+        throw 'O certificado informado não está válido em LocalMachine\My com chave privada.'
     }
 } else {
     $ca = Get-ChildItem Cert:\LocalMachine\My |
@@ -257,11 +297,21 @@ if ($CertificateThumbprint) {
 }
 
 Step "HTTP.sys: associação SSL 0.0.0.0:$HttpsPort e URL ACL"
-Invoke-Netsh @('http', 'delete', 'sslcert', "ipport=0.0.0.0:$HttpsPort") -AllowFailure | Out-Null
-Invoke-Netsh @('http', 'add', 'sslcert', "ipport=0.0.0.0:$HttpsPort", "certhash=$($serverCert.Thumbprint)", "appid=$AppId", 'certstorename=MY') | Out-Null
-Remove-UrlAcls @($Port, $HttpsPort)
-Invoke-Netsh @('http', 'add', 'urlacl', "url=http://+:$Port/", "sddl=$UrlAclSddl") | Out-Null
-Invoke-Netsh @('http', 'add', 'urlacl', "url=https://+:$HttpsPort/", "sddl=$UrlAclSddl") | Out-Null
+$binding = Get-HttpEntry 'sslcert' "ipport=0.0.0.0:$HttpsPort"
+if ($binding) {
+    if ($binding -notmatch [regex]::Escape($AppId)) { throw "Porta TLS $HttpsPort pertence a outro aplicativo." }
+    if ($binding -notmatch [regex]::Escape($serverCert.Thumbprint)) {
+        Invoke-Netsh @('http', 'update', 'sslcert', "ipport=0.0.0.0:$HttpsPort", "certhash=$($serverCert.Thumbprint)", "appid=$AppId", 'certstorename=MY') | Out-Null
+    }
+} else {
+    Invoke-Netsh @('http', 'add', 'sslcert', "ipport=0.0.0.0:$HttpsPort", "certhash=$($serverCert.Thumbprint)", "appid=$AppId", 'certstorename=MY') | Out-Null
+}
+foreach ($url in @("http://+:$Port/", "https://+:$HttpsPort/")) {
+    $acl = Get-HttpEntry 'urlacl' "url=$url"
+    if (-not $acl) {
+        Invoke-Netsh @('http', 'add', 'urlacl', "url=$url", "sddl=$UrlAclSddl") | Out-Null
+    } elseif ($acl -notmatch [regex]::Escape($UrlAclSddl)) { throw "URL ACL incompatível em $url : $acl" }
+}
 if (-not $CertificateThumbprint) {
     # Certificados antigos deste servidor (nomes ou IPs que mudaram) saem depois da nova associação.
     Get-ChildItem Cert:\LocalMachine\My |
@@ -269,11 +319,17 @@ if (-not $CertificateThumbprint) {
 }
 
 Step "Firewall: TCP $Port e $HttpsPort (Domínio, Privado)"
-Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName "RhemAlice-Food HTTP ($Port)" -Group $FirewallGroup -Direction Inbound -Protocol TCP `
-    -LocalPort $Port -Profile Domain, Private -Action Allow | Out-Null
-New-NetFirewallRule -DisplayName "RhemAlice-Food HTTPS ($HttpsPort)" -Group $FirewallGroup -Direction Inbound -Protocol TCP `
-    -LocalPort $HttpsPort -Profile Domain, Private -Action Allow | Out-Null
+foreach ($endpoint in @(@{Label='HTTP'; Port=$Port}, @{Label='HTTPS'; Port=$HttpsPort})) {
+    $display = "RhemAlice-Food $($endpoint.Label) ($($endpoint.Port))"
+    $rules = @(Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Where-Object DisplayName -eq $display)
+    if ($rules.Count -eq 0) {
+        New-NetFirewallRule -DisplayName $display -Group $FirewallGroup -Direction Inbound -Protocol TCP `
+            -LocalPort $endpoint.Port -Profile Domain, Private -Action Allow | Out-Null
+    } else {
+        $rules | Set-NetFirewallRule -Enabled True -Direction Inbound -Profile Domain, Private -Action Allow
+        $rules | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -Protocol TCP -LocalPort $endpoint.Port
+    }
+}
 $public = Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object NetworkCategory -eq 'Public'
 if ($public) {
     Write-Warning "A rede '$($public.Name -join ', ')' está como Pública: os tablets não alcançam o servidor. Mude para Privada (Configurações > Rede)."
@@ -290,17 +346,20 @@ if ($NoStart) {
 Start-Service -Name $Name
 (Get-Service $Name).WaitForStatus('Running', '00:00:30')
 
-Step "Conferindo https://localhost:$HttpsPort/health"
+Step 'Conferindo HTTP e HTTPS /health'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $healthy = $false
 for ($i = 0; $i -lt 60 -and -not $healthy; $i++) {
     try {
         $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "https://localhost:$HttpsPort/health"
-        $healthy = $response.StatusCode -eq 200
+        $http = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:$Port/health"
+        $healthy = $response.StatusCode -eq 200 -and $http.StatusCode -eq 200 -and `
+            ($response.Content | ConvertFrom-Json).status -eq 'ok' -and `
+            ($http.Content | ConvertFrom-Json).status -eq 'ok' -and (Get-Service $Name).Status -eq 'Running'
     } catch { Start-Sleep -Milliseconds 500 }
 }
 if (-not $healthy) {
-    throw "O serviço não respondeu em https://localhost:$HttpsPort/health. Veja os logs em $DataDir\logs."
+    throw "O serviço não respondeu com status=ok em http://127.0.0.1:$Port/health e https://localhost:$HttpsPort/health. Veja os logs em $DataDir\logs."
 }
 $first = if ($PublicHost) { $PublicHost } elseif ($addresses) { $addresses[0] } else { $computer }
 Write-Host ''

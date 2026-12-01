@@ -21,6 +21,9 @@ Saída do `scripts\build-delphi.cmd` (padrão `build\delphi`):
 
 ## Setup: instalar, atualizar, reparar e remover (recomendado)
 
+Correção do registro do serviço, idempotência e evidências de validação Windows:
+[release 0.9.7](release-0.9.7.md).
+
 `RhemAliceFood.Setup.exe` é o assistente para o restaurante: não há script para rodar à mão. Ele pede
 administrador sozinho e mostra uma verificação (versão instalada e publicada, serviço, servidor
 respondendo, aplicativo dos tablets, certificado, firewall) com a ação certa no botão principal:
