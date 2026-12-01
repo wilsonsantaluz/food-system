@@ -1,140 +1,302 @@
 # RhemAlice-Food
 
-Base de um sistema modular de gestao para uma rede de churrascarias. O foco
-da fase 2 e preparar persistencia, infraestrutura HTTP e demonstracao visual,
-sem presumir regras de negocio ainda nao validadas.
+Plataforma modular de gestão e atendimento para o setor de alimentação (food service), destinada a restaurantes, churrascarias, pizzarias, hamburguerias, bares, cafeterias, lanchonetes e operações com múltiplas unidades.
 
-## Requisitos
+O projeto centraliza catálogo, cardápios, comandas, produção, caixa e operação fiscal, com atendimento presencial, balcão, retirada e delivery. A evolução inclui autoatendimento por tablet na mesa, mobilidade para garçons e painéis de produção.
 
-- Embarcadero Delphi 13 Athens, incluindo o compilador Win32 e o DUnitX
-  instalados.
-- Node.js e npm.
-- Windows para compilar e executar os projetos Delphi desta etapa.
+**Estado:** desenvolvimento ativo e validação comercial. Instalação local Windows como prioridade, com evolução planejada para SaaS.
 
-## Estrutura
+## Funcionalidades
 
-- `src/delphi/`: Domain, Application, Infrastructure, API e cliente Desktop VCL.
-- `src/web/`: frontend React, TypeScript, Vite e Vitest.
-- `tests/delphi/`: testes de dominio Delphi com DUnitX.
-- `docs/`: requisitos, arquitetura, contratos e decisoes tecnicas.
-- `scripts/`: scripts de compilacao e teste para Windows.
+| Módulo | Escopo | Estado |
+| --- | --- | --- |
+| Organização | Empresas, estabelecimentos, usuários, perfis e permissões | Implementado |
+| Catálogo | Produtos, categorias, unidades, imagens, preços, disponibilidade e cardápios | Implementado |
+| Salão | Ambientes, mesas e comandas | Implementado |
+| Pedidos | Salão, balcão, retirada, delivery, complementos e observações | Implementado |
+| Caixa | Abertura, suprimento, sangria, recebimentos, troco e fechamento | Implementado |
+| Pagamentos | Formas cadastráveis, divisão de conta e pagamento por item | Implementado; integração bancária pendente |
+| Clientes | Cadastro via API, endereços, limite de crédito e fiado | Backend implementado; tela administrativa pendente |
+| Produção | Setores, fila de impressão, ESC/POS e reimpressão | Implementado; validação física pendente |
+| Fiscal | Configuração tributária, certificado e integração ACBr/NFC-e | Integração em desenvolvimento/validação; homologação SEFAZ pendente |
+| Web | Consultas operacionais de cardápio e mesas | Implementado |
+| Autoatendimento | PWA, terminal vinculado à mesa, carrinho e solicitações | Em desenvolvimento |
+| TEF e Pix | Pinpad, adquirentes, cobrança dinâmica e conciliação | Planejado |
+| Garçom e KDS | Atendimento móvel e painel digital de produção | Planejado |
 
-## Executar a API Delphi
+Implementação não equivale a homologação comercial. Consulte os relatórios de progresso para o estado dos testes e das validações externas.
 
-Compile com `scripts\build-delphi.cmd` e execute
-`build\delphi\RhemAliceFood.Server.exe`. A API escuta somente em `127.0.0.1`,
-porta `8090`, por padrao; ajuste a porta definindo `RHEMALICE_FOOD_API_PORT`.
-Pressione Enter no console para encerrar. A rota inicial e `GET /health`.
+## Arquitetura
 
-Antes de abrir a porta, o servidor cria o banco e valida o historico de migracoes.
-O padrao e `%LOCALAPPDATA%\RhemAliceFood\rhemalice-food.sqlite3`; use
-`$env:RHEMALICE_FOOD_DATA_DIR = 'C:\Dados\RhemAliceFood'` para mudar o diretorio.
-O caminho deve ser absoluto e gravavel pelo usuario do processo. Falha na
-configuracao, conexao ou migracao encerra a inicializacao com codigo 1.
-O banco possui somente `schema_migrations`, sem tabelas comerciais aprovadas.
-Nao executar migracoes simultaneamente em varias instancias.
+Monólito modular com API REST centralizada. Nenhum cliente acessa diretamente o banco de dados.
 
-## Executar o frontend
-
-```powershell
-cd src\web
-npm install
-npm test
-npm run build
-npm run dev
+```mermaid
+flowchart TB
+    VCL["Desktop VCL · gestão e caixa"]
+    WEB["React · operação web"]
+    TAB["PWA · tablet por mesa (em evolução)"]
+    MOB["Garçom / KDS (planejados)"]
+    VCL --> HTTP
+    WEB --> HTTP
+    TAB --> HTTP
+    MOB --> HTTP
+    subgraph SERVER["RhemAliceFood.Server · Windows Service"]
+        HTTP["Horse 3 / HTTP.sys"]
+        HTTP --> STATIC["Middleware de arquivos estáticos · React"]
+        HTTP --> API["Controllers REST"]
+        API --> APP["Application · serviços e casos de uso"]
+        APP --> DOMAIN["Domain · entidades e regras"]
+        APP --> INFRA["Infrastructure · repositórios e integrações"]
+    end
+    INFRA --> DB[("Firebird 5 Embedded")]
+    INFRA --> FISCAL["ACBr · NFC-e / SEFAZ"]
+    INFRA --> QUEUE["Fila de produção e impressão"]
+    QUEUE --> VCL
 ```
 
-O frontend e um laboratorio responsivo com mesas/produtos ficticios, filtro de
-exemplos, estados vazios e componentes visuais. Ainda nao consome a API.
-Use o botao de tema no cabecalho para alternar claro/escuro; a preferencia fica
-no navegador. Cores e espacamentos ficam em `src/web/src/styles.css`.
-Para validar em navegador, instale o Chrome e execute `npm run build` seguido de
-`npm run test:browser`. Playwright usa o navegador ja instalado, sem baixar outro.
-As capturas e o relatorio ficam em `build/evidence`, fora do versionamento.
+### Tecnologias
 
-## Executar o administrativo VCL
+| Camada | Tecnologia |
+| --- | --- |
+| Backend | Delphi 13 Florence (Win32), Horse 3, HTTP.sys |
+| Desktop | Delphi VCL, componentes Rhem, formulários e frames DFM |
+| Persistência | Firebird 5 Embedded, FireDAC, Trysil ORM e migrações versionadas |
+| Web | React 19, TypeScript, Vite; PWA em evolução |
+| Fiscal | ACBr trunk2 r49437, schemas XML, criptografia Windows |
+| Segurança | libsodium/Argon2id, sessões, permissões, auditoria |
+| Testes | DUnitX, Python (integração HTTP), Vitest e Playwright |
+
+A arquitetura mantém regras de negócio no servidor, valores monetários em centavos inteiros e isolamento por empresa/estabelecimento. A persistência combina repositórios especializados e recursos declarativos existentes.
+
+### Modelo conceitual
+
+```mermaid
+erDiagram
+    EMPRESA ||--o{ ESTABELECIMENTO : possui
+    EMPRESA ||--o{ PRODUTO : cadastra
+    EMPRESA ||--o{ CLIENTE : cadastra
+    ESTABELECIMENTO ||--o{ AMBIENTE : organiza
+    AMBIENTE ||--o{ MESA : contem
+    ESTABELECIMENTO ||--o{ CARDAPIO : publica
+    CARDAPIO ||--o{ ITEM_CARDAPIO : oferece
+    PRODUTO ||--o{ ITEM_CARDAPIO : referencia
+    ESTABELECIMENTO ||--o{ COMANDA : registra
+    MESA o|--o{ COMANDA : atende
+    COMANDA ||--o{ ITEM_PEDIDO : inclui
+    PRODUTO ||--o{ ITEM_PEDIDO : referencia
+    COMANDA ||--o{ PAGAMENTO : recebe
+    ESTABELECIMENTO ||--o{ CAIXA : opera
+    CAIXA o|--o{ PAGAMENTO : contabiliza
+    COMANDA ||--o{ DOCUMENTO_FISCAL : origina
+```
+
+Diagrama conceitual simplificado; não representa todas as tabelas, chaves ou restrições físicas.
+
+## Fluxo de atendimento
+
+```mermaid
+flowchart TD
+    A["Salão / balcão / retirada / delivery"] --> B["Abrir comanda"]
+    B --> C["Selecionar produtos e complementos"]
+    C --> D["Validar preço e disponibilidade na API"]
+    D --> E["Registrar itens"]
+    E --> F["Enviar à produção por setor"]
+    F --> G{"Mais itens?"}
+    G -- Sim --> C
+    G -- Não --> H["Conferir e fechar conta"]
+    H --> I["Receber no caixa / fiado autorizado"]
+    I --> J{"Conta quitada?"}
+    J -- Não --> I
+    J -- Sim --> K["Finalizar comanda"]
+    K --> L["Fluxo fiscal se habilitado"]
+```
+
+## Autoatendimento por mesa (evolução planejada)
+
+Cada tablet será vinculado a uma mesa existente, com identidade própria e revogável, sem login administrativo do consumidor. O catálogo, os preços, os complementos e as comandas serão compartilhados com o Desktop.
+
+```mermaid
+sequenceDiagram
+    actor F as Funcionário
+    participant D as Desktop
+    participant T as Tablet PWA
+    participant A as API
+    participant P as Produção
+    F->>D: Cadastrar terminal e gerar código
+    D->>A: Solicitar pareamento
+    F->>T: Informar código temporário
+    T->>A: Parear dispositivo
+    A-->>T: Identidade e contexto da mesa
+    T->>A: Consultar cardápio
+    A-->>T: Produtos e preços vigentes
+    T->>A: Confirmar carrinho com idempotência
+    A->>P: Registrar envio à produção
+    A-->>T: Confirmar pedido
+    T->>A: Consultar consumo e solicitar conta
+    D->>A: Receber e encerrar comanda
+    A-->>T: Encerrar atendimento e limpar contexto
+```
+
+O fluxo acima é a arquitetura-alvo, não uma declaração de que todas as etapas já estão disponíveis. A PWA deverá operar em HTTPS confiável, com cache restrito a recursos seguros, sem fila offline de pedidos e sem acesso administrativo.
+
+## Implantação local
+
+O objetivo é uma instalação autocontida em um computador Windows comum, sem exigir Node.js, Nginx, IIS, Docker ou um servidor Firebird separado no cliente.
+
+```mermaid
+flowchart LR
+    subgraph LAN["Rede local do estabelecimento"]
+        T["Tablets e celulares"]
+        D["Desktop VCL"]
+        subgraph PC["Computador servidor Windows"]
+            S["Serviço Horse / HTTP.sys"]
+            W["Build estático React"]
+            B[("Firebird Embedded")]
+            S --> W
+            S --> B
+        end
+        T --> S
+        D --> S
+    end
+    S -. "Integrações externas quando necessárias" .-> EXT["SEFAZ / provedores de pagamento"]
+```
+
+O middleware `TApiPipeline.StaticFiles` já publica o build React pelo próprio servidor, com fallback SPA e separação das rotas REST. Node.js e Vite são necessários apenas para desenvolvimento e build.
+
+HTTPS nativo via HTTP.sys é a opção preferencial a investigar; o suporte do provider Horse, a confiança dos certificados nos tablets e a automação do instalador ainda precisam ser validados. Um proxy reverso é uma alternativa, não uma dependência obrigatória.
+
+### Configuração de exemplo
+
+Arquivo `RhemAliceFood.Server.ini` ao lado do executável:
+
+```ini
+[Server]
+DataDir=C:\ProgramData\RhemAliceFood
+Bind=0.0.0.0
+Port=8090
+AllowedHosts=192.168.0.10,servidor-pdv
+AllowedOrigins=
+WebRoot=C:\RhemAliceFood\web
+TrustProxy=false
+```
+
+Copie o conteúdo de `src/web/dist` para o diretório configurado em `WebRoot`. O endereço HTTP de exemplo é destinado a testes controlados; utilize HTTPS confiável para credenciais e operação em produção. Configure firewall, URL ACL e hosts permitidos conforme [implantação](docs/deployment.md).
+
+## Desenvolvimento
+
+### Requisitos
+
+- Windows e Delphi 13 Florence com compilador Win32 e DUnitX.
+- Node.js e npm para o frontend.
+- Python para scripts e testes de integração.
+- Dependências nativas nas versões fixadas pelo projeto.
+
+Prepare a máquina de desenvolvimento com o RAD Studio fechado:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1
+```
+
+Consulte [dependências e licenças](dependencies/THIRD-PARTY.md) e [implantação](docs/deployment.md) para os detalhes.
+
+### Backend e Desktop
 
 ```powershell
 scripts\build-delphi.cmd
-build\delphi\RhemAliceFood.AdminTool.exe bootstrap   # uma vez: cria o primeiro administrador
-build\delphi\RhemAliceFood.AdminTool.exe sample      # opcional: dados FICTICIOS de exemplo
-build\delphi\RhemAliceFood.Server.exe                # API local (porta RHEMALICE_FOOD_API_PORT, padrao 8090)
-build\delphi\RhemAliceFood.Desktop.exe               # tela de acesso -> dashboard
+build\delphi\RhemAliceFood.Server.exe
 ```
 
-O projeto-fonte e `src/delphi/RhemAliceFood.Desktop.dpr`. Todas as telas sao formularios
-ou frames com `.dfm` (abra no designer); os frames ficam embutidos em `PanelHost` do
-formulario principal. Os icones ficam em `RhemAliceFood.Desktop.Icons.dfm`
-(`scripts\generate-icons.cmd` regenera a partir de `scripts\icons.py`).
-O script de build compila o manifesto em `build/delphi/RhemAliceFood.Desktop.res`;
-na IDE, preserve esse diretorio no caminho de recursos.
-
-O comando `sample` carrega um restaurante de exemplo (empresa, 2 filiais, catalogo,
-cardapios de salao/delivery, precos, ambientes e mesas) como migracao versionada com
-historico proprio (`sample_migrations`). Repetir nao duplica. Nao cria usuarios.
-
-Estilos: Glow (padrao), Windows Modern e Windows Modern Dark sao copiados do Redist do
-Delphi para `build/delphi/styles`. O botao de tema alterna claro/escuro; o combo aplica
-qualquer estilo instalado. A preferencia fica em `%LOCALAPPDATA%\RhemAliceFood\Desktop	heme.txt`.
-
-### Primeiro acesso da Etapa 3
-
-Prepare a biblioteca nativa e compile. No mesmo ambiente/caminho de dados do
-servidor, execute `build\delphi\RhemAliceFood.AdminTool.exe bootstrap` e siga os
-prompts locais para confirmar, informar login/nome e repetir uma senha propria.
-Nao ha credencial padrao. Senhas novas tem minimo de 15 caracteres e maximo de
-1024 bytes UTF-8; nunca passe senha por argumento de comando.
-
-Inicie a API e abra **Acesso** no menu VCL. Login, verificacao da propria sessao
-e logout usam a API real, em segundo plano. O token fica somente em memoria;
-fechar o desktop o descarta, mas nao garante revogacao no servidor em um
-encerramento abrupto. Logout offline informa que a revogacao nao foi confirmada.
-Dashboard/listagem/formulario de exemplo continuam demonstrativos.
-
-Recuperacao emergencial da conta inicial: `build\delphi\RhemAliceFood.AdminTool.exe recover`.
-Exige permissao Windows sobre o banco e confirmacao local explicita; redefine
-a senha, reativa a conta inicial e revoga suas sessoes. Nao e uma rota publica
-nem substitui a gestao de usuarios/perfis que sera entregue na proxima fatia.
-
-Sessoes: 8h absolutas e 30min ociosas. `RHEMALICE_FOOD_SESSION_ABSOLUTE_SECONDS` e
-`RHEMALICE_FOOD_SESSION_IDLE_SECONDS` permitem reduzir esses limites (minimo 60s,
-ociosidade menor ou igual ao absoluto), sem exceder os valores aprovados.
-Cinco falhas por identidade/origem em 15min geram espera de 15min. Nenhuma
-integracao browser ou acesso externo foi habilitado nesta fatia.
-
-## Executar os testes Delphi
+Em outro terminal:
 
 ```powershell
-powershell -NoProfile -File scripts\prepare-sodium.ps1
-scripts\test-delphi.cmd
-powershell -NoProfile -File scripts\test-api.ps1
-powershell -NoProfile -File scripts\test-desktop.ps1
-python scripts\test-security-api.py
-powershell -NoProfile -File scripts\test-desktop.ps1 -Security
-python scripts\test-contracts.py
+build\delphi\RhemAliceFood.Desktop.exe
 ```
 
-Consulte [docs/requirements.md](docs/requirements.md) e
-[docs/roadmap.md](docs/roadmap.md) para escopo e proximos passos. As regras
-comerciais e os modulos ainda nao implementados dependem de validacao.
+Por padrão, a API utiliza `127.0.0.1:8090`. Verifique `GET /health`. O Desktop também pode iniciar o servidor local automaticamente.
 
-O teste de API exige compilacao previa, inicia o Indy em porta loopback e banco
-temporarios, valida respostas HTTP e encerra o processo. Os testes de persistencia
-usam SQLite real com fixtures descartaveis, sem dados de clientes.
-O teste desktop requer sessao Windows interativa, verifica a aplicacao VCL aberta,
-usa configuracao/bancos temporarios isolados e salva capturas somente da janela
-da aplicacao. Os scripts compilam e executam as suites existente e Desktop.
-Dependencias ja instaladas permitem testes/build locais sem acesso a servicos
-externos; uma instalacao inicial do npm exige o cache ou acesso ao registro.
+O banco Firebird é criado e migrado pelo servidor. O diretório padrão é `%LOCALAPPDATA%\RhemAliceFood` no console ou `%ProgramData%\RhemAliceFood` como serviço. Variáveis `RHEMALICE_FOOD_*` sobrescrevem o INI.
 
-Consulte [ADR-0002](docs/adr/0002-sqlite-unit-of-work-migrations.md) para o formato
-das migracoes e seus limites, [design system](docs/design-system.md) para temas e
-[proposta de seguranca](docs/security-proposal.md) para as decisoes pendentes.
-O [relatorio da Etapa 2.1](docs/phase-2.1-report.md) registra evidencias e limitacoes;
-o [plano da Etapa 3](docs/phase-3-planning.md) prepara o refinamento dos cadastros.
+Para criar o primeiro administrador, utilize o assistente local do Desktop ou o comando `AdminTool bootstrap` no mesmo ambiente de dados. Não existem credenciais padrão. O comando `AdminTool sample` carrega dados fictícios opcionais de demonstração; utilize um banco de teste.
 
-A Etapa 3 adiciona testes Argon2id. Prepare a libsodium uma vez antes da suite:
-o script usa Git e MSBuild/VC v143 ja instalado, verifica o commit oficial fixado
-e compila a DLL Win32 em `build/delphi`, com licenca e manifesto de build.
-Nao baixa bibliotecas em runtime. Veja [dependencias nativas](dependencies/THIRD-PARTY.md).
-`build/delphi/RhemAliceFood.CryptoProbe.exe` mede o custo local sem imprimir segredos.
+### React
+
+```powershell
+cd src\web
+npm ci
+npm run dev
+```
+
+A API Delphi deve estar em execução. O Vite utiliza proxy local para a API; ajuste `RHEMALICE_FOOD_API_PORT` se necessário.
+
+```powershell
+npm test
+npm run build
+npm run test:browser
+```
+
+O build de produção fica em `src/web/dist`.
+
+### Testes Delphi e API
+
+```powershell
+scripts\test-delphi.cmd
+python scripts\test-contracts.py
+python scripts\test-security-api.py
+python scripts\test-server-infra.py
+python scripts\test-orders-api.py
+python scripts\test-cash-api.py
+```
+
+As demais suítes estão em `scripts/test-*.py`. Utilize bancos descartáveis e builds isolados; nunca execute testes destrutivos sobre dados de clientes. Faça backup antes de atualizar o schema de uma instalação existente.
+
+## Estrutura do repositório
+
+```text
+src/
+  delphi/
+    Domain/
+    Application/
+    Infrastructure/
+    Api/
+    Bootstrap/
+    desktop/
+  web/
+tests/
+  delphi/
+scripts/
+dependencies/
+docs/
+  architecture/
+  adr/
+  proposals/
+  ui-mockups/
+```
+
+## Roadmap
+
+```mermaid
+flowchart LR
+    A["Base comercial e caixa"] --> B["Fiscal · homologação pendente"]
+    A --> C["PWA · infraestrutura e pareamento"]
+    C --> D["Cardápio e pedidos na mesa"]
+    D --> E["Consumo e solicitações"]
+    E --> F["Implantação e testes Android"]
+    F --> G["Garçom e KDS"]
+    B --> H["TEF / Pix e conciliação"]
+    G --> I["Gestão web ampliada / SaaS"]
+    H --> I
+```
+
+Prioridades atuais: autoatendimento integrado ao fluxo de pedidos existente, cadastro visual de clientes, homologação fiscal e simplificação da instalação. Integrações TEF/Pix dependem da escolha dos provedores e da validação com equipamentos e credenciais reais.
+
+## Documentação
+
+- [Requisitos](docs/requirements.md) e [regras de negócio](docs/business-rules.md)
+- [Arquitetura](docs/architecture.md) e [ADRs](docs/adr/)
+- [Guia de desenvolvimento de módulos](docs/architecture/module-development-guide.md)
+- [Progresso técnico](docs/architecture/progress.md) e [passagem entre fases](docs/architecture/phase-handoff.md)
+- [Contrato OpenAPI](docs/openapi.json)
+- [Implantação, configuração e backup](docs/deployment.md)
+- [Design system](docs/design-system.md) e [referências visuais](docs/ui-mockups/)
+- [Instruções de desenvolvimento](AGENTS.md)
+- [Dependências de terceiros](dependencies/THIRD-PARTY.md)
