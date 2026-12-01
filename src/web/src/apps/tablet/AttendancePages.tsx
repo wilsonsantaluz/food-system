@@ -1,0 +1,244 @@
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Card from "@mui/material/Card";
+import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import Divider from "@mui/material/Divider";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import RoomServiceIcon from "@mui/icons-material/RoomService";
+import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { submissionMessage } from "../../features/cart/api";
+import type { Attendance, AttendanceItem, ServiceKind, ServiceRequest } from "../../features/cart/api";
+import { useCart } from "../../features/cart/CartContext";
+import { ApiError, formatCents } from "../../shared/api/client";
+
+// Fase 9.5: consumo ("Meus pedidos"), conta ("Minha conta") e chamados da mesa. Valores sempre os
+// oficiais do servidor; o tablet não dá desconto, não cancela, não recebe e não fecha a comanda.
+
+export type ConsumptionLine = AttendanceItem & { children: AttendanceItem[] };
+
+/** Itens principais com os adicionais/inclusos logo abaixo, na ordem da comanda. */
+export function groupConsumption(items: AttendanceItem[]): ConsumptionLine[] {
+  return items.filter(item => item.parent_item_id === null)
+    .map(item => ({ ...item, children: items.filter(child => child.parent_item_id === item.id) }));
+}
+
+export const serviceLabels: Record<ServiceKind, string> = {
+  waiter: "Chamar atendente", bill: "Pedir a conta", help: "Preciso de ajuda",
+};
+
+export function requestStatusText(request: ServiceRequest): string {
+  return request.status === "acknowledged" ? "O atendente já viu e está a caminho." : "Aguardando o atendente...";
+}
+
+/** Boas-vindas sem comanda aberta: o consumidor vê o cardápio e pode chamar o atendente. */
+export function WelcomeBanner({ table, onCall }: { table: string; onCall: () => void }) {
+  return <Alert severity="info" icon={<RoomServiceIcon />} sx={{ mb: 3, alignItems: "center" }}
+    action={<Button color="inherit" variant="outlined" onClick={onCall} sx={{ minHeight: 48 }}>Chamar atendente</Button>}>
+    <Typography sx={{ fontWeight: 700, fontSize: 18 }}>Bem-vindo à mesa {table}!</Typography>
+    Veja o cardápio à vontade. Para começar a pedir, o atendente abre a mesa.
+  </Alert>;
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <Box sx={{ maxWidth: 880, mx: "auto" }}>
+    <Typography variant="h2" component="h1" sx={{ mb: 2 }}>{title}</Typography>
+    {children}
+  </Box>;
+}
+
+function NoAttendance({ onMenu }: { onMenu: () => void }) {
+  return <Box role="status" sx={{ textAlign: "center", mt: 6 }}>
+    <RoomServiceIcon sx={{ fontSize: 64, color: "text.disabled" }} aria-hidden />
+    <Typography variant="h3" component="p" gutterBottom>A mesa ainda não foi aberta</Typography>
+    <Typography color="text.secondary" sx={{ fontSize: 18, mb: 3 }}>
+      Quando o atendente abrir a mesa, os seus pedidos e a conta aparecem aqui.
+    </Typography>
+    <Button variant="contained" size="large" onClick={onMenu}>Ver cardápio</Button>
+  </Box>;
+}
+
+/** "Meus pedidos": o consumo da mesa (sem dados da cozinha nem de funcionários). */
+export function ConsumptionView({ attendance, onMenu }: { attendance: Attendance | null; onMenu: () => void }) {
+  if (!attendance) return <Section title="Meus pedidos"><NoAttendance onMenu={onMenu} /></Section>;
+  const lines = groupConsumption(attendance.items);
+  return <Section title="Meus pedidos">
+    {lines.length === 0
+      ? <Box role="status" sx={{ textAlign: "center", mt: 4 }}>
+          <Typography variant="h3" component="p" gutterBottom>Nenhum pedido ainda</Typography>
+          <Button variant="contained" size="large" onClick={onMenu}>Ver cardápio</Button>
+        </Box>
+      : <Stack spacing={1.5}>
+          {lines.map(line => <Card key={line.id} variant="outlined" sx={{ p: 2, display: "flex", gap: 2,
+            alignItems: "flex-start", flexWrap: "wrap" }}>
+            <Typography sx={{ fontWeight: 700, fontSize: 19, minWidth: 40 }}>{line.quantity}×</Typography>
+            <Box sx={{ flex: 1, minWidth: 200 }}>
+              <Typography sx={{ fontWeight: 600, fontSize: 19 }}>{line.description}</Typography>
+              {line.children.length > 0 && <Typography color="text.secondary">
+                {line.children.map(child => child.description).join(" · ")}</Typography>}
+              {line.note && <Typography color="text.secondary" sx={{ fontStyle: "italic" }}>Obs.: {line.note}</Typography>}
+              <Box sx={{ display: "flex", gap: 1, mt: 1, flexWrap: "wrap" }}>
+                <Chip size="small" color={line.status === "sent" ? "success" : "default"}
+                  label={line.status === "sent" ? "Na cozinha" : "Lançado pelo atendente"} />
+                <Chip size="small" variant="outlined" label={line.origin === "tablet" ? "Pelo tablet" : "Pelo atendente"} />
+              </Box>
+            </Box>
+            <Typography sx={{ fontWeight: 700, fontSize: 19 }}>
+              {formatCents(line.total_cents + line.children.reduce((sum, child) => sum + child.total_cents, 0))}
+            </Typography>
+          </Card>)}
+          <Typography color="text.secondary" sx={{ textAlign: "right" }}>
+            Consumo até agora: <strong>{formatCents(attendance.subtotal_cents)}</strong>
+          </Typography>
+        </Stack>}
+  </Section>;
+}
+
+/** "Minha conta": totais oficiais, o que já foi pago e o que falta; pedir a conta ao atendente. */
+export function BillView({ attendance, requests, busy, onBill, onMenu }: {
+  attendance: Attendance | null; requests: ServiceRequest[]; busy: boolean; onBill: () => void; onMenu: () => void;
+}) {
+  if (!attendance) return <Section title="Minha conta"><NoAttendance onMenu={onMenu} /></Section>;
+  const bill = requests.find(request => request.kind === "bill");
+  const rows: [string, number, boolean?][] = [
+    ["Consumo", attendance.subtotal_cents],
+    ["Taxa de serviço", attendance.service_fee_cents],
+    ...(attendance.discount_cents > 0 ? [["Desconto", -attendance.discount_cents] as [string, number]] : []),
+  ];
+  return <Section title="Minha conta">
+    {attendance.status === "closing" && <Alert severity="info" sx={{ mb: 2 }}>
+      A conta está sendo fechada pelo atendente. Novos pedidos, só com ele.</Alert>}
+    <Card variant="outlined" sx={{ p: 3 }}>
+      <Stack spacing={1}>
+        {rows.map(([label, cents]) => <Box key={label} sx={{ display: "flex", justifyContent: "space-between" }}>
+          <Typography sx={{ fontSize: 18 }}>{label}</Typography>
+          <Typography sx={{ fontSize: 18 }}>{cents < 0 ? `− ${formatCents(-cents)}` : formatCents(cents)}</Typography>
+        </Box>)}
+        <Divider />
+        <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+          <Typography sx={{ fontSize: 22, fontWeight: 700 }}>Total</Typography>
+          <Typography sx={{ fontSize: 22, fontWeight: 700 }}>{formatCents(attendance.total_cents)}</Typography>
+        </Box>
+        {attendance.paid_cents > 0 && <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+          <Typography sx={{ fontSize: 18 }}>Já pago</Typography>
+          <Typography sx={{ fontSize: 18 }}>{formatCents(attendance.paid_cents)}</Typography>
+        </Box>}
+        <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+          <Typography sx={{ fontSize: 20, fontWeight: 700 }} color="primary">Falta pagar</Typography>
+          <Typography sx={{ fontSize: 20, fontWeight: 700 }} color="primary">
+            {formatCents(Math.max(0, attendance.balance_cents))}</Typography>
+        </Box>
+      </Stack>
+    </Card>
+    <Typography color="text.secondary" sx={{ mt: 2 }}>
+      O pagamento é feito com o atendente. A taxa de serviço é opcional: combine com ele no fechamento.
+    </Typography>
+    <Box sx={{ mt: 3, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
+      <Button variant="contained" size="large" startIcon={busy ? <CircularProgress size={22} color="inherit" /> : <ReceiptLongIcon />}
+        disabled={busy || bill !== undefined} onClick={onBill} sx={{ minHeight: 56, px: 4 }}>
+        {bill ? "Conta pedida" : "Pedir a conta"}
+      </Button>
+      {bill && <Typography role="status" sx={{ fontSize: 18 }}>{requestStatusText(bill)}</Typography>}
+    </Box>
+  </Section>;
+}
+
+/** Ações de chamado com as mensagens do servidor (409 = atendimento mudou: reconsulta). */
+export function useServiceCalls() {
+  const cart = useCart();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function run(action: () => Promise<unknown>, done: string) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await action();
+      setMessage(done);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? submissionMessage(error) : "Não foi possível registrar o chamado.");
+    } finally {
+      setBusy(false);
+      cart.refreshAttendance();
+    }
+  }
+  return {
+    busy, message,
+    call: (kind: ServiceKind) => run(() => cart.api.callService(kind, cart.attendance?.id ?? null),
+      kind === "bill" ? "Conta pedida. O atendente traz em instantes." : "Chamado enviado. O atendente já foi avisado."),
+    cancel: (id: string) => run(() => cart.api.cancelService(id), "Chamado cancelado."),
+  };
+}
+
+/** Enquanto a mesa não respondeu: o título fica na tela (navegação estável) com o indicador. */
+function Loading({ title }: { title: string }) {
+  return <Section title={title}><CircularProgress aria-label="Consultando a mesa" /></Section>;
+}
+
+export function OrdersPage({ onMenu }: { onMenu: () => void }) {
+  const cart = useCart();
+  if (cart.attendance === undefined) return <Loading title="Meus pedidos" />;
+  return <ConsumptionView attendance={cart.attendance} onMenu={onMenu} />;
+}
+
+export function BillPage({ onMenu }: { onMenu: () => void }) {
+  const cart = useCart();
+  const calls = useServiceCalls();
+  if (cart.attendance === undefined) return <Loading title="Minha conta" />;
+  return <>
+    <BillView attendance={cart.attendance} requests={cart.requests} busy={calls.busy}
+      onBill={() => void calls.call("bill")} onMenu={onMenu} />
+    {calls.message && <Alert severity="info" sx={{ maxWidth: 880, mx: "auto", mt: 2 }}>{calls.message}</Alert>}
+  </>;
+}
+
+/** Painel "Chamar atendente" (botão do cabeçalho): chamados abertos e os três tipos. */
+export function ServicePanel({ requests, hasAttendance, busy, message, onCall, onCancel }: {
+  requests: ServiceRequest[]; hasAttendance: boolean; busy: boolean; message: string;
+  onCall: (kind: ServiceKind) => void; onCancel: (id: string) => void;
+}) {
+  const icons: Record<ServiceKind, ReactNode> = {
+    waiter: <SupportAgentIcon />, bill: <ReceiptLongIcon />, help: <HelpOutlineIcon />,
+  };
+  return <Stack spacing={2}>
+    {requests.map(request => <Alert key={request.id} severity={request.status === "acknowledged" ? "success" : "info"}
+      action={request.status === "pending"
+        ? <Button color="inherit" disabled={busy} onClick={() => onCancel(request.id)}>Cancelar</Button> : undefined}>
+      <strong>{serviceLabels[request.kind]}</strong>: {requestStatusText(request)}
+    </Alert>)}
+    {(["waiter", "bill", "help"] as ServiceKind[]).map(kind => {
+      const open = requests.some(request => request.kind === kind);
+      const unavailable = kind === "bill" && !hasAttendance;
+      return <Button key={kind} variant={kind === "waiter" ? "contained" : "outlined"} size="large" startIcon={icons[kind]}
+        disabled={busy || open || unavailable} onClick={() => onCall(kind)} sx={{ minHeight: 60, fontSize: 18 }}>
+        {serviceLabels[kind]}{open ? " (já chamado)" : unavailable ? " (mesa não aberta)" : ""}
+      </Button>;
+    })}
+    {message && <Typography role="status" color="text.secondary">{message}</Typography>}
+  </Stack>;
+}
+
+export function ServiceDialog({ onClose }: { onClose: () => void }) {
+  const cart = useCart();
+  const calls = useServiceCalls();
+  return <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="chamado-titulo">
+    <DialogTitle id="chamado-titulo" sx={{ fontSize: 24 }}>Atendimento</DialogTitle>
+    <DialogContent>
+      <ServicePanel requests={cart.requests} hasAttendance={Boolean(cart.attendance)} busy={calls.busy}
+        message={calls.message} onCall={kind => void calls.call(kind)} onCancel={id => void calls.cancel(id)} />
+    </DialogContent>
+    <DialogActions sx={{ p: 2 }}>
+      <Button size="large" onClick={onClose} sx={{ minHeight: 48 }}>Fechar</Button>
+    </DialogActions>
+  </Dialog>;
+}

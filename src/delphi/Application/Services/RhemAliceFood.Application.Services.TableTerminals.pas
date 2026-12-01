@@ -18,6 +18,11 @@
 // menu-view do canal salão da filial do terminal (preço vigente, disponibilidade, cardápio e
 // produto ativos), as perguntas/complementos do produto (order-options) e as imagens. O tablet
 // não recebe permissão de catálogo: só vê o que está no cardápio vigente da sua filial.
+//
+// Chamados da mesa (Fase 9.5): o tablet chama o garçom, pede a conta ou ajuda (um chamado aberto
+// por tipo e por mesa; repetir devolve o mesmo); o funcionário vê, confirma e resolve
+// (service_requests.read / service_requests.write). Toda escrita do tablet leva o atendimento que
+// ele está vendo: se a comanda da mesa mudou, 409 attendance_changed.
 
 interface
 
@@ -57,6 +62,13 @@ type
   TTerminalListQuery = record
     Active, Page, PageSize: Integer;
     Search, RoomId, TableId: string;
+  end;
+
+  // Chamado da mesa (Fase 9.5). OrderId: comanda aberta quando o chamado foi feito ('' sem comanda).
+  TServiceRequest = record
+    Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomName, TerminalId, TerminalName: string;
+    OrderId, Kind, Status, CreatedAt, AcknowledgedAt, ResolvedAt, CancelledAt: string;
+    OrderNumber, Version: Integer;
   end;
 
   TPairingCodeRow = record
@@ -108,6 +120,14 @@ type
     procedure AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId, ARequestId,
       AOrigin: string; const AAt: Int64);
     function ReadLogo(const ACompanyId: string; out AMediaType: string; out AContent: TBytes): Boolean;
+    // Fase 9.5: chamados. ATableId '' = todas as mesas da filial; AOpenOnly = pendentes e vistos.
+    function ListRequests(const AEstablishmentId, ATableId: string; const AOpenOnly: Boolean): TArray<TServiceRequest>;
+    function FindRequest(const AEstablishmentId, AId: string; out ARequest: TServiceRequest): Boolean;
+    // Trava a linha do chamado até o fim da transação; False se não existir na filial.
+    function LockRequest(const AEstablishmentId, AId: string): Boolean;
+    function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
+    procedure InsertRequest(const ARequest: TServiceRequest);
+    procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
   end;
 
   TTableTerminalService = class
@@ -128,6 +148,8 @@ type
     procedure ValidateFields(const AContext: TAccessContext; const AName, ATableId: string; const AActive: Boolean);
     function Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
     function BeginTablet(const ASecret: string): TRecordScope;
+    function BeginTabletIdentity(const ASecret: string): TTerminalIdentity;
+    function ChangeRequest(const AToken, AEstablishmentId, AId, AAction, ARequestId, AOrigin: string): TServiceRequest;
     function SalonMenu(const AScope: TRecordScope; const AAt: string): TArray<TMenuViewItem>;
   public
     // AOrders/AImages: só as rotas do cardápio do tablet os usam (Fase 9.3).
@@ -159,6 +181,18 @@ type
     // são conferidos antes, inclusive para o 304.
     function ProductImage(const ASecret, AImageId, AIfNoneMatch, ARequestId, AOrigin: string;
       out AMediaType, AETag: string; out ANotModified: Boolean): TBytes;
+    // Fase 9.5 (tablet): chamados abertos da mesa no atendimento atual (ou sem comanda).
+    function TabletRequests(const ASecret, ARequestId, AOrigin: string): TArray<TServiceRequest>;
+    // Cria o chamado ou devolve o aberto do mesmo tipo (ACreated=False). AAttendanceId: o que o
+    // tablet está vendo ('' sem comanda); a conta exige comanda (409 attendance_required).
+    function CreateRequest(const ASecret, AKind, AAttendanceId, ARequestId, AOrigin: string;
+      out ACreated: Boolean): TServiceRequest;
+    function CancelRequest(const ASecret, AId, ARequestId, AOrigin: string): TServiceRequest;
+    // Fase 9.5 (funcionário).
+    function ListServiceRequests(const AToken, AEstablishmentId: string; const AOpenOnly: Boolean;
+      const ARequestId, AOrigin: string): TArray<TServiceRequest>;
+    function AcknowledgeRequest(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TServiceRequest;
+    function ResolveRequest(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TServiceRequest;
   end;
 
   // Fase 9.4: credencial do tablet conferida na transação do pedido (TOrderService), sobre o
@@ -633,12 +667,17 @@ function TTableTerminalService.BeginTablet(const ASecret: string): TRecordScope;
 var
   Identity_: TTerminalIdentity;
 begin
+  Identity_ := BeginTabletIdentity(ASecret);
+  Result.CompanyId := Identity_.CompanyId;
+  Result.EstablishmentId := Identity_.EstablishmentId;
+end;
+
+function TTableTerminalService.BeginTabletIdentity(const ASecret: string): TTerminalIdentity;
+begin
   FWork.BeginTransaction;
   try
-    if not Identity(ASecret, Identity_) then
+    if not Identity(ASecret, Result) then
       raise ETerminalDenied.Create('invalid_terminal');
-    Result.CompanyId := Identity_.CompanyId;
-    Result.EstablishmentId := Identity_.EstablishmentId;
   except
     on E: Exception do
     begin
@@ -765,6 +804,184 @@ begin
     Result := nil
   else
     Result := FImages.Load(Image.Id);
+end;
+
+
+{ Fase 9.5: chamados da mesa }
+
+function TTableTerminalService.TabletRequests(const ASecret, ARequestId, AOrigin: string): TArray<TServiceRequest>;
+var
+  Identity_: TTerminalIdentity;
+  Request: TServiceRequest;
+  Current: string;
+begin
+  if FOrders = nil then
+    raise ENotSupportedException.Create('tablet_requests_not_configured');
+  Identity_ := BeginTabletIdentity(ASecret);
+  try
+    // Só os do atendimento atual (ou feitos sem comanda): o chamado de um atendimento encerrado não
+    // aparece para a próxima pessoa da mesa, mas continua na lista do funcionário até ser resolvido.
+    Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
+    Result := nil;
+    for Request in FRepository.ListRequests(Identity_.EstablishmentId, Identity_.TableId, True) do
+      if (Request.OrderId = '') or (Request.OrderId = Current) then
+        Result := Result + [Request];
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.CreateRequest(const ASecret, AKind, AAttendanceId, ARequestId, AOrigin: string;
+  out ACreated: Boolean): TServiceRequest;
+var
+  Identity_: TTerminalIdentity;
+  Request: TServiceRequest;
+  Attendance, Current: string;
+begin
+  ACreated := False;
+  if FOrders = nil then
+    raise ENotSupportedException.Create('tablet_requests_not_configured');
+  if not TTerminalRules.ValidRequestKind(AKind) then
+    raise EDomainValidation.Create('invalid_field:kind');
+  Attendance := LowerCase(AAttendanceId);
+  if (Attendance <> '') and not IsCanonicalId(Attendance) then
+    raise EDomainValidation.Create('invalid_field:attendance_id');
+  Identity_ := BeginTabletIdentity(ASecret);
+  try
+    // O terminal fica travado: dois toques simultâneos não criam dois chamados.
+    if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
+    if Attendance <> Current then
+      raise ETerminalConflict.Create('attendance_changed');
+    if (AKind = 'bill') and (Current = '') then
+      raise ETerminalConflict.Create('attendance_required');
+    if FRepository.FindOpenRequest(Identity_.EstablishmentId, Identity_.TableId, AKind, Result) then
+    begin
+      FWork.Commit;
+      Exit;
+    end;
+    Request := Default(TServiceRequest);
+    Request.Id := NewId;
+    Request.CompanyId := Identity_.CompanyId;
+    Request.EstablishmentId := Identity_.EstablishmentId;
+    Request.TableId := Identity_.TableId;
+    Request.TerminalId := Identity_.TerminalId;
+    Request.OrderId := Current;
+    Request.Kind := AKind;
+    Request.Status := 'pending';
+    Request.CreatedAt := UtcNowText;
+    FRepository.InsertRequest(Request);
+    FRepository.AuditTablet('tablet.service_requests.' + AKind, 'success', Identity_.CompanyId,
+      Identity_.EstablishmentId, Identity_.TerminalId, ARequestId, AOrigin, FClock.UnixSeconds);
+    if not FRepository.FindRequest(Identity_.EstablishmentId, Request.Id, Result) then
+      raise ERecordNotFound.Create('not_found');
+    ACreated := True;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.CancelRequest(const ASecret, AId, ARequestId, AOrigin: string): TServiceRequest;
+var
+  Identity_: TTerminalIdentity;
+  Request: TServiceRequest;
+  Next: string;
+begin
+  Identity_ := BeginTabletIdentity(ASecret);
+  try
+    // Chamado de outra mesa (ou filial) não existe para este tablet.
+    if not IsCanonicalId(LowerCase(AId)) or not FRepository.LockRequest(Identity_.EstablishmentId, LowerCase(AId)) or
+      not FRepository.FindRequest(Identity_.EstablishmentId, LowerCase(AId), Request) or
+      (Request.TableId <> Identity_.TableId) then
+      raise ERecordNotFound.Create('not_found');
+    Next := TTerminalRules.RequestTransition(Request.Status, 'cancel');
+    if Next = '' then
+      raise ETerminalConflict.Create('service_request_not_pending');
+    FRepository.SaveRequestStatus(Request.Id, Next, '', UtcNowText);
+    FRepository.AuditTablet('tablet.service_requests.cancel', 'success', Identity_.CompanyId,
+      Identity_.EstablishmentId, Identity_.TerminalId, ARequestId, AOrigin, FClock.UnixSeconds);
+    if not FRepository.FindRequest(Identity_.EstablishmentId, Request.Id, Result) then
+      raise ERecordNotFound.Create('not_found');
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.ListServiceRequests(const AToken, AEstablishmentId: string; const AOpenOnly: Boolean;
+  const ARequestId, AOrigin: string): TArray<TServiceRequest>;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'service_requests.read', ARequestId, AOrigin);
+  try
+    Result := FRepository.ListRequests(Context.Scope.EstablishmentId, '', AOpenOnly);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+// Confirmar (visto) ou resolver: a linha fica travada; outro funcionário que agiu antes vence
+// (409 service_request_closed para quem chegou depois).
+function TTableTerminalService.ChangeRequest(const AToken, AEstablishmentId, AId, AAction, ARequestId,
+  AOrigin: string): TServiceRequest;
+var
+  Context: TAccessContext;
+  Request: TServiceRequest;
+  Next: string;
+begin
+  Context := Start(AToken, AEstablishmentId, 'service_requests.write', ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AId)) or not FRepository.LockRequest(Context.Scope.EstablishmentId, LowerCase(AId)) or
+      not FRepository.FindRequest(Context.Scope.EstablishmentId, LowerCase(AId), Request) then
+      raise ERecordNotFound.Create('not_found');
+    Next := TTerminalRules.RequestTransition(Request.Status, AAction);
+    if Next = '' then
+      raise ETerminalConflict.Create('service_request_closed');
+    FRepository.SaveRequestStatus(Request.Id, Next, Context.Identity.UserId, UtcNowText);
+    FRecords.Audit('service_requests.' + AAction, Request.Id, Context);
+    if not FRepository.FindRequest(Context.Scope.EstablishmentId, Request.Id, Result) then
+      raise ERecordNotFound.Create('not_found');
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.AcknowledgeRequest(const AToken, AEstablishmentId, AId, ARequestId,
+  AOrigin: string): TServiceRequest;
+begin
+  Result := ChangeRequest(AToken, AEstablishmentId, AId, 'acknowledge', ARequestId, AOrigin);
+end;
+
+function TTableTerminalService.ResolveRequest(const AToken, AEstablishmentId, AId, ARequestId,
+  AOrigin: string): TServiceRequest;
+begin
+  Result := ChangeRequest(AToken, AEstablishmentId, AId, 'resolve', ARequestId, AOrigin);
 end;
 
 end.

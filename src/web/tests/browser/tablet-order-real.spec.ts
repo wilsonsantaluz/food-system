@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 // Fase 9.4 contra a API real (scripts/test-web-e2e.py): personalização, carrinho que sobrevive à
 // navegação, revisão e envio; o pedido aparece na comanda do Desktop (mesma API) e na produção.
 // Capturas do cardápio, detalhe, carrinho e confirmação nos temas claro e escuro.
+// Fase 9.5: consumo, conta oficial, chamados (vistos pelo funcionário) e volta às boas-vindas quando a
+// comanda é paga.
 const api = process.env.RHEMALICE_FOOD_E2E_API ?? "";
 const terminalPath = process.env.RHEMALICE_FOOD_E2E_ORDER_TERMINAL ?? "";
 const tableId = process.env.RHEMALICE_FOOD_E2E_ORDER_TABLE ?? "";
@@ -45,6 +47,31 @@ async function staffApi() {
         { data: { sector_name: string; content: string }[] };
       return body.data;
     },
+    async requests(): Promise<{ id: string; kind: string; status: string }[]> {
+      const body = (await (await context.get(`${establishment}/service-requests`, { headers })).json()) as
+        { data: { id: string; kind: string; status: string }[] };
+      return body.data;
+    },
+    async acknowledge(id: string) {
+      expect((await context.post(`${establishment}/service-requests/${id}/acknowledge`, { headers })).status()).toBe(200);
+    },
+    /** Funcionário fecha a comanda e recebe o saldo em dinheiro (caixa aberto na hora). */
+    async closeAndPay(id: string) {
+      const order = (await (await context.get(`${establishment}/orders/${id}`, { headers })).json()) as { version: number };
+      const closed = await context.post(`${establishment}/orders/${id}/close`,
+        { headers: { ...headers, "If-Match": `"${order.version}"` }, data: {} });
+      expect(closed.status()).toBe(200);
+      const balance = ((await closed.json()) as { balance_cents: number }).balance_cents;
+      expect((await context.post(`${establishment}/cash-sessions`, { headers, data: { opening_cents: 0 } })).status()).toBe(201);
+      const company = ((await (await context.get(establishment, { headers })).json()) as { company_id: string }).company_id;
+      const methods = ((await (await context.get(`/v1/companies/${company}/payment-methods?page_size=100`, { headers }))
+        .json()) as { data: { id: string; code: string }[] }).data;
+      const cash = methods.find(method => method.code === "DIN")!;
+      const paid = await context.post(`${establishment}/orders/${id}/payments`, { headers,
+        data: { payment_method_id: cash.id, amount_cents: balance, idempotency_key: "e2e-pay-" + id } });
+      expect(paid.status()).toBe(200);
+      return balance;
+    },
     dispose: () => context.dispose(),
   };
 }
@@ -58,14 +85,17 @@ async function toggleTheme(page: Page, to: "dark" | "light") {
 }
 
 test("consumer customizes, reviews and sends the cart to the same order used by the Desktop", async ({ browser }) => {
+  test.setTimeout(120_000);
   const staff = await staffApi();
   try {
     const context = await browser.newContext({ baseURL, serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
+    // Relógio controlado: as consultas periódicas (15 s) são adiantadas no teste.
+    await page.clock.install();
     await page.goto("/tablet");
     await page.getByLabel("Código de pareamento").fill(await staff.code());
     await page.getByRole("button", { name: "Vincular tablet" }).click();
-    await expect(page.getByText("Mesa M02")).toBeVisible();
+    await expect(page.getByText("Mesa M02", { exact: true })).toBeVisible();
 
     // Sem comanda aberta pelo funcionário: o consumidor vê o cardápio, mas não pode pedir.
     await page.getByRole("button", { name: /Prato feito/ }).click();
@@ -153,6 +183,53 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     const jobs = await staff.jobs(orderId);
     expect(jobs.map(job => job.sector_name).sort()).toEqual(["Cozinha", "Produção"]);
     expect(jobs[0].content).toContain("(tablet)");
+
+    // Fase 9.5: consumo da mesa (do tablet e do atendente) com a situação na cozinha.
+    await page.getByRole("button", { name: "Meus pedidos" }).click();
+    await expect(page.getByRole("heading", { name: "Meus pedidos" })).toBeVisible();
+    await expect(page.getByText("Na cozinha").first()).toBeVisible();
+    await expect(page.getByText("Salada · Bacon")).toBeVisible();
+    await shot(page, "tablet-attendance-orders-dark.png");
+    await toggleTheme(page, "light");
+    await shot(page, "tablet-attendance-orders-light.png");
+
+    // Conta com os totais oficiais e pedido da conta.
+    const official = await staff.order(orderId) as unknown as { total_cents: number };
+    const money = (cents: number) => new RegExp("R\\$\\s" + (cents / 100).toFixed(2).replace(".", ","));
+    await page.getByRole("button", { name: "Minha conta" }).click();
+    await expect(page.getByText(money(official.total_cents)).first()).toBeVisible();
+    await page.getByRole("button", { name: "Pedir a conta" }).click();
+    await expect(page.getByRole("button", { name: "Conta pedida" })).toBeDisabled();
+    await expect(page.getByText("Aguardando o atendente...")).toBeVisible();
+    await shot(page, "tablet-attendance-bill-light.png");
+
+    // Chamar o atendente pelo cabeçalho; o funcionário vê os dois chamados e confirma o do garçom.
+    await page.getByRole("button", { name: "Atendimento, chamado em andamento" }).click();
+    let panel = page.getByRole("dialog");
+    await panel.getByRole("button", { name: "Chamar atendente", exact: true }).click();
+    await expect(panel.getByText("Chamado enviado")).toBeVisible();
+    await shot(page, "tablet-attendance-service-light.png");
+    await panel.getByRole("button", { name: "Fechar" }).click();
+    const calls = await staff.requests();
+    expect(calls.map(call => call.kind)).toEqual(["bill", "waiter"]);
+    await staff.acknowledge(calls.find(call => call.kind === "waiter")!.id);
+    await page.clock.fastForward(16_000);
+    await page.getByRole("button", { name: "Atendimento, chamado em andamento" }).click();
+    panel = page.getByRole("dialog");
+    await expect(panel.getByText("O atendente já viu e está a caminho.")).toBeVisible();
+    await panel.getByRole("button", { name: "Fechar" }).click();
+    await toggleTheme(page, "dark");
+    await shot(page, "tablet-attendance-bill-dark.png");
+
+    // Comanda paga no caixa: o tablet volta às boas-vindas sozinho na próxima consulta.
+    await staff.closeAndPay(orderId);
+    await page.clock.fastForward(16_000);
+    await expect(page).toHaveURL(/\/tablet\/menu$/, { timeout: 15_000 });
+    await expect(page.getByText("Atendimento encerrado. Obrigado pela visita!")).toBeVisible();
+    await expect(page.getByText("Bem-vindo à mesa M02!")).toBeVisible();
+    await shot(page, "tablet-attendance-welcome-dark.png");
+    await page.getByRole("button", { name: "Minha conta" }).click();
+    await expect(page.getByText("A mesa ainda não foi aberta")).toBeVisible();
     await context.close();
   } finally {
     await staff.dispose();

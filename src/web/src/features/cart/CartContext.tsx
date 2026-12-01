@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useState } f
 import type { Dispatch, ReactNode } from "react";
 import { useActivity } from "../pwa/updatePolicy";
 import { ApiError } from "../../shared/api/client";
-import { attendanceQueryKey } from "./api";
-import type { Attendance, CartApi } from "./api";
+import { attendanceQueryKey, pollDelay } from "./api";
+import type { Attendance, CartApi, ServiceRequest } from "./api";
 import { cartReducer, emptyCart } from "./cart";
 import type { CartAction, CartState } from "./cart";
 
@@ -12,6 +12,9 @@ import type { CartAction, CartState } from "./cart";
 // (cardápio, carrinho, conta), mas só em memória: recarregar a página ou trocar de atendimento o
 // esvazia. O atendimento (comanda aberta pelo funcionário) é consultado a cada 15 s e ao voltar o
 // foco; se terminar ou mudar, o carrinho não passa para a próxima pessoa da mesa.
+// Fase 9.5: a mesma consulta traz o consumo, os totais oficiais e os chamados abertos; com falhas
+// seguidas o intervalo dobra até 2 min e em segundo plano não há consulta. O fim do atendimento
+// incrementa `ended` (as telas voltam às boas-vindas).
 
 export type CartContextValue = {
   state: CartState;
@@ -19,6 +22,9 @@ export type CartContextValue = {
   api: CartApi;
   /** undefined = ainda sem resposta do servidor; null = mesa sem comanda aberta. */
   attendance: Attendance | null | undefined;
+  requests: ServiceRequest[];
+  /** Muda a cada atendimento encerrado ou trocado (as telas voltam às boas-vindas). */
+  ended: number;
   refreshAttendance: () => void;
   notice: string;
   clearNotice: () => void;
@@ -37,11 +43,13 @@ export function CartProvider({ api, enabled, onDenied, children }: {
 }) {
   const [state, dispatch] = useReducer(cartReducer, emptyCart);
   const [notice, setNotice] = useState("");
+  const [ended, setEnded] = useState(0);
   const queryClient = useQueryClient();
   const attendance = useQuery({
     queryKey: attendanceQueryKey,
-    queryFn: ({ signal }) => api.attendance(signal),
-    refetchInterval: 15_000,
+    queryFn: ({ signal }) => api.tableState(signal),
+    refetchInterval: query => pollDelay(query.state.fetchFailureCount),
+    refetchIntervalInBackground: false,
     enabled,
     retry: (count, error) => error instanceof ApiError && error.status === 0 && count < 2,
   });
@@ -50,11 +58,15 @@ export function CartProvider({ api, enabled, onDenied, children }: {
 
   // Só uma resposta do servidor muda o vínculo: data guarda a última resposta válida (uma falha de
   // rede depois dela não esvazia o carrinho nem bloqueia o pedido).
-  const currentId = attendance.data === undefined ? undefined : attendance.data?.id ?? null;
+  const currentId = attendance.data === undefined ? undefined : attendance.data.attendance?.id ?? null;
   useEffect(() => {
     if (currentId === undefined || currentId === state.attendanceId) return;
-    if (state.attendanceId !== null && state.lines.length > 0)
-      setNotice("O atendimento anterior desta mesa foi encerrado. Os itens não enviados foram descartados.");
+    if (state.attendanceId !== null) {
+      setNotice(state.lines.length > 0
+        ? "O atendimento anterior desta mesa foi encerrado. Os itens não enviados foram descartados."
+        : "Atendimento encerrado. Obrigado pela visita!");
+      setEnded(count => count + 1);
+    }
     dispatch({ type: "attendance", attendanceId: currentId });
   }, [currentId, state.attendanceId, state.lines.length]);
 
@@ -63,9 +75,11 @@ export function CartProvider({ api, enabled, onDenied, children }: {
 
   const value = useMemo<CartContextValue>(() => ({
     state, dispatch, api,
-    attendance: attendance.data,
+    attendance: attendance.data === undefined ? undefined : attendance.data.attendance,
+    requests: attendance.data?.requests ?? [],
+    ended,
     refreshAttendance: () => void queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
     notice, clearNotice: () => setNotice(""),
-  }), [state, api, attendance.data, queryClient, notice]);
+  }), [state, api, attendance.data, ended, queryClient, notice]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

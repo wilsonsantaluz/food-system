@@ -16,6 +16,8 @@ import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import RestaurantMenuIcon from "@mui/icons-material/RestaurantMenu";
 import RoomServiceIcon from "@mui/icons-material/RoomService";
 import ShoppingBagIcon from "@mui/icons-material/ShoppingBag";
+import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import Button from "@mui/material/Button";
 import type { ReactNode } from "react";
 import type { TerminalIdentity } from "../../features/terminals/api";
 import type { Theme } from "../../shared/theme/preference";
@@ -27,9 +29,11 @@ export const tabletNavigation = [
 ] as const;
 
 /** Moldura do atendimento: cabeçalho com empresa/filial/mesa, conteúdo e navegação por toque. */
-export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, cartCount = 0, children }: {
+export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, cartCount = 0, openRequests = 0,
+  onService, children }: {
   identity: TerminalIdentity; path: string; online: boolean; theme: Theme;
-  onToggleTheme: () => void; onNavigate: (path: string) => void; cartCount?: number; children: ReactNode;
+  onToggleTheme: () => void; onNavigate: (path: string) => void; cartCount?: number;
+  openRequests?: number; onService?: () => void; children: ReactNode;
 }) {
   const current = tabletNavigation.find(item => path.startsWith(item.path))?.path ?? false;
   return <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
@@ -45,6 +49,14 @@ export function TabletShell({ identity, path, online, theme, onToggleTheme, onNa
         </Box>
         <Chip color="primary" label={`Mesa ${identity.table.identification}`}
           sx={{ fontSize: 18, fontWeight: 700, height: 44, px: 1 }} />
+        {/* Fase 9.5: chamar o atendente, pedir a conta ou ajuda, de qualquer tela. */}
+        {onService && <Badge badgeContent={openRequests} color="warning">
+          <Button variant="outlined" onClick={onService} startIcon={<SupportAgentIcon />}
+            aria-label={openRequests > 0 ? "Atendimento, chamado em andamento" : "Chamar atendente"}
+            sx={{ minHeight: 48, display: { xs: "none", sm: "inline-flex" } }}>Chamar atendente</Button>
+        </Badge>}
+        {onService && <IconButton onClick={onService} aria-label="Chamar atendente (atalho)"
+          sx={{ width: 52, height: 52, display: { xs: "inline-flex", sm: "none" } }}><SupportAgentIcon /></IconButton>}
         {/* Fase 9.4: o carrinho fica a um toque em qualquer tela do atendimento. */}
         <IconButton onClick={() => onNavigate("/tablet/cart")} sx={{ width: 52, height: 52 }}
           aria-label={cartCount > 0 ? `Seu pedido, ${cartCount} ${cartCount === 1 ? "item" : "itens"}` : "Seu pedido"}>

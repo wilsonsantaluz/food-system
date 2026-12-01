@@ -67,6 +67,12 @@ type
     class function SubmissionHash(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string; static;
     // If-None-Match (lista, '*' ou W/) contém a ETag? (cache condicional das fotos do tablet)
     class function ETagMatches(const AIfNoneMatch, AETag: string): Boolean; static;
+    // Fase 9.5: chamados da mesa. Tipos waiter|bill|help; aberto = pending|acknowledged.
+    class function ValidRequestKind(const AKind: string): Boolean; static;
+    class function RequestOpen(const AStatus: string): Boolean; static;
+    // Situação depois da ação (acknowledge|resolve|cancel) ou '' se a ação não vale nesta situação:
+    // ver só o pendente; resolver o pendente ou o visto; o consumidor cancela só o pendente.
+    class function RequestTransition(const AStatus, AAction: string): string; static;
   end;
 
 implementation
@@ -253,6 +259,27 @@ end;
 class function TTerminalRules.SubmissionHash(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string;
 begin
   Result := LowerCase(THashSHA2.GetHashString(SubmissionText(AAttendanceId, ALines)));
+end;
+
+class function TTerminalRules.ValidRequestKind(const AKind: string): Boolean;
+begin
+  Result := (AKind = 'waiter') or (AKind = 'bill') or (AKind = 'help');
+end;
+
+class function TTerminalRules.RequestOpen(const AStatus: string): Boolean;
+begin
+  Result := (AStatus = 'pending') or (AStatus = 'acknowledged');
+end;
+
+class function TTerminalRules.RequestTransition(const AStatus, AAction: string): string;
+begin
+  Result := '';
+  if (AAction = 'acknowledge') and (AStatus = 'pending') then
+    Result := 'acknowledged'
+  else if (AAction = 'resolve') and RequestOpen(AStatus) then
+    Result := 'resolved'
+  else if (AAction = 'cancel') and (AStatus = 'pending') then
+    Result := 'cancelled';
 end;
 
 end.

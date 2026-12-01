@@ -59,6 +59,7 @@ uses
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
   RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
   RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.Desktop.Payment, RhemAliceFood.Desktop.NewOrder,
+  RhemAliceFood.Desktop.ServiceRequests,
   RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
   RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
   RhemAliceFood.Desktop.CashMovement;
@@ -137,7 +138,7 @@ begin
 end;
 
 procedure TDesktopTests.ShellNavigatesAndCollapses;
-var Form: TMainForm; ExpandedWidth: Integer;
+var Form: TMainForm; ExpandedWidth: Integer; Requests: TServiceRequestsForm;
 begin
   Form := TMainForm.Create(nil);
   try
@@ -162,6 +163,20 @@ begin
     Assert.AreEqual('origin_label', TRhemGridColumn(Form.Orders.GridItems.Header.Columns[6]).FieldName);
     Assert.AreEqual(15000, Integer(Form.Orders.TimerRefresh.Interval));
     Assert.IsTrue(Assigned(Form.Orders.TimerRefresh.OnTimer));
+    // Fase 9.5: o sino é a central de chamados das mesas (consulta só com sessão e permissão).
+    Assert.AreEqual(15000, Integer(Form.TimerRequests.Interval));
+    Assert.IsFalse(Form.TimerRequests.Enabled);
+    Assert.IsFalse(Form.LabelNotificationCount.Visible);
+    Assert.AreEqual('Pedir a conta', TServiceRequestsForm.KindLabel('bill'));
+    Assert.AreEqual('Visto', TServiceRequestsForm.StatusLabel('acknowledged'));
+    Requests := TServiceRequestsForm.Create(nil);
+    try
+      Assert.AreEqual('kind_label', TRhemGridColumn(Requests.GridRequests.Header.Columns[2]).FieldName);
+      Assert.IsTrue(Assigned(Requests.ButtonAcknowledge.OnClick) and Assigned(Requests.ButtonResolve.OnClick) and
+        Assigned(Requests.TimerRefresh.OnTimer));
+    finally
+      Requests.Free;
+    end;
     Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);

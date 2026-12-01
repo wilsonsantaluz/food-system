@@ -17,7 +17,11 @@
 //   GET  /v1/tablet/menu               cardápio do salão vigente da filial (Fase 9.3)
 //   GET  /v1/tablet/products/{id}/options   perguntas/complementos de produto do cardápio
 //   GET  /v1/tablet/product-images/{id}     imagem de produto do cardápio vigente (ETag/304)
-//   GET  /v1/tablet/attendance         comanda aberta da mesa do terminal (Fase 9.4)
+//   GET  /v1/tablet/attendance         comanda aberta da mesa (9.4) com itens, totais e chamados (9.5)
+//   POST /v1/tablet/service-requests   {kind: waiter|bill|help, attendance_id|null}  chamado da mesa (9.5)
+//   POST /v1/tablet/service-requests/{id}/cancel   o consumidor desiste do chamado pendente
+//   GET  /v1/establishments/{e}/service-requests[?status=open|all]   chamados (funcionário)
+//   POST /v1/establishments/{e}/service-requests/{id}/acknowledge|resolve
 //   POST /v1/tablet/orders/submissions {idempotency_key, attendance_id, items[]} envio do carrinho
 //   GET  /v1/tablet/orders/submissions/{key}  resultado de um envio (recuperação após timeout)
 //
@@ -55,6 +59,11 @@ type
     procedure TabletAttendance(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSubmit(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSubmission(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletCreateRequest(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletCancelRequest(Req: THorseRequest; Res: THorseResponse);
+    procedure ListRequests(Req: THorseRequest; Res: THorseResponse);
+    procedure AcknowledgeRequest(Req: THorseRequest; Res: THorseResponse);
+    procedure ResolveRequest(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -233,6 +242,11 @@ begin
   THorse.Get('/v1/tablet/attendance', TabletAttendance);
   THorse.Post('/v1/tablet/orders/submissions', TabletSubmit);
   THorse.Get('/v1/tablet/orders/submissions/:key', TabletSubmission);
+  THorse.Post('/v1/tablet/service-requests', TabletCreateRequest);
+  THorse.Post('/v1/tablet/service-requests/:request_id/cancel', TabletCancelRequest);
+  THorse.Get('/v1/establishments/:establishment_id/service-requests', ListRequests);
+  THorse.Post('/v1/establishments/:establishment_id/service-requests/:request_id/acknowledge', AcknowledgeRequest);
+  THorse.Post('/v1/establishments/:establishment_id/service-requests/:request_id/resolve', ResolveRequest);
 end;
 
 procedure TTableTerminalsController.ListTerminals(Req: THorseRequest; Res: THorseResponse);
@@ -513,6 +527,29 @@ end;
 
 { Fase 9.4: atendimento e envio do carrinho }
 
+// Fase 9.5: chamado da mesa como o tablet e o funcionário veem.
+function RequestJson(const ARequest: TServiceRequest): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', ARequest.Id);
+  Result.AddPair('kind', ARequest.Kind);
+  Result.AddPair('status', ARequest.Status);
+  Result.AddPair('table_id', ARequest.TableId);
+  Result.AddPair('table_identification', ARequest.TableIdentification);
+  Result.AddPair('room_name', ARequest.RoomName);
+  Result.AddPair('terminal_name', ARequest.TerminalName);
+  Result.AddPair('attendance_id', Nullable(ARequest.OrderId));
+  if ARequest.OrderNumber > 0 then
+    Result.AddPair('order_number', TJSONNumber.Create(ARequest.OrderNumber))
+  else
+    Result.AddPair('order_number', TJSONNull.Create);
+  Result.AddPair('created_at', ARequest.CreatedAt);
+  Result.AddPair('acknowledged_at', Nullable(ARequest.AcknowledgedAt));
+  Result.AddPair('resolved_at', Nullable(ARequest.ResolvedAt));
+  Result.AddPair('cancelled_at', Nullable(ARequest.CancelledAt));
+  Result.AddPair('version', TJSONNumber.Create(ARequest.Version));
+end;
+
 function SubmissionJson(const ASubmission: TTabletSubmission): TJSONObject;
 var
   Items: TJSONArray;
@@ -588,11 +625,16 @@ procedure TTableTerminalsController.TabletAttendance(Req: THorseRequest; Res: TH
 var
   Context: TApiRequestContext;
   Attendance: TTabletAttendance;
-  Body, Row: TJSONObject;
+  Body, Row, Line: TJSONObject;
+  Items, List: TJSONArray;
+  Item: TOrderItem;
+  Requests: TArray<TServiceRequest>;
+  Request: TServiceRequest;
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   Attendance := Orders(Req).TabletAttendance(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Requests := Service(Req).TabletRequests(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
   Body := TJSONObject.Create;
   if Attendance.Present then
   begin
@@ -601,10 +643,41 @@ begin
     Row.AddPair('number', TJSONNumber.Create(Attendance.Number));
     Row.AddPair('status', Attendance.Status);
     Row.AddPair('opened_at', Attendance.OpenedAt);
+    // Fase 9.5: totais oficiais do servidor (o tablet não calcula a conta). Pago = líquido do troco.
+    Row.AddPair('subtotal_cents', TJSONNumber.Create(Attendance.Order.SubtotalCents));
+    Row.AddPair('service_fee_cents', TJSONNumber.Create(Attendance.Order.ServiceFeeCents));
+    Row.AddPair('discount_cents', TJSONNumber.Create(Attendance.Order.DiscountCents));
+    Row.AddPair('total_cents', TJSONNumber.Create(Attendance.Order.TotalCents));
+    Row.AddPair('paid_cents', TJSONNumber.Create(Attendance.Order.PaidCents - Attendance.Order.ChangeCents));
+    Row.AddPair('balance_cents', TJSONNumber.Create(Attendance.Order.BalanceCents));
+    Items := TJSONArray.Create;
+    Row.AddPair('items', Items);
+    // Consumo da mesa (do tablet e do atendente), sem itens cancelados e sem dados de usuários.
+    for Item in Attendance.Order.Items do
+      if Item.Status <> isCancelled then
+      begin
+        Line := TJSONObject.Create;
+        Line.AddPair('id', Item.Id);
+        Line.AddPair('parent_item_id', Nullable(Item.ParentItemId));
+        Line.AddPair('kind', Item.Kind);
+        Line.AddPair('description', Item.Description);
+        Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
+        Line.AddPair('unit_price_cents', TJSONNumber.Create(Item.UnitPriceCents));
+        Line.AddPair('total_cents', TJSONNumber.Create(Item.TotalCents));
+        Line.AddPair('note', Nullable(Item.Note));
+        Line.AddPair('status', TOrderRules.ItemStatusText(Item.Status));
+        Line.AddPair('origin', Item.Origin);
+        Line.AddPair('created_at', Item.CreatedAt);
+        Items.AddElement(Line);
+      end;
     Body.AddPair('attendance', Row);
   end
   else
     Body.AddPair('attendance', TJSONNull.Create);
+  List := TJSONArray.Create;
+  Body.AddPair('requests', List);
+  for Request in Requests do
+    List.AddElement(RequestJson(Request));
   WriteJson(Res, 200, Body);
 end;
 
@@ -662,6 +735,88 @@ begin
   RequireTransport(Req);
   WriteJson(Res, 200, SubmissionJson(Orders(Req).TabletSubmission(TerminalSecret(Req), Req.Params['key'],
     Context.RequestId, Context.RemoteIp)));
+end;
+
+{ Fase 9.5: chamados da mesa }
+
+procedure TTableTerminalsController.TabletCreateRequest(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Request: TServiceRequest;
+  Created: Boolean;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['kind', 'attendance_id']);
+    Request := Service(Req).CreateRequest(TerminalSecret(Req), TextField(Body, 'kind'),
+      OptionalText(Body, 'attendance_id'), Context.RequestId, Context.RemoteIp, Created);
+  finally
+    Body.Free;
+  end;
+  // 201 chamado novo; 200 o aberto do mesmo tipo (toque repetido não cria outro).
+  if Created then
+    WriteJson(Res, 201, RequestJson(Request))
+  else
+    WriteJson(Res, 200, RequestJson(Request));
+end;
+
+procedure TTableTerminalsController.TabletCancelRequest(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  WriteJson(Res, 200, RequestJson(Service(Req).CancelRequest(TerminalSecret(Req), Req.Params['request_id'],
+    Context.RequestId, Context.RemoteIp)));
+end;
+
+procedure TTableTerminalsController.ListRequests(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Status: string;
+  Data: TJSONArray;
+  Request: TServiceRequest;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Status := QueryValue(Req, 'status');
+  if (Status <> '') and (Status <> 'open') and (Status <> 'all') then
+    raise EApiBadRequest.Create('invalid_status');
+  Data := TJSONArray.Create;
+  Body := TJSONObject.Create;
+  Body.AddPair('data', Data);
+  try
+    for Request in Service(Req).ListServiceRequests(BearerToken(Req), Req.Params['establishment_id'],
+      Status <> 'all', Context.RequestId, Context.RemoteIp) do
+      Data.AddElement(RequestJson(Request));
+  except
+    Body.Free;
+    raise;
+  end;
+  WriteJson(Res, 200, Body);
+end;
+
+procedure TTableTerminalsController.AcknowledgeRequest(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  WriteJson(Res, 200, RequestJson(Service(Req).AcknowledgeRequest(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['request_id'], Context.RequestId, Context.RemoteIp)));
+end;
+
+procedure TTableTerminalsController.ResolveRequest(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  WriteJson(Res, 200, RequestJson(Service(Req).ResolveRequest(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['request_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
 end.

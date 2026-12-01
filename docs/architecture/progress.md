@@ -507,7 +507,23 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.4 — como ficou"
   landscape e portrait.
 - Testes: DUnitX 112/112 e 39/39; Python (novo `test-tablet-orders-api.py` 5/5 e regressão completa);
   Vitest 66/66; build; Playwright 19/19 com API real; capturas em `build/evidence`.
-- A 019 ainda não foi aplicada no banco real.
+- A 019 foi aplicada no banco real em 2026-12-01 (build oficial refeito, servidor reiniciado).
 
-Próxima ação exata: Fase 9.5 (consumo, conta e solicitações de atendimento) pelo `pwa-phase-handoff.md`,
-em sessão nova.
+## PWA de autoatendimento — Fase 9.5: consumo, conta e chamados da mesa (2026-12-01)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.5 — como ficou").
+
+- Migração 020: `service_requests` (garçom, conta, ajuda; um aberto por tipo e mesa) e permissões
+  `service_requests.read/write`.
+- API: `GET /v1/tablet/attendance` com itens e totais oficiais e os chamados da mesa; chamados do tablet
+  (criar com o atendimento visto, cancelar o pendente) e do funcionário (listar, confirmar, resolver).
+  OpenAPI atualizado.
+- Desktop: o sino do cabeçalho virou a central de chamados (contador, aviso sonoro, modal com Vi o
+  chamado/Resolver).
+- React: "Meus pedidos", "Minha conta", "Chamar atendente", boas-vindas; consulta com recuo e volta às
+  boas-vindas quando a comanda termina.
+- Testes: DUnitX 113/113 e 39/39; Python (novo `test-tablet-attendance-api.py` e regressão); Vitest 73/73;
+  build; Playwright 19/19 com API real.
+- Banco real migrado até a 020 em 2026-12-01 (build oficial refeito; servidor em execução).
+
+Próxima ação exata: Fase 9.6 (implantação, HTTPS e rede) pelo `pwa-phase-handoff.md`, em sessão nova.

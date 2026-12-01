@@ -9,6 +9,7 @@ import Skeleton from "@mui/material/Skeleton";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import Alert from "@mui/material/Alert";
 import Paper from "@mui/material/Paper";
 import Snackbar from "@mui/material/Snackbar";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
@@ -25,12 +26,15 @@ import { canOrder, menuQueryKey, menuSections, optionRule } from "../../features
 import type { TabletMenu, TabletMenuApi, TabletMenuItem, TabletOptionGroup } from "../../features/menu/api";
 import { useActivity } from "../../features/pwa/updatePolicy";
 import { ApiError, formatCents } from "../../shared/api/client";
+import { WelcomeBanner } from "./AttendancePages";
 import { ProductDialog } from "./ProductDialog";
 import { ProductPhoto } from "./ProductPhoto";
 import { terminalQueryKey } from "./queryKeys";
 
 /** Cardápio da mesa: busca o menu do salão vigente e reage a credencial revogada (volta ao pareamento). */
-export function MenuPage({ menuApi, onOpenCart }: { menuApi: TabletMenuApi; onOpenCart: () => void }) {
+export function MenuPage({ menuApi, onOpenCart, onCallService, table }: {
+  menuApi: TabletMenuApi; onOpenCart: () => void; onCallService: () => void; table: string;
+}) {
   const queryClient = useQueryClient();
   const cart = useCart();
   const [added, setAdded] = useState("");
@@ -62,6 +66,10 @@ export function MenuPage({ menuApi, onOpenCart }: { menuApi: TabletMenuApi; onOp
   const current = selected ? menu.data.items.find(item => item.product_id === selected.product_id) ?? null : null;
   const attendanceId = cart.attendance?.id ?? null;
   return <Box sx={{ pb: cart.state.lines.length > 0 ? 10 : 0 }}>
+    {cart.notice && <Alert severity="success" onClose={cart.clearNotice} sx={{ maxWidth: 1280, mx: "auto", mb: 2 }}>
+      {cart.notice}</Alert>}
+    {cart.attendance === null && <Box sx={{ maxWidth: 1280, mx: "auto" }}>
+      <WelcomeBanner table={table} onCall={onCallService} /></Box>}
     <MenuView menu={menu.data} category={category} search={search} onCategory={setCategory}
       onSearch={setSearch} onSelect={setSelected} />
     {selected && <ProductDialog item={current ?? { ...selected, available: false, amount_cents: null }}

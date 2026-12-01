@@ -69,8 +69,9 @@ class WebOperationalE2E(unittest.TestCase):
         for name, cents in (("Ovo frito", 300), ("Bacon", 500)):
             self.post(base + "/option-group-items", {"option_group_id": extras["id"], "description": name,
                                                       "additional_cents": cents, "included": False})
-        for group in (side, extras):
-            self.post(base + "/product-option-groups", {"product_id": dish["id"], "option_group_id": group["id"]})
+        for position, group in enumerate((side, extras), 1):
+            self.post(base + "/product-option-groups", {"product_id": dish["id"], "option_group_id": group["id"],
+                                                        "position": position})
         kitchen = self.post(est + "/production-sectors", {"name": "Cozinha"})
         self.post(est + "/sector-categories", {"category_id": dishes["id"], "production_sector_id": kitchen["id"]})
         hall = self.post(est + "/rooms", {"name": "Salão principal"})

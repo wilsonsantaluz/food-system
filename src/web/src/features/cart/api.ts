@@ -9,7 +9,28 @@ import type { FetchLike } from "../../shared/api/client";
 import { createTabletTransport } from "../terminals/api";
 import type { PriceChange, SubmissionBody } from "./cart";
 
-export type Attendance = { id: string; number: number; status: "open" | "closing"; opened_at: string };
+/** Item do consumo da mesa (do tablet e do atendente), sem cancelados. */
+export type AttendanceItem = {
+  id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
+  unit_price_cents: number; total_cents: number; note: string | null; status: "pending" | "sent";
+  origin: "staff" | "tablet"; created_at: string;
+};
+
+/** Comanda da mesa com os totais oficiais do servidor (Fase 9.5); o tablet não calcula a conta. */
+export type Attendance = {
+  id: string; number: number; status: "open" | "closing"; opened_at: string;
+  subtotal_cents: number; service_fee_cents: number; discount_cents: number; total_cents: number;
+  paid_cents: number; balance_cents: number; items: AttendanceItem[];
+};
+
+export type ServiceKind = "waiter" | "bill" | "help";
+export type ServiceRequest = {
+  id: string; kind: ServiceKind; status: "pending" | "acknowledged" | "resolved" | "cancelled";
+  attendance_id: string | null; created_at: string; acknowledged_at: string | null;
+};
+
+/** GET /v1/tablet/attendance: comanda (ou null) e chamados abertos da mesa. */
+export type TableState = { attendance: Attendance | null; requests: ServiceRequest[] };
 
 export type SubmittedItem = {
   id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
@@ -23,6 +44,16 @@ export type Submission = {
 export const attendancePath = "/v1/tablet/attendance";
 export const submissionsPath = "/v1/tablet/orders/submissions";
 export const attendanceQueryKey = ["tablet", "attendance"] as const;
+export const serviceRequestsPath = "/v1/tablet/service-requests";
+
+/**
+ * Intervalo da consulta do atendimento: 15 s; com falhas seguidas dobra até 2 min (o servidor ou a
+ * rede fora do ar não recebem uma enxurrada de tablets). Com a tela em segundo plano o TanStack
+ * Query não consulta (refetchIntervalInBackground falso).
+ */
+export function pollDelay(failures: number): number {
+  return Math.min(15_000 * 2 ** Math.max(0, failures), 120_000);
+}
 
 /** Recusa do envio com detalhes: linha (422 + item_index) ou mudança de preço (409 + items). */
 export class SubmissionError extends ApiError {
@@ -38,10 +69,23 @@ export function isUncertain(error: unknown): boolean {
 }
 
 export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
-  const { send, getJson } = createTabletTransport(fetchFn, baseUrl);
+  const { send, getJson, failure } = createTabletTransport(fetchFn, baseUrl);
   return {
-    async attendance(signal?: AbortSignal): Promise<Attendance | null> {
-      return (await getJson<{ attendance: Attendance | null }>(attendancePath, signal)).attendance;
+    async tableState(signal?: AbortSignal): Promise<TableState> {
+      const state = await getJson<TableState>(attendancePath, signal);
+      return { attendance: state.attendance, requests: state.requests ?? [] };
+    },
+    /** Chamado da mesa: 201 novo; 200 o já aberto do mesmo tipo. attendanceId: o atendimento visto. */
+    async callService(kind: ServiceKind, attendanceId: string | null): Promise<ServiceRequest> {
+      const response = await send("POST", serviceRequestsPath, { kind, attendance_id: attendanceId });
+      if (response.status !== 200 && response.status !== 201) throw await failure(response);
+      return (await response.json()) as ServiceRequest;
+    },
+    async cancelService(id: string): Promise<ServiceRequest> {
+      if (!/^[0-9a-f-]{36}$/.test(id)) throw new RangeError("Chamado inválido.");
+      const response = await send("POST", `${serviceRequestsPath}/${id}/cancel`, {});
+      if (response.status !== 200) throw await failure(response);
+      return (await response.json()) as ServiceRequest;
     },
     async submit(body: SubmissionBody, signal?: AbortSignal): Promise<Submission> {
       const response = await send("POST", submissionsPath, body, signal);
@@ -92,7 +136,7 @@ export async function sendCart(api: CartApi, body: SubmissionBody): Promise<Send
 }
 
 /** Por que a mesa não pode pedir agora ('' = pode). A comanda é aberta pelo funcionário. */
-export function orderBlocker(attendance: Attendance | null | undefined): string {
+export function orderBlocker(attendance: Pick<Attendance, "status"> | null | undefined): string {
   if (attendance === undefined) return "Verificando o atendimento da mesa...";
   if (attendance === null) return "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
   if (attendance.status !== "open")
@@ -108,6 +152,8 @@ const messages: Record<string, string> = {
   flavor_without_price: "Um dos sabores escolhidos não está mais disponível. Edite o item.",
   idempotency_key_reused: "O pedido mudou durante o envio. Confira os itens e envie de novo.",
   database_busy: "O sistema está ocupado. Tente enviar novamente.",
+  attendance_required: "A conta só pode ser pedida com a mesa aberta. Chame o atendente.",
+  service_request_not_pending: "O atendente já viu o seu chamado e está a caminho.",
 };
 
 /** Mensagem ao consumidor para uma recusa do envio. */

@@ -199,8 +199,8 @@ describe("submission client", () => {
   it("explains why the table cannot order", () => {
     expect(orderBlocker(undefined)).toMatch(/Verificando/);
     expect(orderBlocker(null)).toMatch(/ainda não foi aberta/);
-    expect(orderBlocker({ id: attendance, number: 1, status: "closing", opened_at: "" })).toMatch(/fechamento/);
-    expect(orderBlocker({ id: attendance, number: 1, status: "open", opened_at: "" })).toBe("");
+    expect(orderBlocker({ status: "closing" })).toMatch(/fechamento/);
+    expect(orderBlocker({ status: "open" })).toBe("");
   });
 });
 

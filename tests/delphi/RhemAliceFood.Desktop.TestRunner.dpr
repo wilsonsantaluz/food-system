@@ -38,6 +38,7 @@ uses
   RhemAliceFood.Desktop.Payment in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Payment.pas' {PaymentForm},
   RhemAliceFood.Desktop.PaymentEntry in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.PaymentEntry.pas' {PaymentEntryForm},
   RhemAliceFood.Desktop.CustomerPicker in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.CustomerPicker.pas' {CustomerPickerForm},
+  RhemAliceFood.Desktop.ServiceRequests in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.ServiceRequests.pas' {ServiceRequestsForm},
   RhemAliceFood.Desktop.OrderFees in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.OrderFees.pas' {OrderFeesForm},
   RhemAliceFood.Desktop.NewOrder in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.NewOrder.pas' {NewOrderForm},
   RhemAliceFood.Desktop.EscPos in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.EscPos.pas',

@@ -109,6 +109,8 @@ type
     PrintingFrame: TPrintingFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
+    LabelNotificationCount: TLabel;
+    TimerRequests: TTimer;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -123,12 +125,15 @@ type
     procedure ButtonNotificationsClick(Sender: TObject);
     procedure TimerHealthTimer(Sender: TObject);
     procedure TimerApiMonitorTimer(Sender: TObject);
+    procedure TimerRequestsTimer(Sender: TObject);
   private
     FThemeManager: TThemeManager;
     FHealthClient: IHealthClient;
     FIdentityClient: IIdentityClient;
     FSession: TDesktopSession;
-    FSessionRunner, FDashboardRunner: TApiRunner;
+    FSessionRunner, FDashboardRunner, FRequestsRunner: TApiRunner;
+    // Fase 9.5: chamados pendentes já avisados (o som toca só para os novos).
+    FKnownRequests: TStringList;
     FPages: array[0..8] of TFrame;
     FNavItems: array[0..8] of TPanel;
     FPageIndex: Integer;
@@ -138,6 +143,7 @@ type
     FWorker: THealthCheckThread;
     FCompanyIds, FEstablishmentIds: TStringList;
     FPalette: TUiPalette;
+    procedure RefreshRequests;
     function NavPanel(Sender: TObject): TPanel;
     procedure PaintNavItem(const AItem: TPanel; const AHover: Boolean);
     procedure SignedIn(const AToken: string);
@@ -181,7 +187,8 @@ implementation
 
 uses
   System.UITypes, System.DateUtils, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
-  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun;
+  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun,
+  RhemAliceFood.Desktop.ServiceRequests;
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
@@ -216,6 +223,8 @@ begin
   FEstablishmentIds := TStringList.Create;
   FSessionRunner := TApiRunner.Create(Self);
   FDashboardRunner := TApiRunner.Create(Self);
+  FRequestsRunner := TApiRunner.Create(Self);
+  FKnownRequests := TStringList.Create;
   // Índice da página = Tag do item de menu (definido no .dfm).
   FPages[0] := DashboardFrame; FNavItems[0] := NavDashboard;
   FPages[1] := FloorFrame; FNavItems[1] := NavFloor;
@@ -247,6 +256,7 @@ begin
   // As telas (e suas chamadas em andamento) terminam antes da sessão que usam.
   FreeAndNil(FSessionRunner);
   FreeAndNil(FDashboardRunner);
+  FreeAndNil(FKnownRequests);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
   FreeAndNil(PrintingFrame);
@@ -567,6 +577,8 @@ begin
   for I := Low(FPages) to High(FPages) do
     if Supports(FPages[I], IDesktopPage, Page) then Page.SessionChanged;
   RefreshDashboard;
+  FKnownRequests.Clear;
+  RefreshRequests;
 end;
 
 procedure TMainForm.RefreshDashboard;
@@ -780,9 +792,85 @@ begin
   ApplyPalette;
 end;
 
+// Fase 9.5: o sino é a central de chamados das mesas (tablets). Consulta a cada 15 s
+// (TimerRequests, no .dfm) só com sessão, filial e permissão service_requests.read; mostra quantos
+// estão abertos e toca um aviso quando chega um chamado novo, sem abrir janela sozinho.
 procedure TMainForm.ButtonNotificationsClick(Sender: TObject);
 begin
-  StatusBarMain.Panels[1].Text := 'Nenhuma notificação: o módulo de notificações ainda não está disponível.';
+  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') then
+  begin
+    StatusBarMain.Panels[1].Text := 'Entre no sistema e escolha a filial para ver os chamados das mesas.';
+    Exit;
+  end;
+  if not FSession.HasPermission('service_requests.read') then
+  begin
+    StatusBarMain.Panels[1].Text := 'Seu perfil não tem acesso aos chamados das mesas.';
+    Exit;
+  end;
+  TServiceRequestsForm.Execute(FSession);
+  RefreshRequests;
+end;
+
+procedure TMainForm.TimerRequestsTimer(Sender: TObject);
+begin
+  RefreshRequests;
+end;
+
+procedure TMainForm.RefreshRequests;
+var
+  Token, Path: string;
+  Client: TApiClient;
+begin
+  TimerRequests.Enabled := (FSession <> nil) and (FSession.Token <> '') and (FSession.EstablishmentId <> '') and
+    FSession.HasPermission('service_requests.read');
+  if not TimerRequests.Enabled then
+  begin
+    LabelNotificationCount.Visible := False;
+    PanelNotifications.Hint := 'Chamados das mesas';
+    Exit;
+  end;
+  if FRequestsRunner.Busy then
+    Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  Path := '/v1/establishments/' + FSession.EstablishmentId + '/service-requests';
+  FRequestsRunner.Run(
+    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    var
+      Item: TJSONValue;
+      Row: TJSONObject;
+      Pending: TStringList;
+      Fresh: string;
+    begin
+      if AError <> '' then
+        Exit; // falha momentânea: mantém o último estado
+      Pending := TStringList.Create;
+      try
+        Fresh := '';
+        for Item in (AResult as TJSONObject).GetValue('data') as TJSONArray do
+        begin
+          Row := Item as TJSONObject;
+          if JsonText(Row, 'status') <> 'pending' then
+            Continue;
+          Pending.Add(JsonText(Row, 'id'));
+          if FKnownRequests.IndexOf(JsonText(Row, 'id')) < 0 then
+            Fresh := 'Mesa ' + JsonText(Row, 'table_identification') + ': ' +
+              TServiceRequestsForm.KindLabel(JsonText(Row, 'kind'));
+        end;
+        LabelNotificationCount.Caption := IntToStr(Pending.Count);
+        LabelNotificationCount.Visible := Pending.Count > 0;
+        PanelNotifications.Hint := Format('Chamados das mesas: %d aguardando', [Pending.Count]);
+        if Fresh <> '' then
+        begin
+          MessageBeep(MB_ICONASTERISK);
+          StatusBarMain.Panels[1].Text := Fresh + ' (clique no sino para ver os chamados)';
+        end;
+        FKnownRequests.Assign(Pending);
+      finally
+        Pending.Free;
+      end;
+    end);
 end;
 
 { ---------- estado da API ---------- }

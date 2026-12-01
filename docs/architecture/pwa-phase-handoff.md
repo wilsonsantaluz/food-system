@@ -23,8 +23,8 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 | 9.2 Cadastro, pareamento e autenticação dos terminais | feito (migração 018) | "PWA Fase 9.2" |
 | 9.3 Cardápio digital real | feito (sem migração) | "PWA Fase 9.3" |
 | 9.4 Carrinho e envio de pedidos | feito (migração 019) | "PWA Fase 9.4" |
-| 9.5 Consumo, conta e solicitações de atendimento | **próxima** | |
-| 9.6 Implantação, HTTPS e rede | pendente | |
+| 9.5 Consumo, conta e solicitações de atendimento | feito (migração 020) | "PWA Fase 9.5" |
+| 9.6 Implantação, HTTPS e rede | **próxima** | |
 
 ## 9.0 — Matriz de reconciliação (2026-12-01, HEAD `3ddb4ac`, árvore limpa)
 
@@ -50,9 +50,11 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1–9.4 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019) | `/tablet/*`; Desktop Salão › Terminais; Pedidos (coluna Origem) | DUnitX, test-terminals-api, test-tablet-orders-api, Vitest, Playwright (inclusive API real) | não | fases 9.5–9.6 | 9.5 |
+| PWA do tablet | 9.1–9.5 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019); consumo, conta e chamados (mig. 020) | `/tablet/*`; Desktop Salão › Terminais; Pedidos (coluna Origem); sino = chamados | DUnitX, test-terminals-api, test-tablet-orders-api, test-tablet-attendance-api, Vitest, Playwright (inclusive API real) | não | fase 9.6 | 9.6 |
 
-Banco real: migrações até a 018 aplicadas em 2026-12-01 (build oficial refeito com os apps fechados,
+Banco real: migrações até a **020** aplicadas em 2026-12-01 (019 e 020 nesta data, build oficial refeito em
+`build\delphi` sem apps abertos e servidor iniciado com `--background`; `schema_migrations` = 20 conferido;
+antes: até a 018 (build oficial refeito com os apps fechados,
 servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` conferidos numa cópia).
 
 ## Decisões técnicas
@@ -207,6 +209,45 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
   `min_answers = 0`; o tablet trata essa pergunta como obrigatória ("Escolha 1") para não divergir do
   servidor. A semente do E2E passou a usar `min_quantity = 0` em "Gelo?".
 
+## 9.5 — como ficou
+
+- **Migração 020** `020_service_requests`: `service_requests` (empresa, filial, mesa, terminal, comanda
+  opcional, `kind` waiter|bill|help, `status` pending|acknowledged|resolved|cancelled, quem/quando viu,
+  resolveu ou cancelou, `seq` de chegada, versão); índice único "um chamado aberto por tipo e mesa"
+  (aberto = pendente ou visto); permissões `service_requests.read`/`service_requests.write` (filial,
+  concedidas ao perfil de instalação).
+- **Atendimento com consumo e conta:** `GET /v1/tablet/attendance` → `{attendance: null | {id, number,
+  status, opened_at, subtotal_cents, service_fee_cents, discount_cents, total_cents, paid_cents (líquido
+  do troco), balance_cents, items[{id, parent_item_id, kind, description, quantity, unit_price_cents,
+  total_cents, note, status, origin, created_at}]}, requests[]}`. Valores oficiais do `TOrderService`
+  (o tablet não calcula a conta); itens cancelados e dados de usuários ficam fora. Os chamados listados são
+  os abertos da mesa no atendimento atual (ou feitos sem comanda).
+- **Chamados (tablet):** `POST /v1/tablet/service-requests {kind, attendance_id|null}` → 201 novo ou 200 o
+  aberto do mesmo tipo (o terminal é travado: toques simultâneos não duplicam). `attendance_id` é o
+  atendimento que o tablet está vendo; diferente do atual = 409 `attendance_changed`; conta sem comanda =
+  409 `attendance_required`. `POST /v1/tablet/service-requests/{id}/cancel`: só o pendente da própria mesa
+  (visto = 409 `service_request_not_pending`; outra mesa = 404). Auditoria `tablet.service_requests.*`.
+- **Chamados (funcionário):** `GET /v1/establishments/{e}/service-requests[?status=open|all]` (abertos do
+  mais antigo para o mais novo; `all` = 200 mais recentes), `POST .../{id}/acknowledge` (pendente → visto)
+  e `POST .../{id}/resolve` (pendente/visto → resolvido), com a linha travada (quem chega depois: 409
+  `service_request_closed`) e auditoria `service_requests.acknowledge|resolve`. Implementado no
+  `TTableTerminalService` (mesmo serviço do tablet) e regras puras em `TTerminalRules`
+  (`ValidRequestKind`, `RequestOpen`, `RequestTransition`).
+- **Desktop:** o sino do cabeçalho (antes "módulo indisponível") é a central de chamados: `TimerRequests`
+  (15 s, no `.dfm`) consulta só com sessão, filial e `service_requests.read`; contador vermelho com os
+  pendentes, aviso sonoro e mensagem na barra de status só para chamado novo (sem abrir janela sozinho).
+  Clique abre `TServiceRequestsForm` (`.pas`/`.dfm`, grade `TRhemDataGrid`): Vi o chamado (Enter),
+  Resolver (F9), Atualizar (F5), atualização a cada 10 s enquanto aberta.
+- **React:** `apps/tablet/AttendancePages.tsx` — "Meus pedidos" (consumo com adicionais, observação,
+  "Na cozinha"/"Lançado pelo atendente", origem), "Minha conta" (consumo, taxa, desconto, total, pago, falta
+  pagar; "Pedir a conta" com a situação do chamado; aviso de conta em fechamento), botão "Chamar atendente"
+  no cabeçalho com painel (garçom, conta, ajuda; chamados abertos com cancelar o pendente) e boas-vindas
+  quando a mesa não tem comanda. `CartProvider` consulta o estado da mesa a cada 15 s, dobrando até 2 min
+  com falhas seguidas e sem consultar em segundo plano; quando o atendimento termina ou muda, o carrinho é
+  esvaziado, aparece "Atendimento encerrado. Obrigado pela visita!" e qualquer tela volta ao cardápio.
+- **Restrições mantidas:** o tablet não dá desconto, não cancela itens, não recebe e não fecha a comanda
+  ("Pedir a conta" só chama o atendente).
+
 ## Plano resumido 9.3–9.6
 
 - **9.3** `GET /v1/tablet/menu` (fachada sobre `menu-view?channel=salon` da filial do terminal),
@@ -219,7 +260,7 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
   complementos com as regras existentes, inclui e envia (impressão por setor). Tabela de
   submissões (terminal, chave, hash do conteúdo, resultado): mesma chave = mesmo resultado;
   conteúdo diferente = 409. Timeout → consultar `GET .../submissions/{key}`.
-- **9.5** `GET /v1/tablet/attendance` (itens, totais oficiais, pagos, saldo); migração de
+- **9.5** (feita; ver "9.5 — como ficou") `GET /v1/tablet/attendance` (itens, totais oficiais, pagos, saldo); migração de
   `service_requests` (waiter|bill|help; pending|acknowledged|resolved|cancelled; uma pendente por
   tipo); lista no Desktop com confirmar/resolver e auditoria. Polling com backoff, pausado em
   segundo plano. `attendance_id` (comanda) em toda escrita: comanda encerrada → 409
@@ -267,6 +308,7 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - `src/web/src/features/pwa/updatePolicy.ts` — atualização sem o consumidor; `useActivity` para 9.4/9.5.
 - `src/web/src/shared/api/proxyRules.ts` — regras do proxy de desenvolvimento.
 - `src/web/src/features/cart/` (`cart.ts`, `api.ts`, `CartContext.tsx`), `src/web/src/apps/tablet/{ProductDialog,CartPage,ProductPhoto}.tsx` — carrinho e envio (9.4).
+- `src/web/src/apps/tablet/AttendancePages.tsx` — consumo, conta, chamados e boas-vindas (9.5).
 - `src/web/src/shared/` — `api/client.ts`, `theme/` (tokens, tema MUI, preferência), `hooks/`, `components/`.
 - Servidor: `src/delphi/Api/RhemAliceFood.Api.Middlewares.pas` (`StaticFiles`, MIME, erros e origem
   do tablet); 9.2: `Domain/Rules/RhemAliceFood.Domain.Rules.Terminals.pas`,
@@ -278,14 +320,40 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - 9.4: `Application/Services/RhemAliceFood.Application.Services.Orders.pas` (`SubmitFromTablet`,
   `TabletAttendance`, `TabletSubmission`), `TTabletAuthenticator` no serviço de terminais, rotas no
   controlador de terminais, `desktop/RhemAliceFood.Desktop.Orders.pas/.dfm` (Origem e atualização periódica).
+- 9.5: chamados em `TTableTerminalService`/`TTableTerminalRepository`/controlador de terminais;
+  `desktop/RhemAliceFood.Desktop.ServiceRequests.pas/.dfm` e o sino em `RhemAliceFood.Desktop.Main.pas/.dfm`.
 - Testes: `tests/delphi/RhemAliceFood.Terminals.Tests.pas`, `scripts/test-terminals-api.py`,
-  `scripts/test-tablet-orders-api.py`, `scripts/test-tablet-orders-desktop.py`,
+  `scripts/test-tablet-orders-api.py`, `scripts/test-tablet-orders-desktop.py`, `scripts/test-tablet-attendance-api.py`,
   `src/web/tests/browser/tablet-order-real.spec.ts`,
   `scripts/test-terminals-desktop.py`, `src/web/tests/browser/tablet-real.spec.ts`.
 
-Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4). Endpoints: os da 9.2, 9.3 e 9.4 acima.
+Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4), 020 (9.5). Endpoints: os da 9.2 a 9.5 acima.
 
 ## Testes executados
+
+**9.5 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
+- DUnitX núcleo 113/113 (novo: transições dos chamados); Desktop 39/39 (sino com `TimerRequests` e contador
+  no `.dfm`, modal de chamados com colunas e eventos ligados).
+- `test-tablet-attendance-api.py` 2/2 (novo): estado sem comanda; consumo do atendente e do tablet sem o item
+  cancelado e sem usuários; totais iguais aos da comanda do Desktop, inclusive em fechamento com desconto;
+  chamado sem comanda, conta exige comanda, toque repetido e 6 toques simultâneos (um 201), tipo inválido e
+  campo extra; atendimento divergente (409); funcionário lista na ordem de chegada, confirma e resolve,
+  segundo clique 409; outra filial não vê nem altera; consumidor cancela só o pendente da própria mesa;
+  resolvido permite novo chamado; auditoria; chamado do atendimento encerrado some do tablet e continua no
+  Desktop; permissões (leitura não escreve, sem permissão 403); revogação 401.
+- Regressão Python: contracts, sample-data (última migração 20), security, catalog, options, orders, cash,
+  split, printing, terminals, tablet-orders, server-infra: OK.
+- Web: `tsc -b` OK; Vitest 73/73 (7 novos em `features/cart/attendance.test.tsx`); `npm run build` OK;
+  Playwright 19/19 com a API real: depois do envio, "Meus pedidos", "Minha conta" com o total oficial,
+  pedir a conta, chamar o atendente, chamado confirmado pela API administrativa aparece como "já viu",
+  comanda fechada e paga no caixa → o tablet volta sozinho às boas-vindas com o aviso de encerramento.
+- Capturas em `build/evidence/`: `tablet-attendance-orders-{light,dark}.png`,
+  `tablet-attendance-bill-{light,dark}.png`, `tablet-attendance-service-light.png`,
+  `tablet-attendance-welcome-dark.png`.
+
+**Limitações efetivas:** sem captura automatizada da modal de chamados do Desktop (coberta por DUnitX e
+pela API); chamado aberto de um atendimento encerrado precisa ser resolvido no Desktop (não é encerrado
+sozinho); sem notificação push (consulta a cada 15 s); sem tablet Android real e sem HTTPS nativo (9.6).
 
 **9.4 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
 - DUnitX núcleo 112/112 (3 novos: chave de idempotência, hash do conteúdo sensível a qualquer mudança,
@@ -321,7 +389,7 @@ Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4). Endpoints: os da 9.2, 
 mudança de preço na interface foram testadas por unidade (Vitest, transporte simulado) e pela API real
 (Python), não com a rede caindo durante o Playwright; o Desktop vê itens do tablet em até 15 s (sem
 notificação sonora); "Meus pedidos" e "Minha conta" continuam para a 9.5; a 019 **não** foi aplicada no
-banco real nesta sessão (o build oficial em `build\delphi` não foi trocado).
+banco real nesta sessão (aplicada depois, a pedido, junto com a 020).
 
 **9.3 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
 - DUnitX núcleo 109/109 (novo: `KeepsFirstOccurrences`). Desktop sem mudança.
@@ -388,15 +456,11 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
   estados vazio/erro/indisponível; produtos sem preço ou indisponíveis não podem ir ao carrinho.
   Reaproveitar `TTableTerminalService.Current` (ou extrair um `AuthenticateTerminal`) para
   autenticar cada rota nova pelo cookie e o `useActivity` para marcar atividade.
-- 9.5–9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
-- Aplicar a migração 019 no banco real (trocar o build oficial com os apps fechados e iniciar o servidor
-  uma vez), como foi feito com a 018.
+- 9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
 - `npm audit`: vulnerabilidades só em dependências de desenvolvimento (vitest/glob); produção limpa.
 
 ## Próxima ação
 
-Fase 9.5 (consumo, conta e solicitações de atendimento), em sessão nova. Reaproveitar
-`TOrderService.TabletAttendance`/`StartTablet` (atendimento pela credencial) e o `CartProvider`
-(atendimento consultado a cada 15 s; a 9.5 pode estender `GET /v1/tablet/attendance` com itens e totais):
+Fase 9.6 (implantação, HTTPS nativo e rede, ADR-0018), em sessão nova:
 
-> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.5** inteira. Não refaça o estudo inicial.
+> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.6** inteira. Não refaça o estudo inicial.

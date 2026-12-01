@@ -43,7 +43,7 @@ test("real pairing through the Vite proxy persists across browser restarts and e
     await page.getByLabel("Código de pareamento").fill(await staff.code());
     await page.getByRole("button", { name: "Vincular tablet" }).click();
     await expect(page).toHaveURL(/\/tablet\/menu$/);
-    await expect(page.getByText("Mesa M01")).toBeVisible();
+    await expect(page.getByText("Mesa M01", { exact: true })).toBeVisible();
     await expect(page.getByText("Unidade Centro")).toBeVisible();
     expect(await staff.status()).toBe("paired");
 
@@ -88,7 +88,7 @@ test("real pairing through the Vite proxy persists across browser restarts and e
     await page.clock.install();
     await page.goto("/tablet");
     await expect(page).toHaveURL(/\/tablet\/menu$/);
-    await expect(page.getByText("Mesa M01")).toBeVisible();
+    await expect(page.getByText("Mesa M01", { exact: true })).toBeVisible();
     await page.screenshot({ path: resolve(evidence, "tablet-real-paired.png"), animations: "disabled" });
 
     // O proxy repassa a escrita do tablet, mas a API recusa sem o cabeçalho anti-CSRF.

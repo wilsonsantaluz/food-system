@@ -22,6 +22,8 @@ type
     [Test] procedure ValidatesIdempotencyKeys;
     [Test] procedure SubmissionHashDetectsAnyContentChange;
     [Test] procedure MatchesConditionalEtags;
+    // Fase 9.5: chamados da mesa.
+    [Test] procedure ServiceRequestTransitions;
   end;
   {$M-}
 
@@ -175,6 +177,26 @@ begin
   Assert.IsFalse(TTerminalRules.ETagMatches('', '"abc"'));
   Assert.IsFalse(TTerminalRules.ETagMatches('"abd"', '"abc"'));
   Assert.IsFalse(TTerminalRules.ETagMatches('"abc"', ''));
+end;
+
+procedure TTerminalRuleTests.ServiceRequestTransitions;
+begin
+  Assert.IsTrue(TTerminalRules.ValidRequestKind('waiter') and TTerminalRules.ValidRequestKind('bill') and
+    TTerminalRules.ValidRequestKind('help'));
+  Assert.IsFalse(TTerminalRules.ValidRequestKind('Waiter'));
+  Assert.IsFalse(TTerminalRules.ValidRequestKind(''));
+  Assert.IsTrue(TTerminalRules.RequestOpen('pending') and TTerminalRules.RequestOpen('acknowledged'));
+  Assert.IsFalse(TTerminalRules.RequestOpen('resolved') or TTerminalRules.RequestOpen('cancelled'));
+  Assert.AreEqual('acknowledged', TTerminalRules.RequestTransition('pending', 'acknowledge'));
+  Assert.AreEqual('', TTerminalRules.RequestTransition('acknowledged', 'acknowledge'));
+  Assert.AreEqual('resolved', TTerminalRules.RequestTransition('pending', 'resolve'));
+  Assert.AreEqual('resolved', TTerminalRules.RequestTransition('acknowledged', 'resolve'));
+  Assert.AreEqual('', TTerminalRules.RequestTransition('resolved', 'resolve'));
+  Assert.AreEqual('cancelled', TTerminalRules.RequestTransition('pending', 'cancel'));
+  // O consumidor não cancela o que o atendente já viu, nem o encerrado.
+  Assert.AreEqual('', TTerminalRules.RequestTransition('acknowledged', 'cancel'));
+  Assert.AreEqual('', TTerminalRules.RequestTransition('cancelled', 'cancel'));
+  Assert.AreEqual('', TTerminalRules.RequestTransition('pending', 'close'));
 end;
 
 initialization

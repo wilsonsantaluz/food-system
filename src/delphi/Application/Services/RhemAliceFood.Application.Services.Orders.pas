@@ -196,6 +196,8 @@ type
     Present: Boolean;
     Id, Status, OpenedAt: string;
     Number: Integer;
+    // Fase 9.5: a comanda com itens e totais oficiais (consumo e conta no tablet).
+    Order: TOrder;
   end;
 
   IOrderRepository = interface
@@ -1474,9 +1476,10 @@ begin
     Result := Default(TTabletAttendance);
     // A comanda é aberta pelo funcionário (regra existente de abertura, CM-01/CM-02).
     Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
-    if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, False, Order) then
+    if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, True, Order) then
     begin
       Result.Present := True;
+      Result.Order := Order;
       Result.Id := Order.Id;
       Result.Status := TOrderRules.StatusText(Order.Status);
       Result.OpenedAt := Order.OpenedAt;

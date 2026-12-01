@@ -914,8 +914,8 @@ object MainForm: TMainForm
         ParentColor = True
         StyleElements = [seFont, seBorder]
         Cursor = crHandPoint
-        Hint = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
-        Caption = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
+        Hint = 'Chamados das mesas'
+        Caption = 'Chamados das mesas'
         TabOrder = 4
         OnClick = ButtonNotificationsClick
         object VirtualImageNotifications: TVirtualImage
@@ -928,7 +928,24 @@ object MainForm: TMainForm
           ImageHeight = 0
           ImageName = 'bell'
           Cursor = crHandPoint
-          Hint = 'Notifica'#231#245'es (nenhuma: m'#243'dulo ainda n'#227'o dispon'#237'vel)'
+          Hint = 'Chamados das mesas'
+          OnClick = ButtonNotificationsClick
+        end
+        object LabelNotificationCount: TLabel
+          Left = 26
+          Top = 4
+          Width = 16
+          Height = 16
+          Alignment = taCenter
+          AutoSize = False
+          Caption = '0'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clRed
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          ParentFont = False
+          Visible = False
           OnClick = ButtonNotificationsClick
         end
       end
@@ -1223,5 +1240,12 @@ object MainForm: TMainForm
     OnTimer = TimerApiMonitorTimer
     Left = 1100
     Top = 240
+  end
+  object TimerRequests: TTimer
+    Enabled = False
+    Interval = 15000
+    OnTimer = TimerRequestsTimer
+    Left = 1100
+    Top = 300
   end
 end

@@ -41,6 +41,12 @@ type
     procedure AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId, ARequestId,
       AOrigin: string; const AAt: Int64);
     function ReadLogo(const ACompanyId: string; out AMediaType: string; out AContent: TBytes): Boolean;
+    function ListRequests(const AEstablishmentId, ATableId: string; const AOpenOnly: Boolean): TArray<TServiceRequest>;
+    function FindRequest(const AEstablishmentId, AId: string; out ARequest: TServiceRequest): Boolean;
+    function LockRequest(const AEstablishmentId, AId: string): Boolean;
+    function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
+    procedure InsertRequest(const ARequest: TServiceRequest);
+    procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
   end;
 
 implementation
@@ -59,6 +65,44 @@ const
     '(SELECT MAX(p.expires_at) FROM table_terminal_pairing_codes p WHERE p.terminal_id = t.id ' +
     'AND p.consumed_at IS NULL AND p.cancelled_at IS NULL AND p.expires_at > :now) AS code_expires_at';
   TerminalFrom = ' FROM table_terminals t JOIN dining_tables d ON d.id = t.table_id JOIN rooms r ON r.id = d.room_id';
+
+const
+  RequestSelect = 'SELECT r.id, r.company_id, r.establishment_id, r.table_id, d.identification, rm.name AS room_name, ' +
+    'r.terminal_id, t.name AS terminal_name, r.order_id, o.order_number, r.kind, r.status, r.created_at, ' +
+    'r.acknowledged_at, r.resolved_at, r.cancelled_at, r.version FROM service_requests r ' +
+    'JOIN dining_tables d ON d.id = r.table_id JOIN rooms rm ON rm.id = d.room_id ' +
+    'JOIN table_terminals t ON t.id = r.terminal_id LEFT JOIN orders o ON o.id = r.order_id ';
+
+function ReadRequests(const AQuery: TFDQuery): TArray<TServiceRequest>;
+var
+  Row: TServiceRequest;
+begin
+  Result := nil;
+  AQuery.Open;
+  while not AQuery.Eof do
+  begin
+    Row := Default(TServiceRequest);
+    Row.Id := AQuery.FieldByName('id').AsString;
+    Row.CompanyId := AQuery.FieldByName('company_id').AsString;
+    Row.EstablishmentId := AQuery.FieldByName('establishment_id').AsString;
+    Row.TableId := AQuery.FieldByName('table_id').AsString;
+    Row.TableIdentification := AQuery.FieldByName('identification').AsString;
+    Row.RoomName := AQuery.FieldByName('room_name').AsString;
+    Row.TerminalId := AQuery.FieldByName('terminal_id').AsString;
+    Row.TerminalName := AQuery.FieldByName('terminal_name').AsString;
+    Row.OrderId := AQuery.FieldByName('order_id').AsString;
+    Row.OrderNumber := AQuery.FieldByName('order_number').AsInteger;
+    Row.Kind := AQuery.FieldByName('kind').AsString;
+    Row.Status := AQuery.FieldByName('status').AsString;
+    Row.CreatedAt := AQuery.FieldByName('created_at').AsString;
+    Row.AcknowledgedAt := AQuery.FieldByName('acknowledged_at').AsString;
+    Row.ResolvedAt := AQuery.FieldByName('resolved_at').AsString;
+    Row.CancelledAt := AQuery.FieldByName('cancelled_at').AsString;
+    Row.Version := AQuery.FieldByName('version').AsInteger;
+    Result := Result + [Row];
+    AQuery.Next;
+  end;
+end;
 
 function Nullable(const AText: string): Variant;
 begin
@@ -442,6 +486,111 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+{ Fase 9.5: chamados da mesa }
+
+function TTableTerminalRepository.ListRequests(const AEstablishmentId, ATableId: string;
+  const AOpenOnly: Boolean): TArray<TServiceRequest>;
+var
+  Q: TFDQuery;
+  Sql: string;
+begin
+  Sql := RequestSelect + 'WHERE r.establishment_id = :e';
+  if ATableId <> '' then
+    Sql := Sql + ' AND r.table_id = :t';
+  // Abertos: o mais antigo primeiro (fila de atendimento); todos: os mais recentes.
+  if AOpenOnly then
+    Sql := Sql + ' AND r.status IN (''pending'', ''acknowledged'') ORDER BY r.seq'
+  else
+    Sql := Sql + ' ORDER BY r.seq DESC FETCH FIRST 200 ROWS ONLY';
+  Q := NewQuery(Sql);
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    if ATableId <> '' then
+      Q.ParamByName('t').AsString := ATableId;
+    Result := ReadRequests(Q);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TTableTerminalRepository.FindRequest(const AEstablishmentId, AId: string; out ARequest: TServiceRequest): Boolean;
+var
+  Q: TFDQuery;
+  Rows: TArray<TServiceRequest>;
+begin
+  ARequest := Default(TServiceRequest);
+  Q := NewQuery(RequestSelect + 'WHERE r.establishment_id = :e AND r.id = :id');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AId;
+    Rows := ReadRequests(Q);
+  finally
+    Q.Free;
+  end;
+  Result := Length(Rows) > 0;
+  if Result then
+    ARequest := Rows[0];
+end;
+
+function TTableTerminalRepository.LockRequest(const AEstablishmentId, AId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('SELECT id FROM service_requests WHERE id = :id AND establishment_id = :e WITH LOCK');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    Result := not Q.Eof;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TTableTerminalRepository.FindOpenRequest(const AEstablishmentId, ATableId, AKind: string;
+  out ARequest: TServiceRequest): Boolean;
+var
+  Q: TFDQuery;
+  Rows: TArray<TServiceRequest>;
+begin
+  ARequest := Default(TServiceRequest);
+  Q := NewQuery(RequestSelect + 'WHERE r.establishment_id = :e AND r.table_id = :t AND r.kind = :k AND ' +
+    'r.status IN (''pending'', ''acknowledged'')');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('t').AsString := ATableId;
+    Q.ParamByName('k').AsString := AKind;
+    Rows := ReadRequests(Q);
+  finally
+    Q.Free;
+  end;
+  Result := Length(Rows) > 0;
+  if Result then
+    ARequest := Rows[0];
+end;
+
+procedure TTableTerminalRepository.InsertRequest(const ARequest: TServiceRequest);
+begin
+  FConnection.ExecSQL('INSERT INTO service_requests (id, company_id, establishment_id, table_id, terminal_id, ' +
+    'order_id, kind, status, created_at) VALUES (:id, :c, :e, :t, :term, :o, :k, :s, :at)',
+    [ARequest.Id, ARequest.CompanyId, ARequest.EstablishmentId, ARequest.TableId, ARequest.TerminalId,
+    Nullable(ARequest.OrderId), ARequest.Kind, ARequest.Status, ARequest.CreatedAt]);
+end;
+
+procedure TTableTerminalRepository.SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
+begin
+  // Quem e quando: visto e resolvido pelo funcionário; cancelado pelo tablet (sem usuário).
+  if AStatus = 'acknowledged' then
+    FConnection.ExecSQL('UPDATE service_requests SET status = :s, acknowledged_at = :at, acknowledged_by = :u, ' +
+      'version = version + 1 WHERE id = :id', [AStatus, AAt, Nullable(AUserId), AId])
+  else if AStatus = 'resolved' then
+    FConnection.ExecSQL('UPDATE service_requests SET status = :s, resolved_at = :at, resolved_by = :u, ' +
+      'version = version + 1 WHERE id = :id', [AStatus, AAt, Nullable(AUserId), AId])
+  else
+    FConnection.ExecSQL('UPDATE service_requests SET status = :s, cancelled_at = :at, version = version + 1 ' +
+      'WHERE id = :id', [AStatus, AAt, AId]);
 end;
 
 end.

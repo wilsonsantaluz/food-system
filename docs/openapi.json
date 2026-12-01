@@ -7348,7 +7348,7 @@
           }
         ],
         "parameters": [],
-        "description": "Comanda aberta ou em fechamento da mesa do terminal (aberta pelo funcionário); null se não houver.",
+        "description": "Comanda aberta ou em fechamento da mesa (aberta pelo funcionário) com itens não cancelados e totais oficiais (9.5), e os chamados abertos da mesa no atendimento atual.",
         "responses": {
           "200": {
             "description": "OK",
@@ -7384,7 +7384,72 @@
                         },
                         "opened_at": {
                           "type": "string"
+                        },
+                        "subtotal_cents": {
+                          "type": "integer"
+                        },
+                        "service_fee_cents": {
+                          "type": "integer"
+                        },
+                        "discount_cents": {
+                          "type": "integer"
+                        },
+                        "total_cents": {
+                          "type": "integer"
+                        },
+                        "paid_cents": {
+                          "type": "integer"
+                        },
+                        "balance_cents": {
+                          "type": "integer"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "parent_item_id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer"
+                              },
+                              "unit_price_cents": {
+                                "type": "integer"
+                              },
+                              "total_cents": {
+                                "type": "integer"
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "origin": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
                         }
+                      }
+                    },
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceRequest"
                       }
                     }
                   }
@@ -7598,6 +7663,384 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/tablet/service-requests": {
+      "post": {
+        "operationId": "createTabletServiceRequest",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": [],
+            "TabletCsrf": []
+          }
+        ],
+        "parameters": [],
+        "description": "Chamado da mesa (garçom, conta, ajuda). Um aberto por tipo e mesa: repetir devolve o aberto (200). attendance_id = atendimento que o tablet está vendo (null sem comanda); diferente do atual = 409 attendance_changed; conta sem comanda = 409 attendance_required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "waiter",
+                      "bill",
+                      "help"
+                    ]
+                  },
+                  "attendance_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Criado",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequest"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Já aberto",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequest"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "attendance_changed | attendance_required"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/tablet/service-requests/{request_id}/cancel": {
+      "post": {
+        "operationId": "cancelTabletServiceRequest",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": [],
+            "TabletCsrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "O consumidor desiste do chamado pendente da própria mesa (visto pelo atendente = 409 service_request_not_pending).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequest"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "service_request_not_pending"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/service-requests": {
+      "get": {
+        "operationId": "listServiceRequests",
+        "x-implementation-status": "implemented",
+        "x-permission": "service_requests.read",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "all"
+              ]
+            }
+          }
+        ],
+        "description": "Chamados da filial: abertos (padrão, mais antigo primeiro) ou os 200 mais recentes.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ServiceRequest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/service-requests/{request_id}/acknowledge": {
+      "post": {
+        "operationId": "acknowledgeServiceRequest",
+        "x-implementation-status": "implemented",
+        "x-permission": "service_requests.write",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Vi o chamado (pendente → visto). Concorrência: a linha é travada; quem chega depois recebe 409 service_request_closed.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequest"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "service_request_closed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/service-requests/{request_id}/resolve": {
+      "post": {
+        "operationId": "resolveServiceRequest",
+        "x-implementation-status": "implemented",
+        "x-permission": "service_requests.write",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Resolver (pendente ou visto → resolvido). Concorrência: a linha é travada; quem chega depois recebe 409 service_request_closed.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequest"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "service_request_closed"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -10397,6 +10840,65 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ServiceRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "waiter",
+              "bill",
+              "help"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "acknowledged",
+              "resolved",
+              "cancelled"
+            ]
+          },
+          "table_id": {
+            "type": "string"
+          },
+          "table_identification": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "terminal_name": {
+            "type": "string"
+          },
+          "attendance_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "acknowledged_at": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "type": "string"
+          },
+          "cancelled_at": {
+            "type": "string"
+          },
+          "order_number": {
+            "type": "integer",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer"
           }
         }
       }
