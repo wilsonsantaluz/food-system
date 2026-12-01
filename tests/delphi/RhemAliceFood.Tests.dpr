@@ -61,6 +61,7 @@ uses
   RhemAliceFood.FiscalRules.Tests in 'RhemAliceFood.FiscalRules.Tests.pas',
   RhemAliceFood.Setup.Release in '..\..\src\delphi\setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Tests in 'RhemAliceFood.Setup.Tests.pas',
+  RhemAliceFood.Setup.Completion in '..\..\src\delphi\setup\RhemAliceFood.Setup.Completion.pas',
   RhemAliceFood.Terminals.Tests in 'RhemAliceFood.Terminals.Tests.pas';
 
 var

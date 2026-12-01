@@ -69,7 +69,8 @@ type
     procedure UpdateButtons;
     function ReadOptions(out AOptions: TSetupOptions): Boolean;
     procedure WriteOptions(const AOptions: TSetupOptions);
-    procedure RunWork(const ATitle: string; const AWork: TProc<TSetupEngine>);
+    procedure RunWork(const ATitle: string; const AWork: TProc<TSetupEngine>; const AOnSuccess: TProc = nil);
+    procedure FinishInstallation(const AOptions: TSetupOptions);
     procedure AddLog(const AText: string);
   public
     // Linhas da verificação (item, situação, tom, detalhe) a partir do estado.
@@ -86,7 +87,9 @@ implementation
 {$R *.dfm}
 
 uses
-  System.DateUtils, System.StrUtils, System.UITypes, Vcl.Dialogs, RhemAliceFood.Setup.Release;
+  System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, Vcl.Dialogs,
+  RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
+  RhemAliceFood.Infrastructure.Windows.Deployment;
 
 // Leva o trabalho da thread para a tela (procedimento sem sobrecarga: o compilador não resolve
 // TThread.Queue com um método anônimo dentro de outro método anônimo).
@@ -322,7 +325,7 @@ begin
   MemoLog.Lines.Add(AText);
 end;
 
-procedure TSetupForm.RunWork(const ATitle: string; const AWork: TProc<TSetupEngine>);
+procedure TSetupForm.RunWork(const ATitle: string; const AWork: TProc<TSetupEngine>; const AOnSuccess: TProc);
 begin
   FBusy := True;
   FDone := False;
@@ -364,7 +367,10 @@ begin
           FBusy := False;
           FDone := Failure = '';
           if FDone then
-            LabelMessage.Caption := 'Concluído.'
+          begin
+            LabelMessage.Caption := 'Concluído.';
+            if Assigned(AOnSuccess) then AOnSuccess();
+          end
           else
           begin
             AddLog('ERRO: ' + Failure);
@@ -378,6 +384,53 @@ begin
     end).Start;
 end;
 
+procedure TSetupForm.FinishInstallation(const AOptions: TSetupOptions);
+var
+  Urls: TArray<string>;
+  Url, Desktop: string;
+  Warning: Boolean;
+
+  procedure Open(const ATarget, ADirectory, ADescription: string);
+  begin
+    try
+      TSetupCompletion.OpenInUserSession(ATarget, ADirectory);
+      AddLog(ADescription + ': abertura solicitada ao Windows.');
+    except
+      on E: Exception do
+      begin
+        Warning := True;
+        AddLog('AVISO: não foi possível abrir ' + ADescription + ': ' + E.Message);
+        AddLog('Abra manualmente: ' + ATarget);
+      end;
+    end;
+  end;
+
+begin
+  Warning := False;
+  LabelStep.Caption := 'Instalação concluída';
+  Urls := TSetupCompletion.TabletUrls(AOptions.PublicHost, AOptions.HttpsPort,
+    TWindowsDeploymentProbe.Addresses, TWindowsDeploymentProbe.HostName);
+  AddLog('');
+  AddLog('No tablet conectado à mesma rede Wi-Fi, abra um destes endereços:');
+  for Url in Urls do AddLog(Url);
+  AddLog('Gere o código no Desktop: Salão e mesas > Terminais > Gerar código.');
+  AddLog('Rede e tablets mostra o QR Code do endereço e orienta a instalação do certificado HTTPS no tablet.');
+  Desktop := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Desktop.exe');
+  Open(Desktop, AOptions.InstallDir, 'Desktop');
+  if Length(Urls) > 0 then
+  begin
+    Open(Urls[0], '', 'página de pareamento');
+    LabelMessage.Caption := 'Concluído. No navegador do tablet: ' + Urls[0];
+  end
+  else
+  begin
+    Warning := True;
+    AddLog('AVISO: endereço de rede indisponível. Consulte Rede e tablets no Desktop.');
+  end;
+  if Warning then
+    LabelMessage.Caption := 'Instalação concluída. Confira no log as orientações para abrir os aplicativos.';
+end;
+
 procedure TSetupForm.ButtonMainClick(Sender: TObject);
 var
   Options: TSetupOptions;
@@ -388,18 +441,12 @@ begin
   State := FState;
   RunWork(ActionCaption(FState),
     procedure(AEngine: TSetupEngine)
-    var
-      Url: string;
     begin
       AEngine.Install(State, Options);
-      PostToUi(
-        procedure
-        begin
-          if Options.PublicHost <> '' then Url := Options.PublicHost else Url := '<IP deste computador>';
-          AddLog('');
-          AddLog(Format('Tablets: https://%s:%d/tablet  (Desktop › Salão e mesas › Terminais › Rede e tablets ' +
-            'mostra o endereço e o QR Code).', [Url, Options.HttpsPort]));
-        end);
+    end,
+    procedure
+    begin
+      FinishInstallation(Options);
     end);
 end;
 

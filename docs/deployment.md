@@ -25,6 +25,7 @@ Correção do registro do serviço, idempotência e evidências de validação W
 [release 0.9.7](release-0.9.7.md).
 Correção do pedido de administrador no Setup: [release 0.9.8](release-0.9.8.md).
 Correção do estilo e abertura do Setup: [release 0.9.9](release-0.9.9.md).
+Abertura do Desktop e da URL dos tablets ao concluir: [release 0.9.10](release-0.9.10.md).
 
 `RhemAliceFood.Setup.exe` é o assistente para o restaurante: não há script para rodar à mão. Ele pede
 administrador sozinho e mostra uma verificação (versão instalada e publicada, serviço, servidor

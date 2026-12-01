@@ -15,13 +15,16 @@ type
     [Test] procedure VerifiesEcdsaSignatureFromPowerShell;
     [Test] procedure RejectsUnsignedOrForeignManifests;
     [Test] procedure BuildsFileUrls;
+    [Test] procedure TabletUrlsUseConfiguredHostAndPort;
+    [Test] procedure TabletUrlsExcludeLocalOnlyAndDuplicateAddresses;
+    [Test] procedure TabletUrlsFallBackToComputerName;
   end;
   {$M-}
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, RhemAliceFood.Setup.Completion;
 
 const
   // Vetor gerado pelo .NET (ECDsaCng P-256/SHA-256, o mesmo de publish-release.ps1) com chave descartável.
@@ -85,6 +88,34 @@ begin
   Assert.AreEqual('https://santaluz.ddns.net/rhemalice-food/latest.json',
     TRelease.FileUrl('https://santaluz.ddns.net/rhemalice-food/', 'latest.json'));
   Assert.AreEqual('http://x/r/latest.json', TRelease.FileUrl('http://x/r', 'latest.json'));
+end;
+
+procedure TSetupReleaseTests.TabletUrlsUseConfiguredHostAndPort;
+var Urls: TArray<string>;
+begin
+  Urls := TSetupCompletion.TabletUrls('pdv.restaurante.local', 9443, ['192.168.1.10'], 'caixa');
+  Assert.AreEqual(1, Length(Urls));
+  Assert.AreEqual('https://pdv.restaurante.local:9443/tablet', Urls[0]);
+end;
+
+procedure TSetupReleaseTests.TabletUrlsExcludeLocalOnlyAndDuplicateAddresses;
+var Urls: TArray<string>;
+begin
+  Urls := TSetupCompletion.TabletUrls('', 8443,
+    ['127.0.0.1', '169.254.1.2', '192.168.1.10', '192.168.1.10', '10.0.0.2'], 'caixa');
+  Assert.AreEqual(2, Length(Urls));
+  Assert.AreEqual('https://192.168.1.10:8443/tablet', Urls[0]);
+  Assert.AreEqual('https://10.0.0.2:8443/tablet', Urls[1]);
+end;
+
+procedure TSetupReleaseTests.TabletUrlsFallBackToComputerName;
+var Urls: TArray<string>;
+begin
+  Urls := TSetupCompletion.TabletUrls('', 8443, [], 'caixa01');
+  Assert.AreEqual('https://caixa01:8443/tablet', Urls[0]);
+  Urls := TSetupCompletion.TabletUrls('', 8443, ['127.0.0.1'], 'caixa01');
+  Assert.AreEqual('https://caixa01:8443/tablet', Urls[0]);
+  Assert.AreEqual(0, Length(TSetupCompletion.TabletUrls('', 8443, [], '')));
 end;
 
 initialization
