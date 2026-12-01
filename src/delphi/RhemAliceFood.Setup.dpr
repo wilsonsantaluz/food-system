@@ -116,7 +116,8 @@ begin
     Exit;
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
-  TStyleManager.TrySetStyle('Glow');
+  // Estilo opcional: sem o recurso, conserva o tema nativo sem abrir erro modal.
+  TStyleManager.TrySetStyle('Glow', False);
   Application.Title := 'RhemAlice-Food - Instala' + #231 + #227 + 'o';
   Application.CreateForm(TSetupForm, SetupForm);
   SetupForm.Source := DefaultSource;

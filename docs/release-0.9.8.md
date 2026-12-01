@@ -1,5 +1,10 @@
 # Release 0.9.8 — elevação do Setup
 
+**Problema posterior identificado na abertura visual:** o recurso da 0.9.8 não
+embute `Glow`, e a chamada de seleção de estilo mostra `Style 'Glow' not found`.
+A [release 0.9.9](release-0.9.9.md) inclui o estilo e mantém fallback nativo sem
+mensagem modal, validado com abertura real da GUI com e sem o estilo.
+
 O log real do cliente (`setup-2026-12-01.log.txt`, 15:47) mostra que o download e a
 assinatura da 0.9.7 foram aceitos, mas `install-server.ps1` recusou executar sem
 administrador. A falha ocorreu antes da instalação do serviço e da carga do banco.

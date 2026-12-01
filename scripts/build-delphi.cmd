@@ -91,7 +91,9 @@ popd
 
 rem Setup (instalacao e atualizacao, elevado pelo manifest).
 pushd "%PROJECT_ROOT%\src\delphi\setup"
-"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\RhemAliceFood.Setup.Manifest.res" RhemAliceFood.Setup.rc
+set "SETUP_STYLE_DEFINE="
+if exist "%DELPHI_ROOT%\Redist\styles\vcl\Glow.vsf" set "SETUP_STYLE_DEFINE=-dRHEMALICE_SETUP_GLOW"
+"%DELPHI_BIN%\brcc32.exe" %SETUP_STYLE_DEFINE% -i"%DELPHI_ROOT%\Redist\styles\vcl" -fo"%OUTPUT_DIR%\RhemAliceFood.Setup.Manifest.res" RhemAliceFood.Setup.rc
 if errorlevel 1 goto :compileFailed
 popd
 pushd "%PROJECT_ROOT%\src\delphi"
