@@ -52,8 +52,7 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
 | PWA do tablet | 9.1 feita | — (9.2) | `/tablet/*` | Vitest + Playwright | não | fases 9.2–9.6 | 9.2 |
 
-Banco real: migrações 013–017 ainda não registradas como aplicadas no build oficial
-(`phase-handoff.md`, pendências). O servidor aplica ao iniciar.
+Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeito).
 
 ## Decisões técnicas
 
@@ -174,8 +173,7 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
 
 ## Pendências reais
 
-- Fases 9.2–9.6. Tela VCL de clientes. Homologação NFC-e. Aplicar 013–017 no banco real
-  (refazer o build oficial com o app fechado).
+- Fases 9.2–9.6. Tela VCL de clientes. Homologação NFC-e.
 - `npm audit` acusa vulnerabilidades em dependências de desenvolvimento transitivas; avaliar sem
   `--force` (pode trocar versões principais).
 
