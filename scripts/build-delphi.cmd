@@ -91,13 +91,15 @@ popd
 
 rem Setup (instalacao e atualizacao, elevado pelo manifest).
 pushd "%PROJECT_ROOT%\src\delphi\setup"
-"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\RhemAliceFood.Setup.res" RhemAliceFood.Setup.rc
+"%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\RhemAliceFood.Setup.Manifest.res" RhemAliceFood.Setup.rc
 if errorlevel 1 goto :compileFailed
 popd
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
+"%DELPHI_BIN%\dcc32.exe" -B -Q -DRHEMALICE_SETUP_SCRIPT_BUILD -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
 if errorlevel 1 goto :compileFailed
 popd
+python "%PROJECT_ROOT%\scripts\test-setup-manifest.py" "%OUTPUT_DIR%\RhemAliceFood.Setup.exe"
+if errorlevel 1 exit /b 1
 
 pushd "%PROJECT_ROOT%\src\delphi\desktop"
 "%DELPHI_BIN%\brcc32.exe" -fo"%OUTPUT_DIR%\RhemAliceFood.Desktop.res" RhemAliceFood.Desktop.rc

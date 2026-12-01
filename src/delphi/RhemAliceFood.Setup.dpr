@@ -24,7 +24,12 @@ uses
   Vcl.Themes,
   Vcl.Styles;
 
+{$IFDEF RHEMALICE_SETUP_SCRIPT_BUILD}
+// Nome exclusivo: o .res da IDE nao substitui o manifesto do build oficial.
+{$R 'RhemAliceFood.Setup.Manifest.res'}
+{$ELSE}
 {$R 'RhemAliceFood.Setup.res'}
+{$ENDIF}
 
 function Argument(const AName: string): string;
 var

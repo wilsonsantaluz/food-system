@@ -1,5 +1,11 @@
 # Release 0.9.7 — registro do serviço Windows
 
+**Falha identificada posteriormente no Setup publicado:** o EXE contém manifesto
+`asInvoker`, selecionado de um recurso antigo da IDE. Em máquinas com UAC ativo,
+a instalação precisa ser iniciada com **Executar como administrador**. A correção
+está documentada na [release 0.9.8](release-0.9.8.md). Os testes abaixo partiram
+de sessão elevada e não validaram o pedido de elevação do EXE.
+
 ## Causa raiz
 
 O Windows PowerShell 5.1 reconstrói a linha de comando de executáveis nativos.
@@ -109,7 +115,8 @@ Setup distribuído, sem rotação. O manifesto assinado inclui tamanhos e SHA-25
 | `RhemAliceFood.Setup-0.9.7.exe` | 4905472 | `76761314ea0a15820c3027f239a329b7673e2d8b319da91577c67591ea790141` |
 
 Publicado por SSH/SFTP no diretório existente `/srv/rhemalice-food/releases`
-do servidor Caddy `192.168.1.61`. Não houve alteração do Caddy nem da infraestrutura
+da máquina local `192.168.1.61` (nginx, encaminhado por túnel SSH ao Caddy na Oracle).
+Não houve alteração do Caddy nem da infraestrutura
 Oracle. Os arquivos versionados foram enviados e seus hashes conferidos antes da
 troca de `RhemAliceFood.Setup.exe`, `latest.json.sig` e `latest.json` por renomeação.
 Manifestos assinados históricos: `latest-0.9.6.json[.sig]` e

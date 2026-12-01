@@ -80,6 +80,8 @@ foreach ($required in @('RhemAliceFood.Server.exe', 'RhemAliceFood.Desktop.exe',
                         'web\manifest.webmanifest', 'web\sw.js')) {
     if (-not (Test-Path (Join-Path $BuildDir $required))) { throw "Build incompleto: falta $required em $BuildDir." }
 }
+& python.exe (Join-Path $PSScriptRoot 'test-setup-manifest.py') (Join-Path $BuildDir 'RhemAliceFood.Setup.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Setup sem manifesto requireAdministrator válido; publicação recusada.' }
 $key = Get-SigningKey
 
 New-Item -ItemType Directory -Force $Output | Out-Null
