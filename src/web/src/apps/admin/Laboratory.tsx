@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { AppShell, ConfirmDialog, DataTable, OrderSummary, PageHeader, ProductTile,
   Sidebar, StatCard, StatusBadge, TableTile, Topbar } from "./components";
 import type { Status } from "./components";
-import { nextTheme, readTheme, saveTheme } from "./theme";
-import type { Theme } from "./theme";
+import { nextTheme, readTheme, saveTheme } from "../../shared/theme/preference";
+import type { Theme } from "../../shared/theme/preference";
 
 const examples: { id: string; name: string; status: Status; label: string }[] = [
   { id: "01", name: "Mesa exemplo 01", status: "success", label: "Livre (fictício)" },
@@ -11,7 +11,7 @@ const examples: { id: string; name: string; status: Status; label: string }[] = 
   { id: "03", name: "Mesa exemplo 03", status: "danger", label: "Atenção (fictício)" },
 ];
 
-export function App() {
+export function Laboratory() {
   const [theme, setTheme] = useState<Theme>("light");
   const [themeReady, setThemeReady] = useState(false);
   const [storageError, setStorageError] = useState("");

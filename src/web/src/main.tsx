@@ -1,10 +1,11 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
+import { Navigate, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
+import { LoadingScreen } from "./shared/components/LoadingScreen";
 
-import { App } from "./App";
-import { apiBaseUrl, createApi } from "./api";
-import { OperationalApp } from "./operational";
-import "./styles.css";
+// Cada app é um pacote separado: o tablet não baixa o administrativo e vice-versa.
+const AdminApp = lazy(() => import("./apps/admin"));
+const TabletApp = lazy(() => import("./apps/tablet"));
 
 const rootElement = document.getElementById("root");
 
@@ -12,11 +13,21 @@ if (!rootElement) {
   throw new Error("Elemento raiz do aplicativo nao encontrado.");
 }
 
-// "#laboratorio" mantém o laboratório visual separado das telas operacionais.
-const laboratory = window.location.hash === "#laboratorio";
+// A raiz continua abrindo o administrativo (inclusive "/#laboratorio").
+function RootRedirect() {
+  const { hash, search } = useLocation();
+  return <Navigate to={{ pathname: "/admin", hash, search }} replace />;
+}
+
+const router = createBrowserRouter([
+  { path: "/", element: <RootRedirect /> },
+  { path: "/admin/*", element: <Suspense fallback={<LoadingScreen />}><AdminApp /></Suspense> },
+  { path: "/tablet/*", element: <Suspense fallback={<LoadingScreen />}><TabletApp /></Suspense> },
+  { path: "*", element: <RootRedirect /> },
+]);
 
 createRoot(rootElement).render(
   <StrictMode>
-    {laboratory ? <App /> : <OperationalApp api={createApi(window.fetch.bind(window), apiBaseUrl(import.meta.env.VITE_API_BASE_URL))} />}
+    <RouterProvider router={router} />
   </StrictMode>,
 );

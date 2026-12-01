@@ -27,8 +27,10 @@ faça commit.
 | Fase 5, telas no padrão: aba Complementos e "Personalizar" dos Pedidos com `TRhemCard`/`TRhemDataGrid`/`TRhemButton` (sem `TStringGrid`/`TGroupBox`); ícone `minus` | feito | commit "Telas da Fase 5 no padrão" |
 | 6 Impressão por setor | feito; migrações 014 (impressão) e 015 (correção do `utc_now`), API, tela Impressão no Desktop, capturas | commit "Impressão por setor (Fase 6)" |
 | 7 Rachar conta e senha | feito; migração 016, API `split`, pagamento por item, senha, Desktop Pedidos | commit "Rachar conta e senha (Fase 7)" |
-| 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | **próxima** | |
-| Telas: React (garçom) | pendente | |
+| 8 NFC-e: emissão, consulta, retransmissão, cancelamento, inutilização | implementado pelo responsável (migração 017); **homologação SEFAZ em standby** (certificado, CSC, credenciais) | 196abb4 "fase7" |
+| Fase 9: PWA de autoatendimento por mesa (tablet) | em andamento; ver `pwa-phase-handoff.md` | |
+| Telas: React (garçom) | pendente (depois da Fase 9) | |
+| Tela VCL de cadastro/consulta de clientes (a API da Fase 3 existe; o Desktop só tem o seletor do fiado) | pendente, sessão pontual | |
 
 ## Como compilar e testar
 

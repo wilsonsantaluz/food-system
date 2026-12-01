@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiBaseUrl, createApi, formatCents, groupTablesByRoom } from "./api";
-import type { DiningTable, MenuItem, Room } from "./api";
+import { ApiError, apiBaseUrl, createApi, formatCents, groupTablesByRoom } from "../../shared/api/client";
+import type { DiningTable, MenuItem, Room } from "../../shared/api/client";
 import { FloorGrid, LoginForm, MenuList, OperationalApp } from "./operational";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

@@ -6,6 +6,7 @@ Pontos de entrada:
 - Arquitetura: `docs/architecture.md`; progresso e próxima ação: `docs/architecture/progress.md`.
 - **Retomada por fases (pedidos, caixa, fiscal): `docs/architecture/phase-handoff.md`** —
   uma sessão nova por fase.
+- **PWA de autoatendimento por mesa (Fase 9): `docs/architecture/pwa-phase-handoff.md`.**
 - Novo módulo: `docs/architecture/module-development-guide.md`.
 - Stack: Delphi 13 Florence (Win32), Horse 3 + HTTP.sys (ADR-0015), Trysil + FireDAC,
   Firebird 5 Embedded (ADR-0016), React/TypeScript.

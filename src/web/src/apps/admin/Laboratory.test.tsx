@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { App } from "./App";
+import { Laboratory } from "./Laboratory";
 import { ConfirmDialog, DataTable } from "./components";
 
 describe("initial application screen", () => {
   it("explains that operational functionality is not available yet", () => {
-    const markup = renderToStaticMarkup(<App />);
+    const markup = renderToStaticMarkup(<Laboratory />);
 
     expect(markup).toContain("<h1>RhemAlice-Food</h1>");
     expect(markup).toContain("Nenhum dado operacional foi cadastrado.");

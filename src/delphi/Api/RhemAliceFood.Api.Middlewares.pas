@@ -374,7 +374,13 @@ begin
   else
     Res.AddHeader('Cache-Control', 'no-cache');
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
-  Res.SendFile(FullPath);
+  // A tabela MIME do Horse não conhece .webmanifest e mapeia .json para o formato do FireDAC.
+  if SameText(TPath.GetExtension(FullPath), '.webmanifest') then
+    Res.SendFile(FullPath, 'application/manifest+json')
+  else if SameText(TPath.GetExtension(FullPath), '.json') then
+    Res.SendFile(FullPath, 'application/json')
+  else
+    Res.SendFile(FullPath);
 end;
 
 procedure TApiPipeline.Scope(Req: THorseRequest; Res: THorseResponse; Next: TProc);

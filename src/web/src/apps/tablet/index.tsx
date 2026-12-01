@@ -1,0 +1,34 @@
+import CssBaseline from "@mui/material/CssBaseline";
+import { ThemeProvider } from "@mui/material/styles";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { usePwaUpdate } from "../../features/pwa/usePwaUpdate";
+import { useInstallPrompt } from "../../features/pwa/useInstallPrompt";
+import { createTerminalApi } from "../../features/terminals/api";
+import { apiBaseUrl } from "../../shared/api/client";
+import { createAppTheme } from "../../shared/theme/muiTheme";
+import { useThemePreference } from "../../shared/theme/useThemePreference";
+import { TabletRoutes } from "./TabletRoutes";
+
+// Cache só em memória (sem persistência): nada de dados da mesa no armazenamento do tablet.
+function createQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true } } });
+}
+
+/** App de autoatendimento da mesa (rotas /tablet/*). Visual independente do administrativo. */
+export default function TabletApp() {
+  const [queryClient] = useState(createQueryClient);
+  const [theme, toggleTheme] = useThemePreference();
+  const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
+  const terminalApi = useMemo(() =>
+    createTerminalApi(window.fetch.bind(window), apiBaseUrl(import.meta.env.VITE_API_BASE_URL)), []);
+  const update = usePwaUpdate();
+  const install = useInstallPrompt();
+  return <QueryClientProvider client={queryClient}>
+    <ThemeProvider theme={muiTheme}>
+      <CssBaseline enableColorScheme />
+      <TabletRoutes terminalApi={terminalApi} update={update} install={install}
+        theme={theme} onToggleTheme={toggleTheme} version={__APP_VERSION__} />
+    </ThemeProvider>
+  </QueryClientProvider>;
+}

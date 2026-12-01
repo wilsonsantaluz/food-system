@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextTheme, readTheme, saveTheme, themeKey } from "./theme";
+import { nextTheme, readTheme, saveTheme, themeKey } from "./preference";
 describe("theme preference", () => {
   it("defaults to light for absent or invalid preferences", () => {
     expect(readTheme({ getItem: () => null })).toBe("light");

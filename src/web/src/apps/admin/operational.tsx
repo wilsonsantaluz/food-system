@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ApiError, formatCents, groupByCategory, groupTablesByRoom } from "./api";
-import type { Api, Channel, Contexts, DiningTable, MenuItem, Room } from "./api";
-import { nextTheme, readTheme, saveTheme } from "./theme";
-import type { Theme } from "./theme";
+import { ApiError, formatCents, groupByCategory, groupTablesByRoom } from "../../shared/api/client";
+import type { Api, Channel, Contexts, DiningTable, MenuItem, Room } from "../../shared/api/client";
+import { nextTheme, readTheme, saveTheme } from "../../shared/theme/preference";
+import type { Theme } from "../../shared/theme/preference";
 
 // Telas operacionais (tablet/celular): consulta do cardápio vigente e do mapa físico
 // de mesas. Somente leitura; cadastros e gestão continuam no administrativo VCL.

@@ -82,6 +82,8 @@ class ServerInfrastructureTests(unittest.TestCase):
         (cls.web / "assets").mkdir(parents=True)
         (cls.web / "index.html").write_text("<!doctype html><title>RhemAlice</title>", encoding="utf-8")
         (cls.web / "assets" / "app-3f2a.js").write_text("console.log('ok')", encoding="utf-8")
+        (cls.web / "manifest.webmanifest").write_text('{"start_url":"/tablet"}', encoding="utf-8")
+        (cls.web / "sw.js").write_text("self.skipWaiting", encoding="utf-8")
         (root / "secret.txt").write_text("outside web root", encoding="utf-8")
         cls.lan = lan_address()
         cls.port = free_port()
@@ -234,6 +236,17 @@ class ServerInfrastructureTests(unittest.TestCase):
         self.assertIn("immutable", headers["cache-control"])
         self.assertEqual(b"console.log('ok')", content)
         self.assertEqual(404, self.call("GET", "/assets/missing-1a2b.js")[0])
+
+    def test_pwa_manifest_and_service_worker(self):
+        status, headers, content = self.call("GET", "/manifest.webmanifest")
+        self.assertEqual(200, status)
+        self.assertIn("application/manifest+json", headers["content-type"])
+        self.assertIn(b"/tablet", content)
+        status, headers, _ = self.call("GET", "/sw.js")
+        self.assertEqual(200, status)
+        self.assertIn("javascript", headers["content-type"])
+        # O navegador precisa revalidar o Service Worker a cada visita (atualização controlada).
+        self.assertEqual("no-cache", headers["cache-control"])
 
     def test_static_files_reject_path_traversal(self):
         for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt",

@@ -439,3 +439,22 @@ Banco real e build oficial **não** atualizados (013 a 016 pendentes).
 
 Próxima ação exata: seguir `docs/architecture/phase-handoff.md` (Fase 8, NFC-e completa), uma
 sessão por fase.
+
+## PWA de autoatendimento — Fases 9.0 e 9.1 (2026-12-01)
+
+Documento de passagem: [`pwa-phase-handoff.md`](pwa-phase-handoff.md) (matriz de reconciliação,
+decisões, planos 9.2–9.6, testes).
+
+- **9.0:** estado real reconciliado com os fontes (HEAD `3ddb4ac`, sem alterações locais). A Fase 8
+  (NFC-e, migração 017) está implementada pelo responsável e aguarda homologação SEFAZ (standby).
+  Clientes: API completa, mas o Desktop não tem tela de cadastro/consulta (pendência pontual).
+  TEF/Pix: plano registrado; ACBr r49437 tem checkout só de NFC-e.
+- **9.1:** `src/web` reorganizado em `apps/admin` (cliente existente, preservado), `apps/tablet`,
+  `features/{pwa,terminals}` e `shared/{api,theme,hooks,components}`; React Router, MUI, TanStack
+  Query, `vite-plugin-pwa` (manifesto, ícones, SW só com estáticos, atualização controlada).
+  Servidor: MIME de `.webmanifest`/`.json` no `StaticFiles`.
+- Testes: tsc OK; Vitest 27/27; build OK; Playwright 11 aprovados + 4 pulados (exigem API semeada);
+  build Delphi isolado OK; `test-server-infra.py` 15/15. Outras suítes Python e DUnitX não
+  reexecutadas (sem mudança de regra).
+
+Próxima ação exata: Fase 9.2 (terminais e pareamento) pelo `pwa-phase-handoff.md`, em sessão nova.

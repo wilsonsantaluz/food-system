@@ -62,6 +62,12 @@ loopback e sem elevação, reserve a URL do HTTP.sys uma vez:
   as rotas `/v1` e `/health` continuam iguais.
 - Desktop VCL em outra máquina: `RHEMALICE_FOOD_API_URL=https://pdv.minhaempresa.local`.
 - React hospedado fora do servidor: build com `VITE_API_BASE_URL` e a origem em `AllowedOrigins`.
+- Rotas do React: `/admin` (consultas web) e `/tablet` (autoatendimento da mesa, PWA). Produção
+  usa o `dist` de `npm run build` copiado para `WebRoot`, nunca `npm run dev`. Atualizar o
+  frontend = substituir o conteúdo de `WebRoot`; os tablets recebem a versão nova pelo Service
+  Worker quando estiverem sem atendimento. Service Worker e instalação da PWA só funcionam em
+  HTTPS (ou `localhost`); o roteiro de HTTPS/DNS/quiosque é a Fase 9.6
+  (`docs/architecture/pwa-phase-handoff.md`).
 
 ## HTTPS em produção
 

@@ -1,0 +1,71 @@
+import Alert from "@mui/material/Alert";
+import AppBar from "@mui/material/AppBar";
+import Avatar from "@mui/material/Avatar";
+import BottomNavigation from "@mui/material/BottomNavigation";
+import BottomNavigationAction from "@mui/material/BottomNavigationAction";
+import Box from "@mui/material/Box";
+import Chip from "@mui/material/Chip";
+import IconButton from "@mui/material/IconButton";
+import Paper from "@mui/material/Paper";
+import Toolbar from "@mui/material/Toolbar";
+import Typography from "@mui/material/Typography";
+import DarkModeIcon from "@mui/icons-material/DarkMode";
+import LightModeIcon from "@mui/icons-material/LightMode";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import RestaurantMenuIcon from "@mui/icons-material/RestaurantMenu";
+import RoomServiceIcon from "@mui/icons-material/RoomService";
+import type { ReactNode } from "react";
+import type { TerminalIdentity } from "../../features/terminals/api";
+import type { Theme } from "../../shared/theme/preference";
+
+export const tabletNavigation = [
+  { path: "/tablet/menu", label: "Cardápio", icon: <RestaurantMenuIcon /> },
+  { path: "/tablet/orders", label: "Meus pedidos", icon: <RoomServiceIcon /> },
+  { path: "/tablet/bill", label: "Minha conta", icon: <ReceiptLongIcon /> },
+] as const;
+
+/** Moldura do atendimento: cabeçalho com empresa/filial/mesa, conteúdo e navegação por toque. */
+export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, children }: {
+  identity: TerminalIdentity; path: string; online: boolean; theme: Theme;
+  onToggleTheme: () => void; onNavigate: (path: string) => void; children: ReactNode;
+}) {
+  const current = tabletNavigation.find(item => path.startsWith(item.path))?.path ?? false;
+  return <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+    <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
+      <Toolbar sx={{ gap: 2, minHeight: { xs: 72 } }}>
+        <Avatar src={identity.company.logo_url ?? undefined} alt="" variant="rounded"
+          sx={{ width: 48, height: 48, bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700 }}>
+          {identity.company.name.slice(0, 1).toUpperCase()}
+        </Avatar>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="h3" component="p" noWrap>{identity.company.name}</Typography>
+          <Typography color="text.secondary" noWrap>{identity.establishment.name}</Typography>
+        </Box>
+        <Chip color="primary" label={`Mesa ${identity.table.identification}`}
+          sx={{ fontSize: 18, fontWeight: 700, height: 44, px: 1 }} />
+        <IconButton onClick={onToggleTheme} aria-label={theme === "light" ? "Usar tema escuro" : "Usar tema claro"}>
+          {theme === "light" ? <DarkModeIcon /> : <LightModeIcon />}
+        </IconButton>
+      </Toolbar>
+      {!online && <Alert severity="warning" variant="filled" sx={{ borderRadius: 0 }}>
+        Sem conexão com o servidor. Tentando reconectar... Os pedidos só são enviados com conexão.
+      </Alert>}
+    </AppBar>
+    <Box component="main" id="tablet-content" sx={{ flex: 1, p: { xs: 2, md: 3 }, pb: 12 }}>{children}</Box>
+    <Paper component="nav" aria-label="Navegação do atendimento" elevation={8}
+      sx={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 2 }}>
+      <BottomNavigation showLabels value={current} onChange={(_event, value: string) => onNavigate(value)}>
+        {tabletNavigation.map(item => <BottomNavigationAction key={item.path} value={item.path}
+          label={item.label} icon={item.icon} />)}
+      </BottomNavigation>
+    </Paper>
+  </Box>;
+}
+
+/** Seção ainda sem conteúdo operacional (preenchida nas Fases 9.3 a 9.5). */
+export function SectionPending({ title, children }: { title: string; children: ReactNode }) {
+  return <Box sx={{ maxWidth: 720, mx: "auto", mt: 6, textAlign: "center" }}>
+    <Typography variant="h2" component="h1" gutterBottom>{title}</Typography>
+    <Typography color="text.secondary" sx={{ fontSize: 18 }}>{children}</Typography>
+  </Box>;
+}

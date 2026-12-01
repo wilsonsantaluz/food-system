@@ -37,6 +37,8 @@ for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 
   test(`responsive layout ${viewport.width}px and keyboard navigation`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/#laboratorio");
+    // O administrativo é carregado sob demanda: espera a tela montar antes do Tab.
+    await expect(page.getByRole("link", { name: "Ir ao conteúdo" })).toBeAttached();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Ir ao conteúdo" })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
