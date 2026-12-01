@@ -75,6 +75,9 @@ uses
   RhemAliceFood.Application.Services.Customers,
   RhemAliceFood.Infrastructure.Repositories.Customers,
   RhemAliceFood.Api.Controllers.Customers,
+  RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Infrastructure.Repositories.TableTerminals,
+  RhemAliceFood.Api.Controllers.TableTerminals,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -157,6 +160,19 @@ type
     function CreateCashService: TCashService;
   end;
 
+  TTableTerminalServiceFactory = class(TInterfacedObject, ITableTerminalServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+    FTokens: ITokenGenerator;
+    FClock: IClock;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock);
+    function CreateTableTerminalService: TTableTerminalService;
+  end;
+
   TPrintServiceFactory = class(TInterfacedObject, IPrintServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -178,6 +194,39 @@ type
       const AIdleSeconds: Integer);
     function CreateCustomerService: TCustomerService;
   end;
+
+{ TTableTerminalServiceFactory }
+
+constructor TTableTerminalServiceFactory.Create(const AConfig: TDatabaseConfig;
+  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer; const ATokens: ITokenGenerator;
+  const AClock: IClock);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+  FTokens := ATokens;
+  FClock := AClock;
+end;
+
+function TTableTerminalServiceFactory.CreateTableTerminalService: TTableTerminalService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TTableTerminalService.Create(Work, TTableTerminalRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+      Security, FTokens, FClock);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
 
 { TPrintServiceFactory }
 
@@ -469,6 +518,7 @@ var
   Cash: ICashServiceFactory;
   Customers: ICustomerServiceFactory;
   Printing: IPrintServiceFactory;
+  Terminals: ITableTerminalServiceFactory;
   Policy: TApiPolicy;
   Pipeline: TApiPipeline;
 begin
@@ -504,6 +554,10 @@ begin
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Terminals := TTableTerminalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Tokens,
+    Identity.Clock);
+  TabletTransport.TrustProxy := ASettings.TrustProxy;
+  TabletTransport.AllowHttp := ASettings.TabletAllowHttp;
 
   Policy.Port := ASettings.Port;
   Policy.AllowedHosts := ASettings.AllowedHosts;
@@ -564,6 +618,11 @@ begin
         begin
           Result := Printing.CreatePrintService;
         end);
+      ARequest.Services.AddFactory(TTableTerminalService,
+        function: TObject
+        begin
+          Result := Terminals.CreateTableTerminalService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
@@ -579,7 +638,8 @@ begin
     TCashController.Create,
     TCustomersController.Create,
     TPrintingController.Create,
-    TFiscalDocumentsController.Create]);
+    TFiscalDocumentsController.Create,
+    TTableTerminalsController.Create]);
 end;
 
 end.

@@ -216,15 +216,21 @@ begin
     Assert.IsTrue(Assigned(Form.PanelTheme.OnClick));
     Assert.IsTrue(Assigned(Form.ComboBoxCompany.OnChange));
     Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
-    Assert.AreEqual(61, IconsModule.ImageCollectionLight.Count);
+    Assert.AreEqual(63, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
     Assert.AreEqual(4, Form.Dashboard.MetricsRow.ControlCount);
     Assert.AreEqual(4, Form.Organization.CardPanelMain.CardCount); // grupos, empresas, filiais, fiscal
     Assert.AreEqual(5, Form.Catalog.CardPanelMain.CardCount);
     Assert.IsTrue(Assigned(Form.Catalog.PickerProduct.OnImageSelected));
     Assert.AreEqual(4, Form.Menus.CardPanelMain.CardCount);
-    Assert.AreEqual(3, Form.Floor.CardPanelMain.CardCount);
-    Assert.AreEqual(3, Form.Floor.TabsMain.TabCount);
+    Assert.AreEqual(4, Form.Floor.CardPanelMain.CardCount); // ambientes, mesas, mapa, terminais
+    Assert.AreEqual(4, Form.Floor.TabsMain.TabCount);
+    // Fase 9.2: terminais de autoatendimento no Salão e Mesas, com TRhemDataGrid e ações no .dfm.
+    Assert.IsTrue(Form.Floor.GridTerminal.SearchBox = Form.Floor.SearchTerminal);
+    Assert.IsTrue(Form.Floor.GridTerminal.RowActions = Form.Floor.PopupTerminalActions);
+    Assert.IsTrue(Assigned(Form.Floor.ButtonTerminalCode.OnClick));
+    Assert.IsTrue(Assigned(Form.Floor.ButtonTerminalRevoke.OnClick));
+    Assert.AreEqual(3, Form.Floor.ButtonTerminalSave.Tag);
     Assert.IsTrue(Form.Floor.GridRoom.SearchBox = Form.Floor.SearchRoom);
     Assert.IsTrue(Assigned(Form.Floor.ButtonRoomSave.OnClick));
     Assert.IsTrue(Assigned(Form.Floor.ButtonHeaderNew.OnClick));

@@ -79,6 +79,8 @@ SHAPES = {
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     "layers": '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
     "seat": '<path d="M7 4h10v8H7zM5 12h14v3H5zM7 15v5M17 15v5"/>',
+    "tablet": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 17.5h2"/>',
+    "key": '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
 }
 
 # Variant -> stroke color. Light: dark surfaces (sidebar #16232D, dark theme);

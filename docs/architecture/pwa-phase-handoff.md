@@ -20,8 +20,8 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 |---|---|---|
 | 9.0 Reconciliação (matriz abaixo) | feito | "PWA Fase 9.0/9.1" |
 | 9.1 Arquitetura React e PWA | feito | "PWA Fase 9.0/9.1" |
-| 9.2 Cadastro e pareamento de terminais | **próxima** | |
-| 9.3 Cardápio digital real | pendente | |
+| 9.2 Cadastro, pareamento e autenticação dos terminais | feito (migração 018) | "PWA Fase 9.2" |
+| 9.3 Cardápio digital real | **próxima** | |
 | 9.4 Carrinho e envio de pedidos | pendente | |
 | 9.5 Consumo, conta e solicitações de atendimento | pendente | |
 | 9.6 Implantação, HTTPS e rede | pendente | |
@@ -50,9 +50,10 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1 feita | — (9.2) | `/tablet/*` | Vitest + Playwright | não | fases 9.2–9.6 | 9.2 |
+| PWA do tablet | 9.1 e 9.2 feitas | terminais e pareamento (mig. 018) | `/tablet/*`; Desktop Salão › Terminais | DUnitX, test-terminals-api, Vitest, Playwright (inclusive API real) | não | fases 9.3–9.6 | 9.3 |
 
-Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeito).
+Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeito). **A 018 (9.2) ainda
+não foi aplicada no banco real**: refaça o build oficial com os apps fechados e suba o servidor uma vez.
 
 ## Decisões técnicas
 
@@ -65,52 +66,63 @@ Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeit
 - **9.1** PWA com `vite-plugin-pwa` (generateSW), `registerType: "prompt"`, sem
   `skipWaiting`/`clientsClaim`; registro só no app do tablet. Precache só de JS/CSS/HTML/ícones;
   `runtimeCaching: []`; `/v1` e `/health` fora do fallback de navegação. Atualização: aplicada
-  sozinha quando o tablet está sem atendimento (hoje: não pareado; na 9.4, também carrinho vazio
-  e sem envio pendente), senão aviso "Nova versão" com Atualizar/Depois. Verificação a cada 30 min.
+  sozinha, sem o consumidor (revisado na 9.2, `features/pwa/updatePolicy.ts`): tablet não pareado →
+  imediatamente; pareado → só sem atividade marcada (`useActivity`: pareamento; a 9.4 marca carrinho
+  com itens e envio, a 9.5 o atendimento) e com a tela sem toque há 2 min. Não há aviso ao
+  consumidor. Verificação de versão nova a cada 30 min.
 - **9.1** Manifesto: `id`/`start_url`/`scope` `/tablet`, standalone, landscape, ícones 192/512 e
   maskable 512 (fonte `public/icons/icon.svg`, PNG por `node scripts/generate-pwa-icons.mjs`).
 - **9.1** Servidor: `StaticFiles` envia `.webmanifest` como `application/manifest+json` e `.json`
   como `application/json` (a tabela MIME do Horse não conhece o primeiro e troca o segundo pelo
   formato do FireDAC). `sw.js` sai com `no-cache` (regra existente para arquivos fora de `assets/`).
-- **Para a 9.2 (já refletido no cliente):** todas as rotas do autoatendimento sob `/v1/tablet/`.
-  Identidade: `GET /v1/tablet/terminal` → `{terminal_id, name, company{id,name,logo_url},
-  establishment{id,name}, table{id,identification,room_name}}`; 401 = não pareado/revogado (o
-  React vai para `/tablet/pair`; 404 também, enquanto a rota não existir). Cliente usa
-  `credentials: "same-origin"` e nenhum token (`features/terminals/api.ts`). A identidade é
-  revalidada a cada 60 s: terminal revogado volta ao pareamento.
-- **PWA exige contexto seguro:** fora de `localhost`, Service Worker e instalação só funcionam em
-  HTTPS. Em `http://<ip>:8090` o tablet abre o app, mas sem SW/instalação. HTTPS é a 9.6.
+- **Hospedagem e HTTPS (decisão do responsável, 2026-12-01,
+  [ADR-0018](../adr/0018-self-hosted-web-and-native-https.md)):** o `RhemAliceFood.Server.exe` serve
+  API, React administrativo, PWA e futuras telas de garçom e cozinha na mesma origem, pelo
+  `StaticFiles` existente; Node/Vite só em desenvolvimento e build; HTTPS nativo do HTTP.sys (sem
+  Caddy/IIS/nginx obrigatórios). Requisitos da 9.6 abaixo.
 
-## Plano da 9.2 — Terminais e pareamento
+## 9.2 — como ficou
 
-1. **Migração 018** (nova; não editar a 017):
-   - `table_terminals` (id, establishment_id, table_id FK `dining_tables`, name, active,
-     last_seen_at, created_at, updated_at, version); índice único parcial "um ativo por mesa"
-     (`COMPUTED BY (IIF(active = 1, table_id, NULL))`).
-   - `table_terminal_credentials` (id, terminal_id, secret_hash SHA-256 de 32 bytes aleatórios,
-     created_at, revoked_at, revoked_by). Uma ativa por terminal.
-   - `table_terminal_pairing_codes` (id, terminal_id, code_hash, expires_at = +10 min, attempts,
-     consumed_at, created_by). Código de 8 caracteres de alfabeto sem ambíguos; só o hash.
-   - Permissões `terminals.read`/`terminals.write` (escopo filial) + `GrantToInstallationRole`.
-   - Atualizar `test-sample-data.py` (última migração 18).
-2. **Serviço** `Application.Services.TableTerminals` (padrão Orders): cadastrar, alterar mesa
-   (só com `terminals.write`; revoga a credencial), inativar, gerar código (invalida os
-   anteriores), revogar; pareamento consome o código em transação (`WITH LOCK`), limite de
-   tentativas por código (5) e por IP (reutilizar o limitador do login), auditoria.
-3. **API administrativa** `/v1/establishments/{e}/table-terminals` (+ `/{id}/pairing-codes`,
-   `/{id}/revoke`). **API do tablet**: `POST /v1/tablet/pair {code}` → `Set-Cookie
-   rf_terminal=<segredo>; HttpOnly; Secure; SameSite=Strict; Path=/v1/tablet` (Chrome aceita
-   `Secure` em `localhost`); `GET /v1/tablet/terminal` (atualiza `last_seen_at`).
-   Middleware de terminal: resolve filial/mesa pelo cookie; nenhuma rota `/v1/tablet` aceita
-   `establishment_id`/`table_id` do cliente. Escritas exigem `Origin` da própria origem e o
-   cabeçalho `X-RhemAlice-Terminal: 1` (CSRF). Testes: `scripts/test-terminals-api.py`.
-4. **Desktop**: aba/área "Terminais" em Salão e Mesas (`TFrame` + `.dfm`, `TRhem*`), com
-   cadastrar, mesa, gerar código (mostra o código e a validade), estado/última comunicação,
-   revogar, reparear, inativar.
-5. **React**: formulário do código em `PairPage` (mutação TanStack Query), erros
-   expirado/usado/tentativas, redireciona ao cardápio.
-6. **Proxy do Vite**: liberar todos os métodos só em `/v1/tablet/`; nessas rotas não remover o
-   cookie e reescrever `Origin` para a origem da API (dev). Admin continua só GET/login/logout.
+- **Migração 018** `018_table_terminals`: `table_terminals` (empresa, filial, mesa, nome, ativo,
+  `last_seen_at`, versão; índice único "um ativo por mesa" e nome único por filial),
+  `table_terminal_credentials` (SHA-256 do segredo, `revoked_at/by/reason`, uma válida por
+  terminal), `table_terminal_pairing_codes` (SHA-256 do código, `expires_at`, `consumed_at`,
+  `cancelled_at`, `created_by`); permissões `terminals.read`/`terminals.write` (escopo filial).
+- **Três identidades separadas:** funcionário (Bearer, administra), terminal (cookie HttpOnly
+  `rf_terminal`, segredo de 32 bytes da libsodium; no banco só o hash; conferido no banco a cada
+  requisição, então revogar/inativar terminal, mesa, ambiente, filial ou empresa vale já na próxima
+  requisição, sem depender do polling) e atendimento (comanda da mesa, 9.4/9.5).
+- **Código:** 8 caracteres sem ambíguos (`ABCD-EFGH`), 10 min, uso único, consumido com a linha
+  travada (`WITH LOCK`); gerar outro cancela o anterior; a credencial atual vale até o novo código
+  ser usado (reparear) e o pareamento revoga a anterior. Falhas contam por IP em `login_attempts`
+  (chave `tablet.pair`): 10 em 15 min bloqueiam o IP por 15 min (429 + `Retry-After`).
+  Auditoria `tablet.pair` (success/denied/limited, sem usuário) e `terminals.*` (com usuário).
+- **Rotas:** `GET/POST /v1/establishments/{e}/table-terminals`, `GET/PUT .../{id}` (If-Match;
+  trocar mesa ou inativar revoga a credencial), `POST .../{id}/pairing-code`, `POST .../{id}/revoke`;
+  `POST /v1/tablet/pairing {code}` (201 + Set-Cookie), `GET /v1/tablet/terminal` (renova o cookie,
+  `last_seen_at` no máximo por minuto), `GET /v1/tablet/logo`. OpenAPI atualizado.
+- **Cookie:** `Path=/v1/tablet; Max-Age=400 dias; HttpOnly; SameSite=Strict`, `Secure` quando a
+  requisição chega por HTTPS. 401 `invalid_terminal` apaga o cookie.
+- **CSRF e origem:** escrita do tablet exige `X-RhemAlice-Terminal: 1`; `Sec-Fetch-Site`
+  cross-site/same-site é recusado; `Origin` estranho já era recusado e, em `/v1/tablet/`, nem as
+  `AllowedOrigins` valem (`cross_origin_not_allowed`). A API não envia
+  `Access-Control-Allow-Credentials`: nenhum outro site usa o cookie.
+- **Transporte:** HTTP aceito só do loopback (proxy do Vite, navegador no servidor); na rede,
+  HTTPS (por ora, proxy confiável com `X-Forwarded-Proto`; nativo na 9.6) ou `TabletAllowHttp=true`
+  explícito (`RHEMALICE_FOOD_TABLET_ALLOW_HTTP`), senão 403 `https_required`.
+- **Desktop:** aba **Terminais** em Salão e mesas (cartão 3 do `.dfm`, `TGridCrudController` +
+  `TRhemDataGrid`, busca, situação, filtro por coluna — ambiente, mesa, pareamento —, exportação),
+  editor (nome, mesa "Ambiente - Mesa", ativo) e faixa de pareamento abaixo da grade (código,
+  validade, último acesso, Gerar código/Reparear, Revogar com confirmação); menu de contexto com
+  editar, gerar código, revogar, ativar e inativar. Ícones novos `tablet` e `key`
+  (`scripts/icons.py`). Captura: `python scripts/test-terminals-desktop.py` (`build/evidence/terminals`).
+- **React:** `PairPage` com o formulário do código (formata `ABCD-EFGH`; mensagens para inválido,
+  expirado, usado, terminal/mesa inativos, limite de tentativas e HTTPS), mutação TanStack Query
+  que grava a identidade no cache em memória e abre o cardápio; logotipo da empresa no cabeçalho
+  pela credencial do terminal. Nada no `localStorage` além do tema. Proxy do Vite: todos os métodos
+  e o cookie só em `/v1/tablet/` (`shared/api/proxyRules.ts`); o administrativo segue só leitura.
+- `scripts/capture-ui.ps1`: o tema agora é trocado pelo botão do cabeçalho (o combo saiu do
+  `Main.dfm` na Fase 8) e há a página `terminals`.
 
 ## Plano resumido 9.3–9.6
 
@@ -129,9 +141,24 @@ Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeit
   tipo); lista no Desktop com confirmar/resolver e auditoria. Polling com backoff, pausado em
   segundo plano. `attendance_id` (comanda) em toda escrita: comanda encerrada → 409
   `attendance_closed` → o tablet limpa carrinho/consumo e volta às boas-vindas.
-- **9.6** Caddy (HTTPS) → Horse em `127.0.0.1`; CA interna instalada nos tablets ou domínio
-  próprio com certificado público e DNS local; firewall; instalação da PWA; fixação de tela e
-  modo quiosque Android; atualização do frontend (copiar `dist` para `WebRoot`).
+- **9.6** (ADR-0018) servidor autocontido, sem proxy obrigatório:
+  - `src/web/dist` numa pasta `web` junto aos executáveis, `WebRoot` configurado automaticamente;
+    fallback do React Router só fora de `/v1` e `/health` (rota inexistente da API continua 404
+    JSON); MIME de webmanifest, JS, CSS, fontes e imagens; `assets/` imutável, `index.html`/`sw.js`/
+    manifesto `no-cache`; proteção contra path traversal; atualizar o frontend trocando só a pasta.
+  - HTTPS nativo: o provider do Horse registra só `http://` (linha ~2068 de
+    `Horse.Provider.HttpSys.pas`), mas expõe `UrlGroupId` e a requisição traz `pSslInfo`:
+    acrescentar `https://+:<porta>/` ao URL group e detectar TLS por `pSslInfo` (substitui o
+    `X-Forwarded-Proto` no cookie `Secure` e no controle de transporte). Certificado próprio via
+    `netsh http add sslcert`, nunca o A1. Confiança nos tablets: CA interna instalada no Android
+    ou domínio próprio com certificado público e DNS local.
+  - Instalador idempotente e reversível: serviço do Windows independente do Desktop, acesso
+    simultâneo de vários tablets, firewall, URL ACL, binding SSL; binários separados dos dados
+    graváveis em `ProgramData`.
+  - Assistente de configuração no administrativo: estado do serviço, portas HTTP/HTTPS,
+    certificado, endereços de rede, conectividade, publicação do React, endereço e QR Code da
+    PWA, diagnóstico de firewall e certificado.
+  - Documentar instalação da PWA, fixação de tela/modo quiosque Android e recuperação após reinício.
 
 ## Pagamentos integrados (fase futura, fora da Fase 9)
 
@@ -152,13 +179,50 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - `src/web/src/apps/tablet/` — `index.tsx` (providers), `TabletRoutes.tsx` (guarda/rotas/atualização),
   `TabletShell.tsx`, `PairPage.tsx`, `StatusScreen.tsx`.
 - `src/web/src/features/pwa/` — `config.ts` (manifesto/workbox), `usePwaUpdate.ts`, `useInstallPrompt.ts`.
-- `src/web/src/features/terminals/api.ts` — identidade do terminal.
+- `src/web/src/features/terminals/api.ts` — identidade e pareamento do terminal.
+- `src/web/src/features/pwa/updatePolicy.ts` — atualização sem o consumidor; `useActivity` para 9.4/9.5.
+- `src/web/src/shared/api/proxyRules.ts` — regras do proxy de desenvolvimento.
 - `src/web/src/shared/` — `api/client.ts`, `theme/` (tokens, tema MUI, preferência), `hooks/`, `components/`.
-- Servidor: `src/delphi/Api/RhemAliceFood.Api.Middlewares.pas` (`StaticFiles`, MIME).
+- Servidor: `src/delphi/Api/RhemAliceFood.Api.Middlewares.pas` (`StaticFiles`, MIME, erros e origem
+  do tablet); 9.2: `Domain/Rules/RhemAliceFood.Domain.Rules.Terminals.pas`,
+  `Application/Services/RhemAliceFood.Application.Services.TableTerminals.pas`,
+  `Infrastructure/Repositories/RhemAliceFood.Infrastructure.Repositories.TableTerminals.pas`,
+  `Api/Controllers/RhemAliceFood.Api.Controllers.TableTerminals.pas`,
+  `Bootstrap/RhemAliceFood.Bootstrap.Settings.pas` (`TabletAllowHttp`).
+- Desktop: `desktop/RhemAliceFood.Desktop.Floor.pas/.dfm` (aba Terminais).
+- Testes: `tests/delphi/RhemAliceFood.Terminals.Tests.pas`, `scripts/test-terminals-api.py`,
+  `scripts/test-terminals-desktop.py`, `src/web/tests/browser/tablet-real.spec.ts`.
 
-Migrações introduzidas na Fase 9: nenhuma até a 9.1. Endpoints implementados: nenhum até a 9.1.
+Migrações introduzidas na Fase 9: 018 (9.2). Endpoints: os da 9.2 acima.
 
 ## Testes executados
+
+**9.2 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
+- DUnitX núcleo 108/108 (7 novos: código, normalização, cookie, segredo, situação, instantes);
+  Desktop 39/39 (aba Terminais no `.dfm`; contagem de ícones 63).
+- `test-terminals-api.py` 8/8: pareamento válido; código inválido, expirado, reutilizado e
+  substituído; 10 pareamentos simultâneos com o mesmo código (exatamente 1 sucesso); limite por IP
+  (429) sem afetar outro IP; CSRF (sem cabeçalho, `Sec-Fetch-Site` cross-site), origem estranha e
+  `https_required`; cookie sem `Secure` no loopback HTTP; revogação imediata e cookie apagado;
+  reparear derruba o aparelho anterior; terminal inativo, troca de mesa e mesa inativa; outra
+  filial/mesa (404/422, ids na URL do tablet ignorados); cookie não autentica o administrativo e o
+  token administrativo não autentica o tablet; permissões (`terminals.read` não escreve, escopo de
+  uma filial, perfil de pedidos sem acesso); identidade após reiniciar o servidor.
+- Regressão Python: contracts, sample-data (última migração 18), security, organization, catalog,
+  orders, cash, customers, options, printing, split e server-infra: OK.
+- Web: `tsc -b` OK; Vitest 39/39; `npm run build` OK; Playwright 18/18 com a API real
+  (`scripts/test-web-e2e.py`), inclusive `tablet-real.spec.ts`: pareamento pela UI através do proxy
+  do Vite, cookie HttpOnly/SameSite=Strict/persistente fora do JS, "fechar e reabrir o navegador"
+  (novo contexto com os cookies salvos) continua pareado, escrita forjada sem CSRF recusada pela API,
+  revogação no administrativo devolve o tablet ao pareamento; regressão do administrativo web e
+  do laboratório.
+- Desktop real: `test-terminals-desktop.py` (capturas claro/escuro em `build/evidence/terminals`).
+
+**Limitações efetivas:** sem tablet Android real, sem HTTPS nativo (o `Secure` foi testado pelo
+proxy simulado com `X-Forwarded-Proto`), instalação/atualização da PWA em dispositivo não executadas
+(dependem da 9.6); a política de atualização foi testada por unidade (Vitest), não com um Service
+Worker novo publicado; capturas do Desktop em 1600×900 a 125% (cabeçalho "Mesa" abreviado).
+
 
 **9.1 (2026-12-01):** `npx tsc -b` sem erros; Vitest 27/27 (novos: tokens, config da PWA,
 cliente de identidade, telas do tablet); `npm run build` OK (precache de 17 arquivos, nenhuma
@@ -173,10 +237,18 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
 
 ## Pendências reais
 
-- Fases 9.2–9.6. Tela VCL de clientes. Homologação NFC-e.
-- `npm audit` acusa vulnerabilidades em dependências de desenvolvimento transitivas; avaliar sem
-  `--force` (pode trocar versões principais).
+- **Banco real:** aplicar a 018 (fechar os apps, refazer o build oficial e subir o servidor uma vez).
+- **9.3:** fachada `GET /v1/tablet/menu` sobre `menu-view?channel=salon` da filial do terminal (sem
+  `catalog.read` para o consumidor), opções por produto sobre `order-options`, imagens só do
+  cardápio vigente pela credencial do terminal; tela de cardápio com fotos, categorias, busca e
+  estados vazio/erro/indisponível; produtos sem preço ou indisponíveis não podem ir ao carrinho.
+  Reaproveitar `TTableTerminalService.Current` (ou extrair um `AuthenticateTerminal`) para
+  autenticar cada rota nova pelo cookie e o `useActivity` para marcar atividade.
+- 9.4–9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
+- `npm audit`: vulnerabilidades só em dependências de desenvolvimento (vitest/glob); produção limpa.
 
 ## Próxima ação
 
-Fase 9.2, seguindo o plano acima, em sessão nova.
+Fase 9.3 (cardápio digital real), em sessão nova:
+
+> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.3** inteira. Não refaça o estudo inicial.

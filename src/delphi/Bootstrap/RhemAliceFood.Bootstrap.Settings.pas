@@ -17,6 +17,8 @@ unit RhemAliceFood.Bootstrap.Settings;
 //   WebRoot        / RHEMALICE_FOOD_WEB_ROOT         pasta do build React (vazio = não servir)
 //   LogDir         / RHEMALICE_FOOD_LOG_DIR          padrão: <DataDir>\logs
 //   TrustProxy     / RHEMALICE_FOOD_TRUST_PROXY      true atrás de reverse proxy HTTPS
+//   TabletAllowHttp / RHEMALICE_FOOD_TABLET_ALLOW_HTTP true aceita tablets por HTTP na rede local
+//                                                     (só desenvolvimento/homologação; produção usa HTTPS)
 
 interface
 
@@ -33,6 +35,7 @@ type
     WebRoot: string;
     LogDirectory: string;
     TrustProxy: Boolean;
+    TabletAllowHttp: Boolean;
     // AServiceMode muda apenas o diretório de dados padrão (ProgramData em vez do perfil).
     class function Load(const AServiceMode: Boolean): TServerSettings; static;
     function Database: TDatabaseConfig;
@@ -106,6 +109,7 @@ begin
     Result.LogDirectory := Value('RHEMALICE_FOOD_LOG_DIR', 'LogDir',
       TPath.Combine(Result.DataDirectory, 'logs'));
     Result.TrustProxy := SameText(Value('RHEMALICE_FOOD_TRUST_PROXY', 'TrustProxy', 'false'), 'true');
+    Result.TabletAllowHttp := SameText(Value('RHEMALICE_FOOD_TABLET_ALLOW_HTTP', 'TabletAllowHttp', 'false'), 'true');
   finally
     Ini.Free;
   end;
@@ -123,9 +127,9 @@ end;
 
 function TServerSettings.Describe: string;
 begin
-  Result := Format('bind=%s port=%d hosts=%s origins=%s web_root=%s trust_proxy=%s data=%s',
+  Result := Format('bind=%s port=%d hosts=%s origins=%s web_root=%s trust_proxy=%s tablet_allow_http=%s data=%s',
     [BindAddress, Port, string.Join(',', AllowedHosts), string.Join(',', AllowedOrigins),
-     WebRoot, BoolToStr(TrustProxy, True), DataDirectory]);
+     WebRoot, BoolToStr(TrustProxy, True), BoolToStr(TabletAllowHttp, True), DataDirectory]);
 end;
 
 end.

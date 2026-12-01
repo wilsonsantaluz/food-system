@@ -458,3 +458,19 @@ decisões, planos 9.2–9.6, testes).
   reexecutadas (sem mudança de regra).
 
 Próxima ação exata: Fase 9.2 (terminais e pareamento) pelo `pwa-phase-handoff.md`, em sessão nova.
+
+## PWA de autoatendimento — Fase 9.2: terminais, pareamento e autenticação (2026-12-01)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.2 — como ficou").
+
+- Migração 018 (`table_terminals`, credenciais e códigos de pareamento só com hash; permissões
+  `terminals.read/write`). API administrativa `/v1/establishments/{e}/table-terminals` e API do tablet
+  `/v1/tablet/{pairing,terminal,logo}` com cookie HttpOnly, CSRF por cabeçalho, origem e transporte
+  controlados (`TabletAllowHttp` explícito para HTTP na rede local).
+- Desktop: aba Terminais em Salão e mesas. React: pareamento real na `/tablet/pair`, logotipo,
+  atualização da PWA sem participação do consumidor, proxy do Vite liberando só `/v1/tablet/`.
+- Decisão do responsável registrada no [ADR-0018](../adr/0018-self-hosted-web-and-native-https.md):
+  servidor autocontido (React e PWA pelo próprio `Server.exe`) e HTTPS nativo do HTTP.sys na 9.6.
+- A 018 **não** foi aplicada no banco real (build oficial não refeito nesta sessão).
+
+Próxima ação exata: Fase 9.3 (cardápio digital real) pelo `pwa-phase-handoff.md`, em sessão nova.

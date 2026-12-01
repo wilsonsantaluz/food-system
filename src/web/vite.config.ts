@@ -4,19 +4,16 @@ import type { ProxyOptions } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import { pwaOptions } from "./src/features/pwa/config";
+import { proxyAllows, proxyKeepsCookie } from "./src/shared/api/proxyRules";
 
 // Integração same-origin em ambiente controlado (dev/preview): o navegador fala só com o
-// Vite, que encaminha /v1 para a API local (Horse). Somente consultas (GET), login e logout
-// passam; qualquer outro método é recusado aqui. O cabeçalho Origin é removido porque a
-// API só aceita a própria origem ou AllowedOrigins. Produção: React publicado pelo próprio
-// servidor (WebRoot) atrás do proxy HTTPS - ver docs/deployment.md.
-// Fase 9.2: liberar aqui somente o prefixo /v1/tablet/ (escritas do autoatendimento) e deixar
-// de remover o cookie nessas rotas (credencial HttpOnly do terminal). O proxy não substitui a
-// autorização do backend. Ver docs/architecture/pwa-phase-handoff.md.
+// Vite, que encaminha /v1 para a API local (Horse). Regras em src/shared/api/proxyRules.ts:
+// administrativo só consulta/login/logout sem cookies; /v1/tablet/ com todos os métodos e o
+// cookie HttpOnly do terminal (a API continua exigindo credencial, anti-CSRF e escopo).
+// O Origin é removido porque a API só reconhece a própria origem ou AllowedOrigins; ela vê o
+// proxy em loopback, único lugar onde aceita o tablet por HTTP sem TabletAllowHttp.
+// Produção não usa o Vite: React publicado pelo próprio servidor (WebRoot) atrás do proxy HTTPS.
 const apiPort = Number(process.env.RHEMALICE_FOOD_API_PORT ?? "8090");
-const allowed = (method: string, url: string) =>
-  method === "GET" || (url === "/v1/sessions" && method === "POST") ||
-  (url === "/v1/sessions/current" && method === "DELETE");
 
 const proxy: Record<string, ProxyOptions> = {
   "/v1": {
@@ -24,9 +21,10 @@ const proxy: Record<string, ProxyOptions> = {
     changeOrigin: true,
     configure: server => {
       server.on("proxyReq", (proxyReq, req, res) => {
+        const path = (req.url ?? "").split("?")[0];
         proxyReq.removeHeader("origin");
-        proxyReq.removeHeader("cookie");
-        if (!allowed(req.method ?? "", (req.url ?? "").split("?")[0])) {
+        if (!proxyKeepsCookie(path)) proxyReq.removeHeader("cookie");
+        if (!proxyAllows(req.method ?? "", path)) {
           res.writeHead(405, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "method_not_allowed_in_web_client" }));
           proxyReq.destroy();

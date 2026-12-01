@@ -6,8 +6,9 @@
 export type Channel = "salon" | "delivery";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) {
-    super(friendlyError(status, code));
+  /** retryAfter: segundos do cabeçalho Retry-After (429/503), quando enviado. */
+  constructor(readonly status: number, readonly code: string, readonly retryAfter?: number) {
+    super(friendlyError(status, code, retryAfter));
     this.name = "ApiError";
   }
 }
@@ -31,8 +32,24 @@ type Page<T> = { data: T[]; meta: { page: number; page_size: number; total: numb
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function friendlyError(status: number, code: string): string {
+const tabletErrors: Record<string, string> = {
+  pairing_code_invalid: "Código não encontrado. Confira as letras e números ou gere um novo código no sistema.",
+  pairing_code_expired: "Código expirado. Gere um novo código no sistema administrativo.",
+  pairing_code_used: "Este código já foi usado. Gere um novo código no sistema administrativo.",
+  terminal_inactive: "Este terminal está inativo no sistema administrativo.",
+  table_inactive: "A mesa deste terminal está inativa no sistema administrativo.",
+  https_required: "Conexão sem HTTPS recusada. Abra o aplicativo pelo endereço seguro do servidor.",
+  csrf_check_failed: "Requisição recusada pela proteção do servidor. Recarregue a página.",
+  cross_origin_not_allowed: "Abra o aplicativo pelo endereço do próprio servidor.",
+};
+
+export function friendlyError(status: number, code: string, retryAfter?: number): string {
   if (status === 0) return "API local indisponível. Verifique se o servidor está em execução.";
+  if (code === "pairing_temporarily_limited") {
+    const minutes = Math.max(1, Math.ceil((retryAfter ?? 900) / 60));
+    return `Muitas tentativas de pareamento. Aguarde ${minutes} minuto(s).`;
+  }
+  if (code in tabletErrors) return tabletErrors[code];
   if (code === "invalid_credentials") return "Usuário ou senha inválidos.";
   if (code === "invalid_session") return "Sessão expirada. Entre novamente.";
   if (code === "login_temporarily_limited") return "Muitas tentativas. Aguarde alguns minutos.";

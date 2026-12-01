@@ -24,6 +24,7 @@ type
     function CreateService: TSecurityService;
     function PasswordHasher: IPasswordHasher;
     property Clock: IClock read FClock;
+    property Tokens: ITokenGenerator read FTokens;
     property Policy: TSessionPolicy read FPolicy;
   end;
 

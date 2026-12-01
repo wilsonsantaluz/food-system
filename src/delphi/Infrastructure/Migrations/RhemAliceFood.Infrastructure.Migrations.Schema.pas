@@ -441,6 +441,41 @@ begin
     'CREATE INDEX ix_payment_items_payment ON payment_items (payment_id)'];
 end;
 
+function Migration018: TArray<string>;
+begin
+  Result := [
+    // Fase 9.2: terminal de autoatendimento (tablet fixo) vinculado a uma mesa cadastrada.
+    'CREATE TABLE table_terminals (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, table_id VARCHAR(36) NOT NULL REFERENCES dining_tables(id), ' +
+      'name VARCHAR(60) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 60), ' +
+      'last_seen_at VARCHAR(24), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('table_terminals'),
+    // Regra inicial aprovada: um terminal ativo por mesa.
+    'CREATE UNIQUE INDEX ux_table_terminals_table ON table_terminals COMPUTED BY (IIF(active = 1, table_id, NULL))',
+    'CREATE UNIQUE INDEX ux_table_terminals_name ON table_terminals COMPUTED BY ' +
+      '(establishment_id || ''|'' || LOWER(name))',
+    // Credencial do aparelho: só o SHA-256 do segredo do cookie; revogável individualmente.
+    'CREATE TABLE table_terminal_credentials (' + IdColumn + ', ' +
+      'terminal_id VARCHAR(36) NOT NULL REFERENCES table_terminals(id), ' +
+      'secret_hash VARCHAR(64) NOT NULL UNIQUE CHECK (secret_hash SIMILAR TO ''[0-9a-f]{64}''), ' +
+      'created_at VARCHAR(24) NOT NULL, revoked_at VARCHAR(24), revoked_by VARCHAR(36) REFERENCES users(id), ' +
+      'revoke_reason VARCHAR(20))',
+    'CREATE UNIQUE INDEX ux_terminal_credentials_active ON table_terminal_credentials COMPUTED BY ' +
+      '(IIF(revoked_at IS NULL, terminal_id, NULL))',
+    // Código de pareamento: uso único, com validade; só o hash é guardado.
+    'CREATE TABLE table_terminal_pairing_codes (' + IdColumn + ', ' +
+      'terminal_id VARCHAR(36) NOT NULL REFERENCES table_terminals(id), ' +
+      'code_hash VARCHAR(64) NOT NULL CHECK (code_hash SIMILAR TO ''[0-9a-f]{64}''), ' +
+      'expires_at VARCHAR(24) NOT NULL, consumed_at VARCHAR(24), cancelled_at VARCHAR(24), ' +
+      'created_by VARCHAR(36) NOT NULL REFERENCES users(id), created_at VARCHAR(24) NOT NULL)',
+    'CREATE INDEX ix_pairing_codes_hash ON table_terminal_pairing_codes (code_hash)',
+    'CREATE INDEX ix_pairing_codes_terminal ON table_terminal_pairing_codes (terminal_id)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''terminals.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''terminals.write'', ''establishment'')',
+    GrantToInstallationRole(['terminals.read', 'terminals.write'])];
+end;
+
 function Migration017: TArray<string>;
 begin
   Result := [
@@ -843,7 +878,8 @@ begin
     TMigration.New(14, '014_printing', Migration014),
     TMigration.New(15, '015_utc_now_fix', Migration015),
     TMigration.New(16, '016_split_and_call_number', Migration016),
-    TMigration.New(17, '017_nfce_emission', Migration017)];
+    TMigration.New(17, '017_nfce_emission', Migration017),
+    TMigration.New(18, '018_table_terminals', Migration018)];
 end;
 
 end.

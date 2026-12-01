@@ -35,7 +35,7 @@ public static class UiProbe {
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
   public static IntPtr Find(IntPtr root, string value, bool byClass) {
@@ -136,6 +136,27 @@ function Select-GridRow($frame, $gridIndex, $row) {
     [void][UiProbe]::SendMessage($grid, 0x9A4, [IntPtr]$row, [IntPtr]::Zero)
     Start-Sleep -Milliseconds 400
 }
+function Select-VisibleGridRow($frame, $row) {
+    # Grade da aba ativa (as demais ficam ocultas no TCardPanel).
+    for ($i = 0; $i -lt 20; $i++) {
+        $grid = [UiProbe]::FindNth($frame, 'TRhemDataGrid', $i)
+        if ($grid -eq [IntPtr]::Zero) { break }
+        if ([UiProbe]::IsWindowVisible($grid)) {
+            [void][UiProbe]::SendMessage($grid, 0x9A4, [IntPtr]$row, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 600
+            return
+        }
+    }
+}
+function Test-DarkWindow {
+    # Fundo da área de conteúdo (abaixo do cabeçalho, à direita do menu): escuro no Glow.
+    $r = [UiProbe+RECT]::new(); [void][UiProbe]::GetWindowRect($script:window, [ref]$r)
+    $img = [Drawing.Bitmap]::new($r.Right - $r.Left, $r.Bottom - $r.Top)
+    $g = [Drawing.Graphics]::FromImage($img); $dc = $g.GetHdc()
+    try { [void][UiProbe]::PrintWindow($script:window, $dc, 2) } finally { $g.ReleaseHdc($dc); $g.Dispose() }
+    try { $c = $img.GetPixel([int](($r.Right - $r.Left) * 0.6), 140); return $c.GetBrightness() -lt 0.4 }
+    finally { $img.Dispose() }
+}
 function Set-Style($name) {
     for ($i = 0; $i -lt 300; $i++) {
         $combo = [UiProbe]::FindNth($script:window, 'TComboBox', $i)
@@ -151,7 +172,13 @@ function Set-Style($name) {
             }
         }
     }
-    throw "Estilo $name não encontrado."
+    # Cabeçalho atual: um botão alterna claro/escuro; só clica se o tema atual não for o pedido.
+    if ((Test-DarkWindow) -eq ($name -eq 'Glow')) { return }
+    $toggle = Find-Control 'Alternar tema claro/escuro'
+    [void][UiProbe]::SendMessage($toggle, 0x0201, [IntPtr]1, [IntPtr]0x000A000A)
+    [void][UiProbe]::SendMessage($toggle, 0x0202, [IntPtr]::Zero, [IntPtr]0x000A000A)
+    Start-Sleep -Milliseconds 1500
+    Wait-Window 'TMainForm'
 }
 
 $server = Start-App 'RhemAliceFood.Server.exe' -Server
@@ -182,6 +209,20 @@ try {
             Capture "floor-tables-$tag.png"
             Select-Tab $frame 2
             Capture "floor-map-$tag.png"
+        }
+        if ($Pages -contains 'terminals') {
+            # Fase 9.2: aba Terminais (cartão 3; a grade dos terminais é a terceira do quadro).
+            Click-Panel 'Salão e mesas'
+            $frame = Find-Control 'TFloorFrame' $true
+            Select-Tab $frame 3
+            Select-VisibleGridRow $frame 0
+            Capture "terminals-list-$tag.png"
+            Select-VisibleGridRow $frame 1
+            $button = Find-Control 'Gerar código'
+            [void][UiProbe]::SendMessage($button, 0x0201, [IntPtr]1, [IntPtr]0x000A000A)
+            [void][UiProbe]::SendMessage($button, 0x0202, [IntPtr]::Zero, [IntPtr]0x000A000A)
+            Start-Sleep -Milliseconds 2500
+            Capture "terminals-code-$tag.png"
         }
         if ($Pages -contains 'catalog') {
             Click-Panel 'Catálogo'

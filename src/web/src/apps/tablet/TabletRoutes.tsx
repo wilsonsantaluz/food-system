@@ -1,12 +1,10 @@
-import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
-import Snackbar from "@mui/material/Snackbar";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { shouldApplyUpdate, useActivity, useActivityBusy, useIdleMs } from "../../features/pwa/updatePolicy";
 import type { PwaUpdate } from "../../features/pwa/usePwaUpdate";
 import type { InstallPrompt } from "../../features/pwa/useInstallPrompt";
-import type { TerminalApi, TerminalIdentity } from "../../features/terminals/api";
+import type { TerminalApi, TerminalIdentity, TerminalStatus } from "../../features/terminals/api";
 import { ApiError } from "../../shared/api/client";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../shared/theme/preference";
@@ -26,7 +24,9 @@ export function TabletRoutes({ terminalApi, update, install, theme, onToggleThem
   const online = useOnlineStatus();
   const location = useLocation();
   const navigate = useNavigate();
-  // Revalida a identidade periodicamente: terminal revogado volta para o pareamento.
+  const queryClient = useQueryClient();
+  // A identidade é revalidada a cada minuto e ao voltar o foco/rede: terminal revogado volta ao
+  // pareamento. A revogação vale no servidor já na próxima requisição, independente deste polling.
   const terminal = useQuery({
     queryKey: terminalQueryKey,
     queryFn: ({ signal }) => terminalApi.current(signal),
@@ -36,10 +36,26 @@ export function TabletRoutes({ terminalApi, update, install, theme, onToggleThem
     retry: (count, error) => error instanceof ApiError && error.status === 0 && count < 2,
     retryDelay: attempt => Math.min(1000 * 2 ** attempt, 5000),
   });
-  const atRest = terminal.data?.paired === false;
-  // Sem atendimento em andamento (tablet não pareado), a versão nova é aplicada sem perguntar.
-  // A partir da Fase 9.4, também com o carrinho vazio e sem envio pendente.
-  useEffect(() => { if (update.available && atRest) update.apply(); }, [update, atRest]);
+  const pairing = useMutation({
+    mutationFn: (code: string) => terminalApi.pair(code),
+    onSuccess: identity => {
+      const status: TerminalStatus = { paired: true, identity };
+      queryClient.setQueryData(terminalQueryKey, status);
+      navigate("/tablet/menu", { replace: true });
+    },
+  });
+  useActivity("pairing", pairing.isPending);
+
+  // Atualização sem o consumidor: só sem atividade em andamento (ver features/pwa/updatePolicy.ts).
+  const busy = useActivityBusy();
+  const idleMs = useIdleMs();
+  const paired = terminal.data?.paired === true;
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !shouldApplyUpdate({ available: update.available, paired, busy, idleMs })) return;
+    applied.current = true;
+    update.apply();
+  }, [update, paired, busy, idleMs]);
 
   if (terminal.isPending)
     return <StatusScreen state="loading" title="Preparando o cardápio" />;
@@ -58,24 +74,20 @@ export function TabletRoutes({ terminalApi, update, install, theme, onToggleThem
         <SectionPending title={title}>{text}</SectionPending>
       </TabletShell>
     : <Navigate to="/tablet/pair" replace />;
+  const pairingState = {
+    pending: pairing.isPending,
+    error: pairing.error ? pairing.error.message : "",
+    submit: (code: string) => pairing.mutate(code),
+  };
 
-  return <>
-    <Routes>
-      <Route index element={<Navigate to={identity ? "/tablet/menu" : "/tablet/pair"} replace />} />
-      <Route path="pair" element={identity ? <Navigate to="/tablet/menu" replace />
-        : <PairPage online={online} install={install} version={version} />} />
-      <Route path="menu" element={shell("Cardápio", "O cardápio da mesa será exibido aqui.")} />
-      <Route path="cart" element={shell("Seu pedido", "Os itens escolhidos aparecerão aqui antes do envio.")} />
-      <Route path="orders" element={shell("Meus pedidos", "Os itens enviados para a cozinha aparecerão aqui.")} />
-      <Route path="bill" element={shell("Minha conta", "O consumo e o total da conta aparecerão aqui.")} />
-      <Route path="*" element={<Navigate to="/tablet" replace />} />
-    </Routes>
-    <Snackbar open={update.available && !atRest} anchorOrigin={{ vertical: "top", horizontal: "center" }}>
-      <Alert severity="info" variant="filled" action={<>
-        <Button color="inherit" onClick={update.dismiss}>Depois</Button>
-        <Button color="inherit" onClick={update.apply}>Atualizar</Button></>}>
-        Nova versão do aplicativo disponível.
-      </Alert>
-    </Snackbar>
-  </>;
+  return <Routes>
+    <Route index element={<Navigate to={identity ? "/tablet/menu" : "/tablet/pair"} replace />} />
+    <Route path="pair" element={identity ? <Navigate to="/tablet/menu" replace />
+      : <PairPage online={online} install={install} version={version} pairing={pairingState} />} />
+    <Route path="menu" element={shell("Cardápio", "O cardápio da mesa será exibido aqui.")} />
+    <Route path="cart" element={shell("Seu pedido", "Os itens escolhidos aparecerão aqui antes do envio.")} />
+    <Route path="orders" element={shell("Meus pedidos", "Os itens enviados para a cozinha aparecerão aqui.")} />
+    <Route path="bill" element={shell("Minha conta", "O consumo e o total da conta aparecerão aqui.")} />
+    <Route path="*" element={<Navigate to="/tablet" replace />} />
+  </Routes>;
 }

@@ -1,11 +1,10 @@
-// Identidade do terminal de autoatendimento (tablet fixo de uma mesa).
+// Identidade do terminal de autoatendimento (tablet fixo de uma mesa), Fase 9.2.
 //
-// Contrato planejado para a Fase 9.2 (docs/architecture/pwa-phase-handoff.md):
-// - Todas as rotas do autoatendimento ficam sob /v1/tablet/ (allowlist simples no proxy).
-// - A credencial do dispositivo é um cookie HttpOnly emitido no pareamento; o React nunca
-//   vê o segredo, por isso as chamadas usam credentials "same-origin" e nenhum token.
-// - O servidor resolve filial, mesa e comanda a partir dessa credencial; o cliente nunca
-//   envia establishment_id/table_id para se identificar.
+// - Rotas do autoatendimento ficam sob /v1/tablet/ (allowlist simples no proxy do Vite).
+// - A credencial do aparelho é um cookie HttpOnly emitido no pareamento; o React nunca vê o
+//   segredo: as chamadas usam credentials "same-origin" e nenhum token.
+// - O servidor resolve empresa, filial e mesa pela credencial; o tablet nunca envia ids.
+// - Escritas levam o cabeçalho X-RhemAlice-Terminal (proteção CSRF exigida pela API).
 import { ApiError } from "../../shared/api/client";
 import type { FetchLike } from "../../shared/api/client";
 
@@ -17,32 +16,58 @@ export type TerminalIdentity = {
   table: { id: string; identification: string; room_name: string };
 };
 
-/** Resultado da consulta: pareado, não pareado (sem credencial/revogada) ou falha. */
+/** Resultado da consulta: pareado ou não pareado (sem credencial ou revogada). */
 export type TerminalStatus = { paired: true; identity: TerminalIdentity } | { paired: false };
 
 export const terminalPath = "/v1/tablet/terminal";
+export const pairingPath = "/v1/tablet/pairing";
+export const csrfHeader = "X-RhemAlice-Terminal";
+
+/** Aceita o código com ou sem hífen/espaços; devolve 'ABCD-EFGH' para exibição no campo. */
+export function formatPairingInput(text: string): string {
+  const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+}
 
 export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
+  async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (method !== "GET") headers[csrfHeader] = "1";
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    try {
+      return await fetchFn(baseUrl + path, {
+        method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "same-origin", cache: "no-store", redirect: "error",
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new ApiError(0, "offline");
+    }
+  }
+  async function failure(response: Response): Promise<ApiError> {
+    let code = `http_${response.status}`;
+    try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
+    return new ApiError(response.status, code, Number(response.headers.get("Retry-After") ?? "") || undefined);
+  }
+  // O logotipo vem do servidor pela mesma credencial (rota relativa); com API em outra origem, prefixa.
+  const resolve = (identity: TerminalIdentity): TerminalIdentity => {
+    const logo = identity.company.logo_url;
+    return logo && logo.startsWith("/")
+      ? { ...identity, company: { ...identity.company, logo_url: baseUrl + logo } } : identity;
+  };
   return {
     async current(signal?: AbortSignal): Promise<TerminalStatus> {
-      let response: Response;
-      try {
-        response = await fetchFn(baseUrl + terminalPath, {
-          method: "GET", headers: { Accept: "application/json" }, signal,
-          credentials: "same-origin", cache: "no-store", redirect: "error",
-        });
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") throw error;
-        throw new ApiError(0, "offline");
-      }
-      // 401: sem credencial ou credencial revogada. 404: rota ainda não publicada no servidor.
+      const response = await send("GET", terminalPath, undefined, signal);
+      // 401: sem credencial ou revogada (o servidor também apaga o cookie). 404: rota ausente.
       if (response.status === 401 || response.status === 404) return { paired: false };
-      if (response.status !== 200) {
-        let code = `http_${response.status}`;
-        try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
-        throw new ApiError(response.status, code);
-      }
-      return { paired: true, identity: (await response.json()) as TerminalIdentity };
+      if (response.status !== 200) throw await failure(response);
+      return { paired: true, identity: resolve((await response.json()) as TerminalIdentity) };
+    },
+    /** Consome o código de uso único; o servidor grava o cookie HttpOnly e devolve a mesa autorizada. */
+    async pair(code: string): Promise<TerminalIdentity> {
+      const response = await send("POST", pairingPath, { code: code.trim() });
+      if (response.status !== 201) throw await failure(response);
+      return resolve((await response.json()) as TerminalIdentity);
     },
   };
 }

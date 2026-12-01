@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, friendlyError } from "../../shared/api/client";
+import { proxyAllows, proxyKeepsCookie } from "../../shared/api/proxyRules";
+import { createTerminalApi, csrfHeader, formatPairingInput, pairingPath } from "./api";
+import type { TerminalIdentity } from "./api";
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+const identity: TerminalIdentity = {
+  terminal_id: "t1", name: "Tablet mesa 7",
+  company: { id: "c1", name: "Sabor da Casa", logo_url: "/v1/tablet/logo" },
+  establishment: { id: "e1", name: "Centro" },
+  table: { id: "m7", identification: "07", room_name: "Salão" },
+};
+
+describe("pairing client", () => {
+  it("sends only the code, with the anti-CSRF header and the same-origin cookie", async () => {
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => json(201, identity));
+    await expect(createTerminalApi(fetchFn).pair(" ABCD-EFGH ")).resolves.toEqual(identity);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(pairingPath);
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("same-origin");
+    expect((init?.headers as Record<string, string>)[csrfHeader]).toBe("1");
+    expect(JSON.parse(String(init?.body))).toEqual({ code: "ABCD-EFGH" });
+    expect(JSON.stringify(init?.headers)).not.toMatch(/authorization/i);
+  });
+  it("maps rejected, expired, used and limited codes to staff-friendly messages", async () => {
+    for (const [code, text] of [["pairing_code_expired", "expirado"], ["pairing_code_used", "já foi usado"],
+      ["pairing_code_invalid", "não encontrado"], ["table_inactive", "mesa"]]) {
+      await expect(createTerminalApi(async () => json(422, { error: code })).pair("ABCDEFGH"))
+        .rejects.toThrow(text);
+    }
+    const limited = createTerminalApi(async () => json(429, { error: "pairing_temporarily_limited" },
+      { "Retry-After": "600" }));
+    await expect(limited.pair("ABCDEFGH")).rejects.toMatchObject({ status: 429, retryAfter: 600 });
+    await expect(limited.pair("ABCDEFGH")).rejects.toThrow("10 minuto");
+  });
+  it("never treats a network failure as a successful pairing", async () => {
+    await expect(createTerminalApi(async () => { throw new TypeError("network"); }).pair("ABCDEFGH"))
+      .rejects.toBeInstanceOf(ApiError);
+  });
+  it("reports HTTPS misconfiguration instead of pretending the tablet is unpaired", async () => {
+    await expect(createTerminalApi(async () => json(403, { error: "https_required" })).current())
+      .rejects.toThrow("HTTPS");
+  });
+  it("resolves the company logo against the configured API origin", async () => {
+    const status = await createTerminalApi(async () => json(200, identity), "https://pdv.local").current();
+    expect(status.paired && status.identity.company.logo_url).toBe("https://pdv.local/v1/tablet/logo");
+  });
+  it("formats the typed code for the staff member", () => {
+    expect(formatPairingInput("abcd")).toBe("ABCD");
+    expect(formatPairingInput("abcdefgh")).toBe("ABCD-EFGH");
+    expect(formatPairingInput("ab cd-ef gh 12")).toBe("ABCD-EFGH");
+    expect(friendlyError(429, "pairing_temporarily_limited")).toContain("15 minuto");
+  });
+});
+
+describe("Vite proxy rules (development only)", () => {
+  it("lets the tablet write through /v1/tablet/ with its cookie", () => {
+    expect(proxyAllows("POST", "/v1/tablet/pairing")).toBe(true);
+    expect(proxyKeepsCookie("/v1/tablet/terminal")).toBe(true);
+  });
+  it("keeps the administrative API read-only and cookie-free in the web client", () => {
+    expect(proxyAllows("POST", "/v1/economic-groups")).toBe(false);
+    expect(proxyAllows("POST", "/v1/establishments/x/table-terminals")).toBe(false);
+    expect(proxyAllows("PUT", "/v1/tablet")).toBe(false);
+    expect(proxyAllows("GET", "/v1/me/contexts")).toBe(true);
+    expect(proxyAllows("POST", "/v1/sessions")).toBe(true);
+    expect(proxyKeepsCookie("/v1/establishments/x/orders")).toBe(false);
+    expect(proxyKeepsCookie("/v1/tabletx")).toBe(false);
+  });
+});

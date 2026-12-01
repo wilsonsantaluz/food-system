@@ -26,6 +26,7 @@ AllowedHosts=192.168.0.10,servidor-pdv,pdv.minhaempresa.local
 AllowedOrigins=
 WebRoot=C:\RhemAliceFood\web
 TrustProxy=false
+TabletAllowHttp=false
 ```
 
 Variáveis `RHEMALICE_FOOD_*` têm precedência sobre o `.ini`. Sem configuração: loopback
@@ -71,11 +72,16 @@ loopback e sem elevação, reserve a URL do HTTP.sys uma vez:
 
 ## HTTPS em produção
 
-Credenciais e tokens não devem trafegar em HTTP sem proteção. Use um reverse proxy HTTPS
-na mesma máquina (IIS + ARR, Caddy ou nginx) apontando para `http://127.0.0.1:8090`,
-mantenha `Bind=127.0.0.1`, `TrustProxy=true` (usa `X-Forwarded-For`/`X-Forwarded-Proto`)
-e `AllowedHosts` com o nome do certificado. Alternativa nativa: certificado no HTTP.sys
-(`netsh http add sslcert`), com o provider ajustado para HTTPS.
+Credenciais e tokens não devem trafegar em HTTP sem proteção. Decisão (ADR-0018): o próprio
+`RhemAliceFood.Server.exe` serve API, React e PWA com **HTTPS nativo do HTTP.sys** (certificado
+próprio associado por `netsh http add sslcert`, nunca o certificado fiscal A1), configurado pelo
+instalador na Fase 9.6. Proxy reverso (IIS/Caddy/nginx) não é dependência de produção; quem já
+usa um mantém `Bind=127.0.0.1` e `TrustProxy=true` (`X-Forwarded-For`/`X-Forwarded-Proto`).
+
+Tablets de autoatendimento (Fase 9.2): o cookie do terminal recebe `Secure` quando a requisição
+chega por HTTPS. Por HTTP, a API só aceita o tablet a partir do próprio servidor (loopback); na
+rede local, só com `TabletAllowHttp=true` (`RHEMALICE_FOOD_TABLET_ALLOW_HTTP`), opção explícita
+para testes antes do HTTPS — não use em produção.
 
 ## Backup
 

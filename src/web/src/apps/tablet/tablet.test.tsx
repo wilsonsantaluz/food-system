@@ -50,11 +50,15 @@ describe("tablet screens", () => {
 
   it("pair page asks for staff help and shows device status without consumer login", () => {
     const markup = render(<PairPage online={false} version="0.1.0"
-      install={{ canInstall: true, installed: false, install: async () => {} }} />);
+      install={{ canInstall: true, installed: false, install: async () => {} }}
+      pairing={{ pending: false, error: "Código expirado.", submit: () => {} }} />);
     expect(markup).toContain("Tablet não vinculado");
     expect(markup).toContain("Sem conexão");
     expect(markup).toContain("Instalar aplicativo");
     expect(markup).not.toMatch(/senha|password/i);
+    expect(markup).toContain("Código de pareamento");
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain("Código expirado.");
   });
   it("shell identifies company, establishment and table, with touch navigation", () => {
     for (const mode of ["light", "dark"] as const) {

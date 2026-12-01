@@ -62,7 +62,8 @@ uses
   RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Controllers.Organization,
   RhemAliceFood.Api.Controllers.Fiscal, RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
-  RhemAliceFood.Application.Services.Cash;
+  RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Api.Controllers.TableTerminals;
 
 constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);
 begin
@@ -167,6 +168,19 @@ begin
     AResponse.AddHeader('Retry-After', '1');
     Fail(503, 'security_busy');
   end
+  else if E is ETerminalDenied then
+  begin
+    // Credencial do tablet ausente ou revogada: apaga o cookie; o tablet volta ao pareamento.
+    ClearTerminalCookie(ARequest, AResponse);
+    Fail(401, 'invalid_terminal');
+  end
+  else if E is EPairingThrottled then
+  begin
+    AResponse.AddHeader('Retry-After', IntToStr(EPairingThrottled(E).RetryAfter));
+    Fail(429, 'pairing_temporarily_limited');
+  end
+  else if E is EPairingRejected then Fail(422, E.Message)
+  else if E is ETerminalConflict then Fail(409, E.Message)
   else if E is ESecurityValidation then Fail(422, E.Message)
   else if E is EBootstrapUnavailable then Fail(409, E.Message)
   else if E is EDomainValidation then Fail(422, E.Message)
@@ -317,6 +331,9 @@ begin
   begin
     if not OriginAllowed(Req, Origin, CrossOrigin) then
       raise EApiForbidden.Create('browser_integration_not_enabled');
+    // Autoatendimento (cookie do terminal): somente a mesma origem, nunca AllowedOrigins.
+    if CrossOrigin and Path.StartsWith('/v1/tablet/') then
+      raise EApiForbidden.Create('cross_origin_not_allowed');
     if CrossOrigin then
     begin
       Res.AddHeader('Access-Control-Allow-Origin', Origin);

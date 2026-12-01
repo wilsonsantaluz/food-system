@@ -1,0 +1,558 @@
+﻿unit RhemAliceFood.Application.Services.TableTerminals;
+
+// Caso de uso: terminais de autoatendimento (tablet fixo de uma mesa, Fase 9.2).
+//
+// Três identidades separadas:
+//   - administrativa: o funcionário (token Bearer) cadastra o terminal, escolhe a mesa, gera o
+//     código de pareamento e revoga (terminals.read / terminals.write, escopo filial);
+//   - terminal: credencial persistente do dispositivo (segredo aleatório no cookie HttpOnly;
+//     no banco só o SHA-256), revogável individualmente; conferida no banco a cada requisição,
+//     então a revogação vale para a próxima operação, sem depender do polling do tablet;
+//   - atendimento: a comanda aberta da mesa (Fases 9.4/9.5), resolvida pelo servidor.
+//
+// O pareamento consome o código (uso único, 10 min) na mesma transação que cria a credencial e
+// revoga a anterior. Falhas contam por IP (login_attempts, chave 'tablet.pair'): 10 em 15 min
+// bloqueiam o IP por 15 min. Filial, mesa e empresa vêm sempre da credencial, nunca do cliente.
+
+interface
+
+uses
+  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Domain.Rules.Terminals;
+
+type
+  TTableTerminal = record
+    Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomId, RoomName, Name: string;
+    Active, TableActive: Boolean;
+    LastSeenAt, PairedAt, CodeExpiresAt, CreatedAt, UpdatedAt: string;
+    Version: Integer;
+    function State: TTerminalState;
+  end;
+
+  TTerminalIdentity = record
+    TerminalId, TerminalName, CompanyId, CompanyName, EstablishmentId, EstablishmentName: string;
+    TableId, TableIdentification, RoomName, LastSeenAt: string;
+    HasLogo: Boolean;
+  end;
+
+  TPairingCode = record
+    Code, ExpiresAt: string;
+    Terminal: TTableTerminal;
+  end;
+
+  TTerminalListQuery = record
+    Active, Page, PageSize: Integer;
+    Search, RoomId, TableId: string;
+  end;
+
+  TPairingCodeRow = record
+    Id, TerminalId, ExpiresAt, ConsumedAt, CancelledAt: string;
+  end;
+
+  // Sem credencial válida (ausente, revogada, terminal/mesa/filial inativos): 401 invalid_terminal.
+  ETerminalDenied = class(Exception);
+  // Código recusado: 422 pairing_code_invalid | pairing_code_expired | pairing_code_used |
+  // terminal_inactive | table_inactive.
+  EPairingRejected = class(Exception);
+  // Excesso de falhas de pareamento do IP: 429 pairing_temporarily_limited.
+  EPairingThrottled = class(Exception)
+  private
+    FRetryAfter: Integer;
+  public
+    constructor Create(const ARetryAfter: Integer);
+    property RetryAfter: Integer read FRetryAfter;
+  end;
+  // Conflito de estado (outro terminal ativo na mesa): 409.
+  ETerminalConflict = class(Exception);
+
+  ITableTerminalRepository = interface
+    ['{7B0E2F4A-61C8-4D3B-9A57-2E8C4F1D6B93}']
+    function List(const AEstablishmentId, ANow: string; const AQuery: TTerminalListQuery;
+      out ATotal: Int64): TArray<TTableTerminal>;
+    function Find(const AEstablishmentId, AId, ANow: string; out ATerminal: TTableTerminal): Boolean;
+    function Lock(const AEstablishmentId, AId: string): Boolean;
+    // A mesa pertence à filial? AActive: mesa e ambiente ativos.
+    function TableInfo(const AEstablishmentId, ATableId: string; out AActive: Boolean): Boolean;
+    procedure Insert(const ATerminal: TTableTerminal);
+    procedure Update(const ATerminal: TTableTerminal);
+    procedure RevokeCredentials(const ATerminalId, ANow, AUserId, AReason: string);
+    procedure CancelCodes(const ATerminalId, ANow: string);
+    procedure InsertCode(const AId, ATerminalId, AHash, AExpiresAt, AUserId, ANow: string);
+    // Trava a linha do código (uso único sob concorrência).
+    function FindCode(const AHash: string; out ARow: TPairingCodeRow): Boolean;
+    function ConsumeCode(const ACodeId, ANow: string): Boolean;
+    procedure InsertCredential(const AId, ATerminalId, AHash, ANow: string);
+    // Credencial válida com terminal, mesa, ambiente, filial e empresa ativos.
+    function Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
+    // Situação do terminal para o pareamento: '' (pode parear), terminal_inactive, table_inactive.
+    function PairingBlocker(const ATerminalId: string): string;
+    procedure Touch(const ATerminalId, ANow: string);
+    function ReadAttempt(const AOrigin: string): TLoginAttempt;
+    procedure SaveAttempt(const AOrigin: string; const AAttempt: TLoginAttempt);
+    procedure ClearAttempt(const AOrigin: string);
+    // Auditoria do tablet (sem usuário: actor_id nulo; o terminal vai em resource_id).
+    procedure AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId, ARequestId,
+      AOrigin: string; const AAt: Int64);
+    function ReadLogo(const ACompanyId: string; out AMediaType: string; out AContent: TBytes): Boolean;
+  end;
+
+  TTableTerminalService = class
+  private
+    FWork: IUnitOfWork;
+    FRepository: ITableTerminalRepository;
+    FRecords: IRecordRepository;
+    FAuthorizer: IAuthorizer;
+    FSecurity: TSecurityService;
+    FTokens: ITokenGenerator;
+    FClock: IClock;
+    function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
+    procedure Fail(const E: Exception);
+    function Load(const AContext: TAccessContext; const AId: string): TTableTerminal;
+    procedure LockOrFail(const AContext: TAccessContext; const AId: string);
+    procedure ValidateFields(const AContext: TAccessContext; const AName, ATableId: string; const AActive: Boolean);
+    function Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+  public
+    constructor Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ATokens: ITokenGenerator; const AClock: IClock);
+    destructor Destroy; override;
+    // Administração (token Bearer do funcionário).
+    function List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
+      const ARequestId, AOrigin: string; out ATotal: Int64): TArray<TTableTerminal>;
+    function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
+    function Add(const AToken, AEstablishmentId, AName, ATableId: string; const AActive: Boolean;
+      const ARequestId, AOrigin: string): TTableTerminal;
+    function Update(const AToken, AEstablishmentId, AId, AName, ATableId: string; const AActive: Boolean;
+      const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TTableTerminal;
+    function GenerateCode(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TPairingCode;
+    function Revoke(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
+    // Tablet (credencial do dispositivo). ASecret volta preenchido só no pareamento.
+    function Pair(const ACode, ARequestId, AOrigin: string; out ASecret: string): TTerminalIdentity;
+    function Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+    function Logo(const ASecret, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
+  end;
+
+  ITableTerminalServiceFactory = interface
+    ['{C3A91E58-7D24-4B6F-8E10-5F2B9D7A4C36}']
+    function CreateTableTerminalService: TTableTerminalService;
+  end;
+
+function SecretHash(const ASecret: string): string;
+
+implementation
+
+uses
+  System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Application.Services.Orders;
+
+function SecretHash(const ASecret: string): string;
+begin
+  Result := LowerCase(THashSHA2.GetHashString(ASecret));
+end;
+
+function NewId: string;
+begin
+  Result := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+end;
+
+{ TTableTerminal }
+
+function TTableTerminal.State: TTerminalState;
+begin
+  Result := TTerminalRules.State(Active, PairedAt <> '', CodeExpiresAt <> '');
+end;
+
+{ EPairingThrottled }
+
+constructor EPairingThrottled.Create(const ARetryAfter: Integer);
+begin
+  inherited Create('pairing_temporarily_limited');
+  FRetryAfter := ARetryAfter;
+end;
+
+{ TTableTerminalService }
+
+constructor TTableTerminalService.Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+  const ATokens: ITokenGenerator; const AClock: IClock);
+begin
+  inherited Create;
+  FWork := AWork;
+  FRepository := ARepository;
+  FRecords := ARecords;
+  FAuthorizer := AAuthorizer;
+  FSecurity := ASecurity;
+  FTokens := ATokens;
+  FClock := AClock;
+end;
+
+destructor TTableTerminalService.Destroy;
+begin
+  FSecurity.Free;
+  inherited;
+end;
+
+procedure TTableTerminalService.Fail(const E: Exception);
+begin
+  if not FWork.IsActive then
+    Exit;
+  // Negações são auditadas: a transação é confirmada para manter o registro.
+  if (E is EAccessForbidden) or (E is ESessionDenied) or (E is EPairingRejected) or (E is EPairingThrottled) then
+    FWork.Commit
+  else
+    FWork.Rollback;
+end;
+
+function TTableTerminalService.Start(const AToken, AEstablishmentId, APermission, ARequestId,
+  AOrigin: string): TAccessContext;
+var
+  Identity_: TSessionIdentity;
+  Scope: TRecordScope;
+  CompanyId, Establishment: string;
+begin
+  Identity_ := FSecurity.Authenticate(AToken, AOrigin, ARequestId);
+  FWork.BeginTransaction;
+  try
+    Establishment := LowerCase(AEstablishmentId);
+    if not IsCanonicalId(Establishment) or not FRecords.ResolveEstablishment(Establishment, CompanyId) then
+      raise ERecordNotFound.Create('not_found');
+    Scope.EstablishmentId := Establishment;
+    Scope.CompanyId := CompanyId;
+    Result := FAuthorizer.Demand(Identity_, APermission, Scope, False, ARequestId, AOrigin);
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Load(const AContext: TAccessContext; const AId: string): TTableTerminal;
+begin
+  if not IsCanonicalId(LowerCase(AId)) or
+    not FRepository.Find(AContext.Scope.EstablishmentId, LowerCase(AId), UtcNowText, Result) then
+    raise ERecordNotFound.Create('not_found');
+end;
+
+procedure TTableTerminalService.LockOrFail(const AContext: TAccessContext; const AId: string);
+begin
+  if not IsCanonicalId(LowerCase(AId)) or not FRepository.Lock(AContext.Scope.EstablishmentId, LowerCase(AId)) then
+    raise ERecordNotFound.Create('not_found');
+end;
+
+procedure TTableTerminalService.ValidateFields(const AContext: TAccessContext; const AName, ATableId: string;
+  const AActive: Boolean);
+var
+  TableActive: Boolean;
+begin
+  if (Trim(AName) = '') then
+    raise EDomainValidation.Create('required_field:name');
+  if Length(Trim(AName)) > 60 then
+    raise EDomainValidation.Create('invalid_field:name');
+  if ATableId = '' then
+    raise EDomainValidation.Create('required_field:table_id');
+  // Mesa de outra filial (ou inexistente) é recusada como referência inválida.
+  if not IsCanonicalId(ATableId) or not FRepository.TableInfo(AContext.Scope.EstablishmentId, ATableId, TableActive) then
+    raise EDomainValidation.Create('invalid_reference:table_id');
+  if AActive and not TableActive then
+    raise EDomainValidation.Create('table_inactive');
+end;
+
+function TTableTerminalService.List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
+  const ARequestId, AOrigin: string; out ATotal: Int64): TArray<TTableTerminal>;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.read', ARequestId, AOrigin);
+  try
+    if (AQuery.Page < 1) or (AQuery.PageSize < 1) or (AQuery.PageSize > 100) then
+      raise EDomainValidation.Create('invalid_field:page_size');
+    if ((AQuery.RoomId <> '') and not IsCanonicalId(AQuery.RoomId)) then
+      raise EDomainValidation.Create('invalid_field:room_id');
+    if ((AQuery.TableId <> '') and not IsCanonicalId(AQuery.TableId)) then
+      raise EDomainValidation.Create('invalid_field:table_id');
+    Result := FRepository.List(Context.Scope.EstablishmentId, UtcNowText, AQuery, ATotal);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Read(const AToken, AEstablishmentId, AId, ARequestId,
+  AOrigin: string): TTableTerminal;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.read', ARequestId, AOrigin);
+  try
+    Result := Load(Context, AId);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Add(const AToken, AEstablishmentId, AName, ATableId: string;
+  const AActive: Boolean; const ARequestId, AOrigin: string): TTableTerminal;
+var
+  Context: TAccessContext;
+  Terminal: TTableTerminal;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
+  try
+    ValidateFields(Context, AName, LowerCase(ATableId), AActive);
+    Terminal := Default(TTableTerminal);
+    Terminal.Id := NewId;
+    Terminal.CompanyId := Context.Scope.CompanyId;
+    Terminal.EstablishmentId := Context.Scope.EstablishmentId;
+    Terminal.TableId := LowerCase(ATableId);
+    Terminal.Name := Trim(AName);
+    Terminal.Active := AActive;
+    Terminal.Version := 1;
+    Terminal.UpdatedAt := UtcNowText;
+    FRepository.Insert(Terminal);
+    FRecords.Audit('terminals.create', Terminal.Id, Context);
+    Result := Load(Context, Terminal.Id);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Update(const AToken, AEstablishmentId, AId, AName, ATableId: string;
+  const AActive: Boolean; const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TTableTerminal;
+var
+  Context: TAccessContext;
+  Terminal: TTableTerminal;
+  Reason: string;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
+  try
+    LockOrFail(Context, AId);
+    Terminal := Load(Context, AId);
+    if Terminal.Version <> AExpectedVersion then
+      raise EVersionConflict.Create('version_conflict');
+    ValidateFields(Context, AName, LowerCase(ATableId), AActive);
+    // Trocar a mesa ou inativar encerra a credencial do dispositivo e os códigos pendentes:
+    // o tablet volta ao pareamento na próxima requisição.
+    Reason := '';
+    if Terminal.TableId <> LowerCase(ATableId) then
+      Reason := 'table_changed'
+    else if Terminal.Active and not AActive then
+      Reason := 'inactivated';
+    Terminal.Name := Trim(AName);
+    Terminal.TableId := LowerCase(ATableId);
+    Terminal.Active := AActive;
+    Terminal.Version := Terminal.Version + 1;
+    Terminal.UpdatedAt := UtcNowText;
+    FRepository.Update(Terminal);
+    if Reason <> '' then
+    begin
+      FRepository.RevokeCredentials(Terminal.Id, UtcNowText, Context.Identity.UserId, Reason);
+      FRepository.CancelCodes(Terminal.Id, UtcNowText);
+    end;
+    FRecords.Audit('terminals.update', Terminal.Id, Context);
+    Result := Load(Context, Terminal.Id);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.GenerateCode(const AToken, AEstablishmentId, AId, ARequestId,
+  AOrigin: string): TPairingCode;
+var
+  Context: TAccessContext;
+  Terminal: TTableTerminal;
+  Now: string;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
+  try
+    LockOrFail(Context, AId);
+    Terminal := Load(Context, AId);
+    if not Terminal.Active then
+      raise ETerminalConflict.Create('terminal_inactive');
+    if not Terminal.TableActive then
+      raise ETerminalConflict.Create('table_inactive');
+    Now := UtcNowText;
+    // Um código válido por terminal: o novo substitui os anteriores. A credencial atual continua
+    // valendo até o código ser usado (reparear não derruba o tablet antes da troca).
+    FRepository.CancelCodes(Terminal.Id, Now);
+    Result.Code := TTerminalRules.CodeFromRandom(FTokens.NewToken);
+    Result.ExpiresAt := TTerminalRules.AddSeconds(Now, PairingCodeSeconds);
+    FRepository.InsertCode(NewId, Terminal.Id, SecretHash(Result.Code), Result.ExpiresAt, Context.Identity.UserId, Now);
+    FRecords.Audit('terminals.pairing_code', Terminal.Id, Context);
+    Result.Terminal := Load(Context, Terminal.Id);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Revoke(const AToken, AEstablishmentId, AId, ARequestId,
+  AOrigin: string): TTableTerminal;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
+  try
+    LockOrFail(Context, AId);
+    FRepository.RevokeCredentials(LowerCase(AId), UtcNowText, Context.Identity.UserId, 'revoked');
+    FRepository.CancelCodes(LowerCase(AId), UtcNowText);
+    FRecords.Audit('terminals.revoke', LowerCase(AId), Context);
+    Result := Load(Context, AId);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Pair(const ACode, ARequestId, AOrigin: string; out ASecret: string): TTerminalIdentity;
+var
+  Code, Now, Rejection, Blocker: string;
+  Unix: Int64;
+  Attempt: TLoginAttempt;
+  Row: TPairingCodeRow;
+begin
+  ASecret := '';
+  Row := Default(TPairingCodeRow);
+  Code := TTerminalRules.NormalizeCode(ACode);
+  FWork.BeginTransaction;
+  try
+    Unix := FClock.UnixSeconds;
+    Now := UtcNowText;
+    Attempt := FRepository.ReadAttempt(AOrigin);
+    if Attempt.BlockedUntil > Unix then
+    begin
+      FRepository.AuditTablet('tablet.pair', 'limited', '', '', '', ARequestId, AOrigin, Unix);
+      raise EPairingThrottled.Create(Attempt.BlockedUntil - Unix);
+    end;
+    if (Attempt.WindowStart = 0) or (Unix - Attempt.WindowStart >= PairingWindowSeconds) then
+    begin
+      Attempt.WindowStart := Unix;
+      Attempt.Failures := 0;
+      Attempt.BlockedUntil := 0;
+    end;
+    // A linha do código fica travada: dois tablets com o mesmo código não pareiam juntos.
+    Rejection := '';
+    if (Code = '') or not FRepository.FindCode(SecretHash(Code), Row) or (Row.CancelledAt <> '') then
+      Rejection := 'pairing_code_invalid'
+    else if Row.ConsumedAt <> '' then
+      Rejection := 'pairing_code_used'
+    else if Row.ExpiresAt <= Now then
+      Rejection := 'pairing_code_expired';
+    if Rejection <> '' then
+    begin
+      Inc(Attempt.Failures);
+      if Attempt.Failures >= PairingMaxFailures then
+        Attempt.BlockedUntil := Unix + PairingBlockSeconds;
+      FRepository.SaveAttempt(AOrigin, Attempt);
+      FRepository.AuditTablet('tablet.pair', 'denied', '', '', Row.TerminalId, ARequestId, AOrigin, Unix);
+      raise EPairingRejected.Create(Rejection);
+    end;
+    // Código correto, mas o terminal ou a mesa foram inativados depois de gerá-lo.
+    Blocker := FRepository.PairingBlocker(Row.TerminalId);
+    if Blocker <> '' then
+    begin
+      FRepository.AuditTablet('tablet.pair', 'denied', '', '', Row.TerminalId, ARequestId, AOrigin, Unix);
+      raise EPairingRejected.Create(Blocker);
+    end;
+    if not FRepository.ConsumeCode(Row.Id, Now) then
+      raise EPairingRejected.Create('pairing_code_used');
+    // Reparear: a credencial anterior (outro aparelho ou reinstalação) deixa de valer.
+    FRepository.RevokeCredentials(Row.TerminalId, Now, '', 'repaired');
+    ASecret := FTokens.NewToken;
+    FRepository.InsertCredential(NewId, Row.TerminalId, SecretHash(ASecret), Now);
+    FRepository.Touch(Row.TerminalId, Now);
+    FRepository.ClearAttempt(AOrigin);
+    if not FRepository.Identify(SecretHash(ASecret), Result) then
+      raise EPairingRejected.Create('terminal_inactive');
+    FRepository.AuditTablet('tablet.pair', 'success', Result.CompanyId, Result.EstablishmentId, Result.TerminalId,
+      ARequestId, AOrigin, Unix);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      ASecret := '';
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+begin
+  Result := TTerminalRules.ValidSecret(ASecret) and FRepository.Identify(SecretHash(ASecret), AIdentity);
+end;
+
+function TTableTerminalService.Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+var
+  Now: string;
+begin
+  FWork.BeginTransaction;
+  try
+    if not Identity(ASecret, Result) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    Now := UtcNowText;
+    if TTerminalRules.TouchDue(Result.LastSeenAt, Now) then
+    begin
+      FRepository.Touch(Result.TerminalId, Now);
+      Result.LastSeenAt := Now;
+    end;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Logo(const ASecret, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
+var
+  Identity_: TTerminalIdentity;
+begin
+  FWork.BeginTransaction;
+  try
+    if not Identity(ASecret, Identity_) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    if not FRepository.ReadLogo(Identity_.CompanyId, AMediaType, Result) then
+      raise ERecordNotFound.Create('not_found');
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+end.

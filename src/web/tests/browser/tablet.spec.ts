@@ -3,8 +3,8 @@ import type { Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// Shell do autoatendimento (Fase 9.1) sobre o build de produção (vite preview).
-// A identidade do terminal é simulada no navegador: o endpoint real entra na Fase 9.2.
+// Shell e pareamento do autoatendimento sobre o build de produção (vite preview), com a API do
+// terminal simulada no navegador. O fluxo com a API real está em tablet-real.spec.ts.
 const evidence = resolve("../../build/evidence");
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
 
@@ -34,6 +34,45 @@ test.describe("tablet shell", () => {
     // Rotas internas também exigem terminal pareado (nada de table_id na URL).
     await page.goto("/tablet/menu?table_id=" + identity.table.id);
     await expect(page).toHaveURL(/\/tablet\/pair$/);
+  });
+
+  test("staff pairs the tablet with the one-time code and the table identity appears", async ({ page }) => {
+    await terminal(page, 401);
+    let body = "";
+    let csrf = "";
+    await page.route("**/v1/tablet/pairing", async route => {
+      body = route.request().postData() ?? "";
+      csrf = (await route.request().allHeaders())["x-rhemalice-terminal"] ?? "";
+      await terminal(page, 200);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(identity) });
+    });
+    await page.goto("/tablet");
+    const field = page.getByLabel("Código de pareamento");
+    await expect(page.getByRole("button", { name: "Vincular tablet" })).toBeDisabled();
+    await field.fill("abcd efgh");
+    await expect(field).toHaveValue("ABCD-EFGH");
+    await page.screenshot({ path: resolve(evidence, "tablet-pair-light.png"), animations: "disabled" });
+    await page.getByRole("button", { name: "Vincular tablet" }).click();
+    await expect(page).toHaveURL(/\/tablet\/menu$/);
+    await expect(page.getByText("Mesa 07")).toBeVisible();
+    expect(JSON.parse(body)).toEqual({ code: "ABCD-EFGH" });
+    expect(csrf).toBe("1");
+    // Nada da credencial no armazenamento do navegador (o cookie HttpOnly fica fora do JS).
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })))
+      .not.toMatch(/terminal|token|ABCD/i);
+  });
+
+  test("rejected codes are explained and the tablet stays unpaired", async ({ page }) => {
+    await terminal(page, 401);
+    await page.route("**/v1/tablet/pairing", route => route.fulfill({ status: 422, contentType: "application/json",
+      body: JSON.stringify({ error: "pairing_code_expired" }) }));
+    await page.goto("/tablet/pair");
+    await page.getByLabel("Código de pareamento").fill("ABCDEFGH");
+    await page.getByRole("button", { name: "Vincular tablet" }).click();
+    await expect(page.getByRole("alert")).toContainText("Código expirado");
+    await expect(page).toHaveURL(/\/tablet\/pair$/);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: resolve(evidence, "tablet-pair-error.png"), animations: "disabled" });
   });
 
   for (const [label, viewport] of [["landscape", { width: 1280, height: 800 }], ["portrait", { width: 800, height: 1280 }]] as const) {

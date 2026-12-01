@@ -1,4 +1,4 @@
-"""React operational E2E: real Indy API + disposable SQLite + seeded synthetic data + Playwright."""
+"""React E2E: API Horse real + banco descartável + dados sintéticos + Playwright (admin web e tablet)."""
 import importlib.util
 import os
 from pathlib import Path
@@ -38,11 +38,15 @@ class WebOperationalE2E(unittest.TestCase):
         self.post(est + "/prices", {"product_id": juice["id"], "channel": "salon",
                                     "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 900})
         hall = self.post(est + "/rooms", {"name": "Salão principal"})
-        for n in range(1, 7):
-            self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4, "position": n})
+        tables = [self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4,
+                                               "position": n}) for n in range(1, 7)]
+        # Fase 9.2: terminal de autoatendimento da mesa M01 (o código é gerado pelo próprio teste).
+        terminal = self.post(est + "/table-terminals", {"name": "Tablet M01", "table_id": tables[0]["id"]})
         env = os.environ.copy()
         env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
-                    "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD})
+                    "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD,
+                    "RHEMALICE_FOOD_E2E_API": self.url,
+                    "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"]})
         npx = "npx.cmd" if sys.platform == "win32" else "npx"
         result = subprocess.run([npx, "playwright", "test"], cwd=WEB, env=env, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=600)
