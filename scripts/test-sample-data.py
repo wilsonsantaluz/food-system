@@ -33,7 +33,7 @@ class SampleDataTests(unittest.TestCase):
         try:
             self.assertEqual(1, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
             production = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
-            self.assertEqual(18, production)  # histórico de produção intacto
+            self.assertEqual(19, production)  # histórico de produção intacto
             # Gatilho da 010: empresa nova já nasce com as formas de pagamento do Consumer.
             self.assertEqual(12, connection.execute("SELECT count(*) FROM payment_methods m JOIN companies c "
                                                     "ON c.id = m.company_id WHERE c.name='Restaurante Sabor da Casa'").fetchone()[0])

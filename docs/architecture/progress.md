@@ -490,3 +490,24 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.3 — como ficou"
   telas existentes e valem para o tablet na próxima consulta (polling de 1 min).
 
 Próxima ação exata: Fase 9.4 (carrinho e envio de pedidos) pelo `pwa-phase-handoff.md`, em sessão nova.
+
+## PWA de autoatendimento — Fase 9.4: carrinho, personalização e envio de pedidos (2026-12-01)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.4 — como ficou").
+
+- Migração 019: `tablet_order_submissions` (idempotência por terminal + hash do conteúdo), origem e
+  submissão em `order_items`, terminal como autor em `print_jobs`.
+- API do tablet: `GET /v1/tablet/attendance`, `POST /v1/tablet/orders/submissions` (lote transacional e
+  idempotente sobre `TOrderService`, mesma comanda e mesma fila de produção do Desktop; preços sempre do
+  servidor, mudança de preço = 409 com nova confirmação), `GET /v1/tablet/orders/submissions/{key}`;
+  fotos com ETag/304 após conferir a credencial. OpenAPI atualizado.
+- Desktop: coluna Origem nos itens e atualização periódica controlada da tela Pedidos.
+- React: detalhe com escolhas, quantidade e observação; carrinho em memória preso ao atendimento;
+  revisão, envio, sucesso, falha, recuperação por chave e mudança de preço; temas claro/escuro,
+  landscape e portrait.
+- Testes: DUnitX 112/112 e 39/39; Python (novo `test-tablet-orders-api.py` 5/5 e regressão completa);
+  Vitest 66/66; build; Playwright 19/19 com API real; capturas em `build/evidence`.
+- A 019 ainda não foi aplicada no banco real.
+
+Próxima ação exata: Fase 9.5 (consumo, conta e solicitações de atendimento) pelo `pwa-phase-handoff.md`,
+em sessão nova.

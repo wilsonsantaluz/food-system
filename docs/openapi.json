@@ -7269,6 +7269,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7279,6 +7287,17 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-cache"
               }
             },
             "content": {
@@ -7310,9 +7329,292 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "304": {
+            "description": "Não modificada (só depois de conferir a credencial e o cardápio vigente)"
           }
         },
         "description": "Imagem exibida de um produto do cardápio vigente do terminal; outras imagens: 404."
+      }
+    },
+    "/v1/tablet/attendance": {
+      "get": {
+        "operationId": "readTabletAttendance",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [],
+        "description": "Comanda aberta ou em fechamento da mesa do terminal (aberta pelo funcionário); null se não houver.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attendance": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "number": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closing"
+                          ]
+                        },
+                        "opened_at": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/tablet/orders/submissions": {
+      "post": {
+        "operationId": "submitTabletOrder",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": [],
+            "TabletCsrf": []
+          }
+        ],
+        "parameters": [],
+        "description": "Envio do carrinho em lote: transacional (tudo ou nada), idempotente pela chave do terminal (mesma chave e conteúdo = 200 com o mesmo resultado; conteúdo diferente = 409). Itens entram na comanda da mesa já enviados à produção. Preços sempre do servidor; expected_total_cents só detecta mudança.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "idempotency_key",
+                  "attendance_id",
+                  "items"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{16,64}$"
+                  },
+                  "attendance_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "product_id",
+                        "expected_total_cents"
+                      ],
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
+                        "note": {
+                          "type": "string",
+                          "maxLength": 140
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "option_id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            }
+                          }
+                        },
+                        "expected_total_cents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Criado",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabletSubmission"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reenvio da mesma chave (replayed=true)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabletSubmission"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "attendance_changed | attendance_closed | idempotency_key_reused | price_changed (com items[{index, expected_total_cents, total_cents, unit_price_cents}]; nada foi gravado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Linha recusada: {error, item_index}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tablet/orders/submissions/{key}": {
+      "get": {
+        "operationId": "readTabletSubmission",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Resultado de um envio deste terminal pela chave (recuperação após falha de rede); 404 se não foi registrado.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabletSubmission"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
       }
     }
   },
@@ -10031,6 +10333,69 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TabletMenuItem"
+            }
+          }
+        }
+      },
+      "TabletSubmission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "attendance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_number": {
+            "type": "integer"
+          },
+          "total_cents": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "parent_item_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "unit_price_cents": {
+                  "type": "integer"
+                },
+                "total_cents": {
+                  "type": "integer"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              }
             }
           }
         }

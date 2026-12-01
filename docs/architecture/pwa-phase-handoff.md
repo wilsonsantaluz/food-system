@@ -22,8 +22,8 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 | 9.1 Arquitetura React e PWA | feito | "PWA Fase 9.0/9.1" |
 | 9.2 Cadastro, pareamento e autenticação dos terminais | feito (migração 018) | "PWA Fase 9.2" |
 | 9.3 Cardápio digital real | feito (sem migração) | "PWA Fase 9.3" |
-| 9.4 Carrinho e envio de pedidos | **próxima** | |
-| 9.5 Consumo, conta e solicitações de atendimento | pendente | |
+| 9.4 Carrinho e envio de pedidos | feito (migração 019) | "PWA Fase 9.4" |
+| 9.5 Consumo, conta e solicitações de atendimento | **próxima** | |
 | 9.6 Implantação, HTTPS e rede | pendente | |
 
 ## 9.0 — Matriz de reconciliação (2026-12-01, HEAD `3ddb4ac`, árvore limpa)
@@ -50,7 +50,7 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1–9.3 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu` | `/tablet/*`; Desktop Salão › Terminais | DUnitX, test-terminals-api, Vitest, Playwright (inclusive API real) | não | fases 9.4–9.6 | 9.4 |
+| PWA do tablet | 9.1–9.4 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019) | `/tablet/*`; Desktop Salão › Terminais; Pedidos (coluna Origem) | DUnitX, test-terminals-api, test-tablet-orders-api, Vitest, Playwright (inclusive API real) | não | fases 9.5–9.6 | 9.5 |
 
 Banco real: migrações até a 018 aplicadas em 2026-12-01 (build oficial refeito com os apps fechados,
 servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` conferidos numa cópia).
@@ -150,13 +150,70 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
 - **Para a 9.4:** o detalhe já tem preço e perguntas; falta a escolha (seleção conforme `min/max`), a
   quantidade e o botão "Adicionar" (só quando `canOrder`). O servidor revalida tudo no envio.
 
+## 9.4 — como ficou
+
+- **Migração 019** `019_tablet_order_submissions`: `tablet_order_submissions` (empresa, filial, terminal,
+  comanda, `idempotency_key`, SHA-256 do conteúdo, quantidade de linhas, total, instante; único
+  `(terminal_id, idempotency_key)`); `order_items.origin` (`staff`|`tablet`, padrão `staff`) e
+  `order_items.submission_id`; `print_jobs.created_by` passa a aceitar nulo, com `print_jobs.terminal_id`
+  e a verificação "usuário ou terminal". Nenhuma migração publicada foi editada.
+- **Sem subsistema novo:** o envio é `TOrderService.SubmitFromTablet`, o mesmo serviço do Desktop.
+  `AddItem` foi fatiado em `NewProductItem` (cardápio do salão, preço vigente, IT-01..03), `PriceOptions`
+  (`TOptionRules.Validate`, adicionais, média de sabores) e `InsertLine`; o Desktop e o tablet usam as
+  três. O terminal é autenticado **na mesma transação** por `ITabletAuthenticator`
+  (`TTabletAuthenticator`, sobre `table_terminals`, mesma conexão).
+- **Transação do envio:** credencial válida (senão 401 e o cookie é apagado) → `SELECT ... WITH LOCK`
+  da comanda (serializa com o Desktop e com o segundo toque) → chave já registrada? mesmo hash = devolve o
+  resultado gravado (200, `replayed`), outro conteúdo = 409 `idempotency_key_reused` → comanda de salão da
+  **mesa do terminal** (senão 409 `attendance_changed`: id de outra mesa/filial ou atendimento anterior) e
+  aberta (senão 409 `attendance_closed`) → calcula todas as linhas (falha = 422 com `item_index`, nada
+  gravado) → compara com `expected_total_cents` (diferente = 409 `price_changed` com os valores vigentes,
+  rollback) → grava submissão e itens (`origin=tablet`, `created_by` = terminal) → marca enviados **só os
+  itens do envio** (`MarkSubmissionSent`; pendentes do garçom continuam pendentes) → versão da comanda +1
+  → fila de produção por setor (`TProductionQueue`, mesma do Send, cabeçalho "Salão (tablet)") → auditoria
+  `tablet.orders.submit` (sem usuário; terminal em `resource_id`) → commit. O reenvio nunca reimprime.
+- **Abertura de comanda preservada:** o tablet não abre comanda; quem abre é o funcionário (CM-01/02),
+  então não há comanda duplicada por mesa. Sem comanda aberta, o tablet mostra o cardápio e explica
+  que é preciso chamar o atendente.
+- **Rotas:** `GET /v1/tablet/attendance` → `{attendance: null | {id, number, status: open|closing,
+  opened_at}}`; `POST /v1/tablet/orders/submissions {idempotency_key (16–64, [A-Za-z0-9-]), attendance_id,
+  items[{product_id, quantity 1–99, note ≤140, options[{option_id, quantity}], expected_total_cents}] (1–50)}`
+  → 201/200 `{id, idempotency_key, attendance_id, order_number, total_cents, created_at, replayed, items[]}`;
+  campos desconhecidos (preço unitário, mesa, filial, comanda) = 400 `invalid_fields`;
+  `GET /v1/tablet/orders/submissions/{key}` (só do próprio terminal; 404 = não registrado). As opções
+  do tablet ganharam `amount_cents` (preço vigente do sabor em grupos `average`). OpenAPI atualizado.
+- **Fotos:** `ETag` = SHA-256 do arquivo, `Cache-Control: private, no-cache` (antes `no-store`) e 304 com
+  `If-None-Match`; credencial e cardápio vigente são conferidos antes, inclusive para o 304 (revogado = 401).
+  O Service Worker continua sem guardar `/v1`.
+- **Deduplicação do cardápio:** determinística (menu-view ordenado por cardápio/posição) e sem efeito no
+  preço — o preço é por produto/filial/canal, igual em todos os cardápios. Nenhuma regra comercial mudou.
+- **Desktop:** coluna **Origem** (Atendente/Tablet) nos itens da tela Pedidos (`.dfm`) e `TimerRefresh`
+  (15 s, no `.dfm`): só com a tela visível, sem janela modal e sem ação em andamento; só reconstrói as abas
+  se mudaram, recarrega o pedido mostrado só se a versão mudou, não escreve no rodapé e mantém o item
+  focado. Captura: `python scripts/test-tablet-orders-desktop.py` (`build/evidence/tablet-orders`).
+- **React:** `features/cart/` — `cart.ts` (regras puras espelhando `TOptionRules`: limites de respostas e
+  quantidade, adicional por unidade, média de sabores com o mesmo arredondamento; assinatura da
+  personalização; reducer; corpo do envio; chave reaproveitada enquanto o conteúdo não muda; `newKey` com
+  `getRandomValues`, que funciona em HTTP), `api.ts` (`sendCart`: só declara sucesso com 200/201 ou com o
+  envio encontrado pelo GET após falha de rede/5xx), `CartContext.tsx` (carrinho em memória acima das rotas;
+  atendimento consultado a cada 15 s; troca/fim do atendimento esvazia o carrinho com aviso; falha de rede
+  nunca esvazia; marca atividade `cart`). `apps/tablet/ProductDialog.tsx` (escolhas com alvos de 56 px,
+  quantidade, observação, total ao vivo, "Adicionar" só com escolhas válidas e comanda aberta; também
+  edita linhas), `CartPage.tsx` (linhas com escolhas/observação, quantidade, editar, remover, indisponível,
+  revisão, envio com botão travado e atividade `submit`, mudança de preço com nova confirmação, erros por
+  linha, "Tentar novamente" com a mesma chave, tela de sucesso com o número da comanda), barra "Ver pedido"
+  no cardápio e sacola com contador no cabeçalho.
+- **Observação de regra existente (não alterada):** `TOptionRules` exige `min_quantity` mesmo com
+  `min_answers = 0`; o tablet trata essa pergunta como obrigatória ("Escolha 1") para não divergir do
+  servidor. A semente do E2E passou a usar `min_quantity = 0` em "Gelo?".
+
 ## Plano resumido 9.3–9.6
 
 - **9.3** `GET /v1/tablet/menu` (fachada sobre `menu-view?channel=salon` da filial do terminal),
   `GET /v1/tablet/products/{id}/options` (sobre `order-options`) e imagens por
   `/v1/tablet/product-images/{id}` (só imagens do cardápio vigente). Cards com foto, categorias,
   busca, estados vazio/erro/indisponível. Sem DataGrid.
-- **9.4** Carrinho em memória (Zustand se necessário). `POST /v1/tablet/orders/submissions
+- **9.4** (feita; ver "9.4 — como ficou") Carrinho em memória (Zustand se necessário). `POST /v1/tablet/orders/submissions
   {idempotency_key, attendance_id, items[]}`: uma transação que trava a comanda aberta da mesa
   (aberta pelo funcionário; senão 409 `table_not_open`), revalida preço/disponibilidade/
   complementos com as regras existentes, inclui e envia (impressão por setor). Tabela de
@@ -209,6 +266,7 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - `src/web/src/features/menu/api.ts`, `src/web/src/apps/tablet/MenuPage.tsx` — cardápio digital (9.3).
 - `src/web/src/features/pwa/updatePolicy.ts` — atualização sem o consumidor; `useActivity` para 9.4/9.5.
 - `src/web/src/shared/api/proxyRules.ts` — regras do proxy de desenvolvimento.
+- `src/web/src/features/cart/` (`cart.ts`, `api.ts`, `CartContext.tsx`), `src/web/src/apps/tablet/{ProductDialog,CartPage,ProductPhoto}.tsx` — carrinho e envio (9.4).
 - `src/web/src/shared/` — `api/client.ts`, `theme/` (tokens, tema MUI, preferência), `hooks/`, `components/`.
 - Servidor: `src/delphi/Api/RhemAliceFood.Api.Middlewares.pas` (`StaticFiles`, MIME, erros e origem
   do tablet); 9.2: `Domain/Rules/RhemAliceFood.Domain.Rules.Terminals.pas`,
@@ -217,12 +275,53 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
   `Api/Controllers/RhemAliceFood.Api.Controllers.TableTerminals.pas`,
   `Bootstrap/RhemAliceFood.Bootstrap.Settings.pas` (`TabletAllowHttp`).
 - Desktop: `desktop/RhemAliceFood.Desktop.Floor.pas/.dfm` (aba Terminais).
+- 9.4: `Application/Services/RhemAliceFood.Application.Services.Orders.pas` (`SubmitFromTablet`,
+  `TabletAttendance`, `TabletSubmission`), `TTabletAuthenticator` no serviço de terminais, rotas no
+  controlador de terminais, `desktop/RhemAliceFood.Desktop.Orders.pas/.dfm` (Origem e atualização periódica).
 - Testes: `tests/delphi/RhemAliceFood.Terminals.Tests.pas`, `scripts/test-terminals-api.py`,
+  `scripts/test-tablet-orders-api.py`, `scripts/test-tablet-orders-desktop.py`,
+  `src/web/tests/browser/tablet-order-real.spec.ts`,
   `scripts/test-terminals-desktop.py`, `src/web/tests/browser/tablet-real.spec.ts`.
 
-Migrações introduzidas na Fase 9: 018 (9.2). Endpoints: os da 9.2 e da 9.3 acima.
+Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4). Endpoints: os da 9.2, 9.3 e 9.4 acima.
 
 ## Testes executados
+
+**9.4 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
+- DUnitX núcleo 112/112 (3 novos: chave de idempotência, hash do conteúdo sensível a qualquer mudança,
+  `If-None-Match`); Desktop 39/39 (coluna Origem e `TimerRefresh` no `.dfm`). Uma execução do runner do
+  Desktop dentro do `test-delphi.cmd` terminou com código 255 sem falha listada; reexecutado duas vezes
+  isoladamente: 39/39, código 0.
+- `test-tablet-orders-api.py` 5/5 (novo): sem comanda (attendance null, 409); lote com produtos,
+  complementos, mesmo produto com personalizações diferentes e pizza meio a meio (média); itens na comanda
+  do Desktop com `origin`, item do garçom continua pendente, subtotal e versão; produção por setor com
+  "(tablet)", `terminal_id` e `created_by` nulo; auditoria; reenvio = 200 sem duplicar itens nem impressões;
+  GET pela chave; mesma chave com outro conteúdo = 409; chave isolada por terminal; validação atômica
+  (pergunta obrigatória, limite de adicionais, campos de preço/mesa forjados, quantidade, observação, 51
+  linhas, chave curta, vazio); preço manipulado e preço alterado no Desktop = 409 `price_changed` sem gravar
+  e aceito após confirmar; produto desativado = 422 com índice; isolamento entre mesas e filiais; sem
+  cookie/CSRF/HTTPS; token administrativo recusado; comanda em fechamento = 409; requisição atrasada do
+  atendimento anterior recusada; revogação = 401 com cookie apagado; 8 envios simultâneos com a mesma chave
+  (um 201, nada duplicado); Desktop e tablet lançando em paralelo (linhas únicas, total coerente); fotos
+  com ETag/304 só com credencial válida.
+- Regressão Python: contracts, sample-data (última migração 19), server-infra, security, organization,
+  catalog, options, orders, cash, customers, delivery, split, printing, fiscal, terminals: OK.
+- Web: `tsc -b` OK; Vitest 66/66 (19 novos em `features/cart/cart.test.tsx`); `npm run build` OK
+  (precache 17 arquivos, nenhuma rota de API); Playwright 19/19 com a API real (`scripts/test-web-e2e.py`),
+  inclusive `tablet-order-real.spec.ts`: sem comanda não pede; pergunta obrigatória, adicional, quantidade,
+  observação e total; mesmo produto em duas linhas; carrinho mantido ao navegar; edição de quantidade;
+  revisão; duplo clique no envio; sucesso; comanda conferida pela API administrativa (itens `tablet`
+  enviados, subtotal, produção Cozinha + Produção).
+- Capturas reais em `build/evidence/`: `tablet-order-menu-{light,dark}.png`,
+  `tablet-order-detail-{light,dark}.png`, `tablet-order-cart-{light,dark}.png`,
+  `tablet-order-cart-portrait.png`, `tablet-order-review-{light,dark}.png`,
+  `tablet-order-sent-{light,dark}.png`; Desktop: `tablet-orders/orders-options-{light,dark}.png`.
+
+**Limitações efetivas:** sem tablet Android real e sem HTTPS nativo (9.6); a recuperação após timeout e a
+mudança de preço na interface foram testadas por unidade (Vitest, transporte simulado) e pela API real
+(Python), não com a rede caindo durante o Playwright; o Desktop vê itens do tablet em até 15 s (sem
+notificação sonora); "Meus pedidos" e "Minha conta" continuam para a 9.5; a 019 **não** foi aplicada no
+banco real nesta sessão (o build oficial em `build\delphi` não foi trocado).
 
 **9.3 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
 - DUnitX núcleo 109/109 (novo: `KeepsFirstOccurrences`). Desktop sem mudança.
@@ -289,11 +388,15 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
   estados vazio/erro/indisponível; produtos sem preço ou indisponíveis não podem ir ao carrinho.
   Reaproveitar `TTableTerminalService.Current` (ou extrair um `AuthenticateTerminal`) para
   autenticar cada rota nova pelo cookie e o `useActivity` para marcar atividade.
-- 9.4–9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
+- 9.5–9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
+- Aplicar a migração 019 no banco real (trocar o build oficial com os apps fechados e iniciar o servidor
+  uma vez), como foi feito com a 018.
 - `npm audit`: vulnerabilidades só em dependências de desenvolvimento (vitest/glob); produção limpa.
 
 ## Próxima ação
 
-Fase 9.4 (carrinho e envio de pedidos), em sessão nova:
+Fase 9.5 (consumo, conta e solicitações de atendimento), em sessão nova. Reaproveitar
+`TOrderService.TabletAttendance`/`StartTablet` (atendimento pela credencial) e o `CartProvider`
+(atendimento consultado a cada 15 s; a 9.5 pode estender `GET /v1/tablet/attendance` com itens e totais):
 
-> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.4** inteira. Não refaça o estudo inicial.
+> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.5** inteira. Não refaça o estudo inicial.
