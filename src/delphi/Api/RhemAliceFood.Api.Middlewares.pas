@@ -248,10 +248,11 @@ begin
   if (Header(Req, 'X-HTTP-Method-Override') <> '') or (Header(Req, 'X-HTTP-Method') <> '') or
     (Header(Req, 'X-METHOD-OVERRIDE') <> '') then
     raise EApiBadRequest.Create('method_override_not_allowed');
-  // Somente o upload de imagem de produto aceita corpo maior que 16 KiB.
+  // Uploads de imagens, logotipos e certificados aceitam corpo maior que 16 KiB.
   Limit := MaxJsonBytes;
   Path := Req.RawWebRequest.PathInfo;
-  if Path.StartsWith('/v1/companies/') and Path.EndsWith('/images') then
+  if Path.StartsWith('/v1/companies/') and
+    (Path.EndsWith('/images') or Path.EndsWith('/logo')) then
     Limit := MaxImageUploadBytes;
   if Path.StartsWith('/v1/establishments/') and Path.EndsWith('/fiscal-settings/certificate') then
     Limit := MaxCertificateUploadBytes;
