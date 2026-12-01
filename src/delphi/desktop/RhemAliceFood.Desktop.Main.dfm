@@ -1227,6 +1227,73 @@ object MainForm: TMainForm
       end>
     SimpleText = 'API n'#227'o verificada'
   end
+  object CardRequestAlert: TRhemCard
+    Left = 700
+    Top = 500
+    Width = 400
+    Height = 132
+    Anchors = [akRight, akBottom]
+    Padding.Left = 16
+    Padding.Top = 14
+    Padding.Right = 16
+    Padding.Bottom = 14
+    Title = 'Chamado da mesa'
+    TitleIcon = 'bell'
+    Description = 'Mesa'
+    Variant = cvElevated
+    Visible = False
+    object CardRequestAlertButtons: TRhemCard
+      Left = 0
+      Top = 4000
+      Width = 368
+      Height = 40
+      Align = alBottom
+      AlignWithMargins = True
+      Margins.Left = 0
+      Margins.Top = 10
+      Margins.Right = 0
+      Margins.Bottom = 0
+      Padding.Left = 0
+      Padding.Top = 0
+      Padding.Right = 0
+      Padding.Bottom = 0
+      Variant = cvTransparent
+      object ButtonAlertOpen: TRhemButton
+        Left = 1000
+        Top = 0
+        Width = 150
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 8
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Kind = bkPrimary
+        IconName = 'bell'
+        Caption = 'Ver chamados'
+        Hint = 'Abrir os chamados das mesas'
+        OnClick = ButtonAlertOpenClick
+      end
+      object ButtonAlertDismiss: TRhemButton
+        Left = 2000
+        Top = 0
+        Width = 120
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 8
+        Margins.Top = 0
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Kind = bkGhost
+        IconName = 'x'
+        Caption = 'Dispensar'
+        Hint = 'Esconder este aviso at'#233' chegar um novo chamado'
+        OnClick = ButtonAlertDismissClick
+      end
+    end
+  end
   object TimerHealth: TTimer
     Enabled = False
     Interval = 100
@@ -1243,9 +1310,16 @@ object MainForm: TMainForm
   end
   object TimerRequests: TTimer
     Enabled = False
-    Interval = 15000
+    Interval = 5000
     OnTimer = TimerRequestsTimer
     Left = 1100
     Top = 300
+  end
+  object TimerBlink: TTimer
+    Enabled = False
+    Interval = 500
+    OnTimer = TimerBlinkTimer
+    Left = 1100
+    Top = 360
   end
 end

@@ -170,7 +170,8 @@ begin
   Client := FSession.Client;
   Path := BasePath + '/' + JsonText(Row, 'id') + '/' + AAction;
   FRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, Path, '{}'); end,
+    // acknowledge/resolve respondem 200 (ação sobre registro existente), não 201.
+    function: TJSONValue begin Result := Client.PostAction(Token, Path, '{}', 0); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
       // 409: outro funcionário já viu/resolveu; a lista recarregada mostra a situação atual.

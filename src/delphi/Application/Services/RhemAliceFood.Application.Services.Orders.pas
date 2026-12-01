@@ -198,6 +198,8 @@ type
     Number: Integer;
     // Fase 9.5: a comanda com itens e totais oficiais (consumo e conta no tablet).
     Order: TOrder;
+    // Sem comanda: o tablet pode enviar mesmo assim (abre a mesa no primeiro envio).
+    SelfOpen: Boolean;
   end;
 
   IOrderRepository = interface
@@ -244,6 +246,8 @@ type
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     // Marca como enviados só os itens do envio (os pendentes do garçom continuam pendentes).
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
+    // Autoatendimento: o tablet pode abrir a comanda da mesa no primeiro envio?
+    function TabletSelfOpen(const AEstablishmentId: string): Boolean;
   end;
 
   // Fase 6: fila de impressão da produção. O envio chama OrderSent na mesma transação, com os
@@ -266,6 +270,7 @@ type
     FTablet: ITabletAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     function StartTablet(const ASecret: string): TTabletActor;
+    function OpenTabletOrder(const AActor: TTabletActor): string;
     procedure Fail(const E: Exception);
     function LockOrder(const AContext: TAccessContext; const AId: string): TOrder;
     function Load(const AContext: TAccessContext; const AId: string): TOrder;
@@ -1485,6 +1490,7 @@ begin
       Result.OpenedAt := Order.OpenedAt;
       Result.Number := Order.Number;
     end;
+    Result.SelfOpen := FRepository.TabletSelfOpen(Actor.EstablishmentId);
     FWork.Commit;
   except
     on E: Exception do
@@ -1493,6 +1499,49 @@ begin
       raise;
     end;
   end;
+end;
+
+// Autoatendimento: comanda da mesa aberta pelo próprio tablet no primeiro envio (mesmas regras do
+// Open de salão; opened_by = terminal). Se o funcionário abriu a mesa nesse meio tempo, usa a dele.
+function TOrderService.OpenTabletOrder(const AActor: TTabletActor): string;
+var
+  Order: TOrder;
+begin
+  Result := FRepository.CurrentTableOrder(AActor.EstablishmentId, AActor.TableId);
+  if Result <> '' then
+  begin
+    if not FRepository.Lock(AActor.EstablishmentId, Result) then
+      raise EOrderConflict.Create('attendance_changed');
+    Exit;
+  end;
+  if not FRepository.TabletSelfOpen(AActor.EstablishmentId) then
+    raise EOrderConflict.Create('attendance_required');
+  if not FRepository.TableIsUsable(AActor.EstablishmentId, AActor.TableId) then
+    raise EOrderConflict.Create('attendance_changed');
+  Order := Default(TOrder);
+  Order.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+  Order.CompanyId := AActor.CompanyId;
+  Order.EstablishmentId := AActor.EstablishmentId;
+  Order.Channel := 'salon';
+  Order.TableId := AActor.TableId;
+  Order.ServiceFeeBps := FRepository.ServiceFeeBps(Order.EstablishmentId);
+  Order.Status := osOpen;
+  Order.EstimatedMinutes := -1;
+  Recalculate(Order);
+  Order.BusinessDate := LocalBusinessDate;
+  Order.Number := FRepository.NextNumber(Order.EstablishmentId, Order.BusinessDate);
+  Order.OpenedBy := AActor.TerminalId;
+  Order.OpenedAt := UtcNowText;
+  Order.Version := 1;
+  try
+    FRepository.Insert(Order);
+  except
+    // ux_orders_open_table: outro envio (ou o funcionário) abriu a mesa ao mesmo tempo.
+    on E: EOrderConflict do
+      if E.Message = 'table_occupied' then raise EOrderConflict.Create('attendance_changed') else raise;
+  end;
+  FTablet.Audit('tablet.orders.open', 'success', AActor, '', '');
+  Result := Order.Id;
 end;
 
 function TOrderService.SubmitFromTablet(const ASecret: string; const ARequest: TTabletSubmissionRequest;
@@ -1517,8 +1566,9 @@ begin
   // Formato antes da transação (o controlador já recusou campos desconhecidos e valores do cliente).
   if not TTerminalRules.ValidIdempotencyKey(ARequest.IdempotencyKey) then
     raise EDomainValidation.Create('invalid_field:idempotency_key');
+  // '' = o tablet não viu comanda aberta: com autoatendimento, o envio abre a mesa.
   AttendanceId := LowerCase(ARequest.AttendanceId);
-  if not IsCanonicalId(AttendanceId) then
+  if (AttendanceId <> '') and not IsCanonicalId(AttendanceId) then
     raise EDomainValidation.Create('invalid_field:attendance_id');
   if (Length(ARequest.Lines) < 1) or (Length(ARequest.Lines) > TabletMaxLines) then
     raise EDomainValidation.Create('invalid_field:items');
@@ -1537,11 +1587,11 @@ begin
   try
     // A comanda fica travada até o commit: lançamentos e fechamento do Desktop e outro envio do
     // tablet esperam. O segundo toque no botão (ou o reenvio após timeout) encontra a submissão.
-    if not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
+    if (AttendanceId <> '') and not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
       raise EOrderConflict.Create('attendance_changed');
     if FRepository.FindSubmission(Actor.TerminalId, ARequest.IdempotencyKey, Row) then
     begin
-      if (Row.ContentHash <> Hash) or (Row.OrderId <> AttendanceId) then
+      if (Row.ContentHash <> Hash) or ((AttendanceId <> '') and (Row.OrderId <> AttendanceId)) then
         raise EOrderConflict.Create('idempotency_key_reused');
       if not FRepository.Find(Actor.EstablishmentId, Row.OrderId, True, Order) then
         raise ERecordNotFound.Create('not_found');
@@ -1550,6 +1600,8 @@ begin
       FWork.Commit;
       Exit;
     end;
+    if AttendanceId = '' then
+      AttendanceId := OpenTabletOrder(Actor);
     // Só a comanda de salão da mesa do terminal (id de outra mesa, filial ou atendimento anterior
     // transferido não vale). Encerrada (em fechamento, paga, cancelada): nada é incluído.
     if not FRepository.Find(Actor.EstablishmentId, AttendanceId, True, Order) or (Order.Channel <> 'salon') or

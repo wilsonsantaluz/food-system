@@ -1319,6 +1319,46 @@ object FloorFrame: TFloorFrame
                 OnClick = ButtonTerminalNetworkClick
               end
             end
+            object TabletModeCard: TRhemCard
+              Left = 1
+              Top = 280
+              Width = 714
+              Height = 44
+              Align = alBottom
+              AlignWithMargins = True
+              Margins.Left = 16
+              Margins.Top = 8
+              Margins.Right = 16
+              Margins.Bottom = 0
+              Padding.Left = 16
+              Padding.Top = 4
+              Padding.Right = 16
+              Padding.Bottom = 4
+              Hint = 'Configura'#231#227'o dos tablets desta filial'
+              Variant = cvSubtle
+              TabOrder = 3
+              object CheckTabletSelfOpen: TCheckBox
+                Left = 16
+                Top = 4
+                Width = 680
+                Height = 36
+                Align = alClient
+                Caption =
+                  'Autoatendimento: o tablet abre a mesa no primeiro pedido (sem esperar o atendente)'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                Hint =
+                  'Desmarcado: o cliente s'#243' pede depois que um funcion'#225'rio abrir a mesa em Pedidos'
+                ParentFont = False
+                ParentShowHint = False
+                ShowHint = True
+                TabOrder = 0
+                OnClick = CheckTabletSelfOpenClick
+              end
+            end
             object PairingCard: TRhemCard
               Left = 1
               Top = 293
@@ -1486,6 +1526,12 @@ object FloorFrame: TFloorFrame
                 end
                 item
                   Position = 6
+                  Text = 'Chamado'
+                  Width = 170
+                  FieldName = 'service_call'
+                end
+                item
+                  Position = 7
                   Width = 52
                   Kind = ckActions
                 end>

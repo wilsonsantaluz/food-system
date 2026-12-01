@@ -128,6 +128,9 @@ type
     function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
     procedure InsertRequest(const ARequest: TServiceRequest);
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
+    // Autoatendimento (migração 021): o tablet abre a comanda no primeiro envio.
+    function ReadSelfOpen(const AEstablishmentId: string): Boolean;
+    procedure SaveSelfOpen(const AEstablishmentId: string; const AValue: Boolean);
   end;
 
   TTableTerminalService = class
@@ -195,6 +198,10 @@ type
       const ARequestId, AOrigin: string): TArray<TServiceRequest>;
     function AcknowledgeRequest(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TServiceRequest;
     function ResolveRequest(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TServiceRequest;
+    // Configuração dos tablets da filial (terminals.read / terminals.write).
+    function ReadTabletSettings(const AToken, AEstablishmentId, ARequestId, AOrigin: string): Boolean;
+    function SaveTabletSettings(const AToken, AEstablishmentId: string; const ASelfOpen: Boolean;
+      const ARequestId, AOrigin: string): Boolean;
   end;
 
   // Fase 9.4: credencial do tablet conferida na transação do pedido (TOrderService), sobre o
@@ -383,6 +390,44 @@ begin
     if ((AQuery.TableId <> '') and not IsCanonicalId(AQuery.TableId)) then
       raise EDomainValidation.Create('invalid_field:table_id');
     Result := FRepository.List(Context.Scope.EstablishmentId, UtcNowText, AQuery, ATotal);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.ReadTabletSettings(const AToken, AEstablishmentId, ARequestId,
+  AOrigin: string): Boolean;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.read', ARequestId, AOrigin);
+  try
+    Result := FRepository.ReadSelfOpen(Context.Scope.EstablishmentId);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.SaveTabletSettings(const AToken, AEstablishmentId: string;
+  const ASelfOpen: Boolean; const ARequestId, AOrigin: string): Boolean;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
+  try
+    FRepository.SaveSelfOpen(Context.Scope.EstablishmentId, ASelfOpen);
+    FRecords.Audit('terminals.settings', Context.Scope.EstablishmentId, Context);
+    Result := FRepository.ReadSelfOpen(Context.Scope.EstablishmentId);
     FWork.Commit;
   except
     on E: Exception do

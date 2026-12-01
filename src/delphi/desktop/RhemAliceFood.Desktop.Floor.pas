@@ -98,6 +98,8 @@ type
     ComboTerminalTable: TComboBox;
     CheckTerminalActive: TCheckBox;
     PairingCard: TRhemCard;
+    TabletModeCard: TRhemCard;
+    CheckTabletSelfOpen: TCheckBox;
     LabelPairingCode: TLabel;
     LabelPairingInfo: TLabel;
     PairingActions: TRhemCard;
@@ -141,6 +143,7 @@ type
     procedure ButtonTerminalCodeClick(Sender: TObject);
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
+    procedure CheckTabletSelfOpenClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
@@ -151,6 +154,13 @@ type
     FLastCodeExpires: TDateTime;
     FRoomNames: TDictionary<string, string>;
     FTableCounts: TDictionary<string, Integer>;
+    // Chamado aberto por mesa (table_id -> texto), recebido do sino do cabeçalho.
+    FTableCalls: TDictionary<string, string>;
+    // Autoatendimento da filial (GET/PUT tablet-settings); FSettingsLoading ignora o OnClick da carga.
+    FSettingsRunner: TApiRunner;
+    FSettingsLoading: Boolean;
+    procedure LoadTabletSettings;
+    procedure ShowTabletSelfOpen(const AValue: Boolean);
     procedure CMStyleChanged(var Message: TMessage); message CM_STYLECHANGED;
     procedure ApplyTheme;
     function Controller(Sender: TObject): TGridCrudController;
@@ -171,6 +181,8 @@ type
     procedure SessionChanged;
     // Atalho do dashboard: abre a aba e inicia um novo registro.
     procedure StartNewTable;
+    // O sino (Main) informa os chamados abertos; a coluna Chamado dos terminais é redesenhada.
+    procedure ShowServiceCalls(const ACalls: TDictionary<string, string>);
   end;
 
 implementation
@@ -212,7 +224,9 @@ begin
   FLookupRunner := TApiRunner.Create(Self);
   FMapRunner := TApiRunner.Create(Self);
   FActionRunner := TApiRunner.Create(Self);
+  FSettingsRunner := TApiRunner.Create(Self);
   FRoomNames := TDictionary<string, string>.Create;
+  FTableCalls := TDictionary<string, string>.Create;
   FTableCounts := TDictionary<string, Integer>.Create;
 
   // Aba 0: ambientes
@@ -348,6 +362,7 @@ end;
 destructor TFloorFrame.Destroy;
 begin
   FRoomNames.Free;
+  FTableCalls.Free;
   FTableCounts.Free;
   inherited;
 end;
@@ -410,6 +425,67 @@ procedure TFloorFrame.SessionChanged;
 begin
   ClearMap;
   LoadLookups;
+  LoadTabletSettings;
+end;
+
+procedure TFloorFrame.ShowTabletSelfOpen(const AValue: Boolean);
+begin
+  FSettingsLoading := True;
+  try
+    CheckTabletSelfOpen.Checked := AValue;
+  finally
+    FSettingsLoading := False;
+  end;
+end;
+
+procedure TFloorFrame.LoadTabletSettings;
+var Path, Token: string; Client: TApiClient;
+begin
+  Path := EstablishmentPath('tablet-settings');
+  CheckTabletSelfOpen.Enabled := False;
+  if (Path = '') or FSettingsRunner.Busy then Exit;
+  Token := FSession.Token; Client := FSession.Client;
+  FSettingsRunner.Run(
+    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then Exit; // sem terminals.read ou API fora: a opção fica desabilitada
+      ShowTabletSelfOpen(JsonBool(AResult as TJSONObject, 'self_open'));
+      CheckTabletSelfOpen.Enabled := FSession.HasPermission('terminals.write');
+    end);
+end;
+
+procedure TFloorFrame.CheckTabletSelfOpenClick(Sender: TObject);
+var Path, Token, Body: string; Client: TApiClient; Wanted: Boolean;
+begin
+  if FSettingsLoading then Exit;
+  Path := EstablishmentPath('tablet-settings');
+  Wanted := CheckTabletSelfOpen.Checked;
+  if (Path = '') or FSettingsRunner.Busy then
+  begin
+    ShowTabletSelfOpen(not Wanted);
+    Exit;
+  end;
+  Token := FSession.Token; Client := FSession.Client;
+  Body := TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Wanted)).ToJSON;
+  CheckTabletSelfOpen.Enabled := False;
+  FSettingsRunner.Run(
+    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Body, 0); end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      CheckTabletSelfOpen.Enabled := True;
+      if AError <> '' then
+      begin
+        ShowTabletSelfOpen(not Wanted);
+        ShowStatus(AError);
+        Exit;
+      end;
+      ShowTabletSelfOpen(JsonBool(AResult as TJSONObject, 'self_open'));
+      if CheckTabletSelfOpen.Checked then
+        ShowStatus('Autoatendimento ligado: o tablet abre a mesa no primeiro pedido.')
+      else
+        ShowStatus('Autoatendimento desligado: o atendente abre a mesa em Pedidos.');
+    end);
 end;
 
 procedure TFloorFrame.ShowMetrics(const ARooms, ATables: TJSONArray);
@@ -677,11 +753,24 @@ procedure TFloorFrame.GridTerminalGetCellText(Sender: TObject; ARow: TJSONObject
   var AText: string);
 begin
   if AColumn.FieldName = 'status' then AText := PairingStatusText(JsonText(ARow, 'status'))
+  else if AColumn.FieldName = 'service_call' then
+  begin
+    if not FTableCalls.TryGetValue(JsonText(ARow, 'table_id'), AText) then AText := #8212;
+  end
   else if AColumn.FieldName = 'last_seen_at' then
   begin
     AText := LocalText(JsonText(ARow, 'last_seen_at'), 'dd/mm/yyyy hh:nn');
     if AText = '' then AText := 'Nunca';
   end;
+end;
+
+procedure TFloorFrame.ShowServiceCalls(const ACalls: TDictionary<string, string>);
+var Pair: TPair<string, string>;
+begin
+  FTableCalls.Clear;
+  if ACalls <> nil then
+    for Pair in ACalls do FTableCalls.AddOrSetValue(Pair.Key, Pair.Value);
+  GridTerminal.Invalidate;
 end;
 
 procedure TFloorFrame.ShowPairing(const ARow: TJSONObject);
@@ -760,7 +849,7 @@ begin
   FActionRunner.Run(
     function: TJSONValue
     begin
-      Result := Client.Post(Token, Path, '{}');
+      Result := Client.PostAction(Token, Path, '{}', 0); // revoke responde 200
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin

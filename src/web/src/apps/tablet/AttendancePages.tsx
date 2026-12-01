@@ -42,11 +42,14 @@ export function requestStatusText(request: ServiceRequest): string {
 }
 
 /** Boas-vindas sem comanda aberta: o consumidor vê o cardápio e pode chamar o atendente. */
-export function WelcomeBanner({ table, onCall }: { table: string; onCall: () => void }) {
+export function WelcomeBanner({ table, selfOpen = false, onCall }: {
+  table: string; selfOpen?: boolean; onCall: () => void;
+}) {
   return <Alert severity="info" icon={<RoomServiceIcon />} sx={{ mb: 3, alignItems: "center" }}
     action={<Button color="inherit" variant="outlined" onClick={onCall} sx={{ minHeight: 48 }}>Chamar atendente</Button>}>
     <Typography sx={{ fontWeight: 700, fontSize: 18 }}>Bem-vindo à mesa {table}!</Typography>
-    Veja o cardápio à vontade. Para começar a pedir, o atendente abre a mesa.
+    {selfOpen ? "Escolha os itens no cardápio e envie o seu pedido por aqui."
+      : "Veja o cardápio à vontade. Para começar a pedir, o atendente abre a mesa."}
   </Alert>;
 }
 

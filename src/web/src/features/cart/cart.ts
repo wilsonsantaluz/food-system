@@ -188,7 +188,7 @@ export const emptyCart: CartState = { attendanceId: null, lines: [], pending: nu
 export type PriceChange = { index: number; expected_total_cents: number; total_cents: number; unit_price_cents: number };
 
 export type CartAction =
-  | { type: "add"; line: CartLine; attendanceId: string }
+  | { type: "add"; line: CartLine; attendanceId: string | null }
   | { type: "replace"; lineId: string; line: CartLine }
   | { type: "quantity"; lineId: string; quantity: number }
   | { type: "remove"; lineId: string }
@@ -257,7 +257,8 @@ export type SubmissionItem = {
   product_id: string; quantity: number; note?: string;
   options: { option_id: string; quantity: number }[]; expected_total_cents: number;
 };
-export type SubmissionBody = { idempotency_key: string; attendance_id: string; items: SubmissionItem[] };
+/** attendance_id null: mesa sem comanda; o servidor abre a mesa (autoatendimento) ou recusa. */
+export type SubmissionBody = { idempotency_key: string; attendance_id: string | null; items: SubmissionItem[] };
 
 export function submissionItems(lines: CartLine[]): SubmissionItem[] {
   return lines.map(line => ({
@@ -268,7 +269,7 @@ export function submissionItems(lines: CartLine[]): SubmissionItem[] {
 }
 
 /** Conteúdo canônico do envio (sem a chave): decide se a chave pendente pode ser reaproveitada. */
-export function submissionContent(attendanceId: string, lines: CartLine[]): string {
+export function submissionContent(attendanceId: string | null, lines: CartLine[]): string {
   return JSON.stringify([attendanceId, submissionItems(lines)]);
 }
 
@@ -285,7 +286,7 @@ export function newKey(random: (bytes: Uint8Array) => Uint8Array = bytes => cryp
 }
 
 /** Chave do envio: a mesma enquanto o conteúdo não mudar (duplo toque, timeout); nova se mudou. */
-export function submissionKey(state: CartState, attendanceId: string, newKey: () => string): PendingKey {
+export function submissionKey(state: CartState, attendanceId: string | null, newKey: () => string): PendingKey {
   const content = submissionContent(attendanceId, state.lines);
   if (state.pending && state.pending.content === content) return state.pending;
   return { key: newKey(), content };

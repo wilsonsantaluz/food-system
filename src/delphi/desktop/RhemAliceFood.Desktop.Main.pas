@@ -19,7 +19,7 @@ uses
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Dashboard,
   RhemAliceFood.Desktop.Organization, RhemAliceFood.Desktop.Users, RhemAliceFood.Desktop.Catalog,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor, RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders,
-  RhemAliceFood.Desktop.Printing;
+  RhemAliceFood.Desktop.Printing, RhemAliceFood.UI.Controls;
 
 type
   // Consulta GET /health fora da thread principal. Não toca em controles VCL.
@@ -111,6 +111,11 @@ type
     TimerApiMonitor: TTimer;
     LabelNotificationCount: TLabel;
     TimerRequests: TTimer;
+    CardRequestAlert: TRhemCard;
+    CardRequestAlertButtons: TRhemCard;
+    ButtonAlertOpen: TRhemButton;
+    ButtonAlertDismiss: TRhemButton;
+    TimerBlink: TTimer;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -126,6 +131,9 @@ type
     procedure TimerHealthTimer(Sender: TObject);
     procedure TimerApiMonitorTimer(Sender: TObject);
     procedure TimerRequestsTimer(Sender: TObject);
+    procedure TimerBlinkTimer(Sender: TObject);
+    procedure ButtonAlertOpenClick(Sender: TObject);
+    procedure ButtonAlertDismissClick(Sender: TObject);
   private
     FThemeManager: TThemeManager;
     FHealthClient: IHealthClient;
@@ -134,6 +142,12 @@ type
     FSessionRunner, FDashboardRunner, FRequestsRunner: TApiRunner;
     // Fase 9.5: chamados pendentes já avisados (o som toca só para os novos).
     FKnownRequests: TStringList;
+    // Alerta do sino: pisca enquanto houver chamado aguardando; o aviso fixo some ao dispensar
+    // e volta quando chega outro chamado; o som se repete enquanto ninguém marcar "Vi o chamado".
+    FPendingCount: Integer;
+    FBlinkOn: Boolean;
+    FAlertDismissed: Boolean;
+    FLastReminder: TDateTime;
     FPages: array[0..8] of TFrame;
     FNavItems: array[0..8] of TPanel;
     FPageIndex: Integer;
@@ -144,6 +158,9 @@ type
     FCompanyIds, FEstablishmentIds: TStringList;
     FPalette: TUiPalette;
     procedure RefreshRequests;
+    procedure ShowRequestAlert(const AText: string; const APending: Integer);
+    procedure HideRequestAlert;
+    procedure PlayRequestSound;
     function NavPanel(Sender: TObject): TPanel;
     procedure PaintNavItem(const AItem: TPanel; const AHover: Boolean);
     procedure SignedIn(const AToken: string);
@@ -188,7 +205,7 @@ implementation
 uses
   System.UITypes, System.DateUtils, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
   RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun,
-  RhemAliceFood.Desktop.ServiceRequests;
+  RhemAliceFood.Desktop.ServiceRequests, System.Generics.Collections, Winapi.MMSystem;
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
@@ -792,7 +809,7 @@ begin
   ApplyPalette;
 end;
 
-// Fase 9.5: o sino é a central de chamados das mesas (tablets). Consulta a cada 15 s
+// Fase 9.5: o sino é a central de chamados das mesas (tablets). Consulta a cada 5 s
 // (TimerRequests, no .dfm) só com sessão, filial e permissão service_requests.read; mostra quantos
 // estão abertos e toca um aviso quando chega um chamado novo, sem abrir janela sozinho.
 procedure TMainForm.ButtonNotificationsClick(Sender: TObject);
@@ -827,6 +844,10 @@ begin
   begin
     LabelNotificationCount.Visible := False;
     PanelNotifications.Hint := 'Chamados das mesas';
+    FPendingCount := 0;
+    HideRequestAlert;
+    PaintSurface(PanelNotifications, FPalette.Surface);
+    if FloorFrame <> nil then FloorFrame.ShowServiceCalls(nil);
     Exit;
   end;
   if FRequestsRunner.Busy then
@@ -841,36 +862,140 @@ begin
       Item: TJSONValue;
       Row: TJSONObject;
       Pending: TStringList;
-      Fresh: string;
+      Calls: TDictionary<string, string>;
+      Fresh, Latest, Status, Text: string;
     begin
       if AError <> '' then
         Exit; // falha momentânea: mantém o último estado
       Pending := TStringList.Create;
+      Calls := TDictionary<string, string>.Create;
       try
         Fresh := '';
+        Latest := '';
         for Item in (AResult as TJSONObject).GetValue('data') as TJSONArray do
         begin
           Row := Item as TJSONObject;
-          if JsonText(Row, 'status') <> 'pending' then
+          Status := JsonText(Row, 'status');
+          if (Status <> 'pending') and (Status <> 'acknowledged') then
+            Continue;
+          // Coluna "Chamado" dos terminais: um texto por mesa (o mais recente prevalece).
+          Text := TServiceRequestsForm.KindLabel(JsonText(Row, 'kind'));
+          if Status = 'pending' then Text := 'Aguardando: ' + Text else Text := 'Visto: ' + Text;
+          Calls.AddOrSetValue(JsonText(Row, 'table_id'), Text);
+          if Status <> 'pending' then
             Continue;
           Pending.Add(JsonText(Row, 'id'));
+          Latest := 'Mesa ' + JsonText(Row, 'table_identification') + ' · ' + JsonText(Row, 'room_name') +
+            ': ' + TServiceRequestsForm.KindLabel(JsonText(Row, 'kind')) + ' (' +
+            FormatDateTime('hh:nn', ISO8601ToDate(JsonText(Row, 'created_at'), False)) + ')';
           if FKnownRequests.IndexOf(JsonText(Row, 'id')) < 0 then
-            Fresh := 'Mesa ' + JsonText(Row, 'table_identification') + ': ' +
-              TServiceRequestsForm.KindLabel(JsonText(Row, 'kind'));
+            Fresh := Latest;
         end;
+        FPendingCount := Pending.Count;
         LabelNotificationCount.Caption := IntToStr(Pending.Count);
         LabelNotificationCount.Visible := Pending.Count > 0;
         PanelNotifications.Hint := Format('Chamados das mesas: %d aguardando', [Pending.Count]);
-        if Fresh <> '' then
+        if FloorFrame <> nil then FloorFrame.ShowServiceCalls(Calls);
+        if Pending.Count = 0 then
         begin
-          MessageBeep(MB_ICONASTERISK);
-          StatusBarMain.Panels[1].Text := Fresh + ' (clique no sino para ver os chamados)';
+          HideRequestAlert;
+          FBlinkOn := False;
+          PaintSurface(PanelNotifications, FPalette.Surface);
+        end
+        else
+        begin
+          if Fresh <> '' then
+          begin
+            // Chamado novo: o aviso fixo volta mesmo se tiver sido dispensado.
+            FAlertDismissed := False;
+            ShowRequestAlert(Fresh, Pending.Count);
+            PlayRequestSound;
+            StatusBarMain.Panels[1].Text := Fresh + ' (clique no sino para ver os chamados)';
+          end
+          else
+          begin
+            if not FAlertDismissed then
+              ShowRequestAlert(Latest, Pending.Count);
+            // Lembrete sonoro enquanto ninguém marcar "Vi o chamado".
+            if SecondsBetween(Now, FLastReminder) >= 30 then
+              PlayRequestSound;
+          end;
+          TimerBlink.Enabled := True;
         end;
         FKnownRequests.Assign(Pending);
       finally
+        Calls.Free;
         Pending.Free;
       end;
     end);
+end;
+
+procedure TMainForm.ShowRequestAlert(const AText: string; const APending: Integer);
+begin
+  if APending > 1 then
+    CardRequestAlert.Description := AText + sLineBreak + Format('%d chamados aguardando.', [APending])
+  else
+    CardRequestAlert.Description := AText;
+  if not CardRequestAlert.Visible then
+  begin
+    // Canto inferior direito, acima da barra de status; Anchors mantém a posição ao redimensionar.
+    CardRequestAlert.Left := ClientWidth - CardRequestAlert.Width - 24;
+    CardRequestAlert.Top := StatusBarMain.Top - CardRequestAlert.Height - 16;
+    CardRequestAlert.Visible := True;
+  end;
+  CardRequestAlert.BringToFront;
+end;
+
+procedure TMainForm.HideRequestAlert;
+begin
+  CardRequestAlert.Visible := False;
+  TimerBlink.Enabled := False;
+end;
+
+procedure TMainForm.PlayRequestSound;
+var
+  Flash: FLASHWINFO;
+begin
+  FLastReminder := Now;
+  if not PlaySound('Notification.Default', 0, SND_ALIAS or SND_ASYNC or SND_NODEFAULT) then
+    MessageBeep(MB_ICONEXCLAMATION);
+  // A barra de tarefas pisca quando o administrativo não está em primeiro plano.
+  if not Application.Active then
+  begin
+    Flash := Default(FLASHWINFO);
+    Flash.cbSize := SizeOf(Flash);
+    Flash.hwnd := Handle;
+    Flash.dwFlags := FLASHW_ALL or FLASHW_TIMERNOFG;
+    FlashWindowEx(Flash);
+  end;
+end;
+
+procedure TMainForm.TimerBlinkTimer(Sender: TObject);
+begin
+  if FPendingCount <= 0 then
+  begin
+    TimerBlink.Enabled := False;
+    FBlinkOn := False;
+    PaintSurface(PanelNotifications, FPalette.Surface);
+    Exit;
+  end;
+  FBlinkOn := not FBlinkOn;
+  if FBlinkOn then
+    PaintSurface(PanelNotifications, FPalette.Warning)
+  else
+    PaintSurface(PanelNotifications, FPalette.Surface);
+end;
+
+procedure TMainForm.ButtonAlertOpenClick(Sender: TObject);
+begin
+  CardRequestAlert.Visible := False;
+  ButtonNotificationsClick(Sender);
+end;
+
+procedure TMainForm.ButtonAlertDismissClick(Sender: TObject);
+begin
+  FAlertDismissed := True;
+  CardRequestAlert.Visible := False;
 end;
 
 { ---------- estado da API ---------- }

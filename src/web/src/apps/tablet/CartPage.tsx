@@ -52,11 +52,13 @@ export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: 
   const [phase, setPhase] = useState<SendPhase>({ kind: "idle" });
   const [editing, setEditing] = useState<CartLine | null>(null);
   useActivity("submit", phase.kind === "sending");
-  const blocked = orderBlocker(cart.attendance);
+  const blocked = orderBlocker(cart.attendance, cart.selfOpen);
 
   async function send() {
-    const attendanceId = cart.attendance?.id;
-    if (phase.kind === "sending" || !attendanceId || blocked !== "" || cart.state.lines.length === 0) return;
+    // null: mesa sem comanda; com autoatendimento o servidor abre a mesa neste envio.
+    const attendanceId = cart.attendance?.id ?? null;
+    if (phase.kind === "sending" || (attendanceId === null && !cart.selfOpen) || blocked !== "" ||
+      cart.state.lines.length === 0) return;
     const pending = submissionKey(cart.state, attendanceId, newKey);
     cart.dispatch({ type: "pending", pending });
     setPhase({ kind: "sending" });
@@ -64,6 +66,7 @@ export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: 
       items: submissionItems(cart.state.lines) });
     if (outcome.kind === "sent") {
       cart.dispatch({ type: "clear" });
+      if (attendanceId === null) cart.refreshAttendance(); // a mesa acabou de ser aberta
       setPhase({ kind: "sent", submission: outcome.submission });
       return;
     }
@@ -78,14 +81,17 @@ export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: 
       void queryClient.invalidateQueries({ queryKey: terminalQueryKey });
       return;
     }
-    if (error.code === "attendance_closed" || error.code === "attendance_changed") cart.refreshAttendance();
+    if (error.code === "attendance_closed" || error.code === "attendance_changed" ||
+      error.code === "attendance_required") cart.refreshAttendance();
     if (error.code === "product_not_in_menu" || error.code === "product_without_price")
       void queryClient.invalidateQueries({ queryKey: menuQueryKey });
     setPhase({
       kind: "failed", uncertain: outcome.kind === "uncertain",
       message: outcome.kind === "uncertain"
         ? "Não conseguimos confirmar o envio. Seu pedido continua aqui; toque em Tentar novamente (ele não será duplicado)."
-        : submissionMessage(error),
+        : error.code === "attendance_required"
+          ? "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido."
+          : submissionMessage(error),
       lineIndex: "itemIndex" in error && typeof error.itemIndex === "number" ? error.itemIndex : undefined,
     });
   }

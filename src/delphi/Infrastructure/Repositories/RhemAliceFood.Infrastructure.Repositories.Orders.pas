@@ -48,6 +48,7 @@ type
     function FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
+    function TabletSelfOpen(const AEstablishmentId: string): Boolean;
   end;
 
 // Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
@@ -970,6 +971,12 @@ function TOrderRepository.MarkSubmissionSent(const AOrderId, ASubmissionId, AAt:
 begin
   Result := FConnection.ExecSQL('UPDATE order_items SET status = ''sent'', sent_at = :at, updated_at = utc_now() ' +
     'WHERE order_id = :id AND submission_id = :s AND status = ''pending''', [AAt, AOrderId, ASubmissionId]);
+end;
+
+function TOrderRepository.TabletSelfOpen(const AEstablishmentId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT tablet_self_open FROM establishments WHERE id = :id',
+    [AEstablishmentId]) = 1;
 end;
 
 end.

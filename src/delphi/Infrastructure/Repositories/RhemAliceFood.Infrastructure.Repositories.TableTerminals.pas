@@ -47,6 +47,8 @@ type
     function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
     procedure InsertRequest(const ARequest: TServiceRequest);
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
+    function ReadSelfOpen(const AEstablishmentId: string): Boolean;
+    procedure SaveSelfOpen(const AEstablishmentId: string; const AValue: Boolean);
   end;
 
 implementation
@@ -415,6 +417,18 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+function TTableTerminalRepository.ReadSelfOpen(const AEstablishmentId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT tablet_self_open FROM establishments WHERE id = :e',
+    [AEstablishmentId]) = 1;
+end;
+
+procedure TTableTerminalRepository.SaveSelfOpen(const AEstablishmentId: string; const AValue: Boolean);
+begin
+  FConnection.ExecSQL('UPDATE establishments SET tablet_self_open = :v WHERE id = :e',
+    [Ord(AValue), AEstablishmentId]);
 end;
 
 procedure TTableTerminalRepository.Touch(const ATerminalId, ANow: string);

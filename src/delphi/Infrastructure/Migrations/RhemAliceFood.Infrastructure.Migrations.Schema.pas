@@ -476,6 +476,15 @@ begin
     GrantToInstallationRole(['terminals.read', 'terminals.write'])];
 end;
 
+function Migration021: TArray<string>;
+begin
+  Result := [
+    // Autoatendimento: com 1, o primeiro envio do tablet abre a comanda da mesa (sem funcionário).
+    // Com 0, vale a regra anterior: só o funcionário abre a mesa (CM-01/02).
+    'ALTER TABLE establishments ADD tablet_self_open SMALLINT DEFAULT 1 NOT NULL ' +
+      'CHECK (tablet_self_open IN (0,1))'];
+end;
+
 function Migration020: TArray<string>;
 begin
   Result := [
@@ -931,7 +940,8 @@ begin
     TMigration.New(17, '017_nfce_emission', Migration017),
     TMigration.New(18, '018_table_terminals', Migration018),
     TMigration.New(19, '019_tablet_order_submissions', Migration019),
-    TMigration.New(20, '020_service_requests', Migration020)];
+    TMigration.New(20, '020_service_requests', Migration020),
+    TMigration.New(21, '021_tablet_self_open', Migration021)];
 end;
 
 end.

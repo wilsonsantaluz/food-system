@@ -177,6 +177,7 @@ begin
   else if ACode = 'credit_limit_exceeded' then Result := 'O cliente passou do limite de fiado.'
   else if ACode = 'payment_method_inactive' then Result := 'Forma de pagamento inativa.'
   else if ACode = 'required_field:reference' then Result := 'Esta forma exige a referência (NSU, autorização ou cheque).'
+  else if ACode = 'service_request_closed' then Result := 'Este chamado já foi resolvido ou cancelado pela mesa.'
   else Result := 'A API recusou a operação: ' + ACode + '.';
 end;
 
@@ -283,7 +284,8 @@ begin
   if Response.StatusCode <> AExpected then
   begin
     Code := 'http_' + IntToStr(Response.StatusCode);
-    if Value is TJSONObject then Code := JsonText(TJSONObject(Value), 'error');
+    if (Value is TJSONObject) and (JsonText(TJSONObject(Value), 'error') <> '') then
+      Code := JsonText(TJSONObject(Value), 'error');
     Value.Free;
     raise EApiError.Create(Response.StatusCode, Code, Response.RequestId);
   end;

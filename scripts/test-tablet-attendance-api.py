@@ -57,7 +57,7 @@ class TabletAttendanceApiTests(unittest.TestCase):
 
     def test_consumption_and_official_totals(self):
         units, unit, self.products, o, _, secret = self.setup_table()
-        self.assertEqual({"attendance": None, "requests": []}, self.state(secret))
+        self.assertEqual({"attendance": None, "requests": [], "self_open": True}, self.state(secret))
         order = self.open_order(unit)
         self.ok("POST", f"{unit['base']}/orders/{order['id']}/items", {"product_id": self.products["SUCO"]}, status=201)
         cancelled = self.ok("POST", f"{unit['base']}/orders/{order['id']}/items", {"product_id": self.products["SUCO"]},

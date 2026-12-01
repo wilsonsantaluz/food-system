@@ -165,8 +165,15 @@ begin
     Assert.AreEqual(15000, Integer(Form.Orders.TimerRefresh.Interval));
     Assert.IsTrue(Assigned(Form.Orders.TimerRefresh.OnTimer));
     // Fase 9.5: o sino é a central de chamados das mesas (consulta só com sessão e permissão).
-    Assert.AreEqual(15000, Integer(Form.TimerRequests.Interval));
+    Assert.AreEqual(5000, Integer(Form.TimerRequests.Interval));
     Assert.IsFalse(Form.TimerRequests.Enabled);
+    // Alerta do sino: pisca, aviso fixo com eventos do .dfm e coluna Chamado nos terminais.
+    Assert.IsFalse(Form.TimerBlink.Enabled);
+    Assert.IsTrue(Assigned(Form.TimerBlink.OnTimer));
+    Assert.IsFalse(Form.CardRequestAlert.Visible);
+    Assert.IsTrue(Assigned(Form.ButtonAlertOpen.OnClick));
+    Assert.IsTrue(Assigned(Form.ButtonAlertDismiss.OnClick));
+    Assert.AreEqual('service_call', TRhemGridColumn(Form.Floor.GridTerminal.Header.Columns[6]).FieldName);
     Assert.IsFalse(Form.LabelNotificationCount.Visible);
     Assert.AreEqual('Pedir a conta', TServiceRequestsForm.KindLabel('bill'));
     Assert.AreEqual('Visto', TServiceRequestsForm.StatusLabel('acknowledged'));

@@ -244,6 +244,9 @@ type
     procedure ShowLoading(const AMessage: string = '');
     procedure ShowError(const AMessage: string);
     procedure Rebuild;
+    // Rebuild que restaura foco e seleção pelas chaves dadas (capturadas antes de trocar as linhas).
+    procedure RebuildKeeping(const AIds: TStringList; const AFocusId: string);
+    procedure CaptureKeys(const AIds: TStringList; out AFocusId: string);
     procedure ClearFilters;
     function FocusedRow: TJSONObject;
     function SelectedRows: TArray<TJSONObject>;
@@ -427,7 +430,10 @@ end;
 procedure TRhemGridModel.Load(const AData: TJSONArray);
 var Item: TJSONValue;
 begin
+  // A visão antiga aponta para linhas que deixam de existir: zera até o próximo Apply.
   FRows.Clear;
+  FView := nil;
+  FFiltered := nil;
   if AData <> nil then
     for Item in AData do
       if Item is TJSONObject then FRows.Add(TJSONObject(Item.Clone));
@@ -1183,12 +1189,20 @@ begin
 end;
 
 procedure TRhemDataGrid.SetRows(const AData: TJSONArray; const ATotal: Int64);
+var Ids: TStringList; FocusId: string;
 begin
-  FModel.Load(AData);
-  if ATotal >= 0 then FModel.ServerTotal := ATotal else FModel.ServerTotal := FModel.Rows.Count;
-  FState := gsReady;
-  FStateMessage := '';
-  Rebuild;
+  // As chaves saem das linhas atuais ANTES do Load, que as libera (TObjectList).
+  Ids := TStringList.Create;
+  try
+    CaptureKeys(Ids, FocusId);
+    FModel.Load(AData);
+    if ATotal >= 0 then FModel.ServerTotal := ATotal else FModel.ServerTotal := FModel.Rows.Count;
+    FState := gsReady;
+    FStateMessage := '';
+    RebuildKeeping(Ids, FocusId);
+  finally
+    Ids.Free;
+  end;
 end;
 
 procedure TRhemDataGrid.ClearRows;
@@ -1214,44 +1228,57 @@ begin
   Rebuild;
 end;
 
+procedure TRhemDataGrid.CaptureKeys(const AIds: TStringList; out AFocusId: string);
+var Node: PVirtualNode; Row: TJSONObject;
+begin
+  AFocusId := '';
+  if FocusedNode <> nil then
+  begin
+    Row := RowOfNode(FocusedNode);
+    if Row <> nil then AFocusId := Row.GetValue<string>(FKeyField, '');
+  end;
+  Node := GetFirstSelected;
+  while Node <> nil do
+  begin
+    Row := RowOfNode(Node);
+    if Row <> nil then AIds.Add(Row.GetValue<string>(FKeyField, ''));
+    Node := GetNextSelected(Node);
+  end;
+end;
+
 procedure TRhemDataGrid.Rebuild;
-var Ids: TStringList; Node: PVirtualNode; Row: TJSONObject; FocusId: string;
+var Ids: TStringList; FocusId: string;
+begin
+  if csDestroying in ComponentState then Exit;
+  Ids := TStringList.Create;
+  try
+    CaptureKeys(Ids, FocusId);
+    RebuildKeeping(Ids, FocusId);
+  finally
+    Ids.Free;
+  end;
+end;
+
+procedure TRhemDataGrid.RebuildKeeping(const AIds: TStringList; const AFocusId: string);
+var Node: PVirtualNode; Row: TJSONObject;
 begin
   if csDestroying in ComponentState then Exit;
   SyncModelColumns;
-  Ids := TStringList.Create;
+  FModel.Apply;
+  BeginUpdate;
   try
-    FocusId := '';
-    if FocusedNode <> nil then
-    begin
-      Row := RowOfNode(FocusedNode);
-      if Row <> nil then FocusId := Row.GetValue<string>(FKeyField, '');
-    end;
-    Node := GetFirstSelected;
+    Clear;
+    RootNodeCount := FModel.ViewCount;
+    Node := GetFirst;
     while Node <> nil do
     begin
       Row := RowOfNode(Node);
-      if Row <> nil then Ids.Add(Row.GetValue<string>(FKeyField, ''));
-      Node := GetNextSelected(Node);
-    end;
-    FModel.Apply;
-    BeginUpdate;
-    try
-      Clear;
-      RootNodeCount := FModel.ViewCount;
-      Node := GetFirst;
-      while Node <> nil do
-      begin
-        Row := RowOfNode(Node);
-        if (Row <> nil) and (Ids.IndexOf(Row.GetValue<string>(FKeyField, '')) >= 0) then Selected[Node] := True;
-        if (Row <> nil) and (FocusId <> '') and (Row.GetValue<string>(FKeyField, '') = FocusId) then FocusedNode := Node;
-        Node := GetNext(Node);
-      end;
-    finally
-      EndUpdate;
+      if (Row <> nil) and (AIds.IndexOf(Row.GetValue<string>(FKeyField, '')) >= 0) then Selected[Node] := True;
+      if (Row <> nil) and (AFocusId <> '') and (Row.GetValue<string>(FKeyField, '') = AFocusId) then FocusedNode := Node;
+      Node := GetNext(Node);
     end;
   finally
-    Ids.Free;
+    EndUpdate;
   end;
   SyncLinks;
   Invalidate;

@@ -6,7 +6,7 @@ import {
   BillView, ConsumptionView, ServicePanel, WelcomeBanner, groupConsumption, requestStatusText,
 } from "../../apps/tablet/AttendancePages";
 import { createAppTheme } from "../../shared/theme/muiTheme";
-import { attendancePath, createCartApi, pollDelay, serviceRequestsPath, submissionMessage } from "./api";
+import { attendancePath, createCartApi, orderBlocker, pollDelay, serviceRequestsPath, submissionMessage } from "./api";
 import type { Attendance, ServiceRequest } from "./api";
 import { ApiError } from "../../shared/api/client";
 
@@ -41,7 +41,12 @@ describe("table state client", () => {
     expect(state.attendance?.total_cents).toBe(4840);
     expect(state.requests.map(r => r.kind)).toEqual(["waiter"]);
     await expect(createCartApi(async () => json(200, { attendance: null })).tableState())
-      .resolves.toEqual({ attendance: null, requests: [] });
+      .resolves.toEqual({ attendance: null, requests: [], self_open: false });
+    // Autoatendimento: sem comanda, a mesa pode pedir (o primeiro envio abre a mesa).
+    await expect(createCartApi(async () => json(200, { attendance: null, self_open: true })).tableState())
+      .resolves.toEqual({ attendance: null, requests: [], self_open: true });
+    expect(orderBlocker(null, true)).toBe("");
+    expect(orderBlocker(null)).toMatch(/não foi aberta/);
   });
   it("sends calls with the attendance being viewed and the CSRF header", async () => {
     const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => json(201, request("bill")));

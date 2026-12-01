@@ -23,6 +23,8 @@ export type CartContextValue = {
   /** undefined = ainda sem resposta do servidor; null = mesa sem comanda aberta. */
   attendance: Attendance | null | undefined;
   requests: ServiceRequest[];
+  /** Sem comanda, o primeiro envio do tablet abre a mesa (configuração da filial). */
+  selfOpen: boolean;
   /** Muda a cada atendimento encerrado ou trocado (as telas voltam às boas-vindas). */
   ended: number;
   refreshAttendance: () => void;
@@ -77,6 +79,7 @@ export function CartProvider({ api, enabled, onDenied, children }: {
     state, dispatch, api,
     attendance: attendance.data === undefined ? undefined : attendance.data.attendance,
     requests: attendance.data?.requests ?? [],
+    selfOpen: attendance.data?.self_open === true,
     ended,
     refreshAttendance: () => void queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
     notice, clearNotice: () => setNotice(""),

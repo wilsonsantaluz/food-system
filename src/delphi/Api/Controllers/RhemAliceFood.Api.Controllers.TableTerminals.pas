@@ -57,6 +57,8 @@ type
     procedure TabletOptions(Req: THorseRequest; Res: THorseResponse);
     procedure TabletImage(Req: THorseRequest; Res: THorseResponse);
     procedure TabletAttendance(Req: THorseRequest; Res: THorseResponse);
+    procedure ReadTabletSettings(Req: THorseRequest; Res: THorseResponse);
+    procedure SaveTabletSettings(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSubmit(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSubmission(Req: THorseRequest; Res: THorseResponse);
     procedure TabletCreateRequest(Req: THorseRequest; Res: THorseResponse);
@@ -247,6 +249,38 @@ begin
   THorse.Get('/v1/establishments/:establishment_id/service-requests', ListRequests);
   THorse.Post('/v1/establishments/:establishment_id/service-requests/:request_id/acknowledge', AcknowledgeRequest);
   THorse.Post('/v1/establishments/:establishment_id/service-requests/:request_id/resolve', ResolveRequest);
+  THorse.Get('/v1/establishments/:establishment_id/tablet-settings', ReadTabletSettings);
+  THorse.Put('/v1/establishments/:establishment_id/tablet-settings', SaveTabletSettings);
+end;
+
+procedure TTableTerminalsController.ReadTabletSettings(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Value: Boolean;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Value := Service(Req).ReadTabletSettings(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+    Context.RemoteIp);
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Value)));
+end;
+
+procedure TTableTerminalsController.SaveTabletSettings(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Value: Boolean;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['self_open']);
+    Value := BoolField(Body, 'self_open');
+  finally
+    Body.Free;
+  end;
+  Value := Service(Req).SaveTabletSettings(BearerToken(Req), Req.Params['establishment_id'], Value,
+    Context.RequestId, Context.RemoteIp);
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Value)));
 end;
 
 procedure TTableTerminalsController.ListTerminals(Req: THorseRequest; Res: THorseResponse);
@@ -594,7 +628,8 @@ begin
   RequireOnlyFields(ABody, ['idempotency_key', 'attendance_id', 'items']);
   Result := Default(TTabletSubmissionRequest);
   Result.IdempotencyKey := TextField(ABody, 'idempotency_key');
-  Result.AttendanceId := TextField(ABody, 'attendance_id');
+  // null: sem comanda aberta (o envio abre a mesa quando a filial permite autoatendimento).
+  Result.AttendanceId := TextField(ABody, 'attendance_id', True);
   Value := ABody.GetValue('items');
   if not (Value is TJSONArray) or (TJSONArray(Value).Count < 1) or (TJSONArray(Value).Count > TabletMaxLines) then
     raise EResourceValidation.Create('invalid_field:items');
@@ -674,6 +709,7 @@ begin
   end
   else
     Body.AddPair('attendance', TJSONNull.Create);
+  Body.AddPair('self_open', TJSONBool.Create(Attendance.SelfOpen));
   List := TJSONArray.Create;
   Body.AddPair('requests', List);
   for Request in Requests do

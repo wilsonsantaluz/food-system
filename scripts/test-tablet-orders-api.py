@@ -223,6 +223,44 @@ class TabletOrdersApiTests(unittest.TestCase):
         other = self.pair(self.code(unit, self.terminal(unit, 1))["code"])[0]
         self.assertEqual(404, self.tablet("GET", f"{SUBMIT}/{key}", cookie=other)[0])
 
+    def test_self_open_setting_opens_table_on_first_submit(self):
+        units, unit, self.products, o, _, secret = self.setup_table()
+        settings = unit["base"] + "/tablet-settings"
+        # Migração 021: autoatendimento ligado por padrão; o tablet fica sabendo pela attendance.
+        self.assertEqual({"self_open": True}, self.ok("GET", settings)[1])
+        code, _, body = self.tablet("GET", "/v1/tablet/attendance", cookie=secret)
+        self.assertEqual((200, None, True), (code, body["attendance"], body["self_open"]))
+        self.assertEqual(422, self.request("PUT", settings, {"self_open": "sim"}, token=self.token)[0])
+        self.assertEqual(400, self.request("PUT", settings, {"self_open": True, "x": 1}, token=self.token)[0])
+
+        # Desligado: sem comanda o envio é recusado (o funcionário abre a mesa).
+        self.assertEqual({"self_open": False}, self.ok("PUT", settings, {"self_open": False})[1])
+        code, _, body = self.submit(secret, None, [self.juice()])
+        self.assertEqual((409, "attendance_required"), (code, body["error"]))
+        self.assertIsNone(self.attendance(secret))
+
+        # Ligado: o primeiro envio abre a comanda da mesa do terminal e inclui os itens.
+        self.ok("PUT", settings, {"self_open": True})
+        key = str(uuid.uuid4())
+        code, _, created = self.submit(secret, None, [self.juice(2)], key=key)
+        self.assertEqual(201, code, created)
+        attendance = self.attendance(secret)
+        self.assertEqual((created["attendance_id"], "open"), (attendance["id"], attendance["status"]))
+        order = self.order(unit, attendance["id"])
+        self.assertEqual((unit["tables"][0]["id"], "salon", 1800),
+                         (order["table_id"], order["channel"], order["subtotal_cents"]))
+        # Reenvio da mesma chave (resposta perdida): mesma submissão, nada duplicado.
+        code, _, replay = self.submit(secret, None, [self.juice(2)], key=key)
+        self.assertEqual((200, created["id"]), (code, replay["id"]))
+        # Outro envio "sem comanda" (tablet desatualizado) entra na comanda já aberta, sem abrir outra.
+        code, _, second = self.submit(secret, None, [self.juice()])
+        self.assertEqual((201, attendance["id"]), (code, second["attendance_id"]))
+        self.assertEqual(2700, self.order(unit, attendance["id"])["subtotal_cents"])
+        # O funcionário não consegue abrir outra comanda na mesma mesa.
+        code, _, body = self.request("POST", unit["base"] + "/orders",
+                                     {"channel": "salon", "table_id": unit["tables"][0]["id"]}, token=self.token)
+        self.assertEqual((409, "table_occupied"), (code, body["error"]))
+
     def test_validation_is_atomic_and_prices_come_from_server(self):
         units, unit, self.products, o, prices, secret = self.setup_table()
         order = self.open_order(unit)

@@ -29,8 +29,11 @@ export type ServiceRequest = {
   attendance_id: string | null; created_at: string; acknowledged_at: string | null;
 };
 
-/** GET /v1/tablet/attendance: comanda (ou null) e chamados abertos da mesa. */
-export type TableState = { attendance: Attendance | null; requests: ServiceRequest[] };
+/**
+ * GET /v1/tablet/attendance: comanda (ou null) e chamados abertos da mesa. self_open: sem comanda, o
+ * primeiro envio abre a mesa (autoatendimento ligado na filial).
+ */
+export type TableState = { attendance: Attendance | null; requests: ServiceRequest[]; self_open?: boolean };
 
 export type SubmittedItem = {
   id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
@@ -73,7 +76,7 @@ export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
   return {
     async tableState(signal?: AbortSignal): Promise<TableState> {
       const state = await getJson<TableState>(attendancePath, signal);
-      return { attendance: state.attendance, requests: state.requests ?? [] };
+      return { attendance: state.attendance, requests: state.requests ?? [], self_open: state.self_open === true };
     },
     /** Chamado da mesa: 201 novo; 200 o já aberto do mesmo tipo. attendanceId: o atendimento visto. */
     async callService(kind: ServiceKind, attendanceId: string | null): Promise<ServiceRequest> {
@@ -135,10 +138,14 @@ export async function sendCart(api: CartApi, body: SubmissionBody): Promise<Send
   }
 }
 
-/** Por que a mesa não pode pedir agora ('' = pode). A comanda é aberta pelo funcionário. */
-export function orderBlocker(attendance: Pick<Attendance, "status"> | null | undefined): string {
+/**
+ * Por que a mesa não pode pedir agora ('' = pode). Sem comanda, só pede se a filial permite que o
+ * primeiro envio abra a mesa (selfOpen); senão o funcionário abre.
+ */
+export function orderBlocker(attendance: Pick<Attendance, "status"> | null | undefined, selfOpen = false): string {
   if (attendance === undefined) return "Verificando o atendimento da mesa...";
-  if (attendance === null) return "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
+  if (attendance === null)
+    return selfOpen ? "" : "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
   if (attendance.status !== "open")
     return "A conta desta mesa está em fechamento. Para pedir mais, chame o atendente.";
   return "";

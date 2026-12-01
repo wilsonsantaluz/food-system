@@ -174,9 +174,14 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
   itens do envio** (`MarkSubmissionSent`; pendentes do garçom continuam pendentes) → versão da comanda +1
   → fila de produção por setor (`TProductionQueue`, mesma do Send, cabeçalho "Salão (tablet)") → auditoria
   `tablet.orders.submit` (sem usuário; terminal em `resource_id`) → commit. O reenvio nunca reimprime.
-- **Abertura de comanda preservada:** o tablet não abre comanda; quem abre é o funcionário (CM-01/02),
-  então não há comanda duplicada por mesa. Sem comanda aberta, o tablet mostra o cardápio e explica
-  que é preciso chamar o atendente.
+- **Abertura de comanda:** por padrão (migração 021, `establishments.tablet_self_open = 1`) o primeiro
+  envio do tablet sem comanda (`attendance_id: null`) abre a comanda de salão da mesa do terminal
+  (`opened_by` = terminal, auditoria `tablet.orders.open`); se a mesa já tiver comanda, o envio entra nela.
+  `ux_orders_open_table` continua garantindo uma comanda por mesa (corrida = 409 `attendance_changed`).
+  Desligado (Desktop › Salão e mesas › Terminais › "Autoatendimento"; `GET/PUT
+  /v1/establishments/{e}/tablet-settings {self_open}`, `terminals.read`/`terminals.write`), vale a regra
+  anterior: só o funcionário abre (CM-01/02) e o envio sem comanda recebe 409 `attendance_required`.
+  `GET /v1/tablet/attendance` informa `self_open` para o tablet liberar o carrinho.
 - **Rotas:** `GET /v1/tablet/attendance` → `{attendance: null | {id, number, status: open|closing,
   opened_at}}`; `POST /v1/tablet/orders/submissions {idempotency_key (16–64, [A-Za-z0-9-]), attendance_id,
   items[{product_id, quantity 1–99, note ≤140, options[{option_id, quantity}], expected_total_cents}] (1–50)}`

@@ -22,6 +22,7 @@ type
     [Test] procedure FormatsMoneyNumbersDatesAndStatus;
     [Test] procedure GridShowsOnlyRealRowsAndSelectsAcrossPages;
     [Test] procedure GridExportsFilteredRowsAsCsv;
+    [Test] procedure GridReloadKeepsFocusByKeyAndSurvivesShrink;
     [Test] procedure ImagePreparationKeepsSmallAndShrinksLarge;
     [Test] procedure ImagePreparationRejectsInvalidInput;
     [Test] procedure ProductTokensFollowApprovedPalette;
@@ -215,6 +216,28 @@ begin
     Grid.ShowError('falha');
     Assert.AreEqual(Ord(gsError), Integer(Grid.Perform(CM_RHEMGRIDINFO, 2, 0)));
   finally Data.Free; Host.Free; end;
+end;
+
+// Regressão (chamados das mesas): recarregar com menos linhas usava índices antigos da visão
+// ("List index out of bounds" ao resolver o último chamado). O foco segue o registro pela chave.
+procedure TComponentTests.GridReloadKeepsFocusByKeyAndSurvivesShrink;
+var Host: TForm; Grid: TRhemDataGrid; Data, Fewer, Empty: TJSONArray;
+begin
+  Host := TForm.CreateNew(nil);
+  Data := TJSONObject.ParseJSONValue(RowsJson) as TJSONArray;
+  Fewer := TJSONObject.ParseJSONValue('[{"id":"9","name":"Novo"},{"id":"4","name":"Espaço VIP"}]') as TJSONArray;
+  Empty := TJSONArray.Create;
+  try
+    Grid := NewGrid(Host);
+    Grid.SetRows(Data);
+    Assert.IsTrue(Grid.SelectById('4'));
+    Grid.SetRows(Fewer);
+    Assert.IsNotNull(Grid.FocusedRow);
+    Assert.AreEqual('4', Grid.FocusedRow.GetValue<string>('id'));
+    Grid.SetRows(Empty);
+    Assert.IsNull(Grid.FocusedRow);
+    Assert.AreEqual(0, Integer(Grid.Perform(CM_RHEMGRIDINFO, 0, 0)));
+  finally Empty.Free; Fewer.Free; Data.Free; Host.Free; end;
 end;
 
 procedure TComponentTests.GridExportsFilteredRowsAsCsv;
