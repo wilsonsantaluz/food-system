@@ -49,12 +49,14 @@ type
     VirtualImageStatus: TVirtualImage;
     LabelServerStatus: TLabel;
     LabelVersion: TLabel;
+    LabelStation: TLabel;
     TimerWorker: TTimer;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure ButtonSignInClick(Sender: TObject);
+    procedure LabelStationClick(Sender: TObject);
     procedure TimerWorkerTimer(Sender: TObject);
   private
     FIdentity: IIdentityClient;
@@ -78,7 +80,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.SysUtils, Vcl.Graphics, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Icons;
+  Winapi.Windows, System.SysUtils, Vcl.Graphics, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Icons,
+  RhemAliceFood.Desktop.Station;
 
 constructor TLoginThread.Create(const ATask: TLoginTask; const AIdentity: IIdentityClient;
   const AHealth: IHealthClient; const ALogin, APassword: string);
@@ -169,6 +172,28 @@ begin
   FWorker.Start;
   TimerWorker.Enabled := True;
   ButtonSignIn.Enabled := False;
+end;
+
+procedure TLoginForm.LabelStationClick(Sender: TObject);
+var
+  Command: string;
+  Startup: TStartupInfo;
+  Info: TProcessInformation;
+begin
+  if not TStationForm.Execute then
+    Exit;
+  // Servidor mudou: o Desktop reinicia para conectar no novo endereço.
+  Command := '"' + ParamStr(0) + '"';
+  UniqueString(Command);
+  FillChar(Startup, SizeOf(Startup), 0);
+  Startup.cb := SizeOf(Startup);
+  if CreateProcess(nil, PChar(Command), nil, nil, False, 0, nil, nil, Startup, Info) then
+  begin
+    CloseHandle(Info.hThread);
+    CloseHandle(Info.hProcess);
+  end;
+  Application.Terminate;
+  ModalResult := mrCancel;
 end;
 
 procedure TLoginForm.ButtonSignInClick(Sender: TObject);

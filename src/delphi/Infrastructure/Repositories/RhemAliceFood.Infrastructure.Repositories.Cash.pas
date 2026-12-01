@@ -28,6 +28,7 @@ type
     procedure Close(const ASession: TCashSession);
     function CashMethodId(const ACompanyId: string): string;
     function MethodExists(const ACompanyId, AMethodId: string): Boolean;
+    procedure MethodLabel(const AMethodId: string; out ACode, ADescription: string);
   end;
 
 implementation
@@ -150,9 +151,12 @@ begin
   ASession.Movements := nil;
   ASession.Totals := nil;
   Q := NewQuery('SELECT c.id, c.kind, c.method, m.code AS method_code, m.description AS method_description, ' +
-    'c.amount_cents, c.reason, c.order_id, c.payment_id, c.customer_id, c.created_by, c.created_at ' +
+    'c.amount_cents, c.reason, c.order_id, c.payment_id, c.customer_id, c.created_by, c.created_at, ' +
+    'o.order_number, o.channel AS order_channel, t.identification AS table_identification ' +
     'FROM cash_movements c ' +
-    'JOIN payment_methods m ON m.id = c.method WHERE c.session_id = :id ORDER BY c.rowid');
+    'JOIN payment_methods m ON m.id = c.method ' +
+    'LEFT JOIN orders o ON o.id = c.order_id LEFT JOIN dining_tables t ON t.id = o.table_id ' +
+    'WHERE c.session_id = :id ORDER BY c.rowid');
   try
     Q.ParamByName('id').AsString := ASession.Id;
     Q.Open;
@@ -171,6 +175,9 @@ begin
       Movement.CustomerId := Q.FieldByName('customer_id').AsString;
       Movement.CreatedBy := Q.FieldByName('created_by').AsString;
       Movement.CreatedAt := Q.FieldByName('created_at').AsString;
+      Movement.OrderNumber := Q.FieldByName('order_number').AsInteger;
+      Movement.OrderChannel := Q.FieldByName('order_channel').AsString;
+      Movement.TableIdentification := Q.FieldByName('table_identification').AsString;
       ASession.Movements := ASession.Movements + [Movement];
       Q.Next;
     end;
@@ -270,6 +277,26 @@ end;
 function TCashRepository.CashMethodId(const ACompanyId: string): string;
 begin
   Result := CashPaymentMethodId(FConnection, ACompanyId);
+end;
+
+procedure TCashRepository.MethodLabel(const AMethodId: string; out ACode, ADescription: string);
+var
+  Q: TFDQuery;
+begin
+  ACode := '';
+  ADescription := '';
+  Q := NewQuery('SELECT code, description FROM payment_methods WHERE id = :id');
+  try
+    Q.ParamByName('id').AsString := AMethodId;
+    Q.Open;
+    if not Q.Eof then
+    begin
+      ACode := Q.FieldByName('code').AsString;
+      ADescription := Q.FieldByName('description').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
 end;
 
 function TCashRepository.MethodExists(const ACompanyId, AMethodId: string): Boolean;

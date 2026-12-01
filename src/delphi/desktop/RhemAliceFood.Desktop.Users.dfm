@@ -465,7 +465,7 @@ object UsersFrame: TUsersFrame
                 Margins.Right = 0
                 Margins.Bottom = 12
                 Caption = 'Senha inicial'
-                Description = 'Somente na cria'#231#227'o (m'#237'nimo 15 caracteres).'
+                Description = 'Somente na cria'#231#227'o (m'#237'nimo 6 caracteres).'
                 TabOrder = 2
                 object EditUserPassword: TEdit
                   Left = 12
@@ -475,7 +475,7 @@ object UsersFrame: TUsersFrame
                   MaxLength = 128
                   PasswordChar = '*'
                   TabOrder = 0
-                  TextHint = 'm'#237'nimo 15 caracteres'
+                  TextHint = 'm'#237'nimo 6 caracteres'
                 end
               end
               object CheckUserActive: TCheckBox

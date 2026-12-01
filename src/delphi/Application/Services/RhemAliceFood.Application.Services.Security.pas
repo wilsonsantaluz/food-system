@@ -110,6 +110,8 @@ type
       const AHasher: IPasswordHasher; const ATokens: ITokenGenerator;
       const AClock: IClock; const APolicy: TSessionPolicy; const ADummyHash: string);
     function Bootstrap(const ALogin, ADisplayName, APassword, ARequestId: string): string;
+    // True enquanto o sistema não tem usuário nem administrador inicial (primeira execução).
+    function BootstrapAvailable: Boolean;
     procedure RecoverInitialAdministrator(const ALogin, APassword, ARequestId: string);
     function SignIn(const ALogin, APassword, AOrigin, ARequestId: string): TIssuedSession;
     function Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
@@ -177,8 +179,13 @@ end;
 
 class procedure TSecurityService.ValidatePassword(const APassword: string);
 begin
-  if (Length(APassword) < 15) or (TEncoding.UTF8.GetByteCount(APassword) > 1024) then
-    raise ESecurityValidation.Create('password_must_have_15_characters_and_at_most_1024_utf8_bytes');
+  if (Length(APassword) < 6) or (TEncoding.UTF8.GetByteCount(APassword) > 1024) then
+    raise ESecurityValidation.Create('password_must_have_6_characters_and_at_most_1024_utf8_bytes');
+end;
+
+function TSecurityService.BootstrapAvailable: Boolean;
+begin
+  Result := not FRepository.BootstrapExists and (FRepository.UserCount = 0);
 end;
 
 function TSecurityService.Bootstrap(const ALogin, ADisplayName, APassword, ARequestId: string): string;

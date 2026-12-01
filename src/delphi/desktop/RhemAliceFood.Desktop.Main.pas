@@ -4,7 +4,9 @@
 //  - Menu lateral agrupado (Principal, Gestão, Sistema) com ícones e dicas;
 //    os itens aparecem conforme as permissões do usuário (RBAC).
 //  - Cabeçalho: página atual, empresa/estabelecimento, estilo, tema, notificações, usuário.
-//  - Área central: telas (TFrame) colocadas "inline" em PanelHost no designer.
+//  - Área central: telas (TFrame) colocadas "inline" em PanelHost no designer. Se a IDE gravar
+//    alturas dos controles das telas aqui, não tem efeito: os cartões de layout e os botões Rhem
+//    calculam a própria altura em tempo de execução (TRhemCard.AutoSize, TRhemButton.CanResize).
 //  - Rodapé: estado real da API local e versão.
 // Sem regras de negócio nem acesso a banco aqui.
 
@@ -80,7 +82,6 @@ type
     PanelHeaderTitle: TPanel;
     PanelCompany: TPanel;
     PanelEstablishment: TPanel;
-    PanelStyle: TPanel;
     PanelUser: TPanel;
     LabelPageTitle: TLabel;
     LabelPageContext: TLabel;
@@ -88,8 +89,6 @@ type
     ComboBoxCompany: TComboBox;
     LabelEstablishment: TLabel;
     ComboBoxEstablishment: TComboBox;
-    LabelStyle: TLabel;
-    ComboBoxStyle: TComboBox;
     PanelTheme: TPanel;
     VirtualImageTheme: TVirtualImage;
     PanelNotifications: TPanel;
@@ -120,7 +119,6 @@ type
     procedure NavCollapseClick(Sender: TObject);
     procedure ComboBoxCompanyChange(Sender: TObject);
     procedure ComboBoxEstablishmentChange(Sender: TObject);
-    procedure ComboBoxStyleChange(Sender: TObject);
     procedure ButtonThemeClick(Sender: TObject);
     procedure ButtonNotificationsClick(Sender: TObject);
     procedure TimerHealthTimer(Sender: TObject);
@@ -135,6 +133,7 @@ type
     FNavItems: array[0..8] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
+    FFirstRunChecked: Boolean;
     FExpandedWidth: Integer;
     FWorker: THealthCheckThread;
     FCompanyIds, FEstablishmentIds: TStringList;
@@ -146,6 +145,8 @@ type
     procedure NotifyPages;
     procedure ApplyPermissions;
     procedure RefreshDashboard;
+    procedure DashboardRefresh(Sender: TObject);
+    procedure DashboardTable(const ATableId, AOrderId: string);
     procedure ApplyPalette;
     procedure CheckApi;
     procedure Shortcut(AShortcut: Integer);
@@ -179,8 +180,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.UITypes, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
-  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login;
+  System.UITypes, System.DateUtils, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
+  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun;
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
@@ -226,6 +227,8 @@ begin
   FPages[7] := OrdersFrame; FNavItems[7] := NavOrders;
   FPages[8] := PrintingFrame; FNavItems[8] := NavPrinting;
   DashboardFrame.OnShortcut := Shortcut;
+  DashboardFrame.OnRefresh := DashboardRefresh;
+  DashboardFrame.OnTable := DashboardTable;
   StatusBarMain.Panels[2].Text := 'RhemAlice-Food v' + AppVersion;
   SetApiStatus('API não verificada');
   ApplyPalette;
@@ -256,7 +259,7 @@ end;
 procedure TMainForm.Configure(AThemeManager: TThemeManager; const AClient: IHealthClient;
   const AIdentityClient: IIdentityClient; AApiClient: TApiClient);
 var
-  StyleName, Notice: string;
+  Notice: string;
   Page: IDesktopPage;
   I: Integer;
 begin
@@ -274,10 +277,6 @@ begin
       if Supports(FPages[I], IDesktopPage, Page) then Page.AttachSession(FSession);
   end;
   Notice := FThemeManager.Restore;
-  for StyleName in FThemeManager.AvailableStyles do
-    ComboBoxStyle.Items.Add(StyleName);
-  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
-  ComboBoxStyle.Enabled := True;
   ApplyPalette;
   if Notice <> '' then StatusBarMain.Panels[1].Text := Notice;
   if FThemeManager.Warnings.Count > 0 then
@@ -290,9 +289,27 @@ end;
 { ---------- autenticação ---------- }
 
 function TMainForm.SignInInteractive(const AMessage: string): Boolean;
-var Token: string;
+var Token, Message, Login: string;
 begin
-  Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, AMessage);
+  Message := AMessage;
+  // Primeira execução (como no Consumer): sobe o servidor local e, sem usuários, cria o administrador.
+  if not FFirstRunChecked then
+  begin
+    FFirstRunChecked := True;
+    if FHealthClient <> nil then
+    begin
+      Message := TFirstRun.EnsureServer(FHealthClient);
+      if (Message = '') and (FSession <> nil) then
+      begin
+        Login := TFirstRun.EnsureAdministrator(FSession.Client);
+        if Login <> '' then
+          Message := 'Administrador "' + Login + '" criado. Entre com o login e a senha informados.';
+      end;
+    end;
+    if Message = '' then
+      Message := AMessage;
+  end;
+  Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, Message);
   if Result then SignedIn(Token);
 end;
 
@@ -395,6 +412,13 @@ begin
   FPages[AIndex].BringToFront;
   // A tela mostra o título grande; o cabeçalho mostra a trilha de navegação.
   LabelPageTitle.Caption := PageGroups[AIndex] + '  /  ' + PageTitles[AIndex];
+  // Telas de operação mostram sempre a situação atual (pedidos e caixa mudam nas outras telas).
+  if (FSession <> nil) and (FSession.Token <> '') then
+    case AIndex of
+      0: RefreshDashboard;
+      6: CashFrame.SessionChanged;
+      7: OrdersFrame.SessionChanged;
+    end;
 end;
 
 procedure TMainForm.NavCollapseClick(Sender: TObject);
@@ -422,6 +446,11 @@ begin
   if (Key = VK_F5) and (Shift = []) and PrintingFrame.Visible then
   begin
     PrintingFrame.PrintSelected; Key := 0; Exit;
+  end;
+  // Pedidos: F2 novo, F3 lançar item, F4 enviar, F9 receber.
+  if OrdersFrame.Visible and OrdersFrame.HandleShortcut(Key, Shift) then
+  begin
+    Key := 0; Exit;
   end;
   if not (ssCtrl in Shift) then Exit;
   if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavItems[Key - Ord('1')].Visible then
@@ -453,7 +482,8 @@ begin
   LabelGroup0.Visible := not FCollapsed;
   LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
   LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
-  DashboardFrame.SetShortcuts(Has('catalog.write'), Has('floor.write'), Has('menus.write'), Has('users.write'));
+  DashboardFrame.SetShortcuts(Has('catalog.write'), Has('floor.write'), Has('menus.write'), Has('users.write'),
+    Has('orders.read'), Has('cash.operate'));
 end;
 
 procedure TMainForm.Shortcut(AShortcut: Integer);
@@ -463,6 +493,8 @@ begin
     1: begin ShowPage(1); FloorFrame.StartNewTable; end;
     2: begin ShowPage(3); MenusFrame.StartNewMenu; end;
     3: begin ShowPage(5); UsersFrame.StartNewUser; end;
+    4: ShowPage(7);
+    5: ShowPage(6);
   end;
 end;
 
@@ -538,7 +570,8 @@ begin
 end;
 
 procedure TMainForm.RefreshDashboard;
-var Token, EstablishmentId, EstablishmentName: string; Client: TApiClient; CanReadFloor: Boolean;
+var Token, EstablishmentId, EstablishmentName, Base: string; Client: TApiClient;
+  CanReadFloor, CanReadOrders, CanCash: Boolean;
 begin
   if (FSession = nil) or (FSession.Token = '') then
   begin
@@ -547,17 +580,28 @@ begin
   end;
   Token := FSession.Token; Client := FSession.Client;
   EstablishmentId := FSession.EstablishmentId; EstablishmentName := FSession.EstablishmentName;
+  Base := '/v1/establishments/' + EstablishmentId;
   CanReadFloor := FSession.HasPermission('floor.read') and (EstablishmentId <> '');
+  CanReadOrders := FSession.HasPermission('orders.read') and (EstablishmentId <> '');
+  CanCash := FSession.HasPermission('cash.operate') and (EstablishmentId <> '');
   FDashboardRunner.Run(
     function: TJSONValue
-    var Data: TJSONObject;
+    var Data: TJSONObject; Cash: TJSONObject;
     begin
       Data := TJSONObject.Create;
       try
         if CanReadFloor then
         begin
-          Data.AddPair('rooms', Client.Get(Token, '/v1/establishments/' + EstablishmentId + '/rooms?page_size=100&active=true'));
-          Data.AddPair('tables', Client.Get(Token, '/v1/establishments/' + EstablishmentId + '/tables?page_size=100&active=true'));
+          Data.AddPair('rooms', Client.Get(Token, Base + '/rooms?page_size=100&active=true'));
+          Data.AddPair('tables', Client.Get(Token, Base + '/tables?page_size=100&active=true'));
+        end;
+        // A lista traz os pedidos em andamento e todos os de hoje.
+        if CanReadOrders then
+          Data.AddPair('orders', Client.Get(Token, Base + '/orders'));
+        if CanCash then
+        begin
+          Cash := Client.TryGet(Token, Base + '/cash-sessions/current'); // nil = caixa fechado
+          if Cash = nil then Data.AddPair('cash', TJSONNull.Create) else Data.AddPair('cash', Cash);
         end;
       except
         Data.Free;
@@ -566,7 +610,8 @@ begin
       Result := Data;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Info: TDashboardData; Rooms, Tables: TJSONArray; Item, Room: TJSONValue; Count: Integer;
+    var Info: TDashboardData; Data, Row: TJSONObject; Rooms, Tables, Orders: TJSONArray; Item, Room: TJSONValue;
+      Count, I, Index: Integer; Today, Status: string; OpenByTable: TStringList; PaidAt: TDateTime;
     begin
       Info := Default(TDashboardData);
       Info.EstablishmentName := EstablishmentName;
@@ -576,24 +621,98 @@ begin
         DashboardFrame.ShowData(Info);
         Exit;
       end;
-      Info.TablesAvailable := TJSONObject(AResult).GetValue('tables') <> nil;
-      if Info.TablesAvailable then
-      begin
-        Rooms := (TJSONObject(AResult).GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray;
-        Tables := (TJSONObject(AResult).GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray;
-        SetLength(Info.Tables, Tables.Count); Count := 0;
-        for Item in Tables do
+      Data := TJSONObject(AResult);
+      Today := FormatDateTime('yyyy-mm-dd', Date);
+      // Mesa ocupada = pedido aberto ou em fechamento nela: "id da mesa=índice do pedido".
+      OpenByTable := TStringList.Create;
+      try
+        Orders := nil;
+        Info.OrdersAvailable := Data.GetValue('orders') <> nil;
+        if Info.OrdersAvailable then
         begin
-          Info.Tables[Count].Identification := JsonText(Item as TJSONObject, 'identification');
-          Info.Tables[Count].Capacity := JsonInt(Item as TJSONObject, 'capacity');
-          for Room in Rooms do
-            if JsonText(Room as TJSONObject, 'id') = JsonText(Item as TJSONObject, 'room_id') then
-              Info.Tables[Count].RoomName := JsonText(Room as TJSONObject, 'name');
-          Inc(Count);
+          Orders := (Data.GetValue('orders') as TJSONObject).GetValue('data') as TJSONArray;
+          for I := 0 to Orders.Count - 1 do
+          begin
+            Row := Orders.Items[I] as TJSONObject;
+            Status := JsonText(Row, 'status');
+            if (Status = 'open') or (Status = 'closing') then
+            begin
+              Inc(Info.OpenCount);
+              if JsonText(Row, 'table_id') <> '' then
+                OpenByTable.Values[JsonText(Row, 'table_id')] := IntToStr(I);
+            end;
+            if (JsonText(Row, 'business_date') <> Today) or (Status = 'cancelled') then
+              Continue;
+            Inc(Info.OrdersToday);
+            if Status <> 'paid' then
+              Continue;
+            Inc(Info.PaidCount);
+            Inc(Info.SalesCents, JsonInt(Row, 'total_cents'));
+            // paid_at vem em UTC (ISO 8601): o gráfico usa a hora local.
+            if TryISO8601ToDate(JsonText(Row, 'paid_at'), PaidAt, False) then
+              Inc(Info.SalesByHour[HourOf(PaidAt)], JsonInt(Row, 'total_cents'));
+            Index := -1;
+            for Count := 0 to High(Info.Channels) do
+              if Info.Channels[Count].Channel = JsonText(Row, 'channel') then
+                Index := Count;
+            if Index < 0 then
+            begin
+              SetLength(Info.Channels, Length(Info.Channels) + 1);
+              Index := High(Info.Channels);
+              Info.Channels[Index].Channel := JsonText(Row, 'channel');
+            end;
+            Inc(Info.Channels[Index].Count);
+            Inc(Info.Channels[Index].TotalCents, JsonInt(Row, 'total_cents'));
+          end;
         end;
+        Info.CashAvailable := Data.GetValue('cash') <> nil;
+        Info.CashOpen := Info.CashAvailable and (Data.GetValue('cash') is TJSONObject);
+        Info.TablesAvailable := Data.GetValue('tables') <> nil;
+        if Info.TablesAvailable then
+        begin
+          Rooms := (Data.GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray;
+          Tables := (Data.GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray;
+          SetLength(Info.Tables, Tables.Count); Count := 0;
+          for Item in Tables do
+          begin
+            Row := Item as TJSONObject;
+            Info.Tables[Count].Id := JsonText(Row, 'id');
+            Info.Tables[Count].Identification := JsonText(Row, 'identification');
+            Info.Tables[Count].Capacity := JsonInt(Row, 'capacity');
+            for Room in Rooms do
+              if JsonText(Room as TJSONObject, 'id') = JsonText(Row, 'room_id') then
+                Info.Tables[Count].RoomName := JsonText(Room as TJSONObject, 'name');
+            Index := StrToIntDef(OpenByTable.Values[Info.Tables[Count].Id], -1);
+            if (Orders <> nil) and (Index >= 0) then
+            begin
+              Info.Tables[Count].OrderId := JsonText(Orders.Items[Index] as TJSONObject, 'id');
+              Info.Tables[Count].OrderNumber := JsonInt(Orders.Items[Index] as TJSONObject, 'number');
+              Info.Tables[Count].OrderStatus := JsonText(Orders.Items[Index] as TJSONObject, 'status');
+              Info.Tables[Count].TotalCents := JsonInt(Orders.Items[Index] as TJSONObject, 'total_cents');
+            end;
+            Inc(Count);
+          end;
+        end;
+      finally
+        OpenByTable.Free;
       end;
       DashboardFrame.ShowData(Info);
     end);
+end;
+
+procedure TMainForm.DashboardTable(const ATableId, AOrderId: string);
+begin
+  // Mapa de mesas do dashboard: ocupada abre o pedido; livre abre um pedido novo na mesa.
+  ShowPage(7);
+  if AOrderId <> '' then
+    OrdersFrame.SelectOrder(AOrderId)
+  else
+    OrdersFrame.OpenTable(ATableId);
+end;
+
+procedure TMainForm.DashboardRefresh(Sender: TObject);
+begin
+  RefreshDashboard;
 end;
 
 { ---------- tema e cores ---------- }
@@ -626,38 +745,39 @@ begin
   Orders.ApplyTheme;
 end;
 
-procedure TMainForm.ComboBoxStyleChange(Sender: TObject);
-begin
-  if (FThemeManager = nil) or (ComboBoxStyle.ItemIndex < 0) then Exit;
-  try
-    FThemeManager.Apply(ComboBoxStyle.Text);
-    StatusBarMain.Panels[1].Text := 'Tema aplicado e preferência local salva';
-  except
-    on E: Exception do StatusBarMain.Panels[1].Text := 'Falha ao aplicar/salvar tema: ' + E.Message;
-  end;
-  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(TStyleManager.ActiveStyle.Name);
-  ApplyPalette;
-end;
-
 procedure TMainForm.ButtonThemeClick(Sender: TObject);
 var Target, Candidate: string;
+
+  function Installed(const AName: string): Boolean;
+  var Name: string;
+  begin
+    Result := False;
+    for Name in FThemeManager.AvailableStyles do
+      if SameText(Name, AName) then Exit(True);
+  end;
+
 begin
   if FThemeManager = nil then Exit;
-  // Alterna entre o estilo escuro aprovado (Glow) e o primeiro estilo claro instalado.
+  // Só dois temas: escuro (Glow) e claro. O botão do cabeçalho alterna entre eles.
   Target := '';
   if TUiPalette.IsDarkStyle then
   begin
     for Candidate in LightStyleNames do
-      if (Target = '') and (ComboBoxStyle.Items.IndexOf(Candidate) >= 0) then Target := Candidate;
+      if (Target = '') and Installed(Candidate) then Target := Candidate;
   end
-  else if ComboBoxStyle.Items.IndexOf(DarkStyleName) >= 0 then Target := DarkStyleName;
+  else if Installed(DarkStyleName) then Target := DarkStyleName;
   if Target = '' then
   begin
     StatusBarMain.Panels[1].Text := 'Estilo alternativo não instalado.';
     Exit;
   end;
-  ComboBoxStyle.ItemIndex := ComboBoxStyle.Items.IndexOf(Target);
-  ComboBoxStyleChange(nil);
+  try
+    FThemeManager.Apply(Target);
+    StatusBarMain.Panels[1].Text := 'Tema aplicado e preferência local salva';
+  except
+    on E: Exception do StatusBarMain.Panels[1].Text := 'Falha ao aplicar/salvar tema: ' + E.Message;
+  end;
+  ApplyPalette;
 end;
 
 procedure TMainForm.ButtonNotificationsClick(Sender: TObject);

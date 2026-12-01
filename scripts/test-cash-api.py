@@ -76,8 +76,10 @@ class CashApiTests(unittest.TestCase):
         headers, session = self.ok("POST", cash, {"opening_cents": 10000, "note": "fundo de troco"}, status=201)
         self.assertEqual("open", session["status"])
         self.assertEqual(10000, session["opening_cents"])
-        self.assertIsNone(session["expected_cents"])
-        self.assertIsNone(session["totals"])
+        # Como no Consumer: o caixa aberto já mostra o esperado (só o saldo inicial, por enquanto).
+        self.assertEqual(10000, session["expected_cents"])
+        self.assertEqual([(self.pm["DIN"], 10000, None)],
+                         [(t["payment_method_id"], t["expected_cents"], t["counted_cents"]) for t in session["totals"]])
         self.assertEqual('"1"', headers["ETag"])
         # CX-04: um caixa aberto por operador e filial.
         self.assertEqual("cash_already_open", self.ok("POST", cash, {"opening_cents": 0}, status=409)[1]["error"])
@@ -100,12 +102,14 @@ class CashApiTests(unittest.TestCase):
         self.assertEqual(1410, order["change_cents"])
         self.assertEqual({session["id"]}, {p["cash_session_id"] for p in order["payments"]})
 
-        # Fechamento cego: enquanto aberto, nada de esperado nem de recebimentos.
+        # Caixa aberto: todos os movimentos (recebimentos com o número do pedido) e o esperado.
         current = self.ok("GET", cash + "/current")[1]
         self.assertEqual(session["id"], current["id"])
-        self.assertEqual(["supply", "withdrawal"], [m["kind"] for m in current["movements"]])
-        self.assertEqual({self.pm["DIN"]}, {m["payment_method_id"] for m in current["movements"]})
-        self.assertIsNone(current["expected_cents"])
+        self.assertEqual(["supply", "withdrawal", "payment", "payment", "change"],
+                         [m["kind"] for m in current["movements"]])
+        self.assertEqual(order["number"], current["movements"][2]["order_number"])
+        self.assertEqual(16590, current["expected_cents"])
+        self.assertIsNone(current["difference_cents"])
 
         counted = self.counted(("DIN", 15500), ("PIX", 1000))
         self.ok("POST", spath + "/close", counted, status=428)

@@ -168,6 +168,7 @@ begin
     Fail(503, 'security_busy');
   end
   else if E is ESecurityValidation then Fail(422, E.Message)
+  else if E is EBootstrapUnavailable then Fail(409, E.Message)
   else if E is EDomainValidation then Fail(422, E.Message)
   else if E is EOrganizationForbidden then Fail(403, E.Message)
   else if E is EOrganizationNotFound then Fail(404, 'not_found')

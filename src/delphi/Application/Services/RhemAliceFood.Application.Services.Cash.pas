@@ -5,7 +5,7 @@
 // A sessão é travada (SELECT ... WITH LOCK) em toda alteração; o pagamento de comanda trava a
 // mesma linha, de modo que nada entra num caixa que está sendo fechado. Quem opera o caixa
 // (cash.operate) só mexe no próprio; mexer no caixa de outro operador ou consultar os caixas
-// do dia exige cash.manage. Fechamento cego: o esperado só é calculado no fechamento.
+// do dia exige cash.manage. Caixa aberto mostra o esperado em tempo real (FillOpenTotals); fechamento grava contado e diferença.
 
 interface
 
@@ -19,6 +19,9 @@ type
     Id, Kind, Method, MethodCode, MethodDescription, Reason, OrderId, PaymentId, CreatedBy, CreatedAt: string;
     CustomerId: string;   // recebimento de fiado (Fase 3): "payment" sem comanda, com o cliente
     AmountCents: Int64;
+    // Pedido do recebimento/troco (só leitura, para a tela do caixa): número, canal e mesa.
+    OrderNumber: Integer;
+    OrderChannel, TableIdentification: string;
   end;
 
   TCashSession = record
@@ -49,6 +52,8 @@ type
     function CashMethodId(const ACompanyId: string): string;
     // A forma pertence à empresa (ativa ou não)?
     function MethodExists(const ACompanyId, AMethodId: string): Boolean;
+    // Código e descrição da forma (para o resumo do caixa aberto).
+    procedure MethodLabel(const AMethodId: string; out ACode, ADescription: string);
   end;
 
   TCashService = class
@@ -61,6 +66,7 @@ type
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function Load(const AContext: TAccessContext; const AId: string): TCashSession;
+    procedure FillOpenTotals(var ASession: TCashSession);
     procedure DemandOwner(const AContext: TAccessContext; const ASession: TCashSession);
     function Reload(const AContext: TAccessContext; const AId: string): TCashSession;
   public
@@ -164,6 +170,46 @@ begin
   if not IsCanonicalId(LowerCase(AId)) or
     not FRepository.Find(AContext.Scope.EstablishmentId, LowerCase(AId), Result) then
     raise ERecordNotFound.Create('not_found');
+  if Result.IsOpen then
+    FillOpenTotals(Result);
+end;
+
+procedure TCashService.FillOpenTotals(var ASession: TCashSession);
+var
+  CashMethod: string;
+  Entries: TArray<TCashEntry>;
+  Entry: TCashEntry;
+  Movement: TCashMovement;
+  I: Integer;
+begin
+  // Caixa aberto (como no Consumer): esperado por forma em tempo real, pela mesma regra do
+  // fechamento. Contado e diferença só existem depois de fechar.
+  CashMethod := FRepository.CashMethodId(ASession.CompanyId);
+  if CashMethod = '' then
+    Exit;
+  Entries := nil;
+  for Movement in ASession.Movements do
+  begin
+    Entry.Kind := TCashRules.ParseKind(Movement.Kind);
+    Entry.Method := Movement.Method;
+    Entry.AmountCents := Movement.AmountCents;
+    Entries := Entries + [Entry];
+  end;
+  ASession.Totals := TCashRules.Expected(CashMethod, ASession.OpeningCents, Entries);
+  ASession.ExpectedCents := 0;
+  for I := 0 to High(ASession.Totals) do
+  begin
+    for Movement in ASession.Movements do
+      if Movement.Method = ASession.Totals[I].Method then
+      begin
+        ASession.Totals[I].Code := Movement.MethodCode;
+        ASession.Totals[I].Description := Movement.MethodDescription;
+        Break;
+      end;
+    if ASession.Totals[I].Description = '' then
+      FRepository.MethodLabel(ASession.Totals[I].Method, ASession.Totals[I].Code, ASession.Totals[I].Description);
+    Inc(ASession.ExpectedCents, ASession.Totals[I].ExpectedCents);
+  end;
 end;
 
 procedure TCashService.DemandOwner(const AContext: TAccessContext; const ASession: TCashSession);

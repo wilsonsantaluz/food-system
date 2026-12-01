@@ -261,6 +261,24 @@ object LoginForm: TLoginForm
           end
         end
       end
+      object LabelStation: TLabel
+        Left = 0
+        Top = 588
+        Width = 440
+        Height = 17
+        Cursor = crHandPoint
+        Hint = 'Endere'#231'o do servidor na rede e impressora do caixa deste computador'
+        Alignment = taCenter
+        AutoSize = False
+        Caption = 'Configurar esta'#231#227'o (servidor e impressora)...'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = [fsUnderline]
+        ParentFont = False
+        OnClick = LabelStationClick
+      end
       object LabelVersion: TLabel
         Left = 0
         Top = 612

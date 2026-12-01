@@ -88,6 +88,7 @@ uses
   RhemAliceFood.Api.Controllers.Printing in 'Api\Controllers\RhemAliceFood.Api.Controllers.Printing.pas',
   RhemAliceFood.Api.Controllers.FiscalDocuments in 'Api\Controllers\RhemAliceFood.Api.Controllers.FiscalDocuments.pas',
   RhemAliceFood.Api.Controllers.Sessions in 'Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas',
+  RhemAliceFood.Api.Controllers.Setup in 'Api\Controllers\RhemAliceFood.Api.Controllers.Setup.pas',
   RhemAliceFood.Api.Server in 'Api\RhemAliceFood.Api.Server.pas',
   RhemAliceFood.Bootstrap.Settings in 'Bootstrap\RhemAliceFood.Bootstrap.Settings.pas',
   RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas',
@@ -97,6 +98,7 @@ uses
 
 var
   Host: TServerHost;
+  StopEvent: THandle;
 
 function ConsoleControl(ACtrlType: DWORD): BOOL; stdcall;
 begin
@@ -111,6 +113,25 @@ begin
   begin
     // ParamStr(2): nome registrado no SCM (padrão RhemAliceFoodServer).
     RunWindowsService(ParamStr(2));
+    Exit;
+  end;
+  if SameText(ParamStr(1), '--background') then
+  begin
+    // Iniciado pelo Desktop quando não há serviço instalado (primeira execução, como no Consumer):
+    // sem janela, até o evento "RhemAliceFoodServerStop" ser sinalizado ou o processo terminar.
+    StopEvent := CreateEvent(nil, True, False, 'Local\RhemAliceFoodServerStop');
+    try
+      Host := TServerHost.Create(False);
+      try
+        Host.Start;
+        WaitForSingleObject(StopEvent, INFINITE);
+        Host.Stop;
+      finally
+        FreeAndNil(Host);
+      end;
+    finally
+      CloseHandle(StopEvent);
+    end;
     Exit;
   end;
   try

@@ -47,10 +47,20 @@ type
 // servidor local em http://127.0.0.1:<porta>.
 function ApiBaseUrl(const APort: Integer): string;
 
+// Configuração desta estação (station.ini na pasta local do Desktop): endereço do servidor.
+// Vazio = este computador. Precedência: RHEMALICE_FOOD_API_URL, station.ini, 127.0.0.1.
+function StationFile: string;
+function StationServerUrl: string;
+procedure SaveStationServerUrl(const AUrl: string);
+// Normaliza o que o usuário digitou ("192.168.0.10", "servidor:8090", "http://...") para uma URL.
+function NormalizeServerUrl(const AText: string; const ADefaultPort: Integer): string;
+// A API configurada é deste computador?
+function ApiIsLocal(const APort: Integer): Boolean;
+
 implementation
 
 uses
-  System.StrUtils, System.JSON, System.Net.HttpClient, System.Net.URLClient,
+  System.Classes, System.StrUtils, System.JSON, System.Net.HttpClient, System.Net.URLClient,
   System.Net.HttpClient.Win;
 
 class function TApiHealthClient.PortFromEnvironment: Integer;
@@ -74,7 +84,87 @@ begin
       Result := Result.Substring(0, Result.Length - 1);
     Exit;
   end;
+  Result := StationServerUrl;
+  if Result <> '' then
+    Exit;
   Result := 'http://127.0.0.1:' + IntToStr(APort);
+end;
+
+function StationFile: string;
+var
+  Directory: string;
+begin
+  Directory := GetEnvironmentVariable('RHEMALICE_FOOD_DESKTOP_DATA_DIR');
+  if Directory = '' then
+    Directory := IncludeTrailingPathDelimiter(GetEnvironmentVariable('LOCALAPPDATA')) + 'RhemAliceFood\Desktop';
+  Result := IncludeTrailingPathDelimiter(Directory) + 'station.ini';
+end;
+
+function StationServerUrl: string;
+var
+  Lines: TStringList;
+begin
+  Result := '';
+  if not FileExists(StationFile) then
+    Exit;
+  Lines := TStringList.Create;
+  try
+    try
+      Lines.LoadFromFile(StationFile, TEncoding.UTF8);
+      Result := Trim(Lines.Values['ServerUrl']);
+    except
+      Result := ''; // arquivo ilegível: usa este computador
+    end;
+  finally
+    Lines.Free;
+  end;
+  if not (StartsText('http://', Result) or StartsText('https://', Result)) then
+    Result := '';
+  while Result.EndsWith('/') do
+    Result := Result.Substring(0, Result.Length - 1);
+end;
+
+procedure SaveStationServerUrl(const AUrl: string);
+var
+  Lines: TStringList;
+begin
+  ForceDirectories(ExtractFilePath(StationFile));
+  Lines := TStringList.Create;
+  try
+    if FileExists(StationFile) then
+      Lines.LoadFromFile(StationFile, TEncoding.UTF8);
+    if Lines.IndexOf('[Station]') < 0 then
+      Lines.Insert(0, '[Station]');
+    Lines.Values['ServerUrl'] := AUrl;
+    Lines.SaveToFile(StationFile, TEncoding.UTF8);
+  finally
+    Lines.Free;
+  end;
+end;
+
+function NormalizeServerUrl(const AText: string; const ADefaultPort: Integer): string;
+var
+  Host: string;
+begin
+  Result := Trim(AText);
+  if Result = '' then
+    Exit;
+  if not (StartsText('http://', Result) or StartsText('https://', Result)) then
+    Result := 'http://' + Result;
+  while Result.EndsWith('/') do
+    Result := Result.Substring(0, Result.Length - 1);
+  // Sem porta: usa a padrão do servidor.
+  Host := Result.Substring(Pos('://', Result) + 2);
+  if Pos(':', Host) = 0 then
+    Result := Result + ':' + IntToStr(ADefaultPort);
+end;
+
+function ApiIsLocal(const APort: Integer): Boolean;
+var
+  Url: string;
+begin
+  Url := ApiBaseUrl(APort);
+  Result := ContainsText(Url, '://127.0.0.1') or ContainsText(Url, '://localhost');
 end;
 
 constructor TApiHealthClient.Create(const APort: Integer; const ATransport: IHttpTransport);

@@ -233,10 +233,10 @@ begin
           FieldUserLogin.ErrorText := 'Informe o login.';
           raise EInputError.Create('Informe o login.');
         end;
-        if Length(EditUserPassword.Text) < 15 then
+        if Length(EditUserPassword.Text) < 6 then
         begin
-          FieldUserPassword.ErrorText := 'Mínimo de 15 caracteres.';
-          raise EInputError.Create('A senha inicial deve ter pelo menos 15 caracteres.');
+          FieldUserPassword.ErrorText := 'Mínimo de 6 caracteres.';
+          raise EInputError.Create('A senha inicial deve ter pelo menos 6 caracteres.');
         end;
         Result := TJSONObject.Create.AddPair('login', Trim(EditUserLogin.Text))
           .AddPair('display_name', Trim(EditUserName.Text)).AddPair('password', EditUserPassword.Text);
@@ -496,8 +496,8 @@ var Password, Body, Token, UserId: string; Client: TApiClient; Json: TJSONObject
 begin
   if FUsers.IsNew then Exit;
   Password := '';
-  if not InputQuery('Redefinir senha', #31'Nova senha (mínimo 15 caracteres):', Password) then Exit;
-  if Length(Password) < 15 then begin ShowStatus('A senha deve ter pelo menos 15 caracteres.'); Exit; end;
+  if not InputQuery('Redefinir senha', #31'Nova senha (mínimo 6 caracteres):', Password) then Exit;
+  if Length(Password) < 6 then begin ShowStatus('A senha deve ter pelo menos 6 caracteres.'); Exit; end;
   Json := TJSONObject.Create.AddPair('password', Password);
   try Body := Json.ToJSON; finally Json.Free; end;
   Password := '';

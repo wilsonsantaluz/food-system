@@ -57,7 +57,11 @@ uses
   System.JSON, System.DateUtils, Vcl.ComCtrls,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
-  RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos;
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
+  RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.Desktop.Payment, RhemAliceFood.Desktop.NewOrder,
+  RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
+  RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
+  RhemAliceFood.Desktop.CashMovement;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -146,15 +150,14 @@ begin
     Form.ShowPage(6); Assert.IsTrue(Form.Cash.Visible);
     Assert.AreEqual('Principal  /  Caixa', Form.LabelPageTitle.Caption);
     Assert.IsTrue(Assigned(Form.Cash.ButtonOpen.OnClick) and Assigned(Form.Cash.ButtonClose.OnClick) and
-      Assigned(Form.Cash.ButtonMovement.OnClick));
+      Assigned(Form.Cash.ButtonNewMovement.OnClick));
     Assert.IsTrue(Form.Cash.OpenCard.Visible); Assert.IsFalse(Form.Cash.SessionBody.Visible);
     // Pedidos (página 7): abas de pedidos e ações ligadas no .dfm; sem pedido, o corpo some.
     Form.ShowPage(7); Assert.IsTrue(Form.Orders.Visible);
     Assert.AreEqual('Principal  /  Pedidos', Form.LabelPageTitle.Caption);
     Assert.IsTrue(Assigned(Form.Orders.TabsOrders.OnChange) and Assigned(Form.Orders.ButtonPay.OnClick) and
-      Assigned(Form.Orders.ButtonCreate.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
-    Assert.IsFalse(Form.Orders.OrderBody.Visible); Assert.IsFalse(Form.Orders.NewCard.Visible);
-    Assert.AreEqual(4, Form.Orders.ComboChannel.Items.Count);
+      Assigned(Form.Orders.ButtonAddItem.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
+    Assert.IsFalse(Form.Orders.OrderBody.Visible);
     Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);
@@ -193,18 +196,14 @@ begin
     SetLength(Data.Tables, 2);
     Data.Tables[0].Identification := 'M01'; Data.Tables[1].Identification := 'M02';
     Form.Dashboard.ShowData(Data);
-    // Sem endpoints de vendas: nada de valores inventados.
-    Assert.AreEqual('—', Form.Dashboard.LabelKpiRevenueValue.Caption);
-    Assert.IsFalse(Form.Dashboard.ChartSales.Visible);
-    Assert.IsTrue(Form.Dashboard.LabelOrdersEmpty.Visible);
-    Assert.AreEqual(2, Form.Dashboard.FlowPanelTables.ControlCount); // mesas reais
-    Assert.IsFalse(Form.Dashboard.LabelDemoBadge.Visible);
-    Form.Dashboard.CheckBoxDemo.Checked := True;
-    Assert.IsTrue(Form.Dashboard.LabelDemoBadge.Visible);
-    Assert.IsTrue(Form.Dashboard.ChartSales.Visible);
-    Assert.Contains(Form.Dashboard.LabelKpiRevenueDetail.Caption, 'Fictício');
-    Form.Dashboard.CheckBoxDemo.Checked := False;
-    Assert.AreEqual('—', Form.Dashboard.LabelKpiRevenueValue.Caption);
+    // Sem permissão de pedidos: nada de valores inventados; mesas reais, livres.
+    Assert.AreEqual(#8212, Form.Dashboard.MetricSales.Title);
+    Assert.AreEqual(2, Form.Dashboard.FlowPanelTables.ControlCount); // um bloco por mesa
+    Data.OrdersAvailable := True; Data.SalesCents := 1250; Data.OrdersToday := 3; Data.PaidCount := 1;
+    Data.Tables[0].OrderId := 'pedido-1';
+    Form.Dashboard.ShowData(Data);
+    Assert.AreEqual('3', Form.Dashboard.MetricOrders.Title);
+    Assert.AreEqual('1 / 2', Form.Dashboard.MetricTables.Title);
   finally Form.Free; end;
 end;
 
@@ -219,7 +218,7 @@ begin
     Assert.IsTrue(Assigned(Form.NavCatalog.OnClick));
     Assert.AreEqual(61, IconsModule.ImageCollectionLight.Count);
     Assert.IsTrue(Form.VirtualImageNavCatalog.ImageCollection <> nil);
-    Assert.AreEqual(4, Form.Dashboard.GridPanelKpis.ControlCount);
+    Assert.AreEqual(4, Form.Dashboard.MetricsRow.ControlCount);
     Assert.AreEqual(4, Form.Organization.CardPanelMain.CardCount); // grupos, empresas, filiais, fiscal
     Assert.AreEqual(5, Form.Catalog.CardPanelMain.CardCount);
     Assert.IsTrue(Assigned(Form.Catalog.PickerProduct.OnImageSelected));
@@ -239,6 +238,18 @@ begin
     Assert.IsTrue(Assigned(Form.Printing.TimerQueue.OnTimer));
     Assert.IsFalse(Form.Printing.TimerQueue.Enabled and not Form.Printing.CheckAutoPrint.Checked);
     Assert.AreEqual(0, Form.Catalog.ButtonProductSave.Tag);
+    // Modais dos Pedidos: o .dfm carrega e os eventos estão ligados.
+    with TCashOpenForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonOpen.OnClick)); finally Free; end;
+    with TItemPickerForm.Create(nil) do try Assert.IsTrue(GridProducts.SearchBox = SearchProducts); finally Free; end;
+    with TPaymentForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonCash.OnClick) and Assigned(ButtonFinish.OnClick)); finally Free; end;
+    with TPaymentEntryForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
+    with TCustomerPickerForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSelect.OnClick)); finally Free; end;
+    with TOrderFeesForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
+    with TCashCloseForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonClose.OnClick)); finally Free; end;
+    with TStationForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
+    with TCashMovementForm.Create(nil) do try Assert.AreEqual(2, ComboKind.Items.Count); finally Free; end;
+    with TFirstAdminForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonCreate.OnClick)); finally Free; end;
+    with TNewOrderForm.Create(nil) do try Assert.AreEqual(4, ComboChannel.Items.Count); finally Free; end;
     Assert.AreEqual(3, Form.StatusBarMain.Panels.Count);
     Assert.Contains(Form.StatusBarMain.Panels[2].Text, AppVersion);
   finally Form.Free; end;

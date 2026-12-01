@@ -10,8 +10,10 @@
 //   POST .../cash-sessions/{id}/close     (If-Match)           {counted: [{payment_method_id,
 //                                                               amount_cents}], note?}
 // As formas são as cadastradas da empresa (payment-methods); a forma 01 é a gaveta de dinheiro.
-// Fechamento cego: enquanto o caixa está aberto, a resposta não traz o esperado nem os
-// recebimentos (só suprimentos e sangrias); os totais por forma aparecem depois do fechamento.
+// Como no Consumer (decisão do responsável, 2026-11-30, substitui o fechamento cego da Fase 1):
+// o caixa aberto traz todos os movimentos (recebimentos com número, canal e mesa do pedido,
+// troco, suprimentos e sangrias) e o esperado por forma em tempo real. Contado e diferença
+// aparecem depois do fechamento.
 
 interface
 
@@ -102,35 +104,37 @@ begin
   end
   else
   begin
+    // Caixa aberto: esperado em tempo real (como no Consumer); contado e diferença só no fechamento.
     Result.AddPair('counted_cents', TJSONNull.Create);
-    Result.AddPair('expected_cents', TJSONNull.Create);
+    Result.AddPair('expected_cents', TJSONNumber.Create(ASession.ExpectedCents));
     Result.AddPair('difference_cents', TJSONNull.Create);
   end;
   Result.AddPair('version', TJSONNumber.Create(ASession.Version));
   Movements := TJSONArray.Create;
   Result.AddPair('movements', Movements);
   for Movement in ASession.Movements do
-    if Closed or (Movement.Kind = 'supply') or (Movement.Kind = 'withdrawal') then
     begin
       Line := TJSONObject.Create;
       Line.AddPair('id', Movement.Id);
       Line.AddPair('kind', Movement.Kind);
       Line.AddPair('payment_method_id', Movement.Method);
       Line.AddPair('method_code', Movement.MethodCode);
+      Line.AddPair('method_description', Movement.MethodDescription);
       Line.AddPair('amount_cents', TJSONNumber.Create(Movement.AmountCents));
       Line.AddPair('reason', Nullable(Movement.Reason));
       Line.AddPair('order_id', Nullable(Movement.OrderId));
+      if Movement.OrderNumber > 0 then
+        Line.AddPair('order_number', TJSONNumber.Create(Movement.OrderNumber))
+      else
+        Line.AddPair('order_number', TJSONNull.Create);
+      Line.AddPair('order_channel', Nullable(Movement.OrderChannel));
+      Line.AddPair('table_identification', Nullable(Movement.TableIdentification));
       Line.AddPair('payment_id', Nullable(Movement.PaymentId));
       Line.AddPair('customer_id', Nullable(Movement.CustomerId));
       Line.AddPair('created_by', Movement.CreatedBy);
       Line.AddPair('created_at', Movement.CreatedAt);
       Movements.AddElement(Line);
     end;
-  if not Closed then
-  begin
-    Result.AddPair('totals', TJSONNull.Create);
-    Exit;
-  end;
   Totals := TJSONArray.Create;
   Result.AddPair('totals', Totals);
   for Total in ASession.Totals do
@@ -140,8 +144,16 @@ begin
     Line.AddPair('method_code', Total.Code);
     Line.AddPair('method_description', Total.Description);
     Line.AddPair('expected_cents', TJSONNumber.Create(Total.ExpectedCents));
-    Line.AddPair('counted_cents', TJSONNumber.Create(Total.CountedCents));
-    Line.AddPair('difference_cents', TJSONNumber.Create(Total.DifferenceCents));
+    if Closed then
+    begin
+      Line.AddPair('counted_cents', TJSONNumber.Create(Total.CountedCents));
+      Line.AddPair('difference_cents', TJSONNumber.Create(Total.DifferenceCents));
+    end
+    else
+    begin
+      Line.AddPair('counted_cents', TJSONNull.Create);
+      Line.AddPair('difference_cents', TJSONNull.Create);
+    end;
     Totals.AddElement(Line);
   end;
 end;

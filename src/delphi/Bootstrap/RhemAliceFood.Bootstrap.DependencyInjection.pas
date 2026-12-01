@@ -59,7 +59,7 @@ uses
   RhemAliceFood.Api.Controllers.Establishments,
   RhemAliceFood.Api.Controllers.Access,
   RhemAliceFood.Api.Controllers.Records,
-  RhemAliceFood.Api.Controllers.Sessions,
+  RhemAliceFood.Api.Controllers.Sessions, RhemAliceFood.Api.Controllers.Setup,
   RhemAliceFood.Api.Controllers.Fiscal,
   RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings,
@@ -568,6 +568,7 @@ begin
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
     TSessionsController.Create,
+    TSetupController.Create,
     TEconomicGroupsController.Create,
     TCompaniesController.Create,
     TEstablishmentsController.Create,

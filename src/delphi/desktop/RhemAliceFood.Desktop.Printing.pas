@@ -568,12 +568,9 @@ begin
       Data := TJSONObject.Create;
       try
         Data.AddPair('xml', TEncoding.UTF8.GetString(Client.GetBytes(Token, XmlPath)));
-        try
-          Logo := Client.GetBytes(Token, LogoPath);
+        // Sem logotipo cadastrado (404): o DANFE sai sem ele.
+        if Client.TryGetBytes(Token, LogoPath, Logo) then
           Data.AddPair('logo', TNetEncoding.Base64.EncodeBytesToString(Logo));
-        except
-          // Sem logotipo cadastrado (404): o DANFE sai sem ele.
-        end;
       except
         Data.Free;
         raise;

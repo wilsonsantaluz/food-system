@@ -29,11 +29,15 @@ type
   private
     FTransport: IAdminTransport;
     FPort: Integer;
-    function Send(const AMethod, APath, AToken, AJson, AIfMatch: string; const AExpected: Integer): TJSONObject;
+    function Send(const AMethod, APath, AToken, AJson, AIfMatch: string; const AExpected: Integer;
+      const AAllowNotFound: Boolean = False): TJSONObject;
   public
     constructor Create(const ATransport: IAdminTransport; const APort: Integer);
     // Todas as funções são seguras para uso em thread de trabalho (sem estado mutável).
     function Get(const AToken, APath: string): TJSONObject;
+    // Como Get, mas 404 (registro inexistente) devolve nil em vez de exceção: o depurador da IDE
+    // não para em consultas que simplesmente não têm dados (caixa fechado, sem parâmetros...).
+    function TryGet(const AToken, APath: string): TJSONObject;
     function Post(const AToken, APath: string; const ABody: string): TJSONObject;
     function Put(const AToken, APath: string; const ABody: string; const AVersion: Integer): TJSONObject;
     // POST de ação que responde 200 (fechar, pagar...); If-Match quando AVersion > 0.
@@ -43,6 +47,8 @@ type
     // PUT que cria (AVersion = 0, sem If-Match) ou altera (If-Match com a versão).
     function PutUpsert(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
     function GetBytes(const AToken, APath: string): TBytes;
+    // Como GetBytes, mas 404 devolve False (sem exceção).
+    function TryGetBytes(const AToken, APath: string; out ABytes: TBytes): Boolean;
   end;
 
   TDesktopSession = class
@@ -106,6 +112,8 @@ type
 
 function FriendlyError(const ACode: string): string;
 function FormatCents(const ACents: Int64): string;
+// Data/hora da API (ISO 8601 em UTC) na hora local, como 'dd/mm/aaaa hh:nn'. Texto inválido volta igual.
+function LocalDateTimeText(const AIso: string): string;
 function ParseCents(const AText: string; out ACents: Int64): Boolean;
 function JsonText(const AObject: TJSONObject; const AName: string): string;
 function JsonInt(const AObject: TJSONObject; const AName: string; const ADefault: Int64 = 0): Int64;
@@ -117,7 +125,7 @@ function DecodeBase64(const AText: string): TBytes;
 implementation
 
 uses
-  System.StrUtils, System.NetEncoding, System.Net.HttpClient, System.Net.URLClient, System.Net.HttpClient.Win;
+  System.StrUtils, System.DateUtils, System.NetEncoding, System.Net.HttpClient, System.Net.URLClient, System.Net.HttpClient.Win;
 
 { helpers }
 
@@ -140,7 +148,7 @@ begin
   else if ACode = 'invalid_image_content' then Result := 'O arquivo não é uma imagem PNG ou JPEG válida (até 4096 x 4096).'
   else if ACode = 'invalid_image_size' then Result := 'A imagem deve ter no máximo 512 KB.'
   else if ACode = 'image_type_mismatch' then Result := 'A extensão do arquivo não corresponde ao conteúdo da imagem.'
-  else if ACode.StartsWith('password_must') then Result := 'A senha deve ter pelo menos 15 caracteres.'
+  else if ACode.StartsWith('password_must') then Result := 'A senha deve ter pelo menos 6 caracteres.'
   else if ACode.StartsWith('login_must') or (ACode = 'invalid_login_character') then
     Result := 'Login deve ter de 3 a 80 caracteres: letras, números, ponto, hífen ou sublinhado.'
   else if ACode.StartsWith('permission_scope_mismatch') then
@@ -159,7 +167,27 @@ begin
   else if ACode = 'invalid_cnpj' then Result := 'CNPJ inválido.'
   else if ACode = 'invalid_establishment' then Result := 'Selecione um estabelecimento da empresa do perfil.'
   else if ACode = 'establishment_not_allowed_for_role' then Result := 'Este perfil não é de estabelecimento; não informe filial.'
+  else if ACode = 'order_not_closing' then Result := 'A conta do pedido não está fechada (precisa fechar antes de receber).'
+  else if ACode = 'order_not_open' then Result := 'O pedido não está aberto.'
+  else if ACode = 'required_field:discount_reason' then Result := 'Informe o motivo do desconto.'
+  else if ACode = 'cash_not_open' then Result := 'O seu caixa está fechado. Abra o caixa para receber.'
+  else if ACode = 'cash_already_open' then Result := 'Você já tem um caixa aberto nesta filial.'
+  else if ACode = 'amount_exceeds_balance' then Result := 'Valor acima do que falta pagar (esta forma não dá troco).'
+  else if ACode = 'customer_required' then Result := 'Fiado exige um cliente no pedido.'
+  else if ACode = 'credit_limit_exceeded' then Result := 'O cliente passou do limite de fiado.'
+  else if ACode = 'payment_method_inactive' then Result := 'Forma de pagamento inativa.'
+  else if ACode = 'required_field:reference' then Result := 'Esta forma exige a referência (NSU, autorização ou cheque).'
   else Result := 'A API recusou a operação: ' + ACode + '.';
+end;
+
+function LocalDateTimeText(const AIso: string): string;
+var
+  Value: TDateTime;
+begin
+  if (AIso <> '') and TryISO8601ToDate(AIso, Value, False) then
+    Result := FormatDateTime('dd/mm/yyyy hh:nn', Value)
+  else
+    Result := AIso;
 end;
 
 function FormatCents(const ACents: Int64): string;
@@ -238,7 +266,7 @@ begin
 end;
 
 function TApiClient.Send(const AMethod, APath, AToken, AJson, AIfMatch: string;
-  const AExpected: Integer): TJSONObject;
+  const AExpected: Integer; const AAllowNotFound: Boolean): TJSONObject;
 var Request: TAdminRequest; Response: THttpResult; Value: TJSONValue; Code: string;
 begin
   Request := Default(TAdminRequest);
@@ -247,6 +275,11 @@ begin
   Response := FTransport.Send(Request);
   Value := nil;
   if Response.Content <> '' then Value := TJSONObject.ParseJSONValue(Response.Content);
+  if AAllowNotFound and (Response.StatusCode = 404) then
+  begin
+    Value.Free;
+    Exit(nil);
+  end;
   if Response.StatusCode <> AExpected then
   begin
     Code := 'http_' + IntToStr(Response.StatusCode);
@@ -266,6 +299,11 @@ end;
 function TApiClient.Get(const AToken, APath: string): TJSONObject;
 begin
   Result := Send('GET', APath, AToken, '', '', 200);
+end;
+
+function TApiClient.TryGet(const AToken, APath: string): TJSONObject;
+begin
+  Result := Send('GET', APath, AToken, '', '', 200, True);
 end;
 
 function TApiClient.Post(const AToken, APath: string; const ABody: string): TJSONObject;
@@ -316,6 +354,31 @@ begin
     if Response.StatusCode <> 200 then
       raise EApiError.Create(Response.StatusCode, 'http_' + IntToStr(Response.StatusCode), '');
     Result := Copy(Stream.Bytes, 0, Stream.Size);
+  finally
+    Stream.Free; Client.Free;
+  end;
+end;
+
+function TApiClient.TryGetBytes(const AToken, APath: string; out ABytes: TBytes): Boolean;
+var Client: THTTPClient; Response: IHTTPResponse; Stream: TBytesStream;
+begin
+  if not APath.StartsWith('/v1/') then raise EArgumentException.Create('Caminho de API inválido.');
+  Client := THTTPClient.Create;
+  Stream := TBytesStream.Create;
+  try
+    Client.ConnectionTimeout := 2000; Client.ResponseTimeout := 5000;
+    Client.HandleRedirects := False; Client.ProxySettings := TProxySettings.Create('', 0);
+    Response := Client.Get(ApiBaseUrl(FPort) + APath, Stream,
+      [TNameValuePair.Create('Authorization', 'Bearer ' + AToken)]);
+    Result := Response.StatusCode <> 404;
+    if not Result then
+    begin
+      ABytes := nil;
+      Exit;
+    end;
+    if Response.StatusCode <> 200 then
+      raise EApiError.Create(Response.StatusCode, 'http_' + IntToStr(Response.StatusCode), '');
+    ABytes := Copy(Stream.Bytes, 0, Stream.Size);
   finally
     Stream.Free; Client.Free;
   end;

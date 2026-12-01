@@ -69,9 +69,19 @@ type
   protected
     procedure Paint; override;
     procedure AdjustClientRect(var Rect: TRect); override;
+    // AutoSize: a altura vem do conteúdo (título, padding e filhos), calculada em tempo de
+    // execução na escala atual. O valor salvo no .dfm (inclusive pelo designer em outra escala)
+    // deixa de importar. Use em cabeçalhos, barras de botões e linhas de campos.
+    function CanAutoSize(var NewWidth, NewHeight: Integer): Boolean; override;
+    // Liga o AutoSize sozinho nos cartões de layout (ver IsLayoutOnly): ninguém precisa
+    // lembrar de marcar nada no .dfm e o designer da IDE não consegue estragar a altura.
+    procedure Loaded; override;
   public
     constructor Create(AOwner: TComponent); override;
     function SurfaceColor: TColor;
+    // True quando o cartão só tem botões, campos, rótulos e cartões do mesmo tipo (nada de
+    // grades, listas ou posição livre): a altura pode vir do conteúdo.
+    function IsLayoutOnly: Boolean;
   published
     property Title: string read FTitle write SetTitle;
     property TitleIcon: string read FTitleIcon write SetTitleIcon;
@@ -83,6 +93,7 @@ type
     property Align;
     property AlignWithMargins;
     property Anchors;
+    property AutoSize;
     property Constraints;
     property Enabled;
     property Hint;
@@ -110,7 +121,9 @@ type
     FIconOnly: Boolean;
     FHover, FPressed: Boolean;
     FModalResult: TModalResult;
+    FStatusColor: TColor;
     procedure SetKind(const Value: TRhemButtonKind);
+    procedure SetStatusColor(const Value: TColor);
     procedure SetIconName(const Value: string);
     procedure SetIconOnly(const Value: Boolean);
     procedure SetSize(const Value: TRhemButtonSize);
@@ -129,7 +142,12 @@ type
     function CanAutoSize(var NewWidth, NewHeight: Integer): Boolean; override;
   public
     constructor Create(AOwner: TComponent); override;
+    // A altura do botão é sempre a padrão (normal ou pequena) na escala atual, mesmo alinhado
+    // (o alinhamento do VCL estica a altura sem passar por CanResize): o .dfm e o layout não
+    // conseguem espremer nem esticar o botão.
+    procedure SetBounds(ALeft, ATop, AWidth, AHeight: Integer); override;
     procedure Click; override;
+    function NaturalHeight: Integer;
   published
     property Kind: TRhemButtonKind read FKind write SetKind default bkSecondary;
     property Size: TRhemButtonSize read FSize write SetSize default bsNormal;
@@ -137,6 +155,9 @@ type
     // Mostra só o ícone; Caption continua sendo o nome acessível e a dica (se Hint vazio).
     property IconOnly: Boolean read FIconOnly write SetIconOnly default False;
     property ModalResult: TModalResult read FModalResult write FModalResult default mrNone;
+    // Cor de situação (ex.: mesa livre, em atendimento, em fechamento): borda destacada que NÃO
+    // segue o tema, para o botão não ficar "chapado" no estilo. clNone = sem destaque.
+    property StatusColor: TColor read FStatusColor write SetStatusColor default clNone;
     property Action;
     property Align;
     property AlignWithMargins;
@@ -495,6 +516,76 @@ begin
   if Result > 0 then Inc(Result, S(8));
 end;
 
+function TRhemCard.IsLayoutOnly: Boolean;
+var
+  I: Integer;
+  C: TControl;
+begin
+  Result := FTitleStyle <> tsMetric;
+  if not Result then
+    Exit;
+  for I := 0 to ControlCount - 1 do
+  begin
+    C := Controls[I];
+    if C.Align = alNone then
+      Exit(False);
+    if C is TRhemCard then
+    begin
+      // Indicadores (tsMetric) não têm filhos: altura fixa do layout.
+      if (TRhemCard(C).TitleStyle <> tsMetric) and not TRhemCard(C).IsLayoutOnly then
+        Exit(False);
+    end
+    else if not ((C is TRhemButton) or (C is TRhemFormField) or (C is TRhemSearchBox) or
+      (C is TCustomLabel) or (C is TCustomCheckBox) or (C is TRadioButton) or (C is TCustomEdit) or
+      (C is TCustomComboBox)) then
+      Exit(False);
+  end;
+end;
+
+procedure TRhemCard.Loaded;
+begin
+  inherited;
+  if not AutoSize and (Align in [alTop, alBottom]) and
+    ((ControlCount > 0) or (FTitle <> '') or (FDescription <> '')) and IsLayoutOnly then
+    AutoSize := True;
+end;
+
+function TRhemCard.CanAutoSize(var NewWidth, NewHeight: Integer): Boolean;
+var
+  I, Stack, Side, H, Text: Integer;
+  C: TControl;
+begin
+  Result := True;
+  NewWidth := Width;
+  Stack := 0;
+  Side := 0;
+  for I := 0 to ControlCount - 1 do
+  begin
+    C := Controls[I];
+    if not C.Visible and not (csDesigning in ComponentState) then
+      Continue;
+    if C is TRhemButton then
+      H := TRhemButton(C).NaturalHeight
+    else
+      H := C.Height;
+    if C.AlignWithMargins then
+      Inc(H, C.Margins.Top + C.Margins.Bottom);
+    if C.Align in [alTop, alBottom] then
+      Inc(Stack, H)
+    else if H > Side then
+      Side := H;
+  end;
+  NewHeight := Padding.Top + HeaderHeight + Stack + Side + Padding.Bottom;
+  // Título ao lado dos filhos: a altura também precisa caber o título e a descrição.
+  if FTitleInline and ((FTitle <> '') or (FDescription <> '')) then
+  begin
+    if FTitleStyle = tsPage then Text := S(34) else Text := S(26);
+    if FDescription <> '' then Inc(Text, S(22));
+    if Padding.Top + Text + Padding.Bottom > NewHeight then
+      NewHeight := Padding.Top + Text + Padding.Bottom;
+  end;
+end;
+
 procedure TRhemCard.AdjustClientRect(var Rect: TRect);
 begin
   inherited;
@@ -616,6 +707,7 @@ begin
   TabStop := True;
   Width := 112; Height := TRhemMetrics.ControlHeight;
   Cursor := crHandPoint;
+  FStatusColor := clNone;
 end;
 
 procedure TRhemButton.Colors(out AFill, ABorder, AText: TColor);
@@ -663,6 +755,14 @@ begin
   Canvas.FillRect(R);
   Colors(Fill, Border, TextColor);
   RhemFillRoundRect(Canvas, R, S(TRhemMetrics.Radius), Fill, Border);
+  if FStatusColor <> clNone then
+  begin
+    // Borda da situação mais uma faixa à esquerda, na cor fixa (fora do tema).
+    RhemFillRoundRect(Canvas, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom - 1), S(TRhemMetrics.Radius),
+      clNone, FStatusColor, 2 * CurrentPPI / 96);
+    RhemFillRoundRect(Canvas, Rect(R.Left + 1, R.Top + S(6), R.Left + S(5), R.Bottom - S(6)), S(2),
+      FStatusColor, clNone);
+  end;
   if ShowFocusCue and TabStop then
     RhemFillRoundRect(Canvas, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom - 1), S(TRhemMetrics.Radius),
       clNone, Tokens.FocusRing, 2 * CurrentPPI / 96);
@@ -706,6 +806,18 @@ begin
   W := S(16) * 2 + Canvas.TextWidth(Caption);
   if FIconName <> '' then Inc(W, S(TRhemMetrics.IconSize) + S(8));
   NewWidth := W;
+end;
+
+function TRhemButton.NaturalHeight: Integer;
+begin
+  if FSize = bsSmall then Result := S(TRhemMetrics.ControlHeightSmall) else Result := S(TRhemMetrics.ControlHeight);
+end;
+
+procedure TRhemButton.SetBounds(ALeft, ATop, AWidth, AHeight: Integer);
+begin
+  if not (csLoading in ComponentState) then
+    AHeight := NaturalHeight;
+  inherited SetBounds(ALeft, ATop, AWidth, AHeight);
 end;
 
 procedure TRhemButton.Click;
@@ -790,6 +902,13 @@ begin
   FIconOnly := Value;
   if Value then ShowHint := True;
   if AutoSize then AdjustSize;
+  Invalidate;
+end;
+
+procedure TRhemButton.SetStatusColor(const Value: TColor);
+begin
+  if FStatusColor = Value then Exit;
+  FStatusColor := Value;
   Invalidate;
 end;
 

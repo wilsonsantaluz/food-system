@@ -27,7 +27,7 @@ object CashFrame: TCashFrame
       Padding.Right = 0
       Padding.Bottom = 8
       Title = 'Caixa'
-      Description = 'Seu caixa na filial selecionada: abertura, suprimento, sangria e fechamento cego.'
+      Description = 'Seu caixa na filial: recebimentos dos pedidos, suprimentos, sangrias, saldo e fechamento.'
       Variant = cvTransparent
       TitleStyle = tsPage
       TitleInline = True
@@ -111,7 +111,7 @@ object CashFrame: TCashFrame
         Margins.Bottom = 0
         Title = #8212
         TitleIcon = 'list'
-        Description = 'Aberto em (UTC)'
+        Description = 'Aberto em'
         TitleStyle = tsMetric
         TabOrder = 2
       end
@@ -120,10 +120,10 @@ object CashFrame: TCashFrame
       Left = 24
       Top = 172
       Width = 1072
-      Height = 120
+      Height = 150
       Align = alTop
       Padding.Left = 20
-      Padding.Top = 48
+      Padding.Top = 16
       Padding.Right = 20
       Padding.Bottom = 12
       Title = 'Abrir caixa'
@@ -270,231 +270,167 @@ object CashFrame: TCashFrame
       Variant = cvTransparent
       TabOrder = 4
       Visible = False
-      object SideCard: TRhemCard
-        Left = 0
+      object SummaryCard: TRhemCard
+        Left = 900
         Top = 0
-        Width = 380
+        Width = 300
         Height = 432
-        Align = alLeft
+        Align = alRight
         AlignWithMargins = True
-        Margins.Left = 0
+        Margins.Left = 16
         Margins.Top = 0
-        Margins.Right = 16
+        Margins.Right = 0
         Margins.Bottom = 0
-        Padding.Left = 0
-        Padding.Top = 0
-        Padding.Right = 0
-        Padding.Bottom = 0
-        Variant = cvTransparent
-        TabOrder = 0
-        object MovementCard: TRhemCard
-          Left = 0
-          Top = 0
-          Width = 380
-          Height = 230
-          Align = alTop
-          Padding.Left = 20
-          Padding.Top = 48
-          Padding.Right = 20
-          Padding.Bottom = 12
-          Title = 'Suprimento e sangria'
-          TabOrder = 0
-          object FieldKind: TRhemFormField
-            Left = 20
-            Top = 48
-            Width = 340
-            Height = 56
-            Align = alTop
-            Caption = 'Tipo'
-            TabOrder = 0
-            object ComboKind: TComboBox
-              Left = 12
-              Top = 29
-              Width = 316
-              Height = 21
-              Style = csDropDownList
-              ItemIndex = 0
-              TabOrder = 0
-              Text = 'Suprimento (entrada)'
-              Items.Strings = (
-                'Suprimento (entrada)'
-                'Sangria (retirada)')
-            end
-          end
-          object FieldAmount: TRhemFormField
-            Left = 20
-            Top = 104
-            Width = 340
-            Height = 56
-            Align = alTop
-            Caption = 'Valor (R$)'
-            Required = True
-            TabOrder = 1
-            object EditAmount: TEdit
-              Left = 12
-              Top = 29
-              Width = 316
-              Height = 21
-              MaxLength = 15
-              TabOrder = 0
-            end
-          end
-          object FieldReason: TRhemFormField
-            Left = 20
-            Top = 160
-            Width = 240
-            Height = 56
-            Align = alClient
-            Caption = 'Motivo'
-            Required = True
-            TabOrder = 2
-            object EditReason: TEdit
-              Left = 12
-              Top = 29
-              Width = 216
-              Height = 21
-              MaxLength = 140
-              TabOrder = 0
-            end
-          end
-          object ButtonMovement: TRhemButton
-            Left = 268
-            Top = 178
-            Width = 92
-            Height = 36
-            Align = alRight
-            AlignWithMargins = True
-            Margins.Left = 8
-            Margins.Top = 18
-            Margins.Right = 0
-            Margins.Bottom = 2
-            Kind = bkPrimary
-            IconName = 'save'
-            Caption = 'Lan'#231'ar'
-            TabOrder = 3
-            OnClick = ButtonMovementClick
-          end
-        end
-        object CloseCard: TRhemCard
-          Left = 0
-          Top = 246
-          Width = 380
-          Height = 186
-          Align = alClient
-          AlignWithMargins = True
-          Margins.Left = 0
-          Margins.Top = 16
-          Margins.Right = 0
-          Margins.Bottom = 0
-          Padding.Left = 20
-          Padding.Top = 64
-          Padding.Right = 20
-          Padding.Bottom = 12
-          Title = 'Fechamento cego'
-          Description = 'Conte cada forma. O esperado aparece depois de fechar.'
-          TabOrder = 1
-          object GridCount: TStringGrid
-            Left = 20
-            Top = 64
-            Width = 340
-            Height = 2
-            Align = alClient
-            ColCount = 2
-            DefaultColWidth = 165
-            FixedCols = 1
-            RowCount = 2
-            Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goAlwaysShowEditor, goTabs]
-            TabOrder = 0
-          end
-          object FieldClosingNote: TRhemFormField
-            Left = 20
-            Top = 66
-            Width = 340
-            Height = 56
-            Align = alBottom
-            Caption = 'Observa'#231#227'o do fechamento'
-            TabOrder = 1
-            object EditClosingNote: TEdit
-              Left = 12
-              Top = 29
-              Width = 316
-              Height = 21
-              MaxLength = 140
-              TabOrder = 0
-            end
-          end
-          object ButtonClose: TRhemButton
-            Left = 20
-            Top = 130
-            Width = 340
-            Height = 36
-            Align = alBottom
-            AlignWithMargins = True
-            Margins.Left = 0
-            Margins.Top = 8
-            Margins.Right = 0
-            Margins.Bottom = 0
-            Kind = bkDanger
-            IconName = 'check'
-            Caption = 'Fechar caixa'
-            TabOrder = 2
-            OnClick = ButtonCloseClick
-          end
-        end
-      end
-      object ListCard: TRhemCard
-        Left = 396
-        Top = 0
-        Width = 676
-        Height = 432
-        Align = alClient
         Padding.Left = 1
-        Padding.Top = 48
+        Padding.Top = 0
         Padding.Right = 1
-        Padding.Bottom = 1
-        Title = 'Suprimentos e sangrias'
-        TabOrder = 1
-        object GridMovements: TRhemDataGrid
+        Padding.Bottom = 12
+        Title = 'Resumo'
+        TitleIcon = 'revenue'
+        TabOrder = 2
+        object GridSummary: TRhemDataGrid
           Left = 1
           Top = 48
-          Width = 674
-          Height = 383
+          Width = 338
+          Height = 320
           Align = alClient
           Header.AutoSizeIndex = 0
-          Header.Height = 42
+          Header.Height = 36
           Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
-          MultiSelect = False
-          EmptyTitle = 'Nenhum movimento'
-          EmptyDescription = 'Suprimentos e sangrias deste caixa aparecem aqui.'
+          Dense = True
+          EmptyTitle = ''
+          EmptyDescription = ''
           TabOrder = 0
           Header.Columns = <
             item
               Position = 0
-              Text = 'Tipo'
-              Width = 120
-              FieldName = 'kind_label'
+              Text = ''
+              Width = 200
+              FieldName = 'label'
             end
             item
               Alignment = taRightJustify
               Position = 1
               Text = 'Valor'
-              Width = 120
-              FieldName = 'amount_cents'
+              Width = 110
+              FieldName = 'value_cents'
+              Kind = ckMoney
+            end>
+        end
+        object ButtonClose: TRhemButton
+          Left = 13
+          Top = 430
+          Width = 314
+          Height = 36
+          Align = alBottom
+          AlignWithMargins = True
+          Margins.Left = 12
+          Margins.Top = 8
+          Margins.Right = 12
+          Margins.Bottom = 0
+          Kind = bkDanger
+          IconName = 'check'
+          Caption = 'Fechar caixa'
+          Hint = 'Conte cada forma; o sistema mostra a diferen'#231'a'
+          TabOrder = 2
+          OnClick = ButtonCloseClick
+        end
+        object ButtonPrintSummary: TRhemButton
+          Left = 13
+          Top = 380
+          Width = 314
+          Height = 36
+          Align = alBottom
+          AlignWithMargins = True
+          Margins.Left = 12
+          Margins.Top = 8
+          Margins.Right = 12
+          Margins.Bottom = 0
+          IconName = 'printer'
+          Caption = 'Imprimir resumo'
+          Hint = 'Imprime o resumo do caixa na impressora do caixa desta esta'#231#227'o'
+          TabOrder = 1
+          OnClick = ButtonPrintSummaryClick
+        end
+      end
+      object ListCard: TRhemCard
+        Left = 396
+        Top = 0
+        Width = 500
+        Height = 432
+        Align = alClient
+        Padding.Left = 1
+        Padding.Top = 0
+        Padding.Right = 1
+        Padding.Bottom = 1
+        Title = 'Movimenta'#231#227'o'
+        TitleIcon = 'list'
+        TabOrder = 1
+        object GridMovements: TRhemDataGrid
+          Left = 1
+          Top = 48
+          Width = 498
+          Height = 383
+          Align = alClient
+          Header.AutoSizeIndex = 1
+          Header.Height = 42
+          Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+          MultiSelect = False
+          EmptyTitle = 'Nenhum movimento'
+          EmptyDescription = 'Recebimentos de pedidos, suprimentos e sangrias deste caixa aparecem aqui.'
+          TabOrder = 0
+          Header.Columns = <
+            item
+              Position = 0
+              Text = 'Data / hora'
+              Width = 112
+              FieldName = 'created_local'
+            end
+            item
+              Position = 1
+              Text = 'Descri'#231#227'o'
+              Width = 220
+              FieldName = 'description'
+            end
+            item
+              Alignment = taRightJustify
+              Position = 2
+              Text = 'Entrada'
+              Width = 86
+              FieldName = 'in_cents'
               Kind = ckMoney
             end
             item
-              Position = 2
-              Text = 'Motivo'
-              Width = 240
-              FieldName = 'reason'
+              Alignment = taRightJustify
+              Position = 3
+              Text = 'Sa'#237'da'
+              Width = 86
+              FieldName = 'out_cents'
+              Kind = ckMoney
             end
             item
-              Position = 3
-              Text = 'Quando'
-              Width = 160
-              FieldName = 'created_at'
-              Kind = ckDateTime
+              Position = 4
+              Text = 'Forma'
+              Width = 90
+              FieldName = 'method_description'
             end>
+        end
+        object ButtonNewMovement: TRhemButton
+          Left = 13
+          Top = 380
+          Width = 200
+          Height = 36
+          Align = alBottom
+          AlignWithMargins = True
+          Margins.Left = 12
+          Margins.Top = 8
+          Margins.Right = 12
+          Margins.Bottom = 12
+          IconName = 'plus'
+          Caption = 'Novo lan'#231'amento (suprimento ou sangria)'
+          Hint = 'Entrada ou retirada de dinheiro do caixa, com motivo'
+          TabOrder = 1
+          OnClick = ButtonMovementClick
         end
       end
     end

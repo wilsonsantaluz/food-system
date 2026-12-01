@@ -380,13 +380,14 @@ begin
   PickerCompanyLogo.SetBusy('Carregando logotipo...');
   if not FLogoRunner.Run(
     function: TJSONValue
+    var
+      Bytes: TBytes;
     begin
-      try
-        Result := TJSONObject.Create.AddPair('data', EncodeBase64(Client.GetBytes(Token, Path)));
-      except
-        // 404: empresa sem logotipo.
+      // 404: empresa sem logotipo (sem exceção, para o depurador não parar).
+      if Client.TryGetBytes(Token, Path, Bytes) then
+        Result := TJSONObject.Create.AddPair('data', EncodeBase64(Bytes))
+      else
         Result := TJSONObject.Create;
-      end;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     var Data: string;
@@ -544,10 +545,10 @@ begin
   SetFiscalEnabled(False);
   ShowStatus('Carregando parâmetros fiscais...');
   FFiscalRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
+    function: TJSONValue begin Result := Client.TryGet(Token, Path); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      if AStatus = 404 then
+      if (AError = '') and (AResult = nil) then // filial ainda sem parâmetros fiscais
       begin
         ShowFiscal(nil); SetFiscalEnabled(True);
         ShowStatus('Filial ainda sem parâmetros fiscais: preencha e salve.');

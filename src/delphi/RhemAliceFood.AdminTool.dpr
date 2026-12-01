@@ -115,7 +115,7 @@ begin
     Write('Login: '); ReadLn(Login);
     DisplayName := '';
     if Command = 'bootstrap' then begin Write('Nome de exibicao: '); ReadLn(DisplayName); end;
-    Write('Nova senha (minimo 15 caracteres): '); Password := ReadPassword;
+    Write('Nova senha (minimo 6 caracteres): '); Password := ReadPassword;
     Write('Repita a senha: '); Repeated := ReadPassword;
     if Password <> Repeated then raise ESecurityValidation.Create('password_confirmation_mismatch');
     Database := TDbUnitOfWork.Create(Config);

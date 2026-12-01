@@ -64,7 +64,8 @@ Write-Output "Pacotes compilados em $bplDir"
 if ($InstallIde) {
     if (Get-Process bds -ErrorAction SilentlyContinue) { throw 'Feche o RAD Studio antes de instalar os pacotes.' }
     $known = 'HKCU:\Software\Embarcadero\BDS\37.0\Known Packages'
-    New-Item -Force -Path $known -ErrorAction SilentlyContinue | Out-Null
+    # Só cria a chave se não existir: New-Item -Force em chave existente APAGA todos os pacotes da IDE.
+    if (!(Test-Path $known)) { New-Item -Path $known -Force | Out-Null }
     Set-ItemProperty -Path $known -Name (Join-Path $bplDir 'VirtualTreesD370.bpl') -Value 'Virtual TreeView (JAM Software)'
     Set-ItemProperty -Path $known -Name (Join-Path $bplDir 'RhemAliceFoodD370.bpl') -Value 'RhemAlice-Food - componentes visuais'
     Write-Output 'Pacotes de design registrados no IDE (paleta "RhemAlice-Food").'

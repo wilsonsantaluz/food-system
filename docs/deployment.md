@@ -35,7 +35,12 @@ Variáveis `RHEMALICE_FOOD_*` têm precedência sobre o `.ini`. Sem configuraç�
 ## Primeira instalação
 
 1. Copie o pacote para, por exemplo, `C:\RhemAliceFood`.
-2. Banco novo: `RhemAliceFood.AdminTool.exe bootstrap` (cria o administrador). Vindo da versão
+2. Banco novo: basta abrir o `RhemAliceFood.Desktop.exe` nesta máquina. Como no Consumer, ele sobe o
+   servidor local (o serviço, se instalado; senão `RhemAliceFood.Server.exe --background`), o
+   servidor cria e migra o banco e, sem nenhum usuário, o Desktop pede o administrador
+   (`POST /v1/setup/administrator`, aceito só na própria máquina do servidor e só uma vez; senha
+   com no mínimo 6 caracteres). Pelo console continua valendo
+   `RhemAliceFood.AdminTool.exe bootstrap`. Vindo da versão
    SQLite: `RhemAliceFood.AdminTool.exe import-sqlite` (o `.sqlite3` é preservado).
 3. Serviço (PowerShell elevado):
    `powershell -ExecutionPolicy Bypass -File scripts\install-service.ps1 -BinaryPath C:\RhemAliceFood\RhemAliceFood.Server.exe`
@@ -70,3 +75,14 @@ e `AllowedHosts` com o nome do certificado. Alternativa nativa: certificado no H
 
 Online: `firebird\gbak.exe -b C:\ProgramData\RhemAliceFood\rhemalice-food.fdb backup.fbk -user SYSDBA`.
 Também copie `<DataDir>\images`. Restauração: `gbak -c` com o serviço parado.
+
+## Máquina de desenvolvimento (IDE)
+
+Com o RAD Studio fechado: `powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1`
+(sem Visual Studio 2022, acrescente `-SodiumDll <caminho da libsodium.dll>`). O script baixa as
+dependências fixadas (Trysil, Horse, Firebird, Fortes Report antes do ACBr, ACBr congelado),
+instala na IDE os pacotes visuais (Virtual TreeView e RhemAlice-Food), grava o Library Path com
+caminhos absolutos e faz um build completo para deixar os arquivos de execução em `build\delphi`.
+ACBr e Fortes não têm componente em nenhum `.dfm` do projeto, então não precisam de pacote.
+Parar o servidor iniciado em segundo plano: encerre o processo `RhemAliceFood.Server.exe` (ou
+sinalize o evento `Local\RhemAliceFoodServerStop`).
