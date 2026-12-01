@@ -7091,6 +7091,229 @@
           }
         }
       }
+    },
+    "/v1/tablet/menu": {
+      "get": {
+        "operationId": "readTabletMenu",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabletMenu"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "description": "Cardápio do salão vigente da filial do terminal (menu-view channel=salon): um item por produto, cardápio/produto/categoria ativos, sem itens indisponíveis; item sem preço vigente vem com available=false."
+      }
+    },
+    "/v1/tablet/products/{product_id}/options": {
+      "get": {
+        "operationId": "readTabletProductOptions",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "question": {
+                            "type": "string"
+                          },
+                          "pricing": {
+                            "type": "string"
+                          },
+                          "min_answers": {
+                            "type": "integer"
+                          },
+                          "max_answers": {
+                            "type": "integer"
+                          },
+                          "min_quantity": {
+                            "type": "integer"
+                          },
+                          "max_quantity": {
+                            "type": "integer"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "additional_cents": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "included": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "description": "Perguntas e complementos (order-options) de um produto com preço no cardápio vigente do terminal; fora do cardápio, sem preço ou indisponível: 404."
+      }
+    },
+    "/v1/tablet/product-images/{image_id}": {
+      "get": {
+        "operationId": "readTabletProductImage",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "description": "Imagem exibida de um produto do cardápio vigente do terminal; outras imagens: 404."
+      }
     }
   },
   "components": {
@@ -9726,6 +9949,89 @@
           "code": {
             "type": "string",
             "maxLength": 32
+          }
+        }
+      },
+      "TabletMenuItem": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "code",
+          "description",
+          "category",
+          "unit",
+          "available",
+          "amount_cents",
+          "image_url"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Falso sem preço vigente no salão: exibido, mas não pode ser pedido."
+          },
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "/v1/tablet/product-images/{id}"
+          }
+        }
+      },
+      "TabletMenu": {
+        "type": "object",
+        "required": [
+          "at",
+          "currency",
+          "categories",
+          "items"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "BRL"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Na ordem do cardápio."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TabletMenuItem"
+            }
           }
         }
       }

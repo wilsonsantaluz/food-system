@@ -474,3 +474,19 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.2 — como ficou"
 - A 018 foi aplicada no banco real em 2026-12-01 (build oficial refeito com os apps fechados).
 
 Próxima ação exata: Fase 9.3 (cardápio digital real) pelo `pwa-phase-handoff.md`, em sessão nova.
+
+## PWA de autoatendimento — Fase 9.3: cardápio digital real (2026-12-01)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.3 — como ficou"). Sem migração.
+
+- API do tablet (cookie do terminal, sem permissão de catálogo): `GET /v1/tablet/menu` (menu-view do
+  salão da filial da credencial, um item por produto), `GET /v1/tablet/products/{id}/options`
+  (order-options só de produto com preço no cardápio vigente) e `GET /v1/tablet/product-images/{id}`
+  (só a imagem exibida de produto do cardápio vigente). OpenAPI atualizado.
+- React: `/tablet/menu` com busca sem acentos, categorias, cards com foto, item sem preço como
+  "Indisponível", detalhe com perguntas/complementos e estados de carregando, vazio, sem resultado e
+  erro; credencial revogada volta ao pareamento.
+- Desktop sem mudança: preços, cardápios, disponibilidade, imagens e complementos já são mantidos nas
+  telas existentes e valem para o tablet na próxima consulta (polling de 1 min).
+
+Próxima ação exata: Fase 9.4 (carrinho e envio de pedidos) pelo `pwa-phase-handoff.md`, em sessão nova.

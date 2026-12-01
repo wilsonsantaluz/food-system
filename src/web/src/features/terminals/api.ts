@@ -29,7 +29,11 @@ export function formatPairingInput(text: string): string {
   return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
-export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
+/**
+ * Transporte comum das rotas /v1/tablet/: cookie same-origin, sem token, sem cache HTTP, CSRF nas
+ * escritas. Usado pela identidade (aqui) e pelo cardápio (features/menu).
+ */
+export function createTabletTransport(fetchFn: FetchLike, baseUrl = "") {
   async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (method !== "GET") headers[csrfHeader] = "1";
@@ -49,12 +53,22 @@ export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
     try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
     return new ApiError(response.status, code, Number(response.headers.get("Retry-After") ?? "") || undefined);
   }
+  /** GET que exige 200; qualquer outro status vira ApiError com o código da API. */
+  async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+    const response = await send("GET", path, undefined, signal);
+    if (response.status !== 200) throw await failure(response);
+    return (await response.json()) as T;
+  }
+  /** URLs relativas devolvidas pela API (logotipo, fotos) ganham o prefixo da API em outra origem. */
+  const url = (path: string | null): string | null => path && path.startsWith("/") ? baseUrl + path : path;
+  return { send, failure, getJson, url };
+}
+
+export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
+  const { send, failure, url } = createTabletTransport(fetchFn, baseUrl);
   // O logotipo vem do servidor pela mesma credencial (rota relativa); com API em outra origem, prefixa.
-  const resolve = (identity: TerminalIdentity): TerminalIdentity => {
-    const logo = identity.company.logo_url;
-    return logo && logo.startsWith("/")
-      ? { ...identity, company: { ...identity.company, logo_url: baseUrl + logo } } : identity;
-  };
+  const resolve = (identity: TerminalIdentity): TerminalIdentity =>
+    ({ ...identity, company: { ...identity.company, logo_url: url(identity.company.logo_url) } });
   return {
     async current(signal?: AbortSignal): Promise<TerminalStatus> {
       const response = await send("GET", terminalPath, undefined, signal);

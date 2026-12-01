@@ -2,13 +2,15 @@
 
 Pareamento por código (uso único, validade, tentativas), credencial HttpOnly do tablet,
 revogação, terminal/mesa inativos, isolamento entre filiais e permissões, CSRF e origem,
-persistência após reiniciar o servidor. O servidor sobe com TrustProxy=true para simular o
+persistência após reiniciar o servidor; cardápio digital da Fase 9.3 (menu do salão vigente da
+filial do terminal, opções e imagens só de produtos do cardápio). O servidor sobe com TrustProxy=true para simular o
 proxy HTTPS (X-Forwarded-Proto) e tablets em IPs da rede (X-Forwarded-For). Nunca usa o banco real.
 """
 import concurrent.futures
 from contextlib import closing
 import hashlib
 import importlib.util
+import base64
 import json
 from pathlib import Path
 import subprocess
@@ -17,6 +19,8 @@ import unittest
 import urllib.error
 import urllib.request
 import uuid
+import struct
+import zlib
 
 import fbdb
 
@@ -26,6 +30,14 @@ _spec.loader.exec_module(security)
 
 MEMBER_PASSWORD = "RhemAliceFood public member fixture 2026!"
 CSRF = {"X-RhemAlice-Terminal": "1"}
+
+
+def png(width=2, height=3):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
 class TerminalsApiTests(unittest.TestCase):
@@ -362,6 +374,135 @@ class TerminalsApiTests(unittest.TestCase):
         self.token = self.sign_in()
         self.assertEqual(unit["tables"][0]["id"], self.identity(secret)[1]["table"]["id"])
 
+
+    # ---- 9.3 cardápio digital ---------------------------------------------------------------
+
+    def tablet_raw(self, path, cookie=None):
+        headers = {"X-Forwarded-For": self.ip, "X-Forwarded-Proto": "https"}
+        if cookie:
+            headers["Cookie"] = "rf_terminal=" + cookie
+        request = urllib.request.Request(self.url + path, headers=headers)
+        try:
+            response = self.opener.open(request, timeout=8)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.status, dict(response.headers), response.read()
+
+    def menu_catalog(self, units):
+        company = units[0]["company"]["id"]
+        cbase = "/v1/companies/" + company
+        drinks = self.ok("POST", cbase + "/categories", {"name": "Bebidas", "position": 2}, status=201)[1]
+        dishes = self.ok("POST", cbase + "/categories", {"name": "Pratos", "position": 1}, status=201)[1]
+        unit = self.ok("POST", cbase + "/units", {"code": "UN", "description": "Unidade"}, status=201)[1]
+        products = {}
+        for code, category in (("SUCO", drinks), ("AGUA", drinks), ("PF", dishes), ("PUDIM", dishes),
+                               ("BOLO", dishes), ("CAFE", drinks)):
+            products[code] = self.ok("POST", cbase + "/products", {
+                "code": code, "description": code.title(), "category_id": category["id"],
+                "unit_id": unit["id"]}, status=201)[1]["id"]
+        images = {}
+        for code in ("SUCO", "BOLO"):
+            images[code] = self.ok("POST", f"{cbase}/products/{products[code]}/images", {
+                "media_type": "image/png", "data_base64": base64.b64encode(png()).decode()}, status=201)[1]["id"]
+        center, beach = units
+        for code, cents in (("SUCO", 900), ("PF", 3290), ("PUDIM", 1200), ("BOLO", 1500)):
+            self.ok("POST", center["base"] + "/prices", {"product_id": products[code], "channel": "salon",
+                                                          "valid_from": "2020-01-01T00:00:00Z", "amount_cents": cents},
+                    status=201)
+        self.ok("POST", beach["base"] + "/prices", {"product_id": products["CAFE"], "channel": "salon",
+                                                     "valid_from": "2020-01-01T00:00:00Z", "amount_cents": 500},
+                status=201)
+        self.ok("POST", center["base"] + "/prices", {"product_id": products["AGUA"], "channel": "delivery",
+                                                      "valid_from": "2020-01-01T00:00:00Z", "amount_cents": 400},
+                status=201)
+        # Dois cardápios do salão (SUCO nos dois), um de delivery (BOLO) e o da outra filial (CAFE).
+        lunch = self.ok("POST", center["base"] + "/menus", {"name": "Almoço", "channel": "salon"}, status=201)[1]
+        bar = self.ok("POST", center["base"] + "/menus", {"name": "Bar", "channel": "salon"}, status=201)[1]
+        delivery = self.ok("POST", center["base"] + "/menus", {"name": "Entrega", "channel": "delivery"}, status=201)[1]
+        for menu, codes in ((lunch, ("PF", "SUCO", "PUDIM")), (bar, ("SUCO", "AGUA")), (delivery, ("BOLO",))):
+            for position, code in enumerate(codes, 1):
+                self.ok("POST", center["base"] + "/menu-items", {"menu_id": menu["id"], "product_id": products[code],
+                                                                  "position": position}, status=201)
+        other = self.ok("POST", beach["base"] + "/menus", {"name": "Praia", "channel": "salon"}, status=201)[1]
+        self.ok("POST", beach["base"] + "/menu-items", {"menu_id": other["id"], "product_id": products["CAFE"]},
+                status=201)
+        # PUDIM indisponível na filial: some do cardápio (mesma regra do Desktop).
+        self.ok("POST", center["base"] + "/product-availability", {"product_id": products["PUDIM"],
+                                                                    "available": False}, status=201)
+        group = self.ok("POST", cbase + "/option-groups", {"question": "Gelo?", "min_answers": 0, "max_answers": 1,
+                                                           "min_quantity": 1, "max_quantity": 1,
+                                                           "pricing": "additional"}, status=201)[1]
+        self.ok("POST", cbase + "/option-group-items", {"option_group_id": group["id"], "description": "Com gelo",
+                                                         "additional_cents": 0, "included": True}, status=201)
+        self.ok("POST", cbase + "/product-option-groups", {"product_id": products["SUCO"],
+                                                            "option_group_id": group["id"]}, status=201)
+        return products, images, group
+
+    def test_tablet_menu_options_and_images(self):
+        units = self.fixture()
+        products, images, group = self.menu_catalog(units)
+        secret = self.pair(self.code(units[0], self.terminal(units[0]))["code"])[0]
+
+        code, _, body = self.tablet("GET", "/v1/tablet/menu")
+        self.assertEqual((401, "invalid_terminal"), (code, body["error"]))
+        # O token administrativo não abre o cardápio do tablet.
+        code, _, body = self.request("GET", "/v1/tablet/menu", token=self.token,
+                                     headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(401, code)
+        code, _, body = self.tablet("GET", "/v1/tablet/menu", cookie=secret, https=False)
+        self.assertEqual((403, "https_required"), (code, body["error"]))
+
+        code, _, menu = self.tablet("GET", "/v1/tablet/menu", cookie=secret)
+        self.assertEqual(200, code, menu)
+        self.assertEqual("BRL", menu["currency"])
+        # Um item por produto (SUCO está nos dois cardápios), sem delivery, indisponível ou outra filial.
+        self.assertEqual(["PF", "SUCO", "AGUA"], [item["code"] for item in menu["items"]])
+        self.assertEqual(["Pratos", "Bebidas"], menu["categories"])
+        by_code = {item["code"]: item for item in menu["items"]}
+        self.assertEqual({"product_id": products["SUCO"], "code": "SUCO", "description": "Suco", "category": "Bebidas",
+                          "unit": "UN", "available": True, "amount_cents": 900,
+                          "image_url": "/v1/tablet/product-images/" + images["SUCO"]}, by_code["SUCO"])
+        # Sem preço vigente no salão: aparece, mas indisponível para pedir.
+        self.assertEqual((False, None, None), (by_code["AGUA"]["available"], by_code["AGUA"]["amount_cents"],
+                                               by_code["AGUA"]["image_url"]))
+        self.assertNotIn("menu_id", by_code["PF"])
+
+        code, headers, content = self.tablet_raw(by_code["SUCO"]["image_url"], secret)
+        self.assertEqual((200, "image/png", png()), (code, headers["Content-Type"], content))
+        self.assertEqual("nosniff", headers["X-Content-Type-Options"])
+        self.assertEqual(401, self.tablet_raw(by_code["SUCO"]["image_url"])[0])
+        # Imagem de produto fora do cardápio do salão (BOLO só no delivery) e id inválido: 404.
+        self.assertEqual(404, self.tablet_raw("/v1/tablet/product-images/" + images["BOLO"], secret)[0])
+        self.assertEqual(404, self.tablet_raw("/v1/tablet/product-images/nao-e-id", secret)[0])
+
+        code, _, options = self.tablet("GET", f"/v1/tablet/products/{products['SUCO']}/options", cookie=secret)
+        self.assertEqual(200, code, options)
+        self.assertEqual([group["id"]], [g["id"] for g in options["data"]])
+        self.assertEqual(("Gelo?", "Com gelo", True), (options["data"][0]["question"],
+                                                       options["data"][0]["options"][0]["description"],
+                                                       options["data"][0]["options"][0]["included"]))
+        self.assertEqual([], self.tablet("GET", f"/v1/tablet/products/{products['PF']}/options",
+                                         cookie=secret)[2]["data"])
+        for name in ("AGUA", "PUDIM", "BOLO", "CAFE"):  # sem preço, indisponível, delivery, outra filial
+            self.assertEqual(404, self.tablet("GET", f"/v1/tablet/products/{products[name]}/options",
+                                              cookie=secret)[0], name)
+
+        # Terminal da outra filial vê só o próprio cardápio (CAFE) e não abre a imagem do SUCO.
+        beach = self.pair(self.code(units[1], self.terminal(units[1]))["code"])[0]
+        self.assertEqual(["CAFE"], [i["code"] for i in self.tablet("GET", "/v1/tablet/menu", cookie=beach)[2]["items"]])
+        self.assertEqual(404, self.tablet_raw("/v1/tablet/product-images/" + images["SUCO"], beach)[0])
+
+        # Disponibilidade vale na próxima consulta; revogação também.
+        self.ok("POST", units[0]["base"] + "/product-availability", {"product_id": products["SUCO"],
+                                                                      "available": False}, status=201)
+        self.assertEqual(["PF", "AGUA"], [i["code"] for i in self.tablet("GET", "/v1/tablet/menu",
+                                                                         cookie=secret)[2]["items"]])
+        self.assertEqual(404, self.tablet_raw("/v1/tablet/product-images/" + images["SUCO"], secret)[0])
+        terminal_id = self.identity(secret)[1]["terminal_id"]
+        self.ok("POST", f"{units[0]['terminals']}/{terminal_id}/revoke")
+        self.assertEqual(401, self.tablet("GET", "/v1/tablet/menu", cookie=secret)[0])
+        self.assertEqual(401, self.tablet_raw("/v1/tablet/product-images/" + images["SUCO"], secret)[0])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

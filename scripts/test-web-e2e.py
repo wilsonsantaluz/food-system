@@ -1,4 +1,5 @@
 """React E2E: API Horse real + banco descartável + dados sintéticos + Playwright (admin web e tablet)."""
+import base64
 import importlib.util
 import os
 from pathlib import Path
@@ -9,6 +10,9 @@ import unittest
 _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
 security = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(security)
+_spec = importlib.util.spec_from_file_location("test_terminals_api", Path(__file__).with_name("test-terminals-api.py"))
+terminals = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(terminals)
 WEB = Path(__file__).resolve().parent.parent / "src" / "web"
 
 
@@ -37,6 +41,23 @@ class WebOperationalE2E(unittest.TestCase):
         self.post(est + "/menu-items", {"menu_id": menu["id"], "product_id": juice["id"]})
         self.post(est + "/prices", {"product_id": juice["id"], "channel": "salon",
                                     "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 900})
+        # Fase 9.3: cardápio do tablet com foto, item sem preço vigente e pergunta de complemento.
+        dishes = self.post(base + "/categories", {"name": "Pratos"})
+        dish = self.post(base + "/products", {"code": "PF", "description": "Prato feito",
+                                              "category_id": dishes["id"], "unit_id": un["id"]})
+        water = self.post(base + "/products", {"code": "AGUA", "description": "Água mineral",
+                                               "category_id": drinks["id"], "unit_id": un["id"]})
+        self.post(base + "/products/" + dish["id"] + "/images", {
+            "media_type": "image/png", "data_base64": base64.b64encode(terminals.png(40, 30)).decode()})
+        self.post(est + "/menu-items", {"menu_id": menu["id"], "product_id": dish["id"]})
+        self.post(est + "/menu-items", {"menu_id": menu["id"], "product_id": water["id"]})
+        self.post(est + "/prices", {"product_id": dish["id"], "channel": "salon",
+                                    "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 3290})
+        ice = self.post(base + "/option-groups", {"question": "Gelo?", "min_answers": 0, "max_answers": 1,
+                                                  "min_quantity": 1, "max_quantity": 1, "pricing": "additional"})
+        self.post(base + "/option-group-items", {"option_group_id": ice["id"], "description": "Com gelo",
+                                                  "additional_cents": 0, "included": True})
+        self.post(base + "/product-option-groups", {"product_id": juice["id"], "option_group_id": ice["id"]})
         hall = self.post(est + "/rooms", {"name": "Salão principal"})
         tables = [self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4,
                                                "position": n}) for n in range(1, 7)]

@@ -17,6 +17,7 @@ type
     [Test] procedure ValidatesSecrets;
     [Test] procedure DerivesState;
     [Test] procedure ComparesUtcInstants;
+    [Test] procedure KeepsFirstOccurrences;
   end;
   {$M-}
 
@@ -87,6 +88,18 @@ begin
   Assert.IsTrue(TTerminalRules.TouchDue('', '2026-12-01T10:00:00Z'));
   Assert.IsFalse(TTerminalRules.TouchDue('2026-12-01T10:00:00Z', '2026-12-01T10:00:59Z'));
   Assert.IsTrue(TTerminalRules.TouchDue('2026-12-01T10:00:00Z', '2026-12-01T10:01:00Z'));
+end;
+
+procedure TTerminalRuleTests.KeepsFirstOccurrences;
+var
+  Indexes: TArray<Integer>;
+begin
+  Indexes := TTerminalRules.FirstOccurrences(['p1', 'p2', 'p1', 'p3', 'p2']);
+  Assert.AreEqual(3, Length(Indexes));
+  Assert.AreEqual(0, Indexes[0]);
+  Assert.AreEqual(1, Indexes[1]);
+  Assert.AreEqual(3, Indexes[2]);
+  Assert.AreEqual(0, Length(TTerminalRules.FirstOccurrences(nil)));
 end;
 
 initialization

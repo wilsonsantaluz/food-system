@@ -21,8 +21,8 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 | 9.0 Reconciliação (matriz abaixo) | feito | "PWA Fase 9.0/9.1" |
 | 9.1 Arquitetura React e PWA | feito | "PWA Fase 9.0/9.1" |
 | 9.2 Cadastro, pareamento e autenticação dos terminais | feito (migração 018) | "PWA Fase 9.2" |
-| 9.3 Cardápio digital real | **próxima** | |
-| 9.4 Carrinho e envio de pedidos | pendente | |
+| 9.3 Cardápio digital real | feito (sem migração) | "PWA Fase 9.3" |
+| 9.4 Carrinho e envio de pedidos | **próxima** | |
 | 9.5 Consumo, conta e solicitações de atendimento | pendente | |
 | 9.6 Implantação, HTTPS e rede | pendente | |
 
@@ -50,7 +50,7 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1 e 9.2 feitas | terminais e pareamento (mig. 018) | `/tablet/*`; Desktop Salão › Terminais | DUnitX, test-terminals-api, Vitest, Playwright (inclusive API real) | não | fases 9.3–9.6 | 9.3 |
+| PWA do tablet | 9.1–9.3 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu` | `/tablet/*`; Desktop Salão › Terminais | DUnitX, test-terminals-api, Vitest, Playwright (inclusive API real) | não | fases 9.4–9.6 | 9.4 |
 
 Banco real: migrações até a 018 aplicadas em 2026-12-01 (build oficial refeito com os apps fechados,
 servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` conferidos numa cópia).
@@ -124,6 +124,32 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
 - `scripts/capture-ui.ps1`: o tema agora é trocado pelo botão do cabeçalho (o combo saiu do
   `Main.dfm` na Fase 8) e há a página `terminals`.
 
+## 9.3 — como ficou
+
+- **Sem migração.** Fachada de leitura no `TTableTerminalService` (que já autentica pelo cookie):
+  `Menu`, `ProductOptions` e `ProductImage` abrem a transação, conferem a credencial no banco
+  (`BeginTablet`, 401 `invalid_terminal` se revogada/inativa) e usam a filial/empresa da credencial.
+  O serviço recebe `IOrderRepository` (opções) e `IImageStore` (arquivos) pelo construtor.
+- **Regras reaproveitadas, nada novo para o cardápio:** `IRecordRepository.MenuView(scope, 'salon', agora)`
+  (preço vigente, cardápio/item/produto/categoria ativos, disponibilidade da filial) e
+  `IOrderRepository.OptionGroups`. Um produto em dois cardápios do salão aparece uma vez (primeira
+  ocorrência, `TTerminalRules.FirstOccurrences`, regra pura com DUnitX); categorias na ordem do menu-view.
+- **Rotas:** `GET /v1/tablet/menu` → `{at, currency, categories[], items[{product_id, code, description,
+  category, unit, available, amount_cents|null, image_url|null}]}` (`available=false` sem preço vigente;
+  sem `menu_id`); `GET /v1/tablet/products/{id}/options` → `{data: grupos}` só para produto com preço no
+  cardápio vigente (senão 404); `GET /v1/tablet/product-images/{id}` só para a imagem exibida de produto
+  do cardápio vigente (senão 404), com `nosniff` e o `no-store` do pipeline. Todas exigem o transporte da
+  9.2 (`https_required`). O token administrativo não abre essas rotas (401).
+- **React:** `features/menu/api.ts` (cliente sobre o transporte comum `createTabletTransport`, extraído de
+  `features/terminals/api.ts`; `canOrder`, `menuSections`, `normalizeSearch`, `optionRule`) e
+  `apps/tablet/MenuPage.tsx` (`MenuPage` busca e reconsulta a cada 1 min; `MenuView` sem dados para
+  teste; `ProductDialog` com perguntas/complementos só leitura). Estados: carregando (skeleton), vazio,
+  sem resultado, erro/sem conexão com "Tentar novamente"; 401 invalida a identidade e volta ao
+  pareamento. Item aberto que sai do cardápio vira "indisponível" no detalhe. Detalhe aberto marca
+  atividade `menu-detail` (a atualização da PWA espera). `apps/tablet/queryKeys.ts` evita import circular.
+- **Para a 9.4:** o detalhe já tem preço e perguntas; falta a escolha (seleção conforme `min/max`), a
+  quantidade e o botão "Adicionar" (só quando `canOrder`). O servidor revalida tudo no envio.
+
 ## Plano resumido 9.3–9.6
 
 - **9.3** `GET /v1/tablet/menu` (fachada sobre `menu-view?channel=salon` da filial do terminal),
@@ -179,7 +205,8 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - `src/web/src/apps/tablet/` — `index.tsx` (providers), `TabletRoutes.tsx` (guarda/rotas/atualização),
   `TabletShell.tsx`, `PairPage.tsx`, `StatusScreen.tsx`.
 - `src/web/src/features/pwa/` — `config.ts` (manifesto/workbox), `usePwaUpdate.ts`, `useInstallPrompt.ts`.
-- `src/web/src/features/terminals/api.ts` — identidade e pareamento do terminal.
+- `src/web/src/features/terminals/api.ts` — identidade, pareamento e transporte comum do tablet.
+- `src/web/src/features/menu/api.ts`, `src/web/src/apps/tablet/MenuPage.tsx` — cardápio digital (9.3).
 - `src/web/src/features/pwa/updatePolicy.ts` — atualização sem o consumidor; `useActivity` para 9.4/9.5.
 - `src/web/src/shared/api/proxyRules.ts` — regras do proxy de desenvolvimento.
 - `src/web/src/shared/` — `api/client.ts`, `theme/` (tokens, tema MUI, preferência), `hooks/`, `components/`.
@@ -193,9 +220,28 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
 - Testes: `tests/delphi/RhemAliceFood.Terminals.Tests.pas`, `scripts/test-terminals-api.py`,
   `scripts/test-terminals-desktop.py`, `src/web/tests/browser/tablet-real.spec.ts`.
 
-Migrações introduzidas na Fase 9: 018 (9.2). Endpoints: os da 9.2 acima.
+Migrações introduzidas na Fase 9: 018 (9.2). Endpoints: os da 9.2 e da 9.3 acima.
 
 ## Testes executados
+
+**9.3 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
+- DUnitX núcleo 109/109 (novo: `KeepsFirstOccurrences`). Desktop sem mudança.
+- `test-terminals-api.py` 9/9 (novo `test_tablet_menu_options_and_images`): sem cookie 401, token
+  administrativo 401, HTTP da rede 403 `https_required`; dois cardápios do salão com o mesmo produto
+  (uma vez), item de delivery, indisponível e de outra filial fora; categorias na ordem; item sem preço
+  `available=false`; imagem PNG pela credencial (bytes, tipo, `nosniff`), imagem de produto fora do
+  salão e id inválido 404; opções do produto com preço (e lista vazia), 404 para sem preço,
+  indisponível, delivery e outra filial; terminal da outra filial vê só o próprio cardápio; tornar
+  indisponível reflete na próxima consulta; revogação → 401 no menu e na imagem.
+- Regressão Python: contracts, server-infra, security, catalog, options, orders, split, printing: OK.
+- Web: `tsc -b` OK; Vitest 47/47 (8 novos em `features/menu/menu.test.tsx`); `npm run build` OK;
+  Playwright 18/18 com a API real (`scripts/test-web-e2e.py`, semente com foto, item sem preço e
+  pergunta): cardápio real pelo proxy do Vite, foto carregada (naturalWidth), busca sem acento,
+  categoria, detalhe com pergunta, tema escuro; capturas `build/evidence/tablet-menu-light.png` e
+  `tablet-menu-dark-detail.png`.
+
+**Limitações efetivas:** sem tablet Android real; fotos sem cache HTTP (rede local; `no-store` como as
+demais rotas da API, o Service Worker não guarda `/v1`).
 
 **9.2 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
 - DUnitX núcleo 108/108 (7 novos: código, normalização, cookie, segredo, situação, instantes);
@@ -237,7 +283,7 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
 
 ## Pendências reais
 
-- **9.3:** fachada `GET /v1/tablet/menu` sobre `menu-view?channel=salon` da filial do terminal (sem
+- ~~9.3~~ feita. Texto original: fachada `GET /v1/tablet/menu` sobre `menu-view?channel=salon` da filial do terminal (sem
   `catalog.read` para o consumidor), opções por produto sobre `order-options`, imagens só do
   cardápio vigente pela credencial do terminal; tela de cardápio com fotos, categorias, busca e
   estados vazio/erro/indisponível; produtos sem preço ou indisponíveis não podem ir ao carrinho.
@@ -248,6 +294,6 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
 
 ## Próxima ação
 
-Fase 9.3 (cardápio digital real), em sessão nova:
+Fase 9.4 (carrinho e envio de pedidos), em sessão nova:
 
-> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.3** inteira. Não refaça o estudo inicial.
+> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.4** inteira. Não refaça o estudo inicial.

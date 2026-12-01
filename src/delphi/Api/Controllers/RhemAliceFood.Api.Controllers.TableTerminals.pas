@@ -14,6 +14,9 @@
 //   POST /v1/tablet/pairing   {code}   consome o código e grava o cookie   (exige X-RhemAlice-Terminal)
 //   GET  /v1/tablet/terminal           empresa, filial e mesa autorizadas (401 = parear de novo)
 //   GET  /v1/tablet/logo               logotipo da empresa do terminal
+//   GET  /v1/tablet/menu               cardápio do salão vigente da filial (Fase 9.3)
+//   GET  /v1/tablet/products/{id}/options   perguntas/complementos de produto do cardápio
+//   GET  /v1/tablet/product-images/{id}     imagem de produto do cardápio vigente
 //
 // Transporte: Secure no cookie quando a requisição chegou por HTTPS (proxy confiável com
 // X-Forwarded-Proto=https). HTTP simples só do próprio servidor (loopback, inclusive o proxy do
@@ -43,6 +46,9 @@ type
     procedure TabletPair(Req: THorseRequest; Res: THorseResponse);
     procedure TabletTerminal(Req: THorseRequest; Res: THorseResponse);
     procedure TabletLogo(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletMenu(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletOptions(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletImage(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -58,6 +64,7 @@ implementation
 
 uses
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals,
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
 
 const
@@ -192,6 +199,9 @@ begin
   THorse.Post('/v1/tablet/pairing', TabletPair);
   THorse.Get('/v1/tablet/terminal', TabletTerminal);
   THorse.Get('/v1/tablet/logo', TabletLogo);
+  THorse.Get('/v1/tablet/menu', TabletMenu);
+  THorse.Get('/v1/tablet/products/:product_id/options', TabletOptions);
+  THorse.Get('/v1/tablet/product-images/:image_id', TabletImage);
 end;
 
 procedure TTableTerminalsController.ListTerminals(Req: THorseRequest; Res: THorseResponse);
@@ -340,6 +350,115 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   Content := Service(Req).Logo(TerminalSecret(Req), Context.RequestId, Context.RemoteIp, MediaType);
+  Res.AddHeader('X-Content-Type-Options', 'nosniff');
+  Res.ContentType(MediaType);
+  Res.Status(200).Send(Content);
+end;
+
+procedure TTableTerminalsController.TabletMenu(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Menu: TTabletMenu;
+  MenuItem: TMenuViewItem;
+  Items, Categories: TJSONArray;
+  Keys: TArray<string>;
+  Body, Item: TJSONObject;
+  I: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  Menu := Service(Req).Menu(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Items := TJSONArray.Create;
+  SetLength(Keys, Length(Menu.Items));
+  for I := 0 to High(Menu.Items) do
+  begin
+    MenuItem := Menu.Items[I];
+    Keys[I] := MenuItem.CategoryName;
+    Item := TJSONObject.Create;
+    Item.AddPair('product_id', MenuItem.ProductId);
+    Item.AddPair('code', MenuItem.Code);
+    Item.AddPair('description', MenuItem.Description);
+    Item.AddPair('category', MenuItem.CategoryName);
+    Item.AddPair('unit', MenuItem.UnitCode);
+    // Sem preço vigente: exibido como indisponível; o tablet não deixa pedir.
+    Item.AddPair('available', TJSONBool.Create(MenuItem.HasPrice));
+    if MenuItem.HasPrice then
+      Item.AddPair('amount_cents', TJSONNumber.Create(MenuItem.AmountCents))
+    else
+      Item.AddPair('amount_cents', TJSONNull.Create);
+    if MenuItem.ImageId <> '' then
+      Item.AddPair('image_url', '/v1/tablet/product-images/' + MenuItem.ImageId)
+    else
+      Item.AddPair('image_url', TJSONNull.Create);
+    Items.AddElement(Item);
+  end;
+  Categories := TJSONArray.Create;
+  for I in TTerminalRules.FirstOccurrences(Keys) do
+    Categories.Add(Keys[I]);
+  Body := TJSONObject.Create;
+  Body.AddPair('at', Menu.At);
+  Body.AddPair('currency', 'BRL');
+  Body.AddPair('categories', Categories);
+  Body.AddPair('items', Items);
+  WriteJson(Res, 200, Body);
+end;
+
+procedure TTableTerminalsController.TabletOptions(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Group: TOptionGroup;
+  Option: TOptionDefinition;
+  Groups, Choices: TJSONArray;
+  Row, Choice, Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  Groups := TJSONArray.Create;
+  Body := TJSONObject.Create;
+  Body.AddPair('data', Groups);
+  try
+    for Group in Service(Req).ProductOptions(TerminalSecret(Req), Req.Params['product_id'], Context.RequestId,
+      Context.RemoteIp) do
+    begin
+      Row := TJSONObject.Create;
+      Groups.AddElement(Row);
+      Row.AddPair('id', Group.Id);
+      Row.AddPair('question', Group.Question);
+      Row.AddPair('pricing', Group.Pricing);
+      Row.AddPair('min_answers', TJSONNumber.Create(Group.MinAnswers));
+      Row.AddPair('max_answers', TJSONNumber.Create(Group.MaxAnswers));
+      Row.AddPair('min_quantity', TJSONNumber.Create(Group.MinQuantity));
+      Row.AddPair('max_quantity', TJSONNumber.Create(Group.MaxQuantity));
+      Choices := TJSONArray.Create;
+      Row.AddPair('options', Choices);
+      for Option in Group.Options do
+      begin
+        Choice := TJSONObject.Create;
+        Choices.AddElement(Choice);
+        Choice.AddPair('id', Option.Id);
+        Choice.AddPair('description', Option.Description);
+        Choice.AddPair('additional_cents', TJSONNumber.Create(Option.AdditionalCents));
+        Choice.AddPair('included', TJSONBool.Create(Option.Included));
+      end;
+    end;
+  except
+    Body.Free;
+    raise;
+  end;
+  WriteJson(Res, 200, Body);
+end;
+
+procedure TTableTerminalsController.TabletImage(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  MediaType: string;
+  Content: TBytes;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  Content := Service(Req).ProductImage(TerminalSecret(Req), Req.Params['image_id'], Context.RequestId,
+    Context.RemoteIp, MediaType);
+  // Cache-Control: no-store do pipeline da API (vale como as demais rotas; o SW não guarda /v1).
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
   Res.ContentType(MediaType);
   Res.Status(200).Send(Content);

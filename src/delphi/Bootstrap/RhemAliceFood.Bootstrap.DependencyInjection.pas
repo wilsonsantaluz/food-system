@@ -221,7 +221,8 @@ begin
     Work := Database;
     Result := TTableTerminalService.Create(Work, TTableTerminalRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security, FTokens, FClock);
+      Security, FTokens, FClock, TOrderRepository.Create(Database.Connection),
+      TFileImageStore.ForDatabase(FConfig));
   except
     Security.Free;
     raise;

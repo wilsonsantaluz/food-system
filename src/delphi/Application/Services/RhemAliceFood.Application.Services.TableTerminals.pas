@@ -13,12 +13,18 @@
 // O pareamento consome o código (uso único, 10 min) na mesma transação que cria a credencial e
 // revoga a anterior. Falhas contam por IP (login_attempts, chave 'tablet.pair'): 10 em 15 min
 // bloqueiam o IP por 15 min. Filial, mesa e empresa vêm sempre da credencial, nunca do cliente.
+//
+// Cardápio digital (Fase 9.3): fachada de leitura sobre as mesmas regras do Desktop — o
+// menu-view do canal salão da filial do terminal (preço vigente, disponibilidade, cardápio e
+// produto ativos), as perguntas/complementos do produto (order-options) e as imagens. O tablet
+// não recebe permissão de catálogo: só vê o que está no cardápio vigente da sua filial.
 
 interface
 
 uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Options,
   RhemAliceFood.Domain.Rules.Terminals;
 
 type
@@ -34,6 +40,13 @@ type
     TerminalId, TerminalName, CompanyId, CompanyName, EstablishmentId, EstablishmentName: string;
     TableId, TableIdentification, RoomName, LastSeenAt: string;
     HasLogo: Boolean;
+  end;
+
+  // Cardápio do salão vigente para a mesa: um item por produto (o primeiro cardápio em que
+  // aparece), na ordem do menu-view. Item sem preço vigente é exibido, mas não pode ser pedido.
+  TTabletMenu = record
+    At: string;
+    Items: TArray<TMenuViewItem>;
   end;
 
   TPairingCode = record
@@ -106,16 +119,22 @@ type
     FSecurity: TSecurityService;
     FTokens: ITokenGenerator;
     FClock: IClock;
+    FOrders: IOrderRepository;
+    FImages: IImageStore;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function Load(const AContext: TAccessContext; const AId: string): TTableTerminal;
     procedure LockOrFail(const AContext: TAccessContext; const AId: string);
     procedure ValidateFields(const AContext: TAccessContext; const AName, ATableId: string; const AActive: Boolean);
     function Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+    function BeginTablet(const ASecret: string): TRecordScope;
+    function SalonMenu(const AScope: TRecordScope; const AAt: string): TArray<TMenuViewItem>;
   public
+    // AOrders/AImages: só as rotas do cardápio do tablet os usam (Fase 9.3).
     constructor Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-      const ATokens: ITokenGenerator; const AClock: IClock);
+      const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository = nil;
+      const AImages: IImageStore = nil);
     destructor Destroy; override;
     // Administração (token Bearer do funcionário).
     function List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
@@ -131,6 +150,12 @@ type
     function Pair(const ACode, ARequestId, AOrigin: string; out ASecret: string): TTerminalIdentity;
     function Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
     function Logo(const ASecret, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
+    // Cardápio digital (Fase 9.3), sempre da filial da credencial.
+    function Menu(const ASecret, ARequestId, AOrigin: string): TTabletMenu;
+    // Perguntas e complementos de um produto com preço no cardápio vigente (senão 404).
+    function ProductOptions(const ASecret, AProductId, ARequestId, AOrigin: string): TArray<TOptionGroup>;
+    // Só a imagem exibida de um produto do cardápio vigente (senão 404).
+    function ProductImage(const ASecret, AImageId, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
   end;
 
   ITableTerminalServiceFactory = interface
@@ -143,8 +168,7 @@ function SecretHash(const ASecret: string): string;
 implementation
 
 uses
-  System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Orders;
+  System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
 function SecretHash(const ASecret: string): string;
 begin
@@ -175,9 +199,12 @@ end;
 
 constructor TTableTerminalService.Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-  const ATokens: ITokenGenerator; const AClock: IClock);
+  const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository;
+  const AImages: IImageStore);
 begin
   inherited Create;
+  FOrders := AOrders;
+  FImages := AImages;
   FWork := AWork;
   FRepository := ARepository;
   FRecords := ARecords;
@@ -553,6 +580,125 @@ begin
       raise;
     end;
   end;
+end;
+
+// Abre a transação e devolve a filial/empresa da credencial (401 se não vale mais).
+function TTableTerminalService.BeginTablet(const ASecret: string): TRecordScope;
+var
+  Identity_: TTerminalIdentity;
+begin
+  FWork.BeginTransaction;
+  try
+    if not Identity(ASecret, Identity_) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    Result.CompanyId := Identity_.CompanyId;
+    Result.EstablishmentId := Identity_.EstablishmentId;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.SalonMenu(const AScope: TRecordScope; const AAt: string): TArray<TMenuViewItem>;
+var
+  Rows: TArray<TMenuViewItem>;
+  Keys: TArray<string>;
+  I: Integer;
+begin
+  Rows := FRecords.MenuView(AScope, 'salon', AAt);
+  SetLength(Keys, Length(Rows));
+  for I := 0 to High(Rows) do
+    Keys[I] := Rows[I].ProductId;
+  Result := nil;
+  for I in TTerminalRules.FirstOccurrences(Keys) do
+    Result := Result + [Rows[I]];
+end;
+
+function TTableTerminalService.Menu(const ASecret, ARequestId, AOrigin: string): TTabletMenu;
+var
+  Scope: TRecordScope;
+begin
+  Scope := BeginTablet(ASecret);
+  try
+    Result.At := UtcNowText;
+    Result.Items := SalonMenu(Scope, Result.At);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.ProductOptions(const ASecret, AProductId, ARequestId,
+  AOrigin: string): TArray<TOptionGroup>;
+var
+  Scope: TRecordScope;
+  Item: TMenuViewItem;
+  Found: Boolean;
+begin
+  if FOrders = nil then
+    raise ENotSupportedException.Create('tablet_options_not_configured');
+  Scope := BeginTablet(ASecret);
+  try
+    Found := False;
+    if IsCanonicalId(LowerCase(AProductId)) then
+      for Item in SalonMenu(Scope, UtcNowText) do
+        if (Item.ProductId = LowerCase(AProductId)) and Item.HasPrice then
+        begin
+          Found := True;
+          Break;
+        end;
+    if not Found then
+      raise ERecordNotFound.Create('not_found');
+    Result := FOrders.OptionGroups(Scope.CompanyId, LowerCase(AProductId));
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.ProductImage(const ASecret, AImageId, ARequestId, AOrigin: string;
+  out AMediaType: string): TBytes;
+var
+  Scope: TRecordScope;
+  Item: TMenuViewItem;
+  Image: TProductImage;
+  Found: Boolean;
+begin
+  if FImages = nil then
+    raise ENotSupportedException.Create('tablet_images_not_configured');
+  Scope := BeginTablet(ASecret);
+  try
+    Found := False;
+    if IsCanonicalId(LowerCase(AImageId)) then
+      for Item in SalonMenu(Scope, UtcNowText) do
+        if Item.ImageId = LowerCase(AImageId) then
+        begin
+          Found := True;
+          Break;
+        end;
+    if not Found or not FRecords.FindImage(Scope, LowerCase(AImageId), Image) then
+      raise ERecordNotFound.Create('not_found');
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+  AMediaType := Image.MediaType;
+  Result := FImages.Load(Image.Id);
 end;
 
 end.

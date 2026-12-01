@@ -1,7 +1,7 @@
 import { expect, request as apiRequest, test } from "@playwright/test";
 import { resolve } from "node:path";
 
-// Pareamento real (Fase 9.2): API Horse com banco descartável (scripts/test-web-e2e.py), React de
+// Pareamento real (Fase 9.2) e cardápio digital (9.3): API Horse com banco descartável (scripts/test-web-e2e.py), React de
 // produção no vite preview e o proxy do Vite repassando /v1/tablet/ com o cookie HttpOnly.
 const api = process.env.RHEMALICE_FOOD_E2E_API ?? "";
 const terminalPath = process.env.RHEMALICE_FOOD_E2E_TERMINAL ?? "";
@@ -46,6 +46,30 @@ test("real pairing through the Vite proxy persists across browser restarts and e
     await expect(page.getByText("Mesa M01")).toBeVisible();
     await expect(page.getByText("Unidade Centro")).toBeVisible();
     expect(await staff.status()).toBe("paired");
+
+    // Fase 9.3: cardápio real do salão da filial, pela credencial do terminal.
+    await expect(page.getByRole("heading", { name: "Pratos" })).toBeVisible();
+    await expect(page.getByText("Prato feito")).toBeVisible();
+    await expect(page.getByText("R$ 32,90")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Água mineral, indisponível/ })).toBeVisible();
+    const photo = page.locator('img[src^="/v1/tablet/product-images/"]');
+    await expect(photo).toHaveCount(1);
+    await expect.poll(() => photo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(40);
+    await page.screenshot({ path: resolve(evidence, "tablet-menu-light.png"), animations: "disabled" });
+    await page.getByLabel("Buscar no cardápio").fill("agua");
+    await expect(page.getByText("Prato feito")).toBeHidden();
+    await expect(page.getByText("Água mineral")).toBeVisible();
+    await page.getByLabel("Buscar no cardápio").fill("");
+    await page.getByRole("tab", { name: "Bebidas" }).click();
+    await expect(page.getByText("Prato feito")).toBeHidden();
+    await page.getByRole("button", { name: "Usar tema escuro" }).click();
+    await page.getByRole("button", { name: /Suco de laranja/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Gelo?")).toBeVisible();
+    await expect(dialog.getByText("Com gelo")).toBeVisible();
+    await page.screenshot({ path: resolve(evidence, "tablet-menu-dark-detail.png"), animations: "disabled" });
+    await dialog.getByRole("button", { name: "Fechar" }).click();
+    await page.getByRole("button", { name: "Usar tema claro" }).click();
 
     // Credencial só no cookie HttpOnly, restrito às rotas do tablet e persistente.
     const cookie = (await first.cookies()).find(c => c.name === "rf_terminal");

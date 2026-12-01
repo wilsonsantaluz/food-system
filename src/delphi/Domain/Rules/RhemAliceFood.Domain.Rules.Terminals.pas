@@ -44,6 +44,9 @@ type
     class function UtcText(const AValue: TDateTime): string; static;
     class function AddSeconds(const AUtc: string; const ASeconds: Integer): string; static;
     class function TouchDue(const ALastSeen, ANow: string): Boolean; static;
+    // Índices da primeira ocorrência de cada chave, na ordem de entrada (Fase 9.3: um produto
+    // em dois cardápios do salão aparece uma vez no tablet; categorias na ordem do cardápio).
+    class function FirstOccurrences(const AKeys: TArray<string>): TArray<Integer>; static;
   end;
 
 implementation
@@ -156,6 +159,26 @@ class function TTerminalRules.TouchDue(const ALastSeen, ANow: string): Boolean;
 begin
   Result := (ALastSeen = '') or
     (SecondsBetween(ISO8601ToDate(ANow, True), ISO8601ToDate(ALastSeen, True)) >= TerminalTouchSeconds);
+end;
+
+class function TTerminalRules.FirstOccurrences(const AKeys: TArray<string>): TArray<Integer>;
+var
+  I, J: Integer;
+  Seen: Boolean;
+begin
+  Result := nil;
+  for I := 0 to High(AKeys) do
+  begin
+    Seen := False;
+    for J in Result do
+      if AKeys[J] = AKeys[I] then
+      begin
+        Seen := True;
+        Break;
+      end;
+    if not Seen then
+      Result := Result + [I];
+  end;
 end;
 
 end.
