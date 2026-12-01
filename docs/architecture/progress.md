@@ -471,6 +471,6 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.2 — como ficou"
   atualização da PWA sem participação do consumidor, proxy do Vite liberando só `/v1/tablet/`.
 - Decisão do responsável registrada no [ADR-0018](../adr/0018-self-hosted-web-and-native-https.md):
   servidor autocontido (React e PWA pelo próprio `Server.exe`) e HTTPS nativo do HTTP.sys na 9.6.
-- A 018 **não** foi aplicada no banco real (build oficial não refeito nesta sessão).
+- A 018 foi aplicada no banco real em 2026-12-01 (build oficial refeito com os apps fechados).
 
 Próxima ação exata: Fase 9.3 (cardápio digital real) pelo `pwa-phase-handoff.md`, em sessão nova.

@@ -52,8 +52,8 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
 | PWA do tablet | 9.1 e 9.2 feitas | terminais e pareamento (mig. 018) | `/tablet/*`; Desktop Salão › Terminais | DUnitX, test-terminals-api, Vitest, Playwright (inclusive API real) | não | fases 9.3–9.6 | 9.3 |
 
-Banco real: migrações até a 017 aplicadas em 2026-12-01 (build oficial refeito). **A 018 (9.2) ainda
-não foi aplicada no banco real**: refaça o build oficial com os apps fechados e suba o servidor uma vez.
+Banco real: migrações até a 018 aplicadas em 2026-12-01 (build oficial refeito com os apps fechados,
+servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` conferidos numa cópia).
 
 ## Decisões técnicas
 
@@ -237,7 +237,6 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
 
 ## Pendências reais
 
-- **Banco real:** aplicar a 018 (fechar os apps, refazer o build oficial e subir o servidor uma vez).
 - **9.3:** fachada `GET /v1/tablet/menu` sobre `menu-view?channel=salon` da filial do terminal (sem
   `catalog.read` para o consumidor), opções por produto sobre `order-options`, imagens só do
   cardápio vigente pela credencial do terminal; tela de cardápio com fotos, categorias, busca e
