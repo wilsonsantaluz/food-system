@@ -161,6 +161,8 @@ type
     // Administração (token Bearer do funcionário).
     function List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
       const ARequestId, AOrigin: string; out ATotal: Int64): TArray<TTableTerminal>;
+    // Fase 9.6: o diagnóstico de implantação (rede, HTTPS, endereço dos tablets) exige terminals.read.
+    procedure AuthorizeDeployment(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
     function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
     function Add(const AToken, AEstablishmentId, AName, ATableId: string; const AActive: Boolean;
       const ARequestId, AOrigin: string): TTableTerminal;
@@ -381,6 +383,20 @@ begin
     if ((AQuery.TableId <> '') and not IsCanonicalId(AQuery.TableId)) then
       raise EDomainValidation.Create('invalid_field:table_id');
     Result := FRepository.List(Context.Scope.EstablishmentId, UtcNowText, AQuery, ATotal);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TTableTerminalService.AuthorizeDeployment(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
+begin
+  Start(AToken, AEstablishmentId, 'terminals.read', ARequestId, AOrigin);
+  try
     FWork.Commit;
   except
     on E: Exception do

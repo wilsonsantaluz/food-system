@@ -84,6 +84,12 @@ class ServerInfrastructureTests(unittest.TestCase):
         (cls.web / "assets" / "app-3f2a.js").write_text("console.log('ok')", encoding="utf-8")
         (cls.web / "manifest.webmanifest").write_text('{"start_url":"/tablet"}', encoding="utf-8")
         (cls.web / "sw.js").write_text("self.skipWaiting", encoding="utf-8")
+        (cls.web / "assets" / "app-3f2a.css").write_text("body{}", encoding="utf-8")
+        (cls.web / "assets" / "font-3f2a.woff2").write_bytes(b"wOF2")
+        (cls.web / "icons").mkdir()
+        (cls.web / "icons" / "icon.svg").write_text("<svg/>", encoding="utf-8")
+        (cls.web / "icons" / "icon-192.png").write_bytes(b"\x89PNG")
+        (cls.web / "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
         (root / "secret.txt").write_text("outside web root", encoding="utf-8")
         cls.lan = lan_address()
         cls.port = free_port()
@@ -248,6 +254,30 @@ class ServerInfrastructureTests(unittest.TestCase):
         # O navegador precisa revalidar o Service Worker a cada visita (atualização controlada).
         self.assertEqual("no-cache", headers["cache-control"])
 
+    def test_static_media_types(self):
+        # Tabela própria (Fase 9.6): independente da tabela MIME do Horse.
+        expected = {
+            "/assets/app-3f2a.js": "text/javascript; charset=utf-8",
+            "/assets/app-3f2a.css": "text/css; charset=utf-8",
+            "/assets/font-3f2a.woff2": "font/woff2",
+            "/icons/icon.svg": "image/svg+xml",
+            "/icons/icon-192.png": "image/png",
+            "/favicon.ico": "image/x-icon",
+            "/manifest.webmanifest": "application/manifest+json",
+            "/": "text/html; charset=utf-8",
+        }
+        for path, media_type in expected.items():
+            with self.subTest(path=path):
+                status, headers, _ = self.call("GET", path)
+                self.assertEqual((200, media_type), (status, headers["content-type"]))
+                self.assertEqual("nosniff", headers["x-content-type-options"])
+        self.assertEqual("no-cache", self.call("GET", "/icons/icon.svg")[1]["cache-control"])
+        # Sem CA interna gerada, o caminho do certificado é um arquivo inexistente (404 JSON).
+        status, _, body = self.json_call("GET", "/rhemalice-food-ca.crt")
+        self.assertEqual((404, "not_found"), (status, body["error"]))
+        # Sem HTTPS configurado, nada é redirecionado.
+        self.assertEqual(200, self.call("GET", "/tablet")[0])
+
     def test_static_files_reject_path_traversal(self):
         for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt",
                      "/..%5csecret.txt", "/C:/Windows/win.ini", "/assets%2f..%2f..%2fsecret.txt"]:
@@ -355,6 +385,54 @@ class ServerInfrastructureTests(unittest.TestCase):
 
 
 @unittest.skipUnless(is_admin(), "o modo serviço exige PowerShell elevado")
+class DefaultWebRootTests(unittest.TestCase):
+    """Pacote padrão (ADR-0018): a pasta web ao lado do executável é publicada sem configurar WebRoot."""
+
+    def start(self, extra):
+        directory = tempfile.TemporaryDirectory(prefix="RhemAliceFood.WebRoot.")
+        self.addCleanup(directory.cleanup)
+        port = free_port()
+        env = os.environ.copy()
+        for key in ("RHEMALICE_FOOD_WEB_ROOT", "RHEMALICE_FOOD_API_BIND", "RHEMALICE_FOOD_HTTPS_PORT"):
+            env.pop(key, None)
+        env.update({"RHEMALICE_FOOD_DATA_DIR": directory.name, "RHEMALICE_FOOD_API_PORT": str(port),
+                    "RHEMALICE_FOOD_CONFIG": str(Path(directory.name) / "absent.ini")})
+        env.update(extra)
+        process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                   encoding="utf-8", errors="replace", env=env)
+
+        def stop():
+            if process.poll() is None:
+                process.communicate(input="\n", timeout=15)
+        self.addCleanup(stop)
+        for _ in range(100):
+            try:
+                if raw(port, "GET", "/health")[0] == 200:
+                    return port
+            except OSError:
+                time.sleep(0.1)
+        process.kill()
+        self.fail("Server did not start: " + process.communicate()[1])
+
+    def test_web_folder_next_to_the_executable_is_published(self):
+        if not (BIN / "web" / "index.html").exists():
+            self.skipTest("pacote sem a pasta web (npm run build antes do build-delphi.cmd)")
+        port = self.start({})
+        status, headers, content = raw(port, "GET", "/tablet/pair")
+        self.assertEqual(200, status)
+        self.assertEqual((BIN / "web" / "index.html").read_bytes(), content)
+        status, headers, _ = raw(port, "GET", "/manifest.webmanifest")
+        self.assertEqual((200, "application/manifest+json"), (status, headers["content-type"]))
+        status, _, content = raw(port, "GET", "/v1/nao-existe")
+        self.assertEqual((404, "not_found"), (status, json.loads(content)["error"]))
+
+    def test_web_root_none_disables_publication(self):
+        port = self.start({"RHEMALICE_FOOD_WEB_ROOT": "none"})
+        status, _, content = raw(port, "GET", "/tablet")
+        self.assertEqual((404, "not_found"), (status, json.loads(content)["error"]))
+
+
 class WindowsServiceTests(unittest.TestCase):
     """Instala um serviço temporário, valida start/restart/stop e remove-o."""
 

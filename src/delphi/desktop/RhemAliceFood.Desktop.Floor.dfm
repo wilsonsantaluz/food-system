@@ -1299,6 +1299,25 @@ object FloorFrame: TFloorFrame
                 ShowHint = True
                 OnClick = ButtonFilterClick
               end
+              object ButtonTerminalNetwork: TRhemButton
+                Tag = 3
+                Left = 220
+                Top = 14
+                Width = 150
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'tablet'
+                Caption = 'Rede e tablets'
+                Hint = 'Endere'#231'o e QR Code dos tablets, HTTPS, certificado e firewall do servidor'
+                ShowHint = True
+                OnClick = ButtonTerminalNetworkClick
+              end
             end
             object PairingCard: TRhemCard
               Left = 1

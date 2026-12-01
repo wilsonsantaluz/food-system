@@ -7,6 +7,8 @@
 // - rotas registradas pelos controllers criados na Composition Root.
 // O mesmo host atende o modo console e o serviço do Windows: Start não bloqueia; Stop drena
 // as requisições ativas (graceful shutdown) e libera os recursos do transporte.
+// HTTPS nativo (Fase 9.6, ADR-0018): com HttpsPort <> 0, o prefixo HTTPS entra no mesmo URL group
+// do HTTP.sys logo depois que o Horse começa a escutar; falha ao registrar impede a partida.
 
 interface
 
@@ -19,6 +21,7 @@ type
   private
     FBindAddress: string;
     FPort: Word;
+    FHttpsPort: Word;
     FPipeline: TApiPipeline;
     FControllers: TObjectList<TApiController>;
     FListener: TThread;
@@ -27,7 +30,7 @@ type
     procedure Configure;
   public
     // O servidor passa a ser dono do pipeline e dos controllers recebidos.
-    constructor Create(const ABindAddress: string; const APort: Word; const APipeline: TApiPipeline;
+    constructor Create(const ABindAddress: string; const APort, AHttpsPort: Word; const APipeline: TApiPipeline;
       const AControllers: array of TApiController);
     destructor Destroy; override;
     procedure Start;
@@ -38,12 +41,12 @@ type
 implementation
 
 uses
-  Winapi.Windows, Horse;
+  Winapi.Windows, Horse, RhemAliceFood.Api.HttpSys;
 
 const
   ShutdownGraceMs = 5000;
 
-constructor TRhemAliceFoodApiServer.Create(const ABindAddress: string; const APort: Word;
+constructor TRhemAliceFoodApiServer.Create(const ABindAddress: string; const APort, AHttpsPort: Word;
   const APipeline: TApiPipeline; const AControllers: array of TApiController);
 var
   Controller: TApiController;
@@ -53,6 +56,7 @@ begin
     raise EArgumentOutOfRangeException.Create('A porta da API deve estar entre 1 e 65535.');
   FBindAddress := ABindAddress;
   FPort := APort;
+  FHttpsPort := AHttpsPort;
   FPipeline := APipeline;
   FControllers := TObjectList<TApiController>.Create(True);
   for Controller in AControllers do
@@ -116,6 +120,13 @@ begin
       FListenError := 'timeout';
     raise EInvalidOpException.CreateFmt('Falha ao abrir http://%s:%d/ (%s).', [FBindAddress, FPort, FListenError]);
   end;
+  if FHttpsPort <> 0 then
+    try
+      AddHttpsListener(FBindAddress, FHttpsPort);
+    except
+      Stop(0);
+      raise;
+    end;
 end;
 
 procedure TRhemAliceFoodApiServer.Stop(const ADrainTimeoutMs: Integer);

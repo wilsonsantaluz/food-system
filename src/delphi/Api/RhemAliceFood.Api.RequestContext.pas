@@ -20,12 +20,15 @@ type
     FRequestId: string;
     FRemoteIp: string;
     FStartedAt: UInt64;
+    FSecure: Boolean;
   public
-    constructor Create(const ARemoteIp: string);
+    constructor Create(const ARemoteIp: string; const ASecure: Boolean = False);
     property RequestId: string read FRequestId;
     // IP do cliente (X-Forwarded-For somente com TrustProxy).
     property RemoteIp: string read FRemoteIp;
     property StartedAt: UInt64 read FStartedAt;
+    // Chegou por HTTPS: TLS no próprio HTTP.sys (Fase 9.6) ou X-Forwarded-Proto=https com TrustProxy.
+    property Secure: Boolean read FSecure;
     class function Current(const ARequest: THorseRequest): TApiRequestContext; static;
   end;
 
@@ -40,7 +43,7 @@ implementation
 uses
   Winapi.Windows;
 
-constructor TApiRequestContext.Create(const ARemoteIp: string);
+constructor TApiRequestContext.Create(const ARemoteIp: string; const ASecure: Boolean);
 var
   Id: TGUID;
 begin
@@ -48,6 +51,7 @@ begin
   CreateGUID(Id);
   FRequestId := GUIDToString(Id);
   FRemoteIp := ARemoteIp;
+  FSecure := ASecure;
   FStartedAt := GetTickCount64;
 end;
 

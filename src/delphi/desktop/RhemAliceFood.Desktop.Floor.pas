@@ -114,6 +114,7 @@ type
     ButtonTerminalExport: TRhemButton;
     ButtonTerminalColumns: TRhemButton;
     ButtonTerminalFilter: TRhemButton;
+    ButtonTerminalNetwork: TRhemButton;
     PagerTerminal: TRhemPagination;
     GridTerminal: TRhemDataGrid;
     PopupTerminalActions: TPopupMenu;
@@ -139,6 +140,7 @@ type
     procedure GridTerminalGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure ButtonTerminalCodeClick(Sender: TObject);
     procedure ButtonTerminalRevokeClick(Sender: TObject);
+    procedure ButtonTerminalNetworkClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
@@ -176,7 +178,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs;
+  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.Desktop.Network;
 
 // Instante UTC da API ('AAAA-MM-DDThh:mm:ssZ') no horário local.
 function LocalText(const AUtc, AFormat: string): string;
@@ -736,6 +738,13 @@ begin
         [FLastCode, LocalText(JsonText(TJSONObject(AResult), 'expires_at'), 'hh:nn')]));
       FTerminals.Refresh(Id);
     end);
+end;
+
+procedure TFloorFrame.ButtonTerminalNetworkClick(Sender: TObject);
+begin
+  // Fase 9.6: assistente de implantação (endereço/QR Code da PWA, HTTPS, certificado, firewall).
+  if (FSession = nil) or (FSession.Token = '') then Exit;
+  TNetworkForm.Execute(FSession);
 end;
 
 procedure TFloorFrame.ButtonTerminalRevokeClick(Sender: TObject);

@@ -258,6 +258,10 @@
             <Form>CustomerPickerForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.Network.pas">
+            <Form>NetworkForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
         <DCCReference Include="desktop\RhemAliceFood.Desktop.ServiceRequests.pas">
             <Form>ServiceRequestsForm</Form>
             <FormType>dfm</FormType>

@@ -54,12 +54,12 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
-  System.JSON, System.DateUtils, Vcl.ComCtrls,
+  System.JSON, System.DateUtils, Vcl.ComCtrls, Vcl.Graphics,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
   RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
   RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.Desktop.Payment, RhemAliceFood.Desktop.NewOrder,
-  RhemAliceFood.Desktop.ServiceRequests,
+  RhemAliceFood.Desktop.ServiceRequests, RhemAliceFood.Desktop.Network,
   RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
   RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
   RhemAliceFood.Desktop.CashMovement;
@@ -138,7 +138,8 @@ begin
 end;
 
 procedure TDesktopTests.ShellNavigatesAndCollapses;
-var Form: TMainForm; ExpandedWidth: Integer; Requests: TServiceRequestsForm;
+var Form: TMainForm; ExpandedWidth: Integer; Requests: TServiceRequestsForm; Network: TNetworkForm;
+  Report: TJSONObject; Rows: TJSONArray; QrBitmap: TBitmap;
 begin
   Form := TMainForm.Create(nil);
   try
@@ -176,6 +177,50 @@ begin
         Assigned(Requests.TimerRefresh.OnTimer));
     finally
       Requests.Free;
+    end;
+    // Fase 9.6: "Rede e tablets" na aba Terminais; diagnóstico traduzido e QR Code do endereço.
+    Assert.IsTrue(Assigned(Form.Floor.ButtonTerminalNetwork.OnClick));
+    Network := TNetworkForm.Create(nil);
+    try
+      Assert.AreEqual('status_label', TRhemGridColumn(Network.GridStatus.Header.Columns[1]).FieldName);
+      Assert.IsTrue(Assigned(Network.ButtonTest.OnClick) and Assigned(Network.ComboAddress.OnChange) and
+        Assigned(Network.TabQr.OnChange) and Assigned(Network.GridStatus.OnGetCellTone));
+    finally
+      Network.Free;
+    end;
+    Report := TJSONObject.ParseJSONValue('{"server":{"host_name":"caixa","process":"service"},' +
+      '"service":{"name":"RhemAliceFoodServer","installed":true,"state":"running"},' +
+      '"http":{"bind":"0.0.0.0","port":8090},"https":{"enabled":true,"port":8443,"certificate":{"found":true,' +
+      '"days_left":10,"subject":"caixa","issuer":"RhemAlice-Food CA local","thumbprint":"AB",' +
+      '"not_after":"2027-01-01T00:00:00Z"}},"web":{"published":false,"root":"web","updated_at":null},' +
+      '"firewall":{"checked":true,"http_open":true,"https_open":false},"addresses":["192.168.0.10"],' +
+      '"ca_certificate":{"available":true,"url":"http://192.168.0.10:8090/rhemalice-food-ca.crt"}}') as TJSONObject;
+    try
+      Rows := TNetworkForm.StatusRows(Report);
+      try
+        Assert.AreEqual(8, Rows.Count);
+        Assert.AreEqual('Em execução', JsonText(Rows.Items[0] as TJSONObject, 'status_label'));
+        Assert.AreEqual('Vence em 10 dias', JsonText(Rows.Items[3] as TJSONObject, 'status_label'));
+        Assert.AreEqual('warning', JsonText(Rows.Items[3] as TJSONObject, 'tone'));
+        Assert.AreEqual('danger', JsonText(Rows.Items[4] as TJSONObject, 'tone')); // React não publicado
+        Assert.AreEqual('Bloqueado', JsonText(Rows.Items[5] as TJSONObject, 'status_label'));
+      finally
+        Rows.Free;
+      end;
+    finally
+      Report.Free;
+    end;
+    Assert.IsTrue(TNetworkForm.IssueText('https_disabled').Contains('HTTPS'));
+    Assert.AreEqual('codigo_novo', TNetworkForm.IssueText('codigo_novo'));
+    QrBitmap := TBitmap.Create;
+    try
+      TNetworkForm.PaintQr('https://192.168.0.10:8443/tablet', QrBitmap, 4);
+      Assert.IsTrue(QrBitmap.Width >= 25 * 4);
+      Assert.AreEqual(QrBitmap.Width, QrBitmap.Height);
+      Assert.AreEqual(Integer(clWhite), Integer(QrBitmap.Canvas.Pixels[0, 0])); // margem branca
+      Assert.AreEqual(Integer(clBlack), Integer(QrBitmap.Canvas.Pixels[2 * 4, 2 * 4])); // padrão de posição
+    finally
+      QrBitmap.Free;
     end;
     Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;

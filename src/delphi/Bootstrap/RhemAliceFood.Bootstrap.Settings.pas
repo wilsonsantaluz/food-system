@@ -3,8 +3,9 @@ unit RhemAliceFood.Bootstrap.Settings;
 // Configuração do servidor (equivalente ao appsettings.json + variáveis de ambiente do
 // ASP.NET Core). Fontes, em ordem de precedência:
 //   1. variáveis de ambiente RHEMALICE_FOOD_*;
-//   2. arquivo RhemAliceFood.Server.ini ao lado do executável, seção [Server]
-//      (ou o arquivo indicado por RHEMALICE_FOOD_CONFIG);
+//   2. arquivo RhemAliceFood.Server.ini, seção [Server]: o indicado por RHEMALICE_FOOD_CONFIG;
+//      senão o que estiver ao lado do executável; senão %ProgramData%\RhemAliceFood\ (instalador,
+//      Fase 9.6: binários em Program Files, dados graváveis e configuração em ProgramData);
 //   3. padrões seguros de desenvolvimento (loopback).
 // Nenhum caminho depende do diretório de trabalho: o serviço do Windows inicia em System32.
 //
@@ -12,9 +13,13 @@ unit RhemAliceFood.Bootstrap.Settings;
 //   DataDir        / RHEMALICE_FOOD_DATA_DIR         diretório do SQLite, imagens e logs
 //   Bind           / RHEMALICE_FOOD_API_BIND         127.0.0.1 (padrão) | 0.0.0.0 (rede local) | IP
 //   Port           / RHEMALICE_FOOD_API_PORT         8090
+//   HttpsPort      / RHEMALICE_FOOD_HTTPS_PORT       0 (padrão, desligado) | ex.: 8443 — HTTPS nativo do
+//                                                    HTTP.sys; certificado associado por netsh http add sslcert
+//   PublicHost     / RHEMALICE_FOOD_PUBLIC_HOST      nome ou IP divulgado aos tablets (endereço e QR Code)
 //   AllowedHosts   / RHEMALICE_FOOD_ALLOWED_HOSTS    nomes aceitos no cabeçalho Host (vírgulas)
 //   AllowedOrigins / RHEMALICE_FOOD_ALLOWED_ORIGINS  origens de navegador aceitas (CORS)
-//   WebRoot        / RHEMALICE_FOOD_WEB_ROOT         pasta do build React (vazio = não servir)
+//   WebRoot        / RHEMALICE_FOOD_WEB_ROOT         pasta do build React; vazio = a pasta "web" ao lado do
+//                                                    executável, se tiver index.html; "none" = não servir
 //   LogDir         / RHEMALICE_FOOD_LOG_DIR          padrão: <DataDir>\logs
 //   TrustProxy     / RHEMALICE_FOOD_TRUST_PROXY      true atrás de reverse proxy HTTPS
 //   TabletAllowHttp / RHEMALICE_FOOD_TABLET_ALLOW_HTTP true aceita tablets por HTTP na rede local
@@ -30,6 +35,10 @@ type
     DataDirectory: string;
     BindAddress: string;
     Port: Word;
+    HttpsPort: Word;
+    PublicHost: string;
+    ConfigFile: string;
+    ServiceMode: Boolean;
     AllowedHosts: TArray<string>;
     AllowedOrigins: TArray<string>;
     WebRoot: string;
@@ -41,7 +50,13 @@ type
     function Database: TDatabaseConfig;
     function IsLoopbackOnly: Boolean;
     function Describe: string;
+    // Certificado da CA interna gerado pelo instalador (servido aos tablets para instalação).
+    function CaCertificateFile: string;
   end;
+
+const
+  ServerIniName = 'RhemAliceFood.Server.ini';
+  CaCertificateName = 'rhemalice-food-ca.crt';
 
 implementation
 
@@ -76,10 +91,19 @@ var
 begin
   IniPath := GetEnvironmentVariable('RHEMALICE_FOOD_CONFIG');
   if IniPath = '' then
-    IniPath := TPath.Combine(ExtractFilePath(ParamStr(0)), 'RhemAliceFood.Server.ini');
+  begin
+    IniPath := TPath.Combine(ExtractFilePath(ParamStr(0)), ServerIniName);
+    if not TFile.Exists(IniPath) then
+      IniPath := TPath.Combine(TPath.Combine(GetEnvironmentVariable('ProgramData'), 'RhemAliceFood'), ServerIniName);
+  end;
   Ini := nil;
+  Result.ConfigFile := '';
   if TFile.Exists(IniPath) then
+  begin
     Ini := TMemIniFile.Create(IniPath, TEncoding.UTF8);
+    Result.ConfigFile := IniPath;
+  end;
+  Result.ServiceMode := AServiceMode;
   try
     if AServiceMode then
       Text := TPath.Combine(GetEnvironmentVariable('ProgramData'), 'RhemAliceFood')
@@ -93,14 +117,30 @@ begin
       raise EConvertError.Create('RHEMALICE_FOOD_API_PORT deve ser um numero entre 1 e 65535.');
     Result.Port := PortValue;
 
+    Text := Value('RHEMALICE_FOOD_HTTPS_PORT', 'HttpsPort', '0');
+    if not TryStrToInt(Text, PortValue) or (PortValue < 0) or (PortValue > High(Word)) or
+      ((PortValue <> 0) and (PortValue = Result.Port)) then
+      raise EConvertError.Create('RHEMALICE_FOOD_HTTPS_PORT deve ser 0 (desligado) ou uma porta entre 1 e 65535 ' +
+        'diferente da porta HTTP.');
+    Result.HttpsPort := PortValue;
+    Result.PublicHost := LowerCase(Value('RHEMALICE_FOOD_PUBLIC_HOST', 'PublicHost', ''));
+
     // Host sempre validado (proteção contra DNS rebinding). Loopback é aceito em qualquer modo.
     Result.AllowedHosts := ['127.0.0.1', 'localhost'] +
       SplitList(Value('RHEMALICE_FOOD_ALLOWED_HOSTS', 'AllowedHosts', ''));
     if not Result.IsLoopbackOnly and (Result.BindAddress <> '0.0.0.0') then
       Result.AllowedHosts := Result.AllowedHosts + [LowerCase(Result.BindAddress)];
+    if Result.PublicHost <> '' then
+      Result.AllowedHosts := Result.AllowedHosts + [Result.PublicHost];
     Result.AllowedOrigins := SplitList(Value('RHEMALICE_FOOD_ALLOWED_ORIGINS', 'AllowedOrigins', ''));
 
     Result.WebRoot := Value('RHEMALICE_FOOD_WEB_ROOT', 'WebRoot', '');
+    if SameText(Result.WebRoot, 'none') then
+      Result.WebRoot := ''
+    else if (Result.WebRoot = '') and
+      TFile.Exists(TPath.Combine(TPath.Combine(ExtractFilePath(ParamStr(0)), 'web'), 'index.html')) then
+      // Pacote padrão (ADR-0018): o build do React numa pasta "web" ao lado do executável.
+      Result.WebRoot := 'web';
     if (Result.WebRoot <> '') and not TPath.IsPathRooted(Result.WebRoot) then
       Result.WebRoot := TPath.Combine(ExtractFilePath(ParamStr(0)), Result.WebRoot);
     if Result.WebRoot <> '' then
@@ -120,6 +160,11 @@ begin
   Result := TDatabaseConfig.ForDataDirectory(DataDirectory);
 end;
 
+function TServerSettings.CaCertificateFile: string;
+begin
+  Result := TPath.Combine(TPath.Combine(DataDirectory, 'certificates'), CaCertificateName);
+end;
+
 function TServerSettings.IsLoopbackOnly: Boolean;
 begin
   Result := (BindAddress = '127.0.0.1') or SameText(BindAddress, 'localhost');
@@ -127,8 +172,8 @@ end;
 
 function TServerSettings.Describe: string;
 begin
-  Result := Format('bind=%s port=%d hosts=%s origins=%s web_root=%s trust_proxy=%s tablet_allow_http=%s data=%s',
-    [BindAddress, Port, string.Join(',', AllowedHosts), string.Join(',', AllowedOrigins),
+  Result := Format('bind=%s port=%d https_port=%d hosts=%s origins=%s web_root=%s trust_proxy=%s tablet_allow_http=%s data=%s',
+    [BindAddress, Port, HttpsPort, string.Join(',', AllowedHosts), string.Join(',', AllowedOrigins),
      WebRoot, BoolToStr(TrustProxy, True), BoolToStr(TabletAllowHttp, True), DataDirectory]);
 end;
 

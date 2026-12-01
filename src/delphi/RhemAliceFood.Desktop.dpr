@@ -36,6 +36,7 @@ uses
   RhemAliceFood.Desktop.PaymentEntry in 'desktop\RhemAliceFood.Desktop.PaymentEntry.pas' {PaymentEntryForm},
   RhemAliceFood.Desktop.CustomerPicker in 'desktop\RhemAliceFood.Desktop.CustomerPicker.pas' {CustomerPickerForm},
   RhemAliceFood.Desktop.ServiceRequests in 'desktop\RhemAliceFood.Desktop.ServiceRequests.pas' {ServiceRequestsForm},
+  RhemAliceFood.Desktop.Network in 'desktop\RhemAliceFood.Desktop.Network.pas' {NetworkForm},
   RhemAliceFood.Desktop.OrderFees in 'desktop\RhemAliceFood.Desktop.OrderFees.pas' {OrderFeesForm},
   RhemAliceFood.Desktop.NewOrder in 'desktop\RhemAliceFood.Desktop.NewOrder.pas' {NewOrderForm},
   RhemAliceFood.Desktop.EscPos in 'desktop\RhemAliceFood.Desktop.EscPos.pas',

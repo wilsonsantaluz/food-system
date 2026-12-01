@@ -244,6 +244,10 @@
         <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Records.pas"/>
         <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas"/>
         <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Setup.pas"/>
+        <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Controllers.Deployment.pas"/>
+        <DCCReference Include="Api\RhemAliceFood.Api.HttpSys.pas"/>
+        <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Deployment.pas"/>
+        <DCCReference Include="Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas"/>
         <DCCReference Include="Api\RhemAliceFood.Api.Server.pas"/>
         <DCCReference Include="Bootstrap\RhemAliceFood.Bootstrap.Security.pas"/>
         <DCCReference Include="Bootstrap\RhemAliceFood.Bootstrap.DependencyInjection.pas"/>

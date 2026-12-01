@@ -14,14 +14,19 @@ import type { FormEvent } from "react";
 import type { InstallPrompt } from "../../features/pwa/useInstallPrompt";
 import { formatPairingInput } from "../../features/terminals/api";
 
+/** HTTPS (ou localhost): Service Worker, instalação da PWA e cookie Secure dependem disso. */
+export function isSecureContextNow(): boolean {
+  return typeof window === "undefined" || window.isSecureContext !== false;
+}
+
 export type PairingState = { pending: boolean; error: string; submit: (code: string) => void };
 
 /**
  * Tablet sem credencial de terminal válida (nunca pareado ou revogado). Um funcionário gera o
  * código no Desktop (Salão e mesas > Terminais) e o digita aqui; o consumidor não usa esta tela.
  */
-export function PairPage({ online, install, version, pairing }: {
-  online: boolean; install: InstallPrompt; version: string; pairing: PairingState;
+export function PairPage({ online, install, version, pairing, secure = isSecureContextNow() }: {
+  online: boolean; install: InstallPrompt; version: string; pairing: PairingState; secure?: boolean;
 }) {
   const [code, setCode] = useState("");
   const fieldId = useId();
@@ -41,6 +46,10 @@ export function PairPage({ online, install, version, pairing }: {
           <Typography color="text.secondary" sx={{ fontSize: 18 }}>
             Este tablet ainda não está vinculado a uma mesa. Chame um funcionário do restaurante.
           </Typography>
+          {!secure && <Alert severity="warning" sx={{ width: "100%", maxWidth: 420, textAlign: "left" }}>
+            Conexão sem HTTPS: o vínculo e a instalação do aplicativo podem ser recusados. Abra o endereço
+            https:// mostrado no Desktop em Salão e mesas › Terminais › Rede e tablets.
+          </Alert>}
           <Box component="form" onSubmit={submit} noValidate sx={{ width: "100%", maxWidth: 420 }}>
             <Stack spacing={2}>
               <TextField id={fieldId} label="Código de pareamento" value={code} autoComplete="off"

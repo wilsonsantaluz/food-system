@@ -526,4 +526,23 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.5 — como ficou"
   build; Playwright 19/19 com API real.
 - Banco real migrado até a 020 em 2026-12-01 (build oficial refeito; servidor em execução).
 
-Próxima ação exata: Fase 9.6 (implantação, HTTPS e rede) pelo `pwa-phase-handoff.md`, em sessão nova.
+Próxima ação exata (cumprida abaixo): Fase 9.6 (implantação, HTTPS e rede) pelo `pwa-phase-handoff.md`.
+
+## PWA de autoatendimento — Fase 9.6: implantação, HTTPS nativo e rede (2026-12-01)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.6 — como ficou"). Sem migração.
+
+- Servidor autocontido (ADR-0018 implementado): HTTPS nativo do HTTP.sys numa segunda porta do mesmo URL
+  group, sem alterar o Horse; TLS detectado na requisição (cookie `Secure`, `https_required`, mesma origem);
+  pasta `web` publicada automaticamente, MIME próprio, redirecionamento de páginas HTTP→HTTPS na rede e CA
+  interna em `/rhemalice-food-ca.crt`.
+- `scripts/install-server.ps1` (serviço, Program Files/ProgramData, CA + certificado, `netsh sslcert`, URL ACL,
+  firewall; `-Uninstall` reversível) e `scripts/publish-web.ps1` (troca só o frontend).
+- Diagnóstico `GET /v1/establishments/{e}/deployment` e modal **Rede e tablets** no Desktop (situação,
+  pendências, endereço e QR Code da PWA e da CA, teste HTTPS). Aviso de conexão sem HTTPS no pareamento.
+- `docs/deployment.md` reescrito: instalação, HTTPS, CA no Android, domínio próprio, quiosque, recuperação.
+- Testes: DUnitX 115/115 e 39/39; `test-https.py` 7/7 (novo); `test-server-infra.py` 18/18; regressão Python;
+  Vitest 74/74; build web; Playwright 19/19; capturas da modal em claro/escuro. Instalador não executado de ponta a ponta nesta
+  máquina (bloqueado pela política da sessão); sem tablet Android real.
+
+Próxima ação exata: homologação da Fase 9 no restaurante (roteiro em `pwa-phase-handoff.md`, "Próxima ação").

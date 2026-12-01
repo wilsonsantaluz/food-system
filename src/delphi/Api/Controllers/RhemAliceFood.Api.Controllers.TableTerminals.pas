@@ -25,9 +25,9 @@
 //   POST /v1/tablet/orders/submissions {idempotency_key, attendance_id, items[]} envio do carrinho
 //   GET  /v1/tablet/orders/submissions/{key}  resultado de um envio (recuperação após timeout)
 //
-// Transporte: Secure no cookie quando a requisição chegou por HTTPS (proxy confiável com
-// X-Forwarded-Proto=https). HTTP simples só do próprio servidor (loopback, inclusive o proxy do
-// Vite) ou com TabletAllowHttp=true explícito (rede local antes da Fase 9.6).
+// Transporte: Secure no cookie quando a requisição chegou por HTTPS (TLS nativo do HTTP.sys,
+// Fase 9.6, ou proxy confiável com X-Forwarded-Proto=https). HTTP simples só do próprio servidor
+// (loopback, inclusive o proxy do Vite) ou com TabletAllowHttp=true explícito (homologação).
 // CSRF: SameSite=Strict, escrita só com o cabeçalho X-RhemAlice-Terminal (formulário de outro
 // site não envia; fetch de outra origem exige preflight que a API recusa nessas rotas) e
 // Sec-Fetch-Site, quando enviado pelo navegador, diferente de cross-site.
@@ -39,7 +39,7 @@ uses
 
 type
   TTabletTransport = record
-    TrustProxy, AllowHttp: Boolean;
+    AllowHttp: Boolean;
   end;
 
   TTableTerminalsController = class(TApiController)
@@ -103,7 +103,7 @@ end;
 
 function IsHttps(const ARequest: THorseRequest): Boolean;
 begin
-  Result := TabletTransport.TrustProxy and SameText(Header(ARequest, 'X-Forwarded-Proto'), 'https');
+  Result := TApiRequestContext.Current(ARequest).Secure;
 end;
 
 procedure RequireTransport(const ARequest: THorseRequest);

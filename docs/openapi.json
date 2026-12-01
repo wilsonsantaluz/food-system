@@ -8059,6 +8059,58 @@
           }
         }
       }
+    },
+    "/v1/establishments/{establishment_id}/deployment": {
+      "get": {
+        "operationId": "getDeploymentReport",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminals.read",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Fase 9.6 (ADR-0018): diagnóstico de implantação para o assistente \"Rede e tablets\" do Desktop — serviço do Windows, portas HTTP/HTTPS, certificado associado no HTTP.sys, publicação do React, firewall, endereços de rede, endereço da PWA e CA interna. Somente leitura.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10899,6 +10951,216 @@
           },
           "version": {
             "type": "integer"
+          }
+        }
+      },
+      "DeploymentReport": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "object",
+            "properties": {
+              "host_name": {
+                "type": "string"
+              },
+              "process": {
+                "type": "string",
+                "enum": [
+                  "service",
+                  "console",
+                  "background"
+                ]
+              },
+              "config_file": {
+                "type": "string"
+              },
+              "data_dir": {
+                "type": "string"
+              }
+            }
+          },
+          "service": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "installed": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "stopped",
+                  "start_pending",
+                  "stop_pending",
+                  "paused",
+                  "not_installed",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "http": {
+            "type": "object",
+            "properties": {
+              "bind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer"
+              }
+            }
+          },
+          "https": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "port": {
+                "type": "integer"
+              },
+              "certificate": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "thumbprint": {
+                    "type": "string"
+                  },
+                  "store": {
+                    "type": "string"
+                  },
+                  "found": {
+                    "type": "boolean"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "issuer": {
+                    "type": "string"
+                  },
+                  "not_after": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "days_left": {
+                    "type": "integer"
+                  },
+                  "dns_names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "web": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string"
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "index": {
+                "type": "boolean"
+              },
+              "manifest": {
+                "type": "boolean"
+              },
+              "service_worker": {
+                "type": "boolean"
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tablet_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tablet_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ca_certificate": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "firewall": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "http_open": {
+                "type": "boolean"
+              },
+              "https_open": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tablet_allow_http": {
+            "type": "boolean"
+          },
+          "request_secure": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "loopback_only",
+                "no_network_address",
+                "web_not_published",
+                "https_disabled",
+                "certificate_not_bound",
+                "certificate_not_found",
+                "certificate_expired",
+                "certificate_expiring",
+                "firewall_http_closed",
+                "firewall_https_closed",
+                "ca_certificate_missing",
+                "tablet_http_allowed"
+              ]
+            }
           }
         }
       }

@@ -76,6 +76,10 @@ if errorlevel 1 exit /b 1
 rem Schemas XSD da NF-e/NFC-e usados pelo ACBr (validacao local antes de enviar a SEFAZ).
 robocopy "%ACBR%\Exemplos\ACBrDFe\Schemas\NFe" "%OUTPUT_DIR%\fiscal\schemas\NFe" /MIR /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 exit /b 1
+rem React (ADR-0018): o build de producao (src\web\dist, de npm run build) vai para <saida>\web;
+rem o servidor publica essa pasta sozinho. Sem dist, o pacote sai sem web (avisado pelo diagnostico).
+if exist "%PROJECT_ROOT%\src\web\dist\index.html" robocopy "%PROJECT_ROOT%\src\web\dist" "%OUTPUT_DIR%\web" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 exit /b 1
 if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
 pushd "%PROJECT_ROOT%\src\delphi"

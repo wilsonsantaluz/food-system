@@ -29,6 +29,7 @@ public static class UiProbe {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
   [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] public static extern IntPtr TextMessage(IntPtr hwnd, uint msg, IntPtr wp, StringBuilder text);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
@@ -223,6 +224,26 @@ try {
             [void][UiProbe]::SendMessage($button, 0x0202, [IntPtr]::Zero, [IntPtr]0x000A000A)
             Start-Sleep -Milliseconds 2500
             Capture "terminals-code-$tag.png"
+        }
+        if ($Pages -contains 'network') {
+            # Fase 9.6: modal "Rede e tablets" (ShowModal: clique postado para não bloquear o script).
+            Click-Panel 'Salão e mesas'
+            $frame = Find-Control 'TFloorFrame' $true
+            Select-Tab $frame 3
+            $button = Find-Control 'Rede e tablets'
+            [void][UiProbe]::PostMessage($button, 0x0201, [IntPtr]1, [IntPtr]0x000A000A)
+            [void][UiProbe]::PostMessage($button, 0x0202, [IntPtr]::Zero, [IntPtr]0x000A000A)
+            $main = $script:window
+            Wait-Window 'TNetworkForm'
+            Start-Sleep -Milliseconds 3000
+            Capture "network-app-$tag.png"
+            $tabs = [UiProbe]::FindNth($script:window, 'TRhemTabBar', 0)
+            [void][UiProbe]::SendMessage($tabs, 0x9A2, [IntPtr]1, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 800
+            Capture "network-ca-$tag.png"
+            [void][UiProbe]::PostMessage($script:window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 800
+            $script:window = $main
         }
         if ($Pages -contains 'catalog') {
             Click-Panel 'Catálogo'

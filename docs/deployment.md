@@ -2,86 +2,181 @@
 
 O servidor é independente dos clientes. Desktop, React/PWA, tablets e integrações acessam
 só a API REST. O banco (Firebird Embedded) fica no servidor e nunca é exposto na rede.
+Em produção há **um só processo HTTP** (ADR-0018): `RhemAliceFood.Server.exe` (Horse + HTTP.sys)
+serve a API, o React administrativo e a PWA dos tablets na mesma origem, com **HTTPS nativo do
+Windows**. Node.js/Vite só existem no desenvolvimento; IIS, nginx, Caddy ou Apache não são usados.
 
 ## Pacote
 
 Saída do `scripts\build-delphi.cmd` (padrão `build\delphi`):
 
-- `RhemAliceFood.Server.exe` e `RhemAliceFood.AdminTool.exe`;
+- `RhemAliceFood.Server.exe`, `RhemAliceFood.AdminTool.exe` e `RhemAliceFood.Desktop.exe`;
 - `libsodium.dll` e a pasta `firebird\` (runtime embutido + `firebird.conf` do projeto);
 - a pasta `fiscal\schemas\NFe` (XSD da NF-e/NFC-e usados pelo ACBr, ADR-0017). É obrigatória
   para qualquer operação fiscal. A emissão usa a criptografia do Windows, então não há DLL
   de OpenSSL;
-- licenças `Horse-LICENSE.txt`, `Trysil-LICENSE.md`, `firebird\IDPLicense.txt`/`IPLicense.txt`;
-- opcional: build do React (`src\web\dist`) para publicar pelo servidor.
+- a pasta `web\`: o build de produção do React (`npm run build` em `src\web` **antes** do
+  `build-delphi.cmd`). O servidor publica sozinho a pasta `web` ao lado do executável;
+- licenças `Horse-LICENSE.txt`, `Trysil-LICENSE.md`, `firebird\IDPLicense.txt`/`IPLicense.txt`.
 
-## Configuração (`RhemAliceFood.Server.ini` ao lado do executável)
+## Instalação no servidor do restaurante (recomendada)
+
+Em um PowerShell **elevado**, na pasta do projeto (ou do pacote com a pasta `scripts`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-server.ps1
+# com nome próprio na rede (DNS local) e endereço divulgado aos tablets:
+powershell -ExecutionPolicy Bypass -File scripts\install-server.ps1 -HostNames pdv.restaurante.local -PublicHost pdv.restaurante.local
+```
+
+O instalador é **idempotente** (rode de novo para atualizar binários, IPs/nomes ou portas) e faz:
+
+| Etapa | Resultado |
+|---|---|
+| Binários | pacote copiado para `C:\Program Files\RhemAliceFood` (`-InstallDir`), sem `.ini`, `dcu` nem executáveis de teste; a pasta `web` é espelhada |
+| Dados graváveis | `C:\ProgramData\RhemAliceFood` (`-DataDir`): banco, imagens, logs, `RhemAliceFood.Server.ini` e `certificates\` |
+| Configuração | no `.ini` só as chaves gerenciadas (`DataDir`, `Bind=0.0.0.0`, `Port`, `HttpsPort`, `AllowedHosts`, `WebRoot`, `PublicHost`) são escritas; o resto é preservado |
+| Certificado | CA interna "RhemAlice-Food CA local" (10 anos, chave não exportável, confiável neste computador) e certificado do servidor assinado por ela (825 dias) com `localhost`, nome do computador, IPs da rede e `-HostNames`; reaproveitado enquanto nada mudar e faltarem mais de 30 dias |
+| HTTP.sys | `netsh http add sslcert ipport=0.0.0.0:8443` e URL ACL das duas portas (modo console de diagnóstico) |
+| Firewall | entrada TCP 8090 e 8443, perfis Domínio e Privado (grupo "RhemAlice-Food (RhemAliceFoodServer)") |
+| Serviço | `RhemAliceFoodServer`: início automático atrasado, LocalSystem, sem usuário logado, reinício após falha; `RHEMALICE_FOOD_CONFIG` aponta para o `.ini` em ProgramData |
+| Conferência | `https://localhost:8443/health` |
+
+Parâmetros: `-Port 8090`, `-HttpsPort 8443`, `-HostNames`, `-PublicHost`, `-CertificateThumbprint`
+(certificado já importado em `LocalMachine\My`, para domínio próprio), `-PackageDir`, `-InstallDir`,
+`-DataDir`, `-Name`, `-NoStart`.
+
+**Remover:** `install-server.ps1 -Uninstall` tira serviço, firewall, URL ACL e associação SSL e
+preserva dados e configuração; `-RemoveCertificates` também remove a CA e o certificado do servidor;
+`-RemoveFiles` apaga a pasta de binários. O banco **nunca** é apagado pelo instalador.
+
+Se a rede do servidor estiver como **Pública**, o instalador avisa: mude para Privada
+(Configurações › Rede e Internet), senão o firewall bloqueia os tablets.
+
+Primeiro uso: abra o `RhemAliceFood.Desktop.exe` nesta máquina; sem nenhum usuário ele pede o
+administrador (`POST /v1/setup/administrator`, aceito só na própria máquina e uma vez). Pelo
+console: `RhemAliceFood.AdminTool.exe bootstrap`.
+
+## Atualizar só o frontend
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish-web.ps1
+```
+
+Gera `npm run build`, copia para `web.nova` e troca as pastas (a anterior fica em `web.anterior`).
+O servidor lê a pasta a cada requisição: não precisa reinstalar nem reiniciar. Os tablets recebem a
+versão nova pelo Service Worker quando estiverem sem atendimento. `-SkipBuild` usa o `dist` existente;
+`-Target` aponta outra pasta `web`.
+
+## Configuração (`RhemAliceFood.Server.ini`)
+
+Procurado, nesta ordem: `RHEMALICE_FOOD_CONFIG`; ao lado do executável; `%ProgramData%\RhemAliceFood\`.
 
 ```ini
 [Server]
 DataDir=C:\ProgramData\RhemAliceFood
 Bind=0.0.0.0
 Port=8090
-AllowedHosts=192.168.0.10,servidor-pdv,pdv.minhaempresa.local
-AllowedOrigins=
-WebRoot=C:\RhemAliceFood\web
+HttpsPort=8443
+AllowedHosts=192.168.0.10,caixa01,pdv.restaurante.local
+PublicHost=pdv.restaurante.local
+WebRoot=C:\Program Files\RhemAliceFood\web
 TrustProxy=false
 TabletAllowHttp=false
 ```
 
-Variáveis `RHEMALICE_FOOD_*` têm precedência sobre o `.ini`. Sem configuração: loopback
-`127.0.0.1:8090` e dados em `%LOCALAPPDATA%\RhemAliceFood` (console) ou
-`%ProgramData%\RhemAliceFood` (serviço). Logs: `<DataDir>\logs\server-AAAA-MM-DD.log`.
+Variáveis `RHEMALICE_FOOD_*` têm precedência sobre o `.ini` (`RHEMALICE_FOOD_HTTPS_PORT`,
+`RHEMALICE_FOOD_PUBLIC_HOST`, ...). `HttpsPort=0` (padrão sem instalador) desliga o HTTPS.
+`WebRoot` vazio = pasta `web` ao lado do executável (se tiver `index.html`); `WebRoot=none` = não
+publicar. Sem configuração: loopback `127.0.0.1:8090` e dados em `%LOCALAPPDATA%\RhemAliceFood`
+(console) ou `%ProgramData%\RhemAliceFood` (serviço). Logs: `<DataDir>\logs\server-AAAA-MM-DD.log`.
 
-## Primeira instalação
+## HTTPS nativo (ADR-0018)
 
-1. Copie o pacote para, por exemplo, `C:\RhemAliceFood`.
-2. Banco novo: basta abrir o `RhemAliceFood.Desktop.exe` nesta máquina. Como no Consumer, ele sobe o
-   servidor local (o serviço, se instalado; senão `RhemAliceFood.Server.exe --background`), o
-   servidor cria e migra o banco e, sem nenhum usuário, o Desktop pede o administrador
-   (`POST /v1/setup/administrator`, aceito só na própria máquina do servidor e só uma vez; senha
-   com no mínimo 6 caracteres). Pelo console continua valendo
-   `RhemAliceFood.AdminTool.exe bootstrap`. Vindo da versão
-   SQLite: `RhemAliceFood.AdminTool.exe import-sqlite` (o `.sqlite3` é preservado).
-3. Serviço (PowerShell elevado):
-   `powershell -ExecutionPolicy Bypass -File scripts\install-service.ps1 -BinaryPath C:\RhemAliceFood\RhemAliceFood.Server.exe`
-   Início automático (atrasado), LocalSystem, sem usuário logado, reinício após falha.
-   Parar/iniciar: `sc stop RhemAliceFoodServer` / `sc start RhemAliceFoodServer`.
-   Remover: `install-service.ps1 -Uninstall` (dados e configuração ficam).
-4. Firewall: libere só a porta da API na rede privada
-   (`New-NetFirewallRule -DisplayName "RhemAlice-Food API" -Direction Inbound -Protocol TCP -LocalPort 8090 -Profile Private -Action Allow`).
+- O HTTP.sys escuta as duas portas no mesmo processo: o prefixo `https://+:<HttpsPort>/` entra no
+  mesmo URL group do HTTP (`RhemAliceFood.Api.HttpSys`); o fonte do Horse não é alterado.
+- TLS é detectado na própria requisição (`pSslInfo` do HTTP.sys): cookie do terminal `Secure`,
+  `https_required` e a mesma origem `https://` não dependem de cabeçalho. `X-Forwarded-Proto` só
+  vale com `TrustProxy=true` (quem ainda usa proxy reverso).
+- Com HTTPS ligado, **páginas** pedidas por HTTP de outro dispositivo recebem 308 para a porta HTTPS
+  (o próprio servidor continua com HTTP). A API não é redirecionada (o Desktop de outra máquina
+  continua por HTTP ou passa a usar `https://...:8443` em "Configurar estação").
+- Certificado: **sempre um certificado próprio**, nunca o certificado fiscal A1.
+  - **CA interna** (padrão do instalador): cada tablet instala a CA uma vez (abaixo).
+  - **Domínio próprio**: certificado público (ex.: Let's Encrypt por DNS) importado em
+    `LocalMachine\My`, `install-server.ps1 -CertificateThumbprint <hash> -HostNames pdv.seudominio.com.br
+    -PublicHost pdv.seudominio.com.br` e um registro no DNS local (roteador) apontando o nome para o
+    IP fixo do servidor. Os tablets já confiam; não há CA para instalar. Renove antes de vencer e rode
+    o instalador de novo com o novo hash.
+- Servidor com **IP fixo** (reserva DHCP no roteador): o certificado e o QR Code usam o IP; se ele
+  mudar, rode o instalador de novo (gera certificado novo com o IP atual).
 
-Modo console para diagnóstico: `RhemAliceFood.Server.exe` (Enter encerra). Fora do
-loopback e sem elevação, reserve a URL do HTTP.sys uma vez:
-`netsh http add urlacl url=http://+:8090/ user=Todos`.
+## Assistente "Rede e tablets" (Desktop)
 
-## Rede local (tablets, celulares, computadores)
+Salão e mesas › Terminais › **Rede e tablets** (exige `terminals.read`). Consulta
+`GET /v1/establishments/{e}/deployment` e mostra: serviço do Windows, portas HTTP/HTTPS,
+certificado (assunto, emissor, validade), publicação do React (`web`), firewall, endereços de rede e
+CA interna, com as pendências em português. Mostra o **endereço dos tablets com QR Code** (aba
+Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testar HTTPS" abre
+`/health` pelo endereço escolhido a partir desta máquina, validando o certificado.
 
-- `Bind=0.0.0.0` e `AllowedHosts` com o IP fixo e/ou nome do servidor; o cabeçalho Host de
-  outros nomes é recusado (`invalid_host`).
-- React publicado pelo servidor (`WebRoot`): os dispositivos abrem `http(s)://servidor:porta/`;
-  as rotas `/v1` e `/health` continuam iguais.
-- Desktop VCL em outra máquina: `RHEMALICE_FOOD_API_URL=https://pdv.minhaempresa.local`.
-- React hospedado fora do servidor: build com `VITE_API_BASE_URL` e a origem em `AllowedOrigins`.
-- Rotas do React: `/admin` (consultas web) e `/tablet` (autoatendimento da mesa, PWA). Produção
-  usa o `dist` de `npm run build` copiado para `WebRoot`, nunca `npm run dev`. Atualizar o
-  frontend = substituir o conteúdo de `WebRoot`; os tablets recebem a versão nova pelo Service
-  Worker quando estiverem sem atendimento. Service Worker e instalação da PWA só funcionam em
-  HTTPS (ou `localhost`); o roteiro de HTTPS/DNS/quiosque é a Fase 9.6
-  (`docs/architecture/pwa-phase-handoff.md`).
+## Tablets Android (PWA)
 
-## HTTPS em produção
+1. **Rede:** o tablet no mesmo Wi-Fi do servidor (de preferência uma rede só do restaurante).
+2. **Confiar no HTTPS (CA interna, uma vez por tablet):** no Desktop, aba "Certificado da CA", leia
+   o QR Code (abre `http://<servidor>:8090/rhemalice-food-ca.crt`) e baixe o arquivo. Depois:
+   Configurações › Segurança e privacidade › Mais configurações de segurança › Criptografia e
+   credenciais › **Instalar certificado** › **Certificado CA** › escolha o arquivo (o nome do menu varia
+   por fabricante). O Android pede o bloqueio de tela do aparelho para instalar CAs.
+3. **Abrir e instalar o app:** leia o QR Code da aba "Aplicativo" (`https://<servidor>:8443/tablet`)
+   no Chrome; aparece "Instalar aplicativo" (ou menu ⋮ › Instalar app). Abra pelo ícone criado.
+4. **Parear:** em Terminais, selecione o terminal da mesa e **Gerar código**; digite no tablet.
+5. **Fixar a tela (quiosque):**
+   - Android: Configurações › Segurança › **Fixar app** (Fixação de tela / Screen pinning) ligado, com
+     "Pedir PIN para liberar". Abra o app do RhemAlice-Food, toque em Recentes › ícone do app ›
+     **Fixar**. O consumidor não sai do app sem o PIN.
+   - Tela: desligue o bloqueio automático ou use o maior tempo; mantenha o tablet no carregador.
+     Nas opções do desenvolvedor, "Permanecer ativo" mantém a tela ligada carregando.
+   - Gerenciamento centralizado (Android Enterprise/MDM com modo quiosque dedicado) é opcional e fica
+     a critério do restaurante; o sistema não depende dele.
 
-Credenciais e tokens não devem trafegar em HTTP sem proteção. Decisão (ADR-0018): o próprio
-`RhemAliceFood.Server.exe` serve API, React e PWA com **HTTPS nativo do HTTP.sys** (certificado
-próprio associado por `netsh http add sslcert`, nunca o certificado fiscal A1), configurado pelo
-instalador na Fase 9.6. Proxy reverso (IIS/Caddy/nginx) não é dependência de produção; quem já
-usa um mantém `Bind=127.0.0.1` e `TrustProxy=true` (`X-Forwarded-For`/`X-Forwarded-Proto`).
+## Recuperação após reinício e quedas
 
-Tablets de autoatendimento (Fase 9.2): o cookie do terminal recebe `Secure` quando a requisição
-chega por HTTPS. Por HTTP, a API só aceita o tablet a partir do próprio servidor (loopback); na
-rede local, só com `TabletAllowHttp=true` (`RHEMALICE_FOOD_TABLET_ALLOW_HTTP`), opção explícita
-para testes antes do HTTPS — não use em produção.
+- **Servidor reiniciado:** o serviço sobe sozinho (início atrasado, sem usuário logado) e reinicia
+  após falha (5 s, 5 s, 30 s). Migrações rodam antes de abrir as portas.
+- **Tablet reiniciado:** abra o ícone do app (ou deixe o app fixado); o cookie do terminal dura
+  400 dias e é renovado a cada uso, então não precisa parear de novo. O carrinho não é guardado
+  (não há fila offline): sem conexão, o tablet avisa e espera.
+- **Queda de rede/servidor durante o envio:** o tablet consulta o resultado pela chave do envio
+  (idempotente) quando a conexão volta; nada é lançado em dobro.
+- **IP do servidor mudou:** rode `install-server.ps1` de novo (certificado e QR Code novos) e
+  reabra o endereço nos tablets; o pareamento continua valendo.
+- **Certificado perto de vencer:** o assistente avisa com 30 dias; rodar o instalador renova.
+
+## Modo console e diagnóstico
+
+`RhemAliceFood.Server.exe` (Enter encerra) usa o mesmo `.ini`. Sem o instalador, fora do loopback e
+sem elevação, reserve as URLs uma vez:
+`netsh http add urlacl url=http://+:8090/ sddl=D:(A;;GX;;;BU)` (e `https://+:8443/` com HTTPS).
+`/health` responde sem autenticação nas duas portas.
+
+## Desktop em outra máquina
+
+"Configurar estação" com `192.168.0.10:8090` (HTTP) ou `https://pdv.restaurante.local:8443` (a
+máquina precisa confiar na CA: importe `rhemalice-food-ca.crt` em "Autoridades de Certificação Raiz
+Confiáveis" do computador). `RHEMALICE_FOOD_API_URL` tem precedência.
+
+## Proxy reverso (opcional, legado)
+
+Não é necessário. Quem já usa mantém `Bind=127.0.0.1`, `TrustProxy=true` e `HttpsPort=0`
+(`X-Forwarded-For`/`X-Forwarded-Proto`). React hospedado fora do servidor: build com
+`VITE_API_BASE_URL` e a origem em `AllowedOrigins` (as rotas `/v1/tablet/` nunca aceitam outra origem).
+
+## Tablets por HTTP (somente testes)
+
+`TabletAllowHttp=true` (`RHEMALICE_FOOD_TABLET_ALLOW_HTTP`) aceita tablets por HTTP na rede; sem
+HTTPS o Android não instala o app nem registra o Service Worker. O assistente mostra a pendência
+`tablet_http_allowed`. Não use em produção.
 
 ## Backup
 
@@ -97,4 +192,5 @@ instala na IDE os pacotes visuais (Virtual TreeView e RhemAlice-Food), grava o L
 caminhos absolutos e faz um build completo para deixar os arquivos de execução em `build\delphi`.
 ACBr e Fortes não têm componente em nenhum `.dfm` do projeto, então não precisam de pacote.
 Parar o servidor iniciado em segundo plano: encerre o processo `RhemAliceFood.Server.exe` (ou
-sinalize o evento `Local\RhemAliceFoodServerStop`).
+sinalize o evento `Local\RhemAliceFoodServerStop`). Teste do HTTPS nativo (PowerShell elevado):
+`python scripts\test-https.py` (certificado temporário, removido no fim).

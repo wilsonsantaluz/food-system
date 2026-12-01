@@ -27,6 +27,7 @@ uses
   RhemAliceFood.Domain.Rules.Printing in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Printing.pas',
   RhemAliceFood.Domain.Rules.Fiscal in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Fiscal.pas',
   RhemAliceFood.Domain.Rules.Terminals in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Terminals.pas',
+  RhemAliceFood.Domain.Rules.Deployment in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Deployment.pas',
   RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
   RhemAliceFood.Application.Interfaces.OrganizationAccess in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas',
   RhemAliceFood.Application.Interfaces.AuditLog in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas',

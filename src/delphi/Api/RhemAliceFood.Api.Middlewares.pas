@@ -6,7 +6,9 @@
 //   3. Limits    — corpo por Content-Length (16 KiB; upload de imagem 720 000 B), sem
 //                  Transfer-Encoding nem cabeçalhos de override de método;
 //   4. Security  — Host permitido (DNS rebinding) e Origin/CORS configuráveis;
-//   5. Static    — build do React (SPA) fora de /v1 e /health, quando WebRoot configurado;
+//   5. Static    — build do React (SPA) fora de /v1 e /health, quando WebRoot configurado; o
+//                  certificado da CA interna (/rhemalice-food-ca.crt) e, com HTTPS ligado, o
+//                  redirecionamento das páginas pedidas por HTTP na rede para a porta HTTPS;
 //   6. Scope     — factories dos serviços da requisição (Composition Root).
 // Finish (hook OnResponse) põe 404/405 do roteador no envelope JSON e grava a linha de log.
 // Nenhum middleware contém regra de negócio. Autenticação, autorização e auditoria seguem
@@ -20,9 +22,11 @@ uses
 type
   TApiPolicy = record
     Port: Word;
+    HttpsPort: Word; // 0 = sem HTTPS nativo
     AllowedHosts: TArray<string>;
     AllowedOrigins: TArray<string>;
     WebRoot: string;
+    CaCertificateFile: string;
     TrustProxy: Boolean;
   end;
 
@@ -52,10 +56,17 @@ type
     procedure Install;
   end;
 
+const
+  CaCertificatePath = '/rhemalice-food-ca.crt';
+
+// Tipo de conteúdo dos arquivos publicados (independente da tabela MIME do Horse).
+function StaticMediaType(const AExtension: string): string;
+
 implementation
 
 uses
   Winapi.Windows, System.IOUtils, System.StrUtils, FireDAC.Stan.Error, FireDAC.Stan.Intf,
+  RhemAliceFood.Api.HttpSys,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
@@ -64,6 +75,28 @@ uses
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Api.Controllers.TableTerminals;
+
+function StaticMediaType(const AExtension: string): string;
+var
+  Extension: string;
+begin
+  Extension := LowerCase(AExtension);
+  if (Extension = '.js') or (Extension = '.mjs') then Result := 'text/javascript; charset=utf-8'
+  else if Extension = '.css' then Result := 'text/css; charset=utf-8'
+  else if Extension = '.html' then Result := 'text/html; charset=utf-8'
+  else if Extension = '.webmanifest' then Result := 'application/manifest+json'
+  else if (Extension = '.json') or (Extension = '.map') then Result := 'application/json'
+  else if Extension = '.svg' then Result := 'image/svg+xml'
+  else if Extension = '.png' then Result := 'image/png'
+  else if (Extension = '.jpg') or (Extension = '.jpeg') then Result := 'image/jpeg'
+  else if Extension = '.webp' then Result := 'image/webp'
+  else if Extension = '.ico' then Result := 'image/x-icon'
+  else if Extension = '.woff2' then Result := 'font/woff2'
+  else if Extension = '.woff' then Result := 'font/woff'
+  else if Extension = '.txt' then Result := 'text/plain; charset=utf-8'
+  else if Extension = '.crt' then Result := 'application/x-x509-ca-cert'
+  else Result := 'application/octet-stream';
+end;
 
 constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);
 begin
@@ -108,7 +141,9 @@ var
   Context_: TApiRequestContext;
   Path: string;
 begin
-  Context_ := TApiRequestContext.Create(RemoteIp(Req));
+  // HTTPS: TLS no próprio HTTP.sys ou, só com TrustProxy, o protocolo informado pelo proxy.
+  Context_ := TApiRequestContext.Create(RemoteIp(Req), RequestIsTls(Req) or
+    (FPolicy.TrustProxy and SameText(Header(Req, 'X-Forwarded-Proto'), 'https')));
   Req.Services.Add(TApiRequestContext, Context_, True);
   Path := Req.RawWebRequest.PathInfo;
   Res.AddHeader('X-Request-ID', Context_.RequestId);
@@ -296,8 +331,9 @@ begin
     Port := Name.Substring(Separator + 1);
     Name := Name.Substring(0, Separator);
   end;
-  // Porta: a do servidor ou ausente (porta padrão, inclusive atrás de reverse proxy).
-  if (Port <> '') and (Port <> IntToStr(FPolicy.Port)) and not FPolicy.TrustProxy then
+  // Porta: a do servidor (HTTP ou HTTPS) ou ausente (porta padrão, inclusive atrás de reverse proxy).
+  if (Port <> '') and (Port <> IntToStr(FPolicy.Port)) and
+    ((FPolicy.HttpsPort = 0) or (Port <> IntToStr(FPolicy.HttpsPort))) and not FPolicy.TrustProxy then
     Exit(False);
   Result := (Name <> '') and (MatchStr(Name, FPolicy.AllowedHosts) or MatchStr('*', FPolicy.AllowedHosts));
 end;
@@ -312,7 +348,7 @@ begin
     Exit(True);
   // Mesma origem: o React publicado por este servidor (POST do navegador envia Origin).
   Scheme := 'http';
-  if FPolicy.TrustProxy and SameText(Header(ARequest, 'X-Forwarded-Proto'), 'https') then
+  if TApiRequestContext.Current(ARequest).Secure then
     Scheme := 'https';
   Result := (FPolicy.WebRoot <> '') and
     SameText(AOrigin, Scheme + '://' + Header(ARequest, 'Host'));
@@ -360,14 +396,50 @@ end;
 
 procedure TApiPipeline.StaticFiles(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
-  Path, Relative, FullPath: string;
+  Path, Relative, FullPath, Name, Ip, Target: string;
   Method: string;
+  Separator: Integer;
 begin
   Path := Req.RawWebRequest.PathInfo;
   Method := Req.RawWebRequest.Method;
-  if (FPolicy.WebRoot = '') or IsApiPath(Path) or not (SameText(Method, 'GET') or SameText(Method, 'HEAD')) then
+  if IsApiPath(Path) or not (SameText(Method, 'GET') or SameText(Method, 'HEAD')) then
   begin
     Next;
+    Exit;
+  end;
+  // Certificado público da CA interna (Fase 9.6): o tablet o baixa por HTTP para instalar e
+  // passar a confiar no HTTPS. Nunca é o certificado fiscal; não contém chave privada.
+  if SameText(Path, CaCertificatePath) and (FPolicy.CaCertificateFile <> '') and
+    TFile.Exists(FPolicy.CaCertificateFile) then
+  begin
+    Res.AddHeader('Cache-Control', 'no-cache');
+    Res.AddHeader('X-Content-Type-Options', 'nosniff');
+    Res.AddHeader('Content-Disposition', 'attachment; filename="rhemalice-food-ca.crt"');
+    Res.SendFile(FPolicy.CaCertificateFile, StaticMediaType('.crt'));
+    Exit;
+  end;
+  if FPolicy.WebRoot = '' then
+  begin
+    Next;
+    Exit;
+  end;
+  // Com HTTPS ligado, páginas pedidas por HTTP de outro dispositivo vão para a porta HTTPS
+  // (Service Worker, instalação da PWA e cookie Secure só funcionam em HTTPS). O próprio
+  // servidor (loopback) continua com HTTP.
+  Ip := TApiRequestContext.Current(Req).RemoteIp;
+  if (FPolicy.HttpsPort <> 0) and not TApiRequestContext.Current(Req).Secure and
+    (Ip <> '127.0.0.1') and (Ip <> '::1') then
+  begin
+    Name := Header(Req, 'Host');
+    Separator := Name.LastIndexOf(':');
+    if (Separator >= 0) and not Name.EndsWith(']') then
+      Name := Name.Substring(0, Separator);
+    Target := Format('https://%s:%d%s', [Name, FPolicy.HttpsPort, Path]);
+    if Req.RawWebRequest.Query <> '' then
+      Target := Target + '?' + Req.RawWebRequest.Query;
+    Res.AddHeader('Location', Target);
+    Res.AddHeader('Cache-Control', 'no-cache');
+    Res.Status(308).Send('');
     Exit;
   end;
   Relative := Path.Substring(1).Replace('/', PathDelim);
@@ -394,13 +466,8 @@ begin
   else
     Res.AddHeader('Cache-Control', 'no-cache');
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
-  // A tabela MIME do Horse não conhece .webmanifest e mapeia .json para o formato do FireDAC.
-  if SameText(TPath.GetExtension(FullPath), '.webmanifest') then
-    Res.SendFile(FullPath, 'application/manifest+json')
-  else if SameText(TPath.GetExtension(FullPath), '.json') then
-    Res.SendFile(FullPath, 'application/json')
-  else
-    Res.SendFile(FullPath);
+  // Tabela própria: a do Horse não conhece .webmanifest e mapeia .json para o formato do FireDAC.
+  Res.SendFile(FullPath, StaticMediaType(TPath.GetExtension(FullPath)));
 end;
 
 procedure TApiPipeline.Scope(Req: THorseRequest; Res: THorseResponse; Next: TProc);

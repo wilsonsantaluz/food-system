@@ -3,7 +3,8 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Terminals;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Terminals,
+  RhemAliceFood.Domain.Rules.Deployment;
 
 type
   {$M+}
@@ -24,6 +25,9 @@ type
     [Test] procedure MatchesConditionalEtags;
     // Fase 9.5: chamados da mesa.
     [Test] procedure ServiceRequestTransitions;
+    // Fase 9.6: implantação (endereço dos tablets e pendências).
+    [Test] procedure DeploymentTabletAddresses;
+    [Test] procedure DeploymentIssues;
   end;
   {$M-}
 
@@ -197,6 +201,97 @@ begin
   Assert.AreEqual('', TTerminalRules.RequestTransition('acknowledged', 'cancel'));
   Assert.AreEqual('', TTerminalRules.RequestTransition('cancelled', 'cancel'));
   Assert.AreEqual('', TTerminalRules.RequestTransition('pending', 'close'));
+end;
+
+procedure TTerminalRuleTests.DeploymentTabletAddresses;
+var
+  Hosts: TArray<string>;
+begin
+  // Nome configurado primeiro; loopback e APIPA fora; sem duplicados; minúsculas.
+  Hosts := TDeploymentRules.TabletHosts('PDV.Local', 'Caixa01', ['127.0.0.1', '169.254.3.4', '192.168.0.10',
+    '192.168.0.10', '10.0.0.5']);
+  Assert.AreEqual(4, Length(Hosts));
+  Assert.AreEqual('pdv.local', Hosts[0]);
+  Assert.AreEqual('192.168.0.10', Hosts[1]);
+  Assert.AreEqual('10.0.0.5', Hosts[2]);
+  Assert.AreEqual('caixa01', Hosts[3]);
+  Assert.AreEqual(1, Length(TDeploymentRules.TabletHosts('', 'caixa01', [])));
+  Assert.AreEqual('https://pdv.local', TDeploymentRules.BaseUrl('https', 'pdv.local', 443));
+  Assert.AreEqual('https://192.168.0.10:8443', TDeploymentRules.BaseUrl('https', '192.168.0.10', 8443));
+  Assert.AreEqual('http://servidor', TDeploymentRules.BaseUrl('HTTP', 'servidor', 80));
+  Assert.AreEqual('https://[fe80::1]:8443', TDeploymentRules.BaseUrl('https', 'fe80::1', 8443));
+end;
+
+procedure TTerminalRuleTests.DeploymentIssues;
+var
+  Facts: TDeploymentFacts;
+  Issues: TArray<string>;
+
+  function Has(const ACode: string): Boolean;
+  var
+    Code: string;
+  begin
+    Result := False;
+    for Code in Issues do
+      Result := Result or (Code = ACode);
+  end;
+
+begin
+  Facts := Default(TDeploymentFacts);
+  Facts.HttpsPort := 8443;
+  Facts.CertificateBound := True;
+  Facts.CertificateFound := True;
+  Facts.CertificateDaysLeft := 800;
+  Facts.WebPublished := True;
+  Facts.FirewallChecked := True;
+  Facts.FirewallHttpOpen := True;
+  Facts.FirewallHttpsOpen := True;
+  Facts.Addresses := ['192.168.0.10'];
+  Facts.CaCertificateAvailable := True;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.AreEqual(0, Length(Issues), 'instalação completa não tem pendências');
+
+  Facts.CertificateDaysLeft := 10;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('certificate_expiring'));
+  Facts.CertificateDaysLeft := -1;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('certificate_expired') and not Has('certificate_expiring'));
+  Facts.CertificateFound := False;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('certificate_not_found') and not Has('certificate_expired'));
+  Facts.CertificateBound := False;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('certificate_not_bound'));
+
+  // Sem HTTPS: só "https_disabled" (nada de certificado nem firewall da porta HTTPS).
+  Facts.HttpsPort := 0;
+  Facts.FirewallHttpsOpen := False;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('https_disabled') and not Has('certificate_not_bound') and not Has('firewall_https_closed'));
+  Assert.IsFalse(Has('ca_certificate_missing'));
+
+  Facts.HttpsPort := 8443;
+  Facts.CertificateBound := True;
+  Facts.CertificateFound := True;
+  Facts.CertificateDaysLeft := 400;
+  Facts.FirewallHttpOpen := False;
+  Facts.WebPublished := False;
+  Facts.CaCertificateAvailable := False;
+  Facts.TabletAllowHttp := True;
+  Facts.Addresses := ['127.0.0.1', '169.254.1.1'];
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('firewall_http_closed') and Has('firewall_https_closed') and Has('web_not_published') and
+    Has('ca_certificate_missing') and Has('tablet_http_allowed') and Has('no_network_address'));
+
+  // Só loopback: firewall não importa; firewall não verificado não vira pendência.
+  Facts.LoopbackOnly := True;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsTrue(Has('loopback_only') and not Has('firewall_http_closed'));
+  Facts.LoopbackOnly := False;
+  Facts.FirewallChecked := False;
+  Issues := TDeploymentRules.Issues(Facts);
+  Assert.IsFalse(Has('firewall_http_closed'));
 end;
 
 initialization

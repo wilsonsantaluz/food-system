@@ -77,7 +77,7 @@ uses
   RhemAliceFood.Api.Controllers.Customers,
   RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Infrastructure.Repositories.TableTerminals,
-  RhemAliceFood.Api.Controllers.TableTerminals,
+  RhemAliceFood.Api.Controllers.TableTerminals, RhemAliceFood.Api.Controllers.Deployment,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -561,10 +561,25 @@ begin
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Terminals := TTableTerminalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Tokens,
     Identity.Clock);
-  TabletTransport.TrustProxy := ASettings.TrustProxy;
   TabletTransport.AllowHttp := ASettings.TabletAllowHttp;
+  // Fase 9.6: diagnóstico de implantação (assistente "Rede e tablets" do Desktop).
+  DeploymentSettings.ServiceName := 'RhemAliceFoodServer';
+  if ASettings.ServiceMode and (ParamStr(2) <> '') then
+    DeploymentSettings.ServiceName := ParamStr(2);
+  DeploymentSettings.BindAddress := ASettings.BindAddress;
+  DeploymentSettings.Port := ASettings.Port;
+  DeploymentSettings.HttpsPort := ASettings.HttpsPort;
+  DeploymentSettings.PublicHost := ASettings.PublicHost;
+  DeploymentSettings.WebRoot := ASettings.WebRoot;
+  DeploymentSettings.DataDirectory := ASettings.DataDirectory;
+  DeploymentSettings.ConfigFile := ASettings.ConfigFile;
+  DeploymentSettings.CaCertificateFile := ASettings.CaCertificateFile;
+  DeploymentSettings.LoopbackOnly := ASettings.IsLoopbackOnly;
+  DeploymentSettings.TabletAllowHttp := ASettings.TabletAllowHttp;
 
   Policy.Port := ASettings.Port;
+  Policy.HttpsPort := ASettings.HttpsPort;
+  Policy.CaCertificateFile := ASettings.CaCertificateFile;
   Policy.AllowedHosts := ASettings.AllowedHosts;
   Policy.AllowedOrigins := ASettings.AllowedOrigins;
   Policy.WebRoot := ASettings.WebRoot;
@@ -630,7 +645,7 @@ begin
         end);
     end);
 
-  Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, Pipeline, [
+  Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, ASettings.HttpsPort, Pipeline, [
     TSessionsController.Create,
     TSetupController.Create,
     TEconomicGroupsController.Create,
@@ -644,7 +659,8 @@ begin
     TCustomersController.Create,
     TPrintingController.Create,
     TFiscalDocumentsController.Create,
-    TTableTerminalsController.Create]);
+    TTableTerminalsController.Create,
+    TDeploymentController.Create]);
 end;
 
 end.

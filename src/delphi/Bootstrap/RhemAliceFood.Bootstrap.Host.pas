@@ -80,6 +80,8 @@ begin
   if Scheme = '0.0.0.0' then
     Scheme := '0.0.0.0 (rede local)';
   FLog.Info(Format('API ativa em http://%s:%d/ (%s).', [Scheme, FSettings.Port, FSettings.Describe]));
+  if FSettings.HttpsPort <> 0 then
+    FLog.Info(Format('HTTPS ativo na porta %d (certificado associado pelo instalador).', [FSettings.HttpsPort]));
 end;
 
 procedure TServerHost.Stop;

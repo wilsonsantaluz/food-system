@@ -24,7 +24,7 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 | 9.3 Cardápio digital real | feito (sem migração) | "PWA Fase 9.3" |
 | 9.4 Carrinho e envio de pedidos | feito (migração 019) | "PWA Fase 9.4" |
 | 9.5 Consumo, conta e solicitações de atendimento | feito (migração 020) | "PWA Fase 9.5" |
-| 9.6 Implantação, HTTPS e rede | **próxima** | |
+| 9.6 Implantação, HTTPS e rede | feito (sem migração) | "PWA Fase 9.6" |
 
 ## 9.0 — Matriz de reconciliação (2026-12-01, HEAD `3ddb4ac`, árvore limpa)
 
@@ -50,7 +50,7 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1–9.5 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019); consumo, conta e chamados (mig. 020) | `/tablet/*`; Desktop Salão › Terminais; Pedidos (coluna Origem); sino = chamados | DUnitX, test-terminals-api, test-tablet-orders-api, test-tablet-attendance-api, Vitest, Playwright (inclusive API real) | não | fase 9.6 | 9.6 |
+| PWA do tablet | 9.1–9.6 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019); consumo, conta e chamados (mig. 020); HTTPS nativo, `web` automático e diagnóstico `/deployment` (9.6) | `/tablet/*`; Desktop Salão › Terminais (+ Rede e tablets); Pedidos (coluna Origem); sino = chamados | DUnitX, test-terminals-api, test-tablet-orders-api, test-tablet-attendance-api, test-https, test-server-infra, Vitest, Playwright (inclusive API real) | não | tablet Android real; instalador executado só em homologação | homologação no restaurante |
 
 Banco real: migrações até a **020** aplicadas em 2026-12-01 (019 e 020 nesta data, build oficial refeito em
 `build\delphi` sem apps abertos e servidor iniciado com `--background`; `schema_migrations` = 20 conferido;
@@ -248,6 +248,50 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
 - **Restrições mantidas:** o tablet não dá desconto, não cancela itens, não recebe e não fecha a comanda
   ("Pedir a conta" só chama o atendente).
 
+## 9.6 — como ficou
+
+Sem migração. Decisão do ADR-0018 implementada sem proxy e **sem alterar o fonte fixado do Horse**.
+
+- **HTTPS nativo:** `Api/RhemAliceFood.Api.HttpSys.pas` — `AddHttpsListener` registra `https://+:<HttpsPort>/`
+  no URL group do provider (`THorseProviderHttpSys.UrlGroupId`) logo após o `Listen` (falha = servidor não
+  sobe, mensagem com a causa); `RequestIsTls` lê `HTTP_REQUEST.pSslInfo` (RTTI do campo `FRequest` de
+  `THttpSysRawRequest`). HTTP e HTTPS em portas distintas (8090/8443 pelo instalador; `HttpsPort=0` = sem
+  HTTPS, padrão sem instalador). `TApiRequestContext.Secure` = TLS real ou `X-Forwarded-Proto` só com
+  `TrustProxy`; usado no cookie `Secure`, no `https_required` e na mesma origem `https://`. Host aceita as
+  duas portas.
+- **Frontend autocontido:** `WebRoot` vazio = pasta `web` ao lado do executável (se tiver `index.html`),
+  `WebRoot=none` desliga; MIME por tabela própria (`StaticMediaType`: js, css, html, webmanifest, json,
+  svg, png, jpg, webp, ico, woff/woff2, crt); `assets/` imutável, demais `no-cache`; path traversal como
+  antes; rota inexistente da API continua 404 JSON. Com HTTPS ligado, **páginas** pedidas por HTTP de
+  outro dispositivo recebem 308 para a porta HTTPS (API e loopback não). `/rhemalice-food-ca.crt` serve a
+  CA interna (`<DataDir>\certificates`) por HTTP, para o tablet instalar. `build-delphi.cmd` copia
+  `src\web\dist` para `<saída>\web`.
+- **Configuração:** `HttpsPort`, `PublicHost` (vai para `AllowedHosts` e para o endereço/QR), `.ini`
+  procurado em `RHEMALICE_FOOD_CONFIG` › ao lado do exe › `%ProgramData%\RhemAliceFood`.
+- **Instalador** `scripts/install-server.ps1` (elevado, idempotente, reversível): binários em Program Files
+  (sem `.ini`/dcu/testes; `web` espelhada), dados e `.ini` em ProgramData (só chaves gerenciadas), CA
+  interna (10 anos, não exportável, confiável na máquina) + certificado do servidor (825 dias; localhost,
+  nome, FQDN, IPs, `-HostNames`; reaproveitado por etiqueta dos nomes), ou `-CertificateThumbprint`
+  (domínio próprio); `netsh http add sslcert` + URL ACL (`sddl=D:(A;;GX;;;BU)`), firewall Domínio/Privado
+  por grupo, aviso de rede Pública, serviço via `install-service.ps1` com `RHEMALICE_FOOD_CONFIG` no
+  ambiente do serviço, conferência `https://localhost:<porta>/health`. `-Uninstall` (+ `-RemoveCertificates`,
+  `-RemoveFiles`) desfaz tudo e preserva os dados. `scripts/publish-web.ps1` troca só a pasta `web`
+  (`web.nova` → `web`, anterior em `web.anterior`).
+- **Diagnóstico:** `GET /v1/establishments/{e}/deployment` (`terminals.read`, `TDeploymentController`):
+  serviço (SCM), portas, certificado associado (HTTP.sys + `LocalMachine\<store>`: assunto, emissor,
+  validade, nomes DNS), publicação do React, firewall (regras TCP que citam a porta ou do próprio
+  `Server.exe`; regras de apps empacotados com "qualquer protocolo" são ignoradas), IPv4, endereços dos
+  tablets e URL da CA, `issues[]` por regras puras (`Domain/Rules/RhemAliceFood.Domain.Rules.Deployment.pas`).
+  Sondas em `Infrastructure/Windows/RhemAliceFood.Infrastructure.Windows.Deployment.pas` (somente leitura).
+- **Desktop:** Salão e mesas › Terminais › botão **Rede e tablets** → `TNetworkForm` (`.pas`/`.dfm`): grade
+  de situação com tons, pendências em português, endereço escolhível, QR Code (aplicativo ou certificado da
+  CA; codificador `ACBrDelphiZXingQRCode`, já no build), Copiar endereço, Testar HTTPS (valida o
+  certificado a partir desta máquina), F5.
+- **React:** `PairPage` avisa quando aberta sem HTTPS (`window.isSecureContext`), indicando o endereço do
+  assistente.
+- **Documentação:** `docs/deployment.md` reescrito (instalação, HTTPS, CA no Android, domínio próprio,
+  quiosque/fixação de tela, recuperação após reinício); ADR-0018 marcado como implementado.
+
 ## Plano resumido 9.3–9.6
 
 - **9.3** `GET /v1/tablet/menu` (fachada sobre `menu-view?channel=salon` da filial do terminal),
@@ -265,7 +309,7 @@ servidor iniciado uma vez; `schema_migrations` e permissões `terminals.*` confe
   tipo); lista no Desktop com confirmar/resolver e auditoria. Polling com backoff, pausado em
   segundo plano. `attendance_id` (comanda) em toda escrita: comanda encerrada → 409
   `attendance_closed` → o tablet limpa carrinho/consumo e volta às boas-vindas.
-- **9.6** (ADR-0018) servidor autocontido, sem proxy obrigatório:
+- **9.6** (feita; ver "9.6 — como ficou") (ADR-0018) servidor autocontido, sem proxy obrigatório:
   - `src/web/dist` numa pasta `web` junto aos executáveis, `WebRoot` configurado automaticamente;
     fallback do React Router só fora de `/v1` e `/health` (rota inexistente da API continua 404
     JSON); MIME de webmanifest, JS, CSS, fontes e imagens; `assets/` imutável, `index.html`/`sw.js`/
@@ -327,9 +371,48 @@ confirmação financeira vem só do frontend ou de comprovante do consumidor.
   `src/web/tests/browser/tablet-order-real.spec.ts`,
   `scripts/test-terminals-desktop.py`, `src/web/tests/browser/tablet-real.spec.ts`.
 
-Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4), 020 (9.5). Endpoints: os da 9.2 a 9.5 acima.
+- 9.6: `Api/RhemAliceFood.Api.HttpSys.pas`, `Api/Controllers/RhemAliceFood.Api.Controllers.Deployment.pas`,
+  `Domain/Rules/RhemAliceFood.Domain.Rules.Deployment.pas`, `Infrastructure/Windows/RhemAliceFood.Infrastructure.Windows.Deployment.pas`,
+  `desktop/RhemAliceFood.Desktop.Network.pas/.dfm`, `scripts/install-server.ps1`, `scripts/publish-web.ps1`,
+  `scripts/test-https.py`, `scripts/test-network-desktop.py`.
+
+Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4), 020 (9.5); a 9.6 não tem migração. Endpoints: os da
+9.2 a 9.5 acima e `GET /v1/establishments/{e}/deployment` (9.6).
 
 ## Testes executados
+
+**9.6 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR=build\phase96`), bancos temporários,
+PowerShell elevado:**
+- DUnitX núcleo 115/115 (novos: endereços dos tablets e pendências de implantação); Desktop 39/39 (botão Rede e
+  tablets, modal com eventos do `.dfm`, linhas e tons do diagnóstico, tradução das pendências, QR Code desenhado).
+- `test-https.py` 7/7 (novo, certificado temporário em `LocalMachine\My` + `netsh http add sslcert`, removidos no
+  fim): `/health` por TLS com o certificado verificado e HTTP na outra porta; HTTP na porta HTTPS falha; React por
+  HTTPS (MIME, cache, 404 JSON da API); cookie `Secure` só por TLS real (`X-Forwarded-Proto` sem `TrustProxy`
+  ignorado); pareamento por HTTPS; da rede (IP da LAN) HTTP = `https_required` e HTTPS aceito; página por HTTP
+  da rede = 308 para HTTPS, API não redirecionada, CA baixável por HTTP (DER), loopback sem redirecionamento;
+  mesma origem `https://` aceita e `http://` na porta HTTPS recusada; diagnóstico (certificado associado,
+  nomes, validade, `web` publicada, CA, `tablet_url` https, permissão e filial inexistente).
+- `test-server-infra.py` 18/18 (novos: MIME de js/css/woff2/svg/png/ico/webmanifest/html, CA ausente = 404,
+  sem HTTPS nada redireciona; pasta `web` ao lado do executável publicada sem `WebRoot`; `WebRoot=none`), inclusive
+  rede local e serviço do Windows (elevado).
+- Regressão Python: contracts (OpenAPI com `/deployment`), sample-data, security, terminals, tablet-orders,
+  tablet-attendance, orders, catalog, options, cash, split, printing, organization, customers: OK.
+- Web: `tsc -b` OK; Vitest 74/74 (novo: aviso sem HTTPS no pareamento); `npm run build` OK; Playwright 19/19 com a API real.
+- Desktop real: `test-network-desktop.py` (HTTPS nativo com certificado temporário) — capturas
+  `build/evidence/network/network-{app,ca}-{light,dark}.png`; layout revisado (altura do QR) e falso positivo do
+  firewall corrigido (regras de apps empacotados) após a primeira captura.
+- Instalador: análise sintática e funções de `.ini` (preserva o resto do arquivo, sem duplicar chaves) e da
+  etiqueta dos nomes testadas isoladamente; `publish-web.ps1` executado duas vezes numa pasta temporária (troca e
+  `web.anterior`).
+
+**Limitações efetivas:** `install-server.ps1` **não foi executado de ponta a ponta nesta máquina** (instala
+serviço, CA raiz e regras de firewall; a execução foi bloqueada pela política de permissões da sessão) — os
+mesmos passos (certificado, `netsh sslcert`, HTTPS, serviço do Windows) foram cobertos separadamente por
+`test-https.py` e `test-server-infra.py`; rodar o instalador numa máquina de homologação antes do restaurante.
+Sem tablet Android real (instalação da CA, instalação da PWA, fixação de tela e atualização do Service Worker
+em dispositivo seguem só documentadas). `RequestIsTls` depende do nome do campo privado `FRequest` do provider
+(Horse fixado em `1a4157e0`); ao atualizar o Horse, rodar `test-https.py`.
+
 
 **9.5 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR`), banco temporário:**
 - DUnitX núcleo 113/113 (novo: transições dos chamados); Desktop 39/39 (sino com `TimerRequests` e contador
@@ -456,11 +539,16 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
   estados vazio/erro/indisponível; produtos sem preço ou indisponíveis não podem ir ao carrinho.
   Reaproveitar `TTableTerminalService.Current` (ou extrair um `AuthenticateTerminal`) para
   autenticar cada rota nova pelo cookie e o `useActivity` para marcar atividade.
-- 9.6 conforme o plano. Tela VCL de clientes. Homologação NFC-e.
+- ~~9.6~~ feita. Homologação no restaurante: rodar `install-server.ps1` numa máquina real, instalar a CA e a
+  PWA num tablet Android, fixar a tela e conferir reinício do servidor e do tablet.
+- Tela VCL de clientes. Homologação NFC-e.
 - `npm audit`: vulnerabilidades só em dependências de desenvolvimento (vitest/glob); produção limpa.
 
 ## Próxima ação
 
-Fase 9.6 (implantação, HTTPS nativo e rede, ADR-0018), em sessão nova:
-
-> Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.6** inteira. Não refaça o estudo inicial.
+Fase 9 concluída no código (9.0–9.6). Próximo passo é de homologação, não de desenvolvimento: numa máquina
+de homologação/servidor do restaurante, `npm run build` + `scripts\build-delphi.cmd` + `scripts\install-server.ps1`
+(PowerShell elevado); no Desktop, Salão e mesas › Terminais › Rede e tablets sem pendências; num tablet Android,
+instalar a CA (QR "Certificado da CA"), abrir o QR "Aplicativo", instalar a PWA, parear, fixar a tela e
+conferir um pedido, a conta e um chamado; reiniciar servidor e tablet e conferir a volta sozinha. Pendências
+fora da Fase 9: tela VCL de clientes, homologação NFC-e, pagamentos integrados (seção acima).

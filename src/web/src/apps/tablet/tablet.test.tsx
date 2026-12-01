@@ -59,6 +59,14 @@ describe("tablet screens", () => {
     expect(markup).toContain("Código de pareamento");
     expect(markup).toContain('role="alert"');
     expect(markup).toContain("Código expirado.");
+    expect(markup).not.toContain("Conexão sem HTTPS");
+  });
+  it("pair page warns when opened without HTTPS on the network", () => {
+    const markup = render(<PairPage online version="0.1.0" secure={false}
+      install={{ canInstall: false, installed: false, install: async () => {} }}
+      pairing={{ pending: false, error: "", submit: () => {} }} />);
+    expect(markup).toContain("Conexão sem HTTPS");
+    expect(markup).toContain("Rede e tablets");
   });
   it("shell identifies company, establishment and table, with touch navigation", () => {
     for (const mode of ["light", "dark"] as const) {

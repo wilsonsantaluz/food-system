@@ -1,6 +1,6 @@
 # ADR-0018: React hospedado pelo próprio servidor e HTTPS nativo do HTTP.sys
 
-- **Status:** aceito (decisão do responsável, 2026-12-01); implementação na Fase 9.6
+- **Status:** aceito (decisão do responsável, 2026-12-01); **implementado na Fase 9.6** (2026-12-01)
 - **Complementa:** ADR-0015 (Horse + HTTP.sys). **Substitui** a recomendação anterior de proxy
   reverso (Caddy/IIS/nginx) em `docs/deployment.md` e no plano da 9.6.
 
@@ -54,3 +54,21 @@ Service Worker, permite instalar o app e guarda o cookie `Secure` do terminal so
   `Secure` quando a requisição chega por HTTPS.
 - `TrustProxy` continua existindo para quem já usa proxy, mas deixa de ser o caminho padrão.
 - Linux/Docker (SaaS futuro) usa outro provider do Horse; lá TLS fica no ingress da plataforma.
+
+## Implementação (Fase 9.6)
+
+- `Api/RhemAliceFood.Api.HttpSys.pas`: `AddHttpsListener` acrescenta `https://+:<HttpsPort>/` ao URL
+  group do provider (`THorseProviderHttpSys.UrlGroupId`) logo após o `Listen`; `RequestIsTls` lê
+  `HTTP_REQUEST.pSslInfo` pelo RTTI do campo `FRequest` de `THttpSysRawRequest`. **Sem alteração no
+  fonte fixado do Horse** (o lock continua conferindo a árvore limpa). Se uma versão futura do Horse
+  renomear o campo, `RequestIsTls` falha com mensagem explícita (coberto por `test-https.py`).
+- HTTP e HTTPS em portas diferentes (8090/8443 por padrão): o HTTP.sys associa o certificado por
+  IP:porta. `TApiRequestContext.Secure` concentra a decisão (TLS real ou `X-Forwarded-Proto` com
+  `TrustProxy`).
+- `WebRoot` padrão = pasta `web` ao lado do executável; MIME por tabela própria; com HTTPS ligado,
+  páginas pedidas por HTTP da rede recebem 308 para a porta HTTPS; `/rhemalice-food-ca.crt` serve a CA
+  interna por HTTP.
+- `scripts/install-server.ps1` (instalação/atualização/remoção) e `scripts/publish-web.ps1` (só o
+  frontend). Assistente no Desktop: Salão e mesas › Terminais › Rede e tablets, sobre
+  `GET /v1/establishments/{e}/deployment`.
+
