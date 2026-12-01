@@ -1,0 +1,116 @@
+﻿program RhemAliceFood.Setup;
+
+// Assistente de instalação e atualização (Fase 9.6+). Elevado pelo manifest. Parâmetros:
+//   --source <url|pasta>        origem das versões (padrão: pasta do próprio Setup, se tiver
+//                               latest.json; senão DefaultReleaseSource)
+//   --verify-only <pasta>       sem tela: confere manifesto, baixa e confere o pacote e extrai em
+//                               <pasta>; código de saída 0 = ok (diagnóstico e testes)
+// Aberto de dentro da pasta instalada, copia-se para %TEMP% e reabre de lá (para poder trocar os
+// programas da pasta, inclusive ele mesmo).
+
+uses
+  Winapi.Windows,
+  Winapi.ShellAPI,
+  System.SysUtils,
+  System.IOUtils,
+  Vcl.Forms,
+  RhemAliceFood.UI.Theme in 'components\RhemAliceFood.UI.Theme.pas',
+  RhemAliceFood.UI.Controls in 'components\RhemAliceFood.UI.Controls.pas',
+  RhemAliceFood.UI.DataGrid in 'components\RhemAliceFood.UI.DataGrid.pas',
+  RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
+  RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
+  RhemAliceFood.Setup.Engine in 'setup\RhemAliceFood.Setup.Engine.pas',
+  RhemAliceFood.Setup.Main in 'setup\RhemAliceFood.Setup.Main.pas' {SetupForm};
+
+{$R 'RhemAliceFood.Setup.res'}
+
+function Argument(const AName: string): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to ParamCount - 1 do
+    if SameText(ParamStr(I), AName) then
+      Exit(ParamStr(I + 1));
+end;
+
+function Quoted(const AText: string): string;
+begin
+  Result := '"' + AText + '"';
+end;
+
+function RelaunchFromTemp: Boolean;
+var
+  Installed, Own, Copy_, Parameters: string;
+  I: Integer;
+begin
+  Result := False;
+  Own := ExtractFilePath(ParamStr(0));
+  Installed := IncludeTrailingPathDelimiter(TSetupEngine.InstalledFolder);
+  if not SameText(IncludeTrailingPathDelimiter(Own), Installed) then
+    Exit;
+  Copy_ := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Setup.exe');
+  TFile.Copy(ParamStr(0), Copy_, True);
+  Parameters := '';
+  for I := 1 to ParamCount do
+    Parameters := Parameters + ' ' + Quoted(ParamStr(I));
+  Result := ShellExecute(0, 'open', PChar(Copy_), PChar(Parameters), nil, SW_SHOWNORMAL) > 32;
+end;
+
+function DefaultSource: string;
+begin
+  Result := Argument('--source');
+  if (Result = '') and TFile.Exists(TPath.Combine(ExtractFilePath(ParamStr(0)), 'latest.json')) then
+    Result := ExcludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
+  if Result = '' then
+    Result := DefaultReleaseSource;
+end;
+
+procedure VerifyOnly(const ATarget: string);
+var
+  Engine: TSetupEngine;
+  Manifest: TReleaseManifest;
+  Log: TStringBuilder;
+begin
+  Log := TStringBuilder.Create;
+  Engine := TSetupEngine.Create(
+    procedure(const AText: string) begin Log.AppendLine(AText); end, nil);
+  try
+    try
+      Manifest := TSetupEngine.FetchManifest(DefaultSource);
+      Log.AppendLine('version=' + Manifest.Version);
+      Engine.Fetch(DefaultSource, Manifest.Package, TPath.Combine(ATarget, Manifest.Package.FileName));
+      Engine.Fetch(DefaultSource, Manifest.Setup, TPath.Combine(ATarget, Manifest.Setup.FileName));
+      TSetupEngine.Extract(TPath.Combine(ATarget, Manifest.Package.FileName), TPath.Combine(ATarget, 'package'));
+      Log.AppendLine('result=ok');
+      ExitCode := 0;
+    except
+      on E: Exception do
+      begin
+        Log.AppendLine('result=error ' + E.ClassName + ': ' + E.Message);
+        ExitCode := 2;
+      end;
+    end;
+    ForceDirectories(ATarget);
+    TFile.WriteAllText(TPath.Combine(ATarget, 'verify.log'), Log.ToString, TEncoding.UTF8);
+  finally
+    Engine.Free;
+    Log.Free;
+  end;
+end;
+
+begin
+  if Argument('--verify-only') <> '' then
+  begin
+    VerifyOnly(Argument('--verify-only'));
+    Exit;
+  end;
+  if RelaunchFromTemp then
+    Exit;
+  Application.Initialize;
+  Application.MainFormOnTaskbar := True;
+  Application.Title := 'RhemAlice-Food - Instala' + #231 + #227 + 'o';
+  Application.CreateForm(TSetupForm, SetupForm);
+  SetupForm.Source := DefaultSource;
+  Application.Run;
+end.

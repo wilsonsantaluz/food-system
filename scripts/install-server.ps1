@@ -55,6 +55,8 @@ if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
     throw 'Execute em um PowerShell elevado (Administrador).'
 }
 if ($Port -eq $HttpsPort) { throw '-Port e -HttpsPort devem ser diferentes.' }
+# Aceita nomes separados por vírgula num só argumento (Setup.exe, powershell -File).
+$HostNames = @($HostNames | ForEach-Object { $_ -split '[,; ]' } | Where-Object { $_ })
 
 $AppId = '{6f1b7d1e-7c55-4b8e-9b55-1f0c3d6a9e61}'  # identifica as associações SSL do RhemAlice-Food
 $FirewallGroup = "RhemAlice-Food ($Name)"
@@ -188,11 +190,11 @@ Stop-ServerService
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $exclude = @('RhemAliceFood.Tests.exe', 'RhemAliceFood.Desktop.TestRunner.exe', 'RhemAliceFood.ComponentGallery.exe',
              'RhemAliceFood.HttpProbe.exe', 'RhemAliceFood.CryptoProbe.exe', 'RhemAliceFood.DbProbe.exe', '*.ini', '*.res', '*.log')
-& robocopy.exe $PackageDir $InstallDir /E /NFL /NDL /NJH /NJS /NP /XD dcu __history __recovery /XF @exclude | Out-Null
+& robocopy.exe $PackageDir $InstallDir /E /R:3 /W:2 /NFL /NDL /NJH /NJS /NP /XD dcu __history __recovery /XF @exclude | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar o pacote ($LASTEXITCODE)." }
 if (Test-Path (Join-Path $PackageDir 'web')) {
     # A pasta web é espelhada (arquivos antigos do React saem).
-    & robocopy.exe (Join-Path $PackageDir 'web') (Join-Path $InstallDir 'web') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    & robocopy.exe (Join-Path $PackageDir 'web') (Join-Path $InstallDir 'web') /MIR /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar a pasta web ($LASTEXITCODE)." }
 }
 

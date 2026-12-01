@@ -1,0 +1,763 @@
+﻿unit RhemAliceFood.Setup.Engine;
+
+// Motor do Setup (sem VCL): descobre o estado da instalação, baixa e confere a versão publicada e
+// executa instalar/atualizar/reparar/remover. Os passos do Windows (certificado, netsh, firewall,
+// serviço) são os de scripts\install-server.ps1, que vem dentro do pacote assinado; aqui ficam o
+// download, as conferências, o backup e a volta automática para a versão anterior.
+//
+// Atualização: confere assinatura do manifesto, tamanho e SHA-256 do pacote → extrai em
+// <DataDir>\updates\<versão> → libera os arquivos (serviço e processos da pasta) → backup do banco
+// e dos binários em <DataDir>\backups\<data>-<versão> (mantém os 3 últimos) → install-server.ps1 →
+// /health. Falha depois do backup = binários e banco restaurados e serviço reiniciado.
+// Origem: URL http(s) da pasta de releases ou pasta local com latest.json (instalação offline).
+
+interface
+
+uses
+  System.SysUtils, System.Classes, RhemAliceFood.Setup.Release,
+  RhemAliceFood.Infrastructure.Windows.Deployment;
+
+type
+  TSetupOptions = record
+    ServiceName: string;
+    InstallDir: string;
+    DataDir: string;
+    Port: Integer;
+    HttpsPort: Integer;
+    HostNames: string;          // nomes extras (vírgulas)
+    PublicHost: string;
+    CertificateThumbprint: string;
+    Source: string;             // pasta de releases (URL ou pasta local)
+  end;
+
+  TSetupState = record
+    Options: TSetupOptions;
+    Installed: Boolean;
+    InstalledVersion: string;   // '' = instalado antes do Setup (sem version.txt)
+    Service: TServiceProbe;
+    Certificate: TCertificateProbe;
+    Firewall: TFirewallProbe;
+    Healthy: Boolean;
+    HealthUrl: string;
+    WebPublished: Boolean;
+    ManifestLoaded: Boolean;
+    Manifest: TReleaseManifest;
+    SourceError: string;
+  end;
+
+  TSetupAction = (saInstall, saUpdate, saRepair, saNone);
+
+  TSetupLog = reference to procedure(const AText: string);
+  TSetupProgress = reference to procedure(const AStep: string; const APercent: Integer);
+
+  ESetupFailed = class(Exception);
+
+  TSetupEngine = class
+  private
+    FLog: TSetupLog;
+    FProgress: TSetupProgress;
+    FLogFile: string;
+    procedure Say(const AText: string);
+    procedure Step(const AText: string; const APercent: Integer);
+    function RunPowerShell(const AScript: string; const AArguments: TArray<string>): Integer;
+    procedure ReleaseInstallFolder(const AOptions: TSetupOptions);
+    function Backup(const AState: TSetupState): string;
+    procedure Restore(const AOptions: TSetupOptions; const ABackup: string);
+    procedure PruneBackups(const ADataDir: string);
+  public
+    constructor Create(const ALog: TSetupLog; const AProgress: TSetupProgress);
+    class function DefaultOptions: TSetupOptions; static;
+    class function Detect(const ASource: string): TSetupState; static;
+    class function ActionFor(const AState: TSetupState): TSetupAction; static;
+    // Pasta dos programas instalados (serviço do Windows) ou a padrão; sem rede nem sondas.
+    class function InstalledFolder: string; static;
+    class function FetchManifest(const ASource: string): TReleaseManifest; static;
+    class function ReadSource(const ASource, AFileName: string): TBytes; static;
+    // Baixa (ou copia da pasta local) e confere tamanho e SHA-256.
+    procedure Fetch(const ASource: string; const AFile: TReleaseFile; const ATarget: string);
+    // Extrai sem aceitar caminhos fora da pasta de destino.
+    class procedure Extract(const AZip, ATarget: string); static;
+    function Install(const AState: TSetupState; const AOptions: TSetupOptions): string;
+    procedure Uninstall(const AOptions: TSetupOptions; const ARemoveCertificates: Boolean);
+    class function CheckHealth(const AOptions: TSetupOptions; out AUrl: string): Boolean; static;
+    class function ProcessesInFolder(const AFolder: string): TArray<string>; static;
+    property LogFile: string read FLogFile;
+  end;
+
+const
+  DefaultServiceName = 'RhemAliceFoodServer';
+  IniName = 'RhemAliceFood.Server.ini';
+
+implementation
+
+uses
+  Winapi.Windows, Winapi.WinSvc, Winapi.TlHelp32, System.IOUtils, System.IniFiles, System.Zip,
+  System.Net.HttpClient, System.Net.URLClient, System.StrUtils, System.DateUtils, System.Generics.Collections;
+
+const
+  PROCESS_QUERY_LIMITED_INFORMATION = $1000;
+
+function QueryFullProcessImageNameW(hProcess: THandle; dwFlags: DWORD; lpExeName: PWideChar;
+  var lpdwSize: DWORD): BOOL; stdcall; external kernel32;
+
+{ ---- Serviço do Windows ----------------------------------------------------------------------- }
+
+function ServiceBinaryFolder(const AName: string): string;
+var
+  Manager, Handle: SC_HANDLE;
+  Needed: DWORD;
+  Buffer: TBytes;
+  Config: LPQUERY_SERVICE_CONFIG;
+  Path: string;
+  Stop: Integer;
+begin
+  Result := '';
+  Manager := OpenSCManager(nil, nil, SC_MANAGER_CONNECT);
+  if Manager = 0 then
+    Exit;
+  try
+    Handle := OpenService(Manager, PChar(AName), SERVICE_QUERY_CONFIG);
+    if Handle = 0 then
+      Exit;
+    try
+      Needed := 0;
+      QueryServiceConfig(Handle, nil, 0, Needed);
+      SetLength(Buffer, Needed);
+      Config := LPQUERY_SERVICE_CONFIG(@Buffer[0]);
+      if not QueryServiceConfig(Handle, Config, Needed, Needed) then
+        Exit;
+      Path := Trim(Config.lpBinaryPathName);
+      if Path.StartsWith('"') then
+      begin
+        Stop := Path.IndexOf('"', 1);
+        Path := Path.Substring(1, Stop - 1);
+      end
+      else if Pos(' ', Path) > 0 then
+        Path := Copy(Path, 1, Pos(' ', Path) - 1);
+      Result := ExcludeTrailingPathDelimiter(ExtractFilePath(Path));
+    finally
+      CloseServiceHandle(Handle);
+    end;
+  finally
+    CloseServiceHandle(Manager);
+  end;
+end;
+
+function ControlServiceState(const AName: string; const AStart: Boolean): Boolean;
+var
+  Manager, Handle: SC_HANDLE;
+  Status: TServiceStatus;
+  Started: UInt64;
+  Arguments: PChar;
+  Target: DWORD;
+begin
+  Result := False;
+  Manager := OpenSCManager(nil, nil, SC_MANAGER_CONNECT);
+  if Manager = 0 then
+    Exit;
+  try
+    Handle := OpenService(Manager, PChar(AName), SERVICE_START or SERVICE_STOP or SERVICE_QUERY_STATUS);
+    if Handle = 0 then
+      Exit;
+    try
+      if AStart then
+      begin
+        Target := SERVICE_RUNNING;
+        Arguments := nil;
+        StartService(Handle, 0, Arguments);
+      end
+      else
+      begin
+        Target := SERVICE_STOPPED;
+        ControlService(Handle, SERVICE_CONTROL_STOP, Status);
+      end;
+      Started := GetTickCount64;
+      while QueryServiceStatus(Handle, Status) and (Status.dwCurrentState <> Target) and
+        (GetTickCount64 - Started < 45000) do
+        Sleep(250);
+      Result := QueryServiceStatus(Handle, Status) and (Status.dwCurrentState = Target);
+    finally
+      CloseServiceHandle(Handle);
+    end;
+  finally
+    CloseServiceHandle(Manager);
+  end;
+end;
+
+{ ---- Estado ---------------------------------------------------------------------------------- }
+
+class function TSetupEngine.DefaultOptions: TSetupOptions;
+begin
+  Result.ServiceName := DefaultServiceName;
+  Result.InstallDir := TPath.Combine(GetEnvironmentVariable('ProgramFiles'), 'RhemAliceFood');
+  Result.DataDir := TPath.Combine(GetEnvironmentVariable('ProgramData'), 'RhemAliceFood');
+  Result.Port := 8090;
+  Result.HttpsPort := 8443;
+  Result.HostNames := '';
+  Result.PublicHost := '';
+  Result.CertificateThumbprint := '';
+  Result.Source := DefaultReleaseSource;
+end;
+
+function IsIpv4(const AText: string): Boolean;
+var
+  Parts: TArray<string>;
+  Part: string;
+  Value: Integer;
+begin
+  Parts := AText.Split(['.']);
+  Result := Length(Parts) = 4;
+  for Part in Parts do
+    Result := Result and TryStrToInt(Part, Value) and (Value >= 0) and (Value <= 255);
+end;
+
+class function TSetupEngine.CheckHealth(const AOptions: TSetupOptions; out AUrl: string): Boolean;
+var
+  Client: THTTPClient;
+begin
+  if AOptions.HttpsPort > 0 then
+    AUrl := Format('https://localhost:%d/health', [AOptions.HttpsPort])
+  else
+    AUrl := Format('http://127.0.0.1:%d/health', [AOptions.Port]);
+  Client := THTTPClient.Create;
+  try
+    Client.ConnectionTimeout := 3000;
+    Client.ResponseTimeout := 5000;
+    Client.ProxySettings := TProxySettings.Create('', 0);
+    try
+      Result := Client.Get(AUrl).StatusCode = 200;
+    except
+      Result := False;
+    end;
+  finally
+    Client.Free;
+  end;
+end;
+
+class function TSetupEngine.Detect(const ASource: string): TSetupState;
+var
+  Ini: TMemIniFile;
+  IniPath, Folder, WebRoot, Name, Hosts: string;
+begin
+  Result := Default(TSetupState);
+  Result.Options := DefaultOptions;
+  if ASource <> '' then
+    Result.Options.Source := ASource;
+  IniPath := TPath.Combine(Result.Options.DataDir, IniName);
+  if TFile.Exists(IniPath) then
+  begin
+    Ini := TMemIniFile.Create(IniPath, TEncoding.UTF8);
+    try
+      Result.Options.DataDir := Ini.ReadString('Server', 'DataDir', Result.Options.DataDir);
+      Result.Options.Port := Ini.ReadInteger('Server', 'Port', Result.Options.Port);
+      Result.Options.HttpsPort := Ini.ReadInteger('Server', 'HttpsPort', Result.Options.HttpsPort);
+      Result.Options.PublicHost := Ini.ReadString('Server', 'PublicHost', '');
+      WebRoot := Ini.ReadString('Server', 'WebRoot', '');
+      Hosts := '';
+      for Name in Ini.ReadString('Server', 'AllowedHosts', '').Split([',', ';']) do
+        if (Trim(Name) <> '') and not IsIpv4(Trim(Name)) and not SameText(Trim(Name), Result.Options.PublicHost) then
+          Hosts := Hosts + IfThen(Hosts <> '', ',') + Trim(Name);
+      Result.Options.HostNames := Hosts;
+      if WebRoot <> '' then
+        Result.Options.InstallDir := ExcludeTrailingPathDelimiter(ExtractFilePath(ExcludeTrailingPathDelimiter(WebRoot)));
+    finally
+      Ini.Free;
+    end;
+  end;
+  Result.Service := TWindowsDeploymentProbe.Service(Result.Options.ServiceName);
+  if Result.Service.Installed then
+  begin
+    Folder := ServiceBinaryFolder(Result.Options.ServiceName);
+    if Folder <> '' then
+      Result.Options.InstallDir := Folder;
+  end;
+  Result.Installed := Result.Service.Installed or
+    TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'RhemAliceFood.Server.exe'));
+  if TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'version.txt')) then
+    Result.InstalledVersion := Trim(TFile.ReadAllText(TPath.Combine(Result.Options.InstallDir, 'version.txt')));
+  Result.WebPublished := TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'web\index.html'));
+  Result.Certificate := TWindowsDeploymentProbe.Certificate(Result.Options.HttpsPort);
+  Result.Firewall := TWindowsDeploymentProbe.Firewall(Result.Options.Port, Result.Options.HttpsPort);
+  if Result.Installed then
+    Result.Healthy := CheckHealth(Result.Options, Result.HealthUrl);
+  try
+    Result.Manifest := FetchManifest(Result.Options.Source);
+    Result.ManifestLoaded := True;
+  except
+    on E: Exception do
+      Result.SourceError := E.Message;
+  end;
+end;
+
+class function TSetupEngine.InstalledFolder: string;
+begin
+  Result := ServiceBinaryFolder(DefaultServiceName);
+  if Result = '' then
+    Result := DefaultOptions.InstallDir;
+end;
+
+class function TSetupEngine.ActionFor(const AState: TSetupState): TSetupAction;
+begin
+  if not AState.ManifestLoaded then
+    Exit(saNone);
+  if not AState.Installed then
+    Result := saInstall
+  else if (AState.InstalledVersion = '') or
+    (TRelease.CompareVersions(AState.Manifest.Version, AState.InstalledVersion) > 0) then
+    Result := saUpdate
+  else
+    Result := saRepair;
+end;
+
+{ ---- Origem e download ----------------------------------------------------------------------- }
+
+function IsUrl(const ASource: string): Boolean;
+begin
+  Result := StartsText('https://', ASource) or StartsText('http://', ASource);
+end;
+
+class function TSetupEngine.ReadSource(const ASource, AFileName: string): TBytes;
+var
+  Client: THTTPClient;
+  Response: IHTTPResponse;
+  Stream: TBytesStream;
+begin
+  if not IsUrl(ASource) then
+    Exit(TFile.ReadAllBytes(TPath.Combine(ASource, AFileName)));
+  Client := THTTPClient.Create;
+  Stream := TBytesStream.Create;
+  try
+    Client.ConnectionTimeout := 10000;
+    Client.ResponseTimeout := 30000;
+    Client.CustomHeaders['Cache-Control'] := 'no-cache';
+    Response := Client.Get(TRelease.FileUrl(ASource, AFileName), Stream);
+    if Response.StatusCode <> 200 then
+      raise ESetupFailed.CreateFmt('%s respondeu %d.', [TRelease.FileUrl(ASource, AFileName), Response.StatusCode]);
+    Result := Copy(Stream.Bytes, 0, Stream.Size);
+  finally
+    Stream.Free;
+    Client.Free;
+  end;
+end;
+
+class function TSetupEngine.FetchManifest(const ASource: string): TReleaseManifest;
+var
+  Attempt: Integer;
+begin
+  // O manifesto e a assinatura são trocados juntos no servidor; uma leitura no meio da troca é
+  // repetida uma vez antes de acusar assinatura inválida.
+  for Attempt := 1 to 2 do
+    try
+      Exit(TRelease.Parse(ReadSource(ASource, 'latest.json'),
+        TEncoding.UTF8.GetString(ReadSource(ASource, 'latest.json.sig'))));
+    except
+      on E: EReleaseInvalid do
+        if Attempt = 2 then raise else Sleep(1500);
+    end;
+end;
+
+procedure TSetupEngine.Fetch(const ASource: string; const AFile: TReleaseFile; const ATarget: string);
+var
+  Client: THTTPClient;
+  Response: IHTTPResponse;
+  Stream: TFileStream;
+  Received: Int64;
+begin
+  ForceDirectories(ExtractFilePath(ATarget));
+  if TFile.Exists(ATarget) and (TFile.GetSize(ATarget) = AFile.Size) and
+    (TRelease.FileSha256Hex(ATarget) = AFile.Sha256) then
+  begin
+    Say('Arquivo já baixado e conferido: ' + AFile.FileName);
+    Exit;
+  end;
+  if not IsUrl(ASource) then
+    TFile.Copy(TPath.Combine(ASource, AFile.FileName), ATarget, True)
+  else
+  begin
+    Client := THTTPClient.Create;
+    Stream := TFileStream.Create(ATarget, fmCreate);
+    try
+      Client.ConnectionTimeout := 10000;
+      Client.ResponseTimeout := 60000;
+      Received := 0;
+      Client.ReceiveDataCallBack :=
+        procedure(const Sender: TObject; AContentLength, AReadCount: Int64; var AAbort: Boolean)
+        begin
+          if (AFile.Size > 0) and (AReadCount - Received > 1024 * 1024) then
+          begin
+            Received := AReadCount;
+            Step(Format('Baixando %s (%d de %d MB)', [AFile.FileName, AReadCount div 1048576,
+              AFile.Size div 1048576]), 5 + Round(25 * AReadCount / AFile.Size));
+          end;
+        end;
+      Response := Client.Get(TRelease.FileUrl(ASource, AFile.FileName), Stream);
+      if Response.StatusCode <> 200 then
+        raise ESetupFailed.CreateFmt('Download de %s respondeu %d.', [AFile.FileName, Response.StatusCode]);
+    finally
+      Stream.Free;
+      Client.Free;
+    end;
+  end;
+  if (TFile.GetSize(ATarget) <> AFile.Size) or (TRelease.FileSha256Hex(ATarget) <> AFile.Sha256) then
+  begin
+    TFile.Delete(ATarget);
+    raise ESetupFailed.CreateFmt('%s não confere com o manifesto assinado (tamanho ou SHA-256).', [AFile.FileName]);
+  end;
+  Say('Baixado e conferido (SHA-256): ' + AFile.FileName);
+end;
+
+class procedure TSetupEngine.Extract(const AZip, ATarget: string);
+var
+  Zip: TZipFile;
+  Name: string;
+  Root: string;
+begin
+  if TDirectory.Exists(ATarget) then
+    TDirectory.Delete(ATarget, True);
+  ForceDirectories(ATarget);
+  Root := IncludeTrailingPathDelimiter(TPath.GetFullPath(ATarget));
+  Zip := TZipFile.Create;
+  try
+    Zip.Open(AZip, zmRead);
+    for Name in Zip.FileNames do
+      if (Pos('..', Name) > 0) or (Pos(':', Name) > 0) or Name.StartsWith('/') or Name.StartsWith('\') or
+        not TPath.GetFullPath(TPath.Combine(Root, Name.Replace('/', '\'))).StartsWith(Root, True) then
+        raise ESetupFailed.Create('Pacote com caminho inválido: ' + Name);
+    Zip.ExtractAll(ATarget);
+  finally
+    Zip.Free;
+  end;
+end;
+
+{ ---- Execução -------------------------------------------------------------------------------- }
+
+constructor TSetupEngine.Create(const ALog: TSetupLog; const AProgress: TSetupProgress);
+begin
+  inherited Create;
+  FLog := ALog;
+  FProgress := AProgress;
+end;
+
+procedure TSetupEngine.Say(const AText: string);
+begin
+  if FLogFile <> '' then
+    try
+      TFile.AppendAllText(FLogFile, FormatDateTime('hh:nn:ss ', Now) + AText + sLineBreak, TEncoding.UTF8);
+    except
+      // Log em disco é conveniência; a tela continua mostrando tudo.
+    end;
+  if Assigned(FLog) then
+    FLog(AText);
+end;
+
+procedure TSetupEngine.Step(const AText: string; const APercent: Integer);
+begin
+  if Assigned(FProgress) then
+    FProgress(AText, APercent);
+end;
+
+function TSetupEngine.RunPowerShell(const AScript: string; const AArguments: TArray<string>): Integer;
+var
+  Security: TSecurityAttributes;
+  ReadPipe, WritePipe: THandle;
+  StartInfo: TStartupInfo;
+  Info: TProcessInformation;
+  Command, Argument, Pending, Line: string;
+  Buffer: array[0..4095] of Byte;
+  Count: DWORD;
+  Encoding: TEncoding;
+  ExitCode_: DWORD;
+  Break_: Integer;
+  Chunk: TBytes;
+begin
+  Command := Format('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%s"', [AScript]);
+  for Argument in AArguments do
+    if Argument.StartsWith('-') then
+      Command := Command + ' ' + Argument
+    else
+      Command := Command + ' "' + Argument.Replace('"', '') + '"';
+  Security.nLength := SizeOf(Security);
+  Security.bInheritHandle := True;
+  Security.lpSecurityDescriptor := nil;
+  if not CreatePipe(ReadPipe, WritePipe, @Security, 0) then
+    RaiseLastOSError;
+  SetHandleInformation(ReadPipe, HANDLE_FLAG_INHERIT, 0);
+  FillChar(StartInfo, SizeOf(StartInfo), 0);
+  StartInfo.cb := SizeOf(StartInfo);
+  StartInfo.dwFlags := STARTF_USESTDHANDLES or STARTF_USESHOWWINDOW;
+  StartInfo.wShowWindow := SW_HIDE;
+  StartInfo.hStdOutput := WritePipe;
+  StartInfo.hStdError := WritePipe;
+  StartInfo.hStdInput := GetStdHandle(STD_INPUT_HANDLE);
+  UniqueString(Command);
+  if not CreateProcess(nil, PChar(Command), nil, nil, True, CREATE_NO_WINDOW, nil, nil, StartInfo, Info) then
+  begin
+    CloseHandle(ReadPipe);
+    CloseHandle(WritePipe);
+    RaiseLastOSError;
+  end;
+  CloseHandle(WritePipe);
+  // Saída redirecionada do Windows PowerShell 5.1 sai na página de código OEM.
+  Encoding := TEncoding.GetEncoding(GetOEMCP);
+  try
+    Pending := '';
+    while ReadFile(ReadPipe, Buffer, SizeOf(Buffer), Count, nil) and (Count > 0) do
+    begin
+      SetLength(Chunk, Count);
+      Move(Buffer[0], Chunk[0], Count);
+      Pending := Pending + Encoding.GetString(Chunk);
+      Break_ := Pending.IndexOf(#10);
+      while Break_ >= 0 do
+      begin
+        Line := Pending.Substring(0, Break_).TrimRight;
+        Pending := Pending.Substring(Break_ + 1);
+        if Line <> '' then
+          Say('  ' + Line);
+        Break_ := Pending.IndexOf(#10);
+      end;
+    end;
+    if Trim(Pending) <> '' then
+      Say('  ' + Trim(Pending));
+  finally
+    Encoding.Free;
+    CloseHandle(ReadPipe);
+  end;
+  WaitForSingleObject(Info.hProcess, INFINITE);
+  GetExitCodeProcess(Info.hProcess, ExitCode_);
+  CloseHandle(Info.hProcess);
+  CloseHandle(Info.hThread);
+  Result := ExitCode_;
+end;
+
+class function TSetupEngine.ProcessesInFolder(const AFolder: string): TArray<string>;
+var
+  Snapshot, Process: THandle;
+  Entry: TProcessEntry32;
+  Path: array[0..MAX_PATH * 2] of Char;
+  Size: DWORD;
+  Folder: string;
+begin
+  Result := nil;
+  Folder := IncludeTrailingPathDelimiter(TPath.GetFullPath(AFolder));
+  Snapshot := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if Snapshot = INVALID_HANDLE_VALUE then
+    Exit;
+  try
+    Entry.dwSize := SizeOf(Entry);
+    if Process32First(Snapshot, Entry) then
+      repeat
+        if (Entry.th32ProcessID = GetCurrentProcessId) or not StartsText('RhemAliceFood', Entry.szExeFile) then
+          Continue;
+        Process := OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, Entry.th32ProcessID);
+        if Process = 0 then
+          Continue;
+        try
+          Size := Length(Path);
+          if QueryFullProcessImageNameW(Process, 0, @Path[0], Size) and StartsText(Folder, string(Path)) then
+            Result := Result + [string(Entry.szExeFile)];
+        finally
+          CloseHandle(Process);
+        end;
+      until not Process32Next(Snapshot, Entry);
+  finally
+    CloseHandle(Snapshot);
+  end;
+end;
+
+procedure TSetupEngine.ReleaseInstallFolder(const AOptions: TSetupOptions);
+var
+  StopEvent: THandle;
+  Started: UInt64;
+  Busy: TArray<string>;
+begin
+  if TWindowsDeploymentProbe.Service(AOptions.ServiceName).State = 'running' then
+  begin
+    Say('Parando o serviço ' + AOptions.ServiceName + '...');
+    if not ControlServiceState(AOptions.ServiceName, False) then
+      raise ESetupFailed.Create('O serviço não parou em 45 segundos.');
+  end;
+  // Servidor iniciado pelo Desktop sem serviço (--background) desta sessão.
+  StopEvent := OpenEvent(EVENT_MODIFY_STATE, False, 'Local\RhemAliceFoodServerStop');
+  if StopEvent <> 0 then
+  begin
+    SetEvent(StopEvent);
+    CloseHandle(StopEvent);
+  end;
+  Started := GetTickCount64;
+  repeat
+    Busy := ProcessesInFolder(AOptions.InstallDir);
+    if Length(Busy) = 0 then
+      Exit;
+    Sleep(500);
+  until GetTickCount64 - Started > 15000;
+  raise ESetupFailed.Create('Feche estes programas antes de continuar: ' + string.Join(', ', Busy) + '.');
+end;
+
+procedure TSetupEngine.PruneBackups(const ADataDir: string);
+var
+  Folders: TArray<string>;
+  I: Integer;
+begin
+  if not TDirectory.Exists(TPath.Combine(ADataDir, 'backups')) then
+    Exit;
+  Folders := TDirectory.GetDirectories(TPath.Combine(ADataDir, 'backups'));
+  TArray.Sort<string>(Folders);
+  for I := 0 to Length(Folders) - 4 do
+    try
+      TDirectory.Delete(Folders[I], True);
+    except
+      on E: Exception do
+        Say('Backup antigo não removido: ' + Folders[I]);
+    end;
+end;
+
+procedure CopyTree(const ASource, ATarget: string);
+var
+  FileName, Relative: string;
+begin
+  for FileName in TDirectory.GetFiles(ASource, '*', TSearchOption.soAllDirectories) do
+  begin
+    Relative := FileName.Substring(Length(IncludeTrailingPathDelimiter(ASource)));
+    ForceDirectories(ExtractFilePath(TPath.Combine(ATarget, Relative)));
+    TFile.Copy(FileName, TPath.Combine(ATarget, Relative), True);
+  end;
+end;
+
+function TSetupEngine.Backup(const AState: TSetupState): string;
+var
+  Database: string;
+begin
+  Result := TPath.Combine(TPath.Combine(AState.Options.DataDir, 'backups'),
+    FormatDateTime('yyyymmdd-hhnnss', Now) + '-' + IfThen(AState.InstalledVersion <> '', AState.InstalledVersion, 'anterior'));
+  ForceDirectories(Result);
+  Database := TPath.Combine(AState.Options.DataDir, 'rhemalice-food.fdb');
+  if TFile.Exists(Database) then
+  begin
+    TFile.Copy(Database, TPath.Combine(Result, 'rhemalice-food.fdb'), True);
+    Say('Backup do banco: ' + TPath.Combine(Result, 'rhemalice-food.fdb'));
+  end;
+  if TDirectory.Exists(AState.Options.InstallDir) then
+  begin
+    CopyTree(AState.Options.InstallDir, TPath.Combine(Result, 'bin'));
+    Say('Backup dos programas: ' + TPath.Combine(Result, 'bin'));
+  end;
+  PruneBackups(AState.Options.DataDir);
+end;
+
+procedure TSetupEngine.Restore(const AOptions: TSetupOptions; const ABackup: string);
+var
+  Url: string;
+begin
+  Say('Restaurando a versão anterior...');
+  ControlServiceState(AOptions.ServiceName, False);
+  if TDirectory.Exists(TPath.Combine(ABackup, 'bin')) then
+    CopyTree(TPath.Combine(ABackup, 'bin'), AOptions.InstallDir);
+  if TFile.Exists(TPath.Combine(ABackup, 'rhemalice-food.fdb')) then
+    TFile.Copy(TPath.Combine(ABackup, 'rhemalice-food.fdb'), TPath.Combine(AOptions.DataDir, 'rhemalice-food.fdb'), True);
+  if ControlServiceState(AOptions.ServiceName, True) and CheckHealth(AOptions, Url) then
+    Say('Versão anterior restaurada e respondendo em ' + Url + '.')
+  else
+    Say('ATENÇÃO: a versão anterior foi restaurada, mas o serviço não respondeu. Backup em ' + ABackup + '.');
+end;
+
+function InstallerArguments(const AOptions: TSetupOptions; const APackage: string): TArray<string>;
+var
+  Name: string;
+begin
+  Result := ['-PackageDir', APackage, '-InstallDir', AOptions.InstallDir, '-DataDir', AOptions.DataDir,
+    '-Port', IntToStr(AOptions.Port), '-HttpsPort', IntToStr(AOptions.HttpsPort), '-Name', AOptions.ServiceName];
+  if Trim(AOptions.HostNames) <> '' then
+  begin
+    Result := Result + ['-HostNames'];
+    for Name in AOptions.HostNames.Split([',', ';', ' ']) do
+      if Trim(Name) <> '' then
+        Result := Result + [Trim(Name)];
+  end;
+  if Trim(AOptions.PublicHost) <> '' then
+    Result := Result + ['-PublicHost', Trim(AOptions.PublicHost)];
+  if Trim(AOptions.CertificateThumbprint) <> '' then
+    Result := Result + ['-CertificateThumbprint', Trim(AOptions.CertificateThumbprint)];
+end;
+
+function TSetupEngine.Install(const AState: TSetupState; const AOptions: TSetupOptions): string;
+var
+  Package, Folder, BackupFolder, Url: string;
+  Manifest: TReleaseManifest;
+  Code: Integer;
+begin
+  ForceDirectories(TPath.Combine(AOptions.DataDir, 'logs'));
+  FLogFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
+  Step('Conferindo a versão publicada', 2);
+  Manifest := FetchManifest(AOptions.Source);
+  Say(Format('Versão publicada %s (assinatura conferida). Instalada: %s.',
+    [Manifest.Version, IfThen(AState.InstalledVersion <> '', AState.InstalledVersion,
+     IfThen(AState.Installed, 'anterior ao Setup', 'nenhuma'))]));
+  Package := TPath.Combine(TPath.Combine(AOptions.DataDir, 'updates'), Manifest.Package.FileName);
+  Fetch(AOptions.Source, Manifest.Package, Package);
+  Step('Extraindo o pacote', 32);
+  Folder := TPath.Combine(TPath.Combine(AOptions.DataDir, 'updates'), Manifest.Version);
+  Extract(Package, Folder);
+  if not TFile.Exists(TPath.Combine(Folder, 'scripts\install-server.ps1')) then
+    raise ESetupFailed.Create('Pacote sem scripts\install-server.ps1.');
+  BackupFolder := '';
+  if AState.Installed then
+  begin
+    Step('Liberando os arquivos da instalação atual', 38);
+    ReleaseInstallFolder(AOptions);
+    Step('Fazendo backup do banco e dos programas', 42);
+    BackupFolder := Backup(AState);
+  end;
+  Step('Instalando (serviço, certificado, firewall)', 50);
+  Code := RunPowerShell(TPath.Combine(Folder, 'scripts\install-server.ps1'), InstallerArguments(AOptions, Folder));
+  if Code <> 0 then
+  begin
+    Say(Format('O instalador terminou com erro (%d).', [Code]));
+    if BackupFolder <> '' then
+      Restore(AOptions, BackupFolder);
+    raise ESetupFailed.CreateFmt('A instalação falhou (código %d). Detalhes em %s.', [Code, FLogFile]);
+  end;
+  Step('Conferindo o servidor', 95);
+  if not CheckHealth(AOptions, Url) then
+  begin
+    if BackupFolder <> '' then
+      Restore(AOptions, BackupFolder);
+    raise ESetupFailed.Create('O servidor não respondeu depois da instalação. Detalhes em ' + FLogFile + '.');
+  end;
+  TDirectory.Delete(Folder, True);
+  Step('Concluído', 100);
+  Say('RhemAlice-Food ' + Manifest.Version + ' instalado e respondendo em ' + Url + '.');
+  Result := Manifest.Version;
+end;
+
+procedure TSetupEngine.Uninstall(const AOptions: TSetupOptions; const ARemoveCertificates: Boolean);
+var
+  Script, Copy_: string;
+  Arguments: TArray<string>;
+  Code: Integer;
+begin
+  ForceDirectories(TPath.Combine(AOptions.DataDir, 'logs'));
+  FLogFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
+  Script := TPath.Combine(AOptions.InstallDir, 'scripts\install-server.ps1');
+  if not TFile.Exists(Script) then
+    raise ESetupFailed.Create('Instalação sem scripts\install-server.ps1; remova pelo pacote original.');
+  Step('Liberando os arquivos', 10);
+  ReleaseInstallFolder(AOptions);
+  // O script apaga a pasta de programas (-RemoveFiles): roda a partir de uma cópia temporária.
+  Copy_ := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Uninstall');
+  ForceDirectories(Copy_);
+  TFile.Copy(Script, TPath.Combine(Copy_, 'install-server.ps1'), True);
+  TFile.Copy(TPath.Combine(AOptions.InstallDir, 'scripts\install-service.ps1'), TPath.Combine(Copy_, 'install-service.ps1'), True);
+  Arguments := ['-Uninstall', '-RemoveFiles', '-InstallDir', AOptions.InstallDir, '-DataDir', AOptions.DataDir,
+    '-Port', IntToStr(AOptions.Port), '-HttpsPort', IntToStr(AOptions.HttpsPort), '-Name', AOptions.ServiceName];
+  if ARemoveCertificates then
+    Arguments := Arguments + ['-RemoveCertificates'];
+  Step('Removendo serviço, firewall, HTTP.sys e programas', 40);
+  Code := RunPowerShell(TPath.Combine(Copy_, 'install-server.ps1'), Arguments);
+  TDirectory.Delete(Copy_, True);
+  if Code <> 0 then
+    raise ESetupFailed.CreateFmt('A remoção falhou (código %d). Detalhes em %s.', [Code, FLogFile]);
+  Step('Concluído', 100);
+  Say('RhemAlice-Food removido. Banco, imagens, logs e configuração continuam em ' + AOptions.DataDir + '.');
+end;
+
+end.

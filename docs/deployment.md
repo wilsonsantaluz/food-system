@@ -19,7 +19,41 @@ Saída do `scripts\build-delphi.cmd` (padrão `build\delphi`):
   `build-delphi.cmd`). O servidor publica sozinho a pasta `web` ao lado do executável;
 - licenças `Horse-LICENSE.txt`, `Trysil-LICENSE.md`, `firebird\IDPLicense.txt`/`IPLicense.txt`.
 
-## Instalação no servidor do restaurante (recomendada)
+## Setup: instalar, atualizar, reparar e remover (recomendado)
+
+`RhemAliceFood.Setup.exe` é o assistente para o restaurante: não há script para rodar à mão. Ele pede
+administrador sozinho e mostra uma verificação (versão instalada e publicada, serviço, servidor
+respondendo, aplicativo dos tablets, certificado, firewall) com a ação certa no botão principal:
+**Instalar**, **Atualizar para X** ou **Reparar**; **Opções** (pastas, portas, nomes na rede, certificado de
+domínio próprio, origem das versões) e **Remover** (o banco sempre fica).
+
+- **Origem das versões:** `https://santaluz.ddns.net/rhemalice-food/` (padrão) ou a pasta do próprio Setup
+  se ela tiver `latest.json` (instalação offline por pendrive). `--source <url|pasta>` troca a origem.
+- **Segurança:** o `latest.json` é assinado (ECDSA P-256, chave pública embutida no Setup) e cada arquivo
+  só é usado se o SHA-256 e o tamanho baterem com o manifesto. Pacote adulterado é recusado.
+- **Atualização segura:** para o serviço e os programas da pasta, faz backup do banco e dos programas em
+  `<DataDir>\backups\<data>-<versão>` (mantém os 3 últimos), roda o instalador do pacote e confere
+  `/health`; se falhar, restaura programas e banco e religa o serviço. Log em `<DataDir>\logs\setup-*.log`.
+- Aberto de dentro da pasta instalada, o Setup se copia para `%TEMP%` e reabre (para poder se atualizar).
+- `--verify-only <pasta>`: sem tela, confere manifesto e pacote e extrai em `<pasta>` (diagnóstico).
+
+Por dentro, o Setup executa o `scripts\install-server.ps1` que vem no pacote assinado (seção abaixo).
+
+## Publicar uma versão (desenvolvimento)
+
+1. `VERSION` com a versão nova (major.minor.patch); `npm run build` em `src\web`; `scripts\build-delphi.cmd`.
+2. `powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -Upload`
+   gera `rhemalice-food-<versão>.zip`, `RhemAliceFood.Setup-<versão>.exe`, `latest.json` e
+   `latest.json.sig` em `build\releases` e envia por `scp` para `santaluz@192.168.1.61:/srv/rhemalice-food/releases`
+   (o manifesto é trocado por último, junto com a assinatura).
+3. Chave de assinatura: `%APPDATA%\RhemAliceFood\release-signing.key` (DPAPI do usuário que publica; criada
+   uma vez com `-NewKey`). **Guarde uma cópia**: sem ela, os Setups já distribuídos não aceitam versões novas.
+
+Servidor de releases: container `rhemalice-releases` (nginx, só leitura, `127.0.0.1:9095`) no 192.168.1.61,
+pasta `/srv/rhemalice-food`; túnel `rhemalice-releases-tunnel.service` até a VPS (porta 19095) e rota
+`/rhemalice-food/` no Caddy da VPS. Testes: `python scripts\test-release.py` (elevado).
+
+## Instalação manual pelo script (alternativa)
 
 Em um PowerShell **elevado**, na pasta do projeto (ou do pacote com a pasta `scripts`):
 
