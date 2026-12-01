@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { shouldApplyUpdate, useActivity, useActivityBusy, useIdleMs } from "../../features/pwa/updatePolicy";
 import type { PwaUpdate } from "../../features/pwa/usePwaUpdate";
 import type { InstallPrompt } from "../../features/pwa/useInstallPrompt";
 import type { TabletMenuApi } from "../../features/menu/api";
+import type { CartApi } from "../../features/cart/api";
+import { cartCount } from "../../features/cart/cart";
+import { CartProvider, useCart } from "../../features/cart/CartContext";
 import type { TerminalApi, TerminalIdentity, TerminalStatus } from "../../features/terminals/api";
 import { ApiError } from "../../shared/api/client";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../shared/theme/preference";
 import { PairPage } from "./PairPage";
+import { CartPage } from "./CartPage";
 import { MenuPage } from "./MenuPage";
 import { terminalQueryKey } from "./queryKeys";
 import { StatusScreen } from "./StatusScreen";
@@ -19,12 +23,12 @@ import { SectionPending, TabletShell } from "./TabletShell";
 export { terminalQueryKey };
 
 export type TabletRoutesProps = {
-  terminalApi: TerminalApi; menuApi: TabletMenuApi; update: PwaUpdate; install: InstallPrompt;
+  terminalApi: TerminalApi; menuApi: TabletMenuApi; cartApi: CartApi; update: PwaUpdate; install: InstallPrompt;
   theme: Theme; onToggleTheme: () => void; version: string;
 };
 
 /** Rotas /tablet/*: o atendimento só abre com terminal pareado; sem credencial vai para /tablet/pair. */
-export function TabletRoutes({ terminalApi, menuApi, update, install, theme, onToggleTheme, version }: TabletRoutesProps) {
+export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, theme, onToggleTheme, version }: TabletRoutesProps) {
   const online = useOnlineStatus();
   const location = useLocation();
   const navigate = useNavigate();
@@ -49,6 +53,8 @@ export function TabletRoutes({ terminalApi, menuApi, update, install, theme, onT
     },
   });
   useActivity("pairing", pairing.isPending);
+  // 401 nas rotas do atendimento: revalida a identidade (volta ao pareamento se foi revogada).
+  const denied = useCallback(() => void queryClient.invalidateQueries({ queryKey: terminalQueryKey }), [queryClient]);
 
   // Atualização sem o consumidor: só sem atividade em andamento (ver features/pwa/updatePolicy.ts).
   const busy = useActivityBusy();
@@ -73,10 +79,10 @@ export function TabletRoutes({ terminalApi, menuApi, update, install, theme, onT
   }
   const identity: TerminalIdentity | null = terminal.data.paired ? terminal.data.identity : null;
   const shell = (content: ReactNode) => identity
-    ? <TabletShell identity={identity} path={location.pathname} online={online} theme={theme}
+    ? <CartShell identity={identity} path={location.pathname} online={online} theme={theme}
         onToggleTheme={onToggleTheme} onNavigate={path => navigate(path)}>
         {content}
-      </TabletShell>
+      </CartShell>
     : <Navigate to="/tablet/pair" replace />;
   const pending = (title: string, text: string) => shell(<SectionPending title={title}>{text}</SectionPending>);
   const pairingState = {
@@ -85,14 +91,23 @@ export function TabletRoutes({ terminalApi, menuApi, update, install, theme, onT
     submit: (code: string) => pairing.mutate(code),
   };
 
-  return <Routes>
+  // Fase 9.4: o carrinho fica acima das rotas (sobrevive à navegação interna), só em memória.
+  return <CartProvider api={cartApi} enabled={identity !== null} onDenied={denied}>
+   <Routes>
     <Route index element={<Navigate to={identity ? "/tablet/menu" : "/tablet/pair"} replace />} />
     <Route path="pair" element={identity ? <Navigate to="/tablet/menu" replace />
       : <PairPage online={online} install={install} version={version} pairing={pairingState} />} />
-    <Route path="menu" element={shell(<MenuPage menuApi={menuApi} />)} />
-    <Route path="cart" element={pending("Seu pedido", "Os itens escolhidos aparecerão aqui antes do envio.")} />
+    <Route path="menu" element={shell(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")} />)} />
+    <Route path="cart" element={shell(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")} />)} />
     <Route path="orders" element={pending("Meus pedidos", "Os itens enviados para a cozinha aparecerão aqui.")} />
     <Route path="bill" element={pending("Minha conta", "O consumo e o total da conta aparecerão aqui.")} />
     <Route path="*" element={<Navigate to="/tablet" replace />} />
-  </Routes>;
+   </Routes>
+  </CartProvider>;
+}
+
+/** Moldura com o contador do carrinho no cabeçalho. */
+function CartShell(props: Omit<Parameters<typeof TabletShell>[0], "cartCount">) {
+  const cart = useCart();
+  return <TabletShell {...props} cartCount={cartCount(cart.state.lines)} />;
 }

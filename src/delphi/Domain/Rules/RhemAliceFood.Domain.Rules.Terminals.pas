@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, RhemAliceFood.Domain.Rules.Options;
 
 const
   PairingCodeLength = 8;
@@ -23,9 +23,21 @@ const
   // Cabeçalho obrigatório nas escritas do tablet (CSRF): formulário de outro site não o envia
   // e fetch de outra origem exige preflight, que a API não concede a cookies.
   TerminalCsrfHeader = 'X-RhemAlice-Terminal';
+  // Fase 9.4: limites de um envio do tablet (o servidor revalida todas as regras de pedidos).
+  TabletMaxLines = 50;
+  TabletMaxQuantity = 99;
 
 type
   TTerminalState = (tsInactive, tsUnpaired, tsPending, tsPaired);
+
+  // Uma linha do carrinho do tablet, como chega no envio. ExpectedTotalCents é o total que o
+  // consumidor viu (produto + adicionais): nunca é cobrado, só comparado com o preço vigente.
+  TTabletLine = record
+    ProductId, Note: string;
+    Quantity: Integer;
+    ExpectedTotalCents: Int64;
+    Options: TArray<TOptionSelection>;
+  end;
 
   TTerminalRules = class
   public
@@ -47,12 +59,20 @@ type
     // Índices da primeira ocorrência de cada chave, na ordem de entrada (Fase 9.3: um produto
     // em dois cardápios do salão aparece uma vez no tablet; categorias na ordem do cardápio).
     class function FirstOccurrences(const AKeys: TArray<string>): TArray<Integer>; static;
+    // Chave de idempotência do envio: 16 a 64 caracteres [A-Za-z0-9-] (o tablet usa um UUID).
+    class function ValidIdempotencyKey(const AKey: string): Boolean; static;
+    // Texto canônico do envio (atendimento + linhas, na ordem): mesma chave com outro conteúdo
+    // é recusada comparando o SHA-256 deste texto. Textos livres vão com o comprimento na frente.
+    class function SubmissionText(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string; static;
+    class function SubmissionHash(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string; static;
+    // If-None-Match (lista, '*' ou W/) contém a ETag? (cache condicional das fotos do tablet)
+    class function ETagMatches(const AIfNoneMatch, AETag: string): Boolean; static;
   end;
 
 implementation
 
 uses
-  System.DateUtils;
+  System.DateUtils, System.Hash;
 
 class function TTerminalRules.CodeFromRandom(const ARandomHex: string): string;
 const
@@ -179,6 +199,60 @@ begin
     if not Seen then
       Result := Result + [I];
   end;
+end;
+
+class function TTerminalRules.ValidIdempotencyKey(const AKey: string): Boolean;
+var
+  C: Char;
+begin
+  Result := (Length(AKey) >= 16) and (Length(AKey) <= 64);
+  for C in AKey do
+    Result := Result and CharInSet(C, ['0'..'9', 'a'..'z', 'A'..'Z', '-']);
+end;
+
+class function TTerminalRules.SubmissionText(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string;
+var
+  Line: TTabletLine;
+  Option: TOptionSelection;
+  Builder: TStringBuilder;
+begin
+  Builder := TStringBuilder.Create;
+  try
+    Builder.Append('v1|').Append(LowerCase(AAttendanceId));
+    for Line in ALines do
+    begin
+      Builder.Append('|p=').Append(LowerCase(Line.ProductId)).Append(';q=').Append(Line.Quantity)
+        .Append(';e=').Append(Line.ExpectedTotalCents).Append(';n=').Append(Length(Line.Note)).Append(':')
+        .Append(Line.Note).Append(';o=');
+      for Option in Line.Options do
+        Builder.Append(LowerCase(Option.OptionId)).Append('*').Append(Option.Quantity).Append(',');
+    end;
+    Result := Builder.ToString;
+  finally
+    Builder.Free;
+  end;
+end;
+
+class function TTerminalRules.ETagMatches(const AIfNoneMatch, AETag: string): Boolean;
+var
+  Part, Tag: string;
+begin
+  Result := False;
+  if (AETag = '') or (Length(AIfNoneMatch) > 1024) then
+    Exit;
+  for Part in AIfNoneMatch.Split([',']) do
+  begin
+    Tag := Trim(Part);
+    if Tag.StartsWith('W/') then
+      Tag := Copy(Tag, 3, MaxInt);
+    if (Tag = '*') or (Tag = AETag) then
+      Exit(True);
+  end;
+end;
+
+class function TTerminalRules.SubmissionHash(const AAttendanceId: string; const ALines: TArray<TTabletLine>): string;
+begin
+  Result := LowerCase(THashSHA2.GetHashString(SubmissionText(AAttendanceId, ALines)));
 end;
 
 end.

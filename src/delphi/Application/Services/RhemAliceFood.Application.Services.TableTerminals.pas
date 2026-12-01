@@ -154,8 +154,23 @@ type
     function Menu(const ASecret, ARequestId, AOrigin: string): TTabletMenu;
     // Perguntas e complementos de um produto com preço no cardápio vigente (senão 404).
     function ProductOptions(const ASecret, AProductId, ARequestId, AOrigin: string): TArray<TOptionGroup>;
-    // Só a imagem exibida de um produto do cardápio vigente (senão 404).
-    function ProductImage(const ASecret, AImageId, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
+    // Só a imagem exibida de um produto do cardápio vigente (senão 404). Fase 9.4: ETag pelo SHA-256 do
+    // arquivo; com If-None-Match igual, ANotModified (304) sem ler o arquivo. A credencial e o cardápio
+    // são conferidos antes, inclusive para o 304.
+    function ProductImage(const ASecret, AImageId, AIfNoneMatch, ARequestId, AOrigin: string;
+      out AMediaType, AETag: string; out ANotModified: Boolean): TBytes;
+  end;
+
+  // Fase 9.4: credencial do tablet conferida na transação do pedido (TOrderService), sobre o
+  // mesmo repositório e a mesma conexão; auditoria sem usuário (o terminal vai em resource_id).
+  TTabletAuthenticator = class(TInterfacedObject, ITabletAuthenticator)
+  private
+    FRepository: ITableTerminalRepository;
+    FClock: IClock;
+  public
+    constructor Create(const ARepository: ITableTerminalRepository; const AClock: IClock);
+    function Identify(const ASecret: string; out AActor: TTabletActor): Boolean;
+    procedure Audit(const AAction, AOutcome: string; const AActor: TTabletActor; const ARequestId, AOrigin: string);
   end;
 
   ITableTerminalServiceFactory = interface
@@ -178,6 +193,37 @@ end;
 function NewId: string;
 begin
   Result := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+end;
+
+{ TTabletAuthenticator }
+
+constructor TTabletAuthenticator.Create(const ARepository: ITableTerminalRepository; const AClock: IClock);
+begin
+  inherited Create;
+  FRepository := ARepository;
+  FClock := AClock;
+end;
+
+function TTabletAuthenticator.Identify(const ASecret: string; out AActor: TTabletActor): Boolean;
+var
+  Identity: TTerminalIdentity;
+begin
+  AActor := Default(TTabletActor);
+  Result := TTerminalRules.ValidSecret(ASecret) and FRepository.Identify(SecretHash(ASecret), Identity);
+  if Result then
+  begin
+    AActor.TerminalId := Identity.TerminalId;
+    AActor.CompanyId := Identity.CompanyId;
+    AActor.EstablishmentId := Identity.EstablishmentId;
+    AActor.TableId := Identity.TableId;
+  end;
+end;
+
+procedure TTabletAuthenticator.Audit(const AAction, AOutcome: string; const AActor: TTabletActor;
+  const ARequestId, AOrigin: string);
+begin
+  FRepository.AuditTablet(AAction, AOutcome, AActor.CompanyId, AActor.EstablishmentId, AActor.TerminalId, ARequestId,
+    AOrigin, FClock.UnixSeconds);
 end;
 
 { TTableTerminal }
@@ -640,15 +686,18 @@ function TTableTerminalService.ProductOptions(const ASecret, AProductId, AReques
 var
   Scope: TRecordScope;
   Item: TMenuViewItem;
+  Menu: TArray<TMenuViewItem>;
   Found: Boolean;
+  G, O: Integer;
 begin
   if FOrders = nil then
     raise ENotSupportedException.Create('tablet_options_not_configured');
   Scope := BeginTablet(ASecret);
   try
     Found := False;
+    Menu := SalonMenu(Scope, UtcNowText);
     if IsCanonicalId(LowerCase(AProductId)) then
-      for Item in SalonMenu(Scope, UtcNowText) do
+      for Item in Menu do
         if (Item.ProductId = LowerCase(AProductId)) and Item.HasPrice then
         begin
           Found := True;
@@ -657,6 +706,18 @@ begin
     if not Found then
       raise ERecordNotFound.Create('not_found');
     Result := FOrders.OptionGroups(Scope.CompanyId, LowerCase(AProductId));
+    // Fase 9.4: sabores de grupo 'average' levam o preço vigente do produto no salão (o preço do
+    // item é a média; o envio recalcula com as mesmas regras do Desktop).
+    for G := 0 to High(Result) do
+      if Result[G].Pricing = 'average' then
+        for O := 0 to High(Result[G].Options) do
+          for Item in Menu do
+            if (Item.ProductId = Result[G].Options[O].ProductId) and Item.HasPrice then
+            begin
+              Result[G].Options[O].HasPrice := True;
+              Result[G].Options[O].PriceCents := Item.AmountCents;
+              Break;
+            end;
     FWork.Commit;
   except
     on E: Exception do
@@ -667,8 +728,8 @@ begin
   end;
 end;
 
-function TTableTerminalService.ProductImage(const ASecret, AImageId, ARequestId, AOrigin: string;
-  out AMediaType: string): TBytes;
+function TTableTerminalService.ProductImage(const ASecret, AImageId, AIfNoneMatch, ARequestId, AOrigin: string;
+  out AMediaType, AETag: string; out ANotModified: Boolean): TBytes;
 var
   Scope: TRecordScope;
   Item: TMenuViewItem;
@@ -698,7 +759,12 @@ begin
     end;
   end;
   AMediaType := Image.MediaType;
-  Result := FImages.Load(Image.Id);
+  AETag := '"' + Image.Sha256 + '"';
+  ANotModified := TTerminalRules.ETagMatches(AIfNoneMatch, AETag);
+  if ANotModified then
+    Result := nil
+  else
+    Result := FImages.Load(Image.Id);
 end;
 
 end.

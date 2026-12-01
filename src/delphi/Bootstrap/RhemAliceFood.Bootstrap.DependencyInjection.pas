@@ -143,9 +143,10 @@ type
     FConfig: TDatabaseConfig;
     FSecurity: ISecurityServiceFactory;
     FIdleSeconds: Integer;
+    FClock: IClock;
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-      const AIdleSeconds: Integer);
+      const AIdleSeconds: Integer; const AClock: IClock);
     function CreateOrderService: TOrderService;
   end;
 
@@ -322,12 +323,13 @@ end;
 { TOrderServiceFactory }
 
 constructor TOrderServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-  const AIdleSeconds: Integer);
+  const AIdleSeconds: Integer; const AClock: IClock);
 begin
   inherited Create;
   FConfig := AConfig;
   FSecurity := ASecurity;
   FIdleSeconds := AIdleSeconds;
+  FClock := AClock;
 end;
 
 function TOrderServiceFactory.CreateOrderService: TOrderService;
@@ -340,9 +342,11 @@ begin
   try
     Database := TDbUnitOfWork.Create(FConfig);
     Work := Database;
+    // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
     Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)));
+      Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
+      TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock));
   except
     Security.Free;
     raise;
@@ -551,7 +555,7 @@ begin
           ALog.Error(Format('%s nfce_auto_emit_failed: %s: %s', [Context.RequestId, E.ClassName, E.Message]));
       end;
     end;
-  Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Clock);
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);

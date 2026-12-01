@@ -8,6 +8,9 @@
 //  - Receber (F9): TPaymentForm (taxas e descontos, formas com atalho, troco, divisão);
 //    com o caixa fechado, a própria modal oferece abrir o caixa.
 // Sem regra de negócio aqui: a API valida, calcula totais, taxas e troco.
+// Fase 9.4: itens pedidos pelo tablet da mesa entram na mesma comanda (coluna Origem). A tela
+// se atualiza sozinha a cada 15 s (TimerRefresh), só quando está visível, sem janela modal aberta
+// e sem ação em andamento; não troca a aba nem a mensagem do rodapé e preserva o item focado.
 
 interface
 
@@ -35,6 +38,7 @@ type
     ButtonCancelOrder: TRhemButton;
     ButtonPay: TRhemButton;
     GridItems: TRhemDataGrid;
+    TimerRefresh: TTimer;
     procedure ButtonNewClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure TabsOrdersChange(Sender: TObject);
@@ -45,6 +49,7 @@ type
     procedure ButtonPrintBillClick(Sender: TObject);
     procedure ButtonPayClick(Sender: TObject);
     procedure ButtonCancelOrderClick(Sender: TObject);
+    procedure TimerRefreshTimer(Sender: TObject);
   private
     FSession: TDesktopSession;
     FRunner, FListRunner, FLookupRunner, FPrintRunner: TApiRunner;
@@ -58,7 +63,9 @@ type
     procedure ShowStatus(const AText: string);
     procedure LoadLookups;
     function MenuRows(const AData: TJSONObject; const AName: string): TJSONArray;
-    procedure LoadOrders;
+    // AQuiet (atualização periódica): só reconstrói as abas se mudaram, recarrega o pedido
+    // mostrado só se a versão mudou e não escreve no rodapé.
+    procedure LoadOrders(const AQuiet: Boolean = False);
     procedure LoadOrder(const AId: string);
     procedure ShowOrder;
     procedure ShowNoOrder;
@@ -94,6 +101,8 @@ const
   StatusLabels: array[0..3] of string = ('Aberto', 'Em fechamento', 'Pago', 'Cancelado');
   ItemStatusCodes: array[0..2] of string = ('pending', 'sent', 'cancelled');
   ItemStatusLabels: array[0..2] of string = ('Pendente', 'Enviado', 'Cancelado');
+  OriginCodes: array[0..1] of string = ('staff', 'tablet');
+  OriginLabels: array[0..1] of string = ('Atendente', 'Tablet');
 
 function LabelOf(const ACode: string; const ACodes, ALabels: array of string): string;
 var
@@ -273,7 +282,7 @@ begin
   end;
 end;
 
-procedure TOrdersFrame.LoadOrders;
+procedure TOrdersFrame.LoadOrders(const AQuiet: Boolean);
 var
   Token, Path: string;
   Client: TApiClient;
@@ -287,21 +296,24 @@ begin
     var
       Item: TJSONValue;
       Row: TJSONObject;
-      Status, Channel, Caption, Keep: string;
+      Status, Channel, Caption, Keep, ShownVersion: string;
       Index: Integer;
+      Ids, Captions: TStringList;
     begin
       if AError <> '' then
       begin
-        ShowStatus(AError);
+        // Na atualização periódica uma falha momentânea não apaga a mensagem do funcionário.
+        if not AQuiet then
+          ShowStatus(AError);
         Exit;
       end;
       Keep := FSelectId;
       if (Keep = '') and (FOrder <> nil) then
         Keep := JsonText(FOrder, 'id');
-      FTabIds.Clear;
-      TabsOrders.Tabs.BeginUpdate;
+      ShownVersion := '';
+      Ids := TStringList.Create;
+      Captions := TStringList.Create;
       try
-        TabsOrders.Tabs.Clear;
         // Abas: pedidos em andamento, mais retirada/entrega pagas que ainda não terminaram.
         for Item in ArrayOf(AResult as TJSONObject, 'data') do
         begin
@@ -319,11 +331,28 @@ begin
             Caption := Caption + LabelOf(Channel, Channels, ChannelLabels);
           if JsonText(Row, 'customer_name') <> '' then
             Caption := Caption + ' · ' + JsonText(Row, 'customer_name');
-          FTabIds.Add(JsonText(Row, 'id'));
-          TabsOrders.Tabs.Add(Caption);
+          Ids.Add(JsonText(Row, 'id'));
+          Captions.Add(Caption);
+          if JsonText(Row, 'id') = Keep then
+            ShownVersion := JsonText(Row, 'version');
+        end;
+        // Atualização periódica sem mudança nas abas: não mexe na tela, só no pedido mostrado.
+        if AQuiet and (Ids.Text = FTabIds.Text) and (Captions.Text = TabsOrders.Tabs.Text) then
+        begin
+          if (FOrder <> nil) and (ShownVersion <> '') and (ShownVersion <> JsonText(FOrder, 'version')) then
+            LoadOrder(JsonText(FOrder, 'id'));
+          Exit;
+        end;
+        FTabIds.Assign(Ids);
+        TabsOrders.Tabs.BeginUpdate;
+        try
+          TabsOrders.Tabs.Assign(Captions);
+        finally
+          TabsOrders.Tabs.EndUpdate;
         end;
       finally
-        TabsOrders.Tabs.EndUpdate;
+        Captions.Free;
+        Ids.Free;
       end;
       FSelectId := '';
       Index := FTabIds.IndexOf(Keep);
@@ -332,7 +361,8 @@ begin
       if Index >= 0 then
       begin
         TabsOrders.TabIndex := Index;
-        if (FOrder = nil) or (JsonText(FOrder, 'id') <> FTabIds[Index]) then
+        if (FOrder = nil) or (JsonText(FOrder, 'id') <> FTabIds[Index]) or
+          (AQuiet and (ShownVersion <> '') and (ShownVersion <> JsonText(FOrder, 'version'))) then
           LoadOrder(FTabIds[Index]);
       end
       else
@@ -341,7 +371,8 @@ begin
         FreeAndNil(FOrder);
         ShowNoOrder;
       end;
-      ShowStatus(Format('%d pedido(s) em andamento.', [FTabIds.Count]));
+      if not AQuiet then
+        ShowStatus(Format('%d pedido(s) em andamento.', [FTabIds.Count]));
     end);
 end;
 
@@ -429,6 +460,7 @@ begin
     begin
       Row := TJSONObject(Item.Clone);
       Row.AddPair('status_label', LabelOf(JsonText(Row, 'status'), ItemStatusCodes, ItemStatusLabels));
+      Row.AddPair('origin_label', LabelOf(JsonText(Row, 'origin'), OriginCodes, OriginLabels));
       Rows.AddElement(Row);
     end;
     GridItems.SetRows(Rows);
@@ -464,6 +496,18 @@ procedure TOrdersFrame.TabsOrdersChange(Sender: TObject);
 begin
   if (TabsOrders.TabIndex >= 0) and (TabsOrders.TabIndex < FTabIds.Count) then
     LoadOrder(FTabIds[TabsOrders.TabIndex]);
+end;
+
+procedure TOrdersFrame.TimerRefreshTimer(Sender: TObject);
+var
+  Host: TCustomForm;
+begin
+  // Pedidos de outros dispositivos (tablet da mesa, outro caixa) aparecem sem clicar em Atualizar.
+  Host := GetParentForm(Self);
+  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') or not Showing or
+    (Host = nil) or (Screen.ActiveForm <> Host) or FRunner.Busy or FListRunner.Busy then
+    Exit;
+  LoadOrders(True);
 end;
 
 procedure TOrdersFrame.ButtonRefreshClick(Sender: TObject);

@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Terminals;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Terminals;
 
 type
   {$M+}
@@ -18,6 +18,10 @@ type
     [Test] procedure DerivesState;
     [Test] procedure ComparesUtcInstants;
     [Test] procedure KeepsFirstOccurrences;
+    // Fase 9.4: envio do carrinho e cache das fotos.
+    [Test] procedure ValidatesIdempotencyKeys;
+    [Test] procedure SubmissionHashDetectsAnyContentChange;
+    [Test] procedure MatchesConditionalEtags;
   end;
   {$M-}
 
@@ -100,6 +104,77 @@ begin
   Assert.AreEqual(1, Indexes[1]);
   Assert.AreEqual(3, Indexes[2]);
   Assert.AreEqual(0, Length(TTerminalRules.FirstOccurrences(nil)));
+end;
+
+procedure TTerminalRuleTests.ValidatesIdempotencyKeys;
+begin
+  Assert.IsTrue(TTerminalRules.ValidIdempotencyKey('5f0c2b9e-8a41-4c1e-9d3a-0b7e6f2a1c44'));
+  Assert.IsTrue(TTerminalRules.ValidIdempotencyKey(StringOfChar('a', 16)));
+  Assert.IsTrue(TTerminalRules.ValidIdempotencyKey(StringOfChar('Z', 64)));
+  Assert.IsFalse(TTerminalRules.ValidIdempotencyKey(StringOfChar('a', 15)));
+  Assert.IsFalse(TTerminalRules.ValidIdempotencyKey(StringOfChar('a', 65)));
+  Assert.IsFalse(TTerminalRules.ValidIdempotencyKey('chave com espaco 123'));
+  Assert.IsFalse(TTerminalRules.ValidIdempotencyKey('chave;drop-table-12'));
+end;
+
+function Line(const AProduct: string; const AQuantity: Integer; const AExpected: Int64; const ANote: string;
+  const AOptions: array of string): TTabletLine;
+var
+  Option: string;
+  Selection: TOptionSelection;
+begin
+  Result := Default(TTabletLine);
+  Result.ProductId := AProduct;
+  Result.Quantity := AQuantity;
+  Result.ExpectedTotalCents := AExpected;
+  Result.Note := ANote;
+  for Option in AOptions do
+  begin
+    Selection.OptionId := Option;
+    Selection.Quantity := 1;
+    Result.Options := Result.Options + [Selection];
+  end;
+end;
+
+procedure TTerminalRuleTests.SubmissionHashDetectsAnyContentChange;
+const
+  Attendance = '11111111-1111-1111-1111-111111111111';
+var
+  Base: TArray<TTabletLine>;
+  Hash: string;
+begin
+  Base := [Line('p1', 1, 3500, 'sem cebola', ['o1', 'o2']), Line('p2', 2, 1800, '', [])];
+  Hash := TTerminalRules.SubmissionHash(Attendance, Base);
+  Assert.AreEqual(64, Length(Hash));
+  // Mesmo conteúdo (maiúsculas nos ids não mudam): mesmo hash.
+  Assert.AreEqual(Hash, TTerminalRules.SubmissionHash(UpperCase(Attendance),
+    [Line('P1', 1, 3500, 'sem cebola', ['O1', 'O2']), Line('p2', 2, 1800, '', [])]));
+  // Qualquer diferença muda o hash: atendimento, quantidade, valor visto, observação, opções, ordem.
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash('22222222-2222-2222-2222-222222222222', Base));
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash(Attendance,
+    [Line('p1', 2, 3500, 'sem cebola', ['o1', 'o2']), Line('p2', 2, 1800, '', [])]));
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash(Attendance,
+    [Line('p1', 1, 3400, 'sem cebola', ['o1', 'o2']), Line('p2', 2, 1800, '', [])]));
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash(Attendance,
+    [Line('p1', 1, 3500, 'sem cebol', ['o1', 'o2']), Line('p2', 2, 1800, '', [])]));
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash(Attendance,
+    [Line('p1', 1, 3500, 'sem cebola', ['o1']), Line('p2', 2, 1800, '', [])]));
+  Assert.AreNotEqual(Hash, TTerminalRules.SubmissionHash(Attendance,
+    [Line('p2', 2, 1800, '', []), Line('p1', 1, 3500, 'sem cebola', ['o1', 'o2'])]));
+  // Observação com separadores não colide com outra linha (comprimento na frente).
+  Assert.AreNotEqual(
+    TTerminalRules.SubmissionText(Attendance, [Line('p1', 1, 0, 'a;o=', []), Line('p2', 1, 0, '', [])]),
+    TTerminalRules.SubmissionText(Attendance, [Line('p1', 1, 0, 'a', []), Line('p2', 1, 0, ';o=', [])]));
+end;
+
+procedure TTerminalRuleTests.MatchesConditionalEtags;
+begin
+  Assert.IsTrue(TTerminalRules.ETagMatches('"abc"', '"abc"'));
+  Assert.IsTrue(TTerminalRules.ETagMatches('"x", W/"abc"', '"abc"'));
+  Assert.IsTrue(TTerminalRules.ETagMatches('*', '"abc"'));
+  Assert.IsFalse(TTerminalRules.ETagMatches('', '"abc"'));
+  Assert.IsFalse(TTerminalRules.ETagMatches('"abd"', '"abc"'));
+  Assert.IsFalse(TTerminalRules.ETagMatches('"abc"', ''));
 end;
 
 initialization

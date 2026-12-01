@@ -1,5 +1,6 @@
 import Alert from "@mui/material/Alert";
 import AppBar from "@mui/material/AppBar";
+import Badge from "@mui/material/Badge";
 import Avatar from "@mui/material/Avatar";
 import BottomNavigation from "@mui/material/BottomNavigation";
 import BottomNavigationAction from "@mui/material/BottomNavigationAction";
@@ -14,6 +15,7 @@ import LightModeIcon from "@mui/icons-material/LightMode";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import RestaurantMenuIcon from "@mui/icons-material/RestaurantMenu";
 import RoomServiceIcon from "@mui/icons-material/RoomService";
+import ShoppingBagIcon from "@mui/icons-material/ShoppingBag";
 import type { ReactNode } from "react";
 import type { TerminalIdentity } from "../../features/terminals/api";
 import type { Theme } from "../../shared/theme/preference";
@@ -25,9 +27,9 @@ export const tabletNavigation = [
 ] as const;
 
 /** Moldura do atendimento: cabeçalho com empresa/filial/mesa, conteúdo e navegação por toque. */
-export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, children }: {
+export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, cartCount = 0, children }: {
   identity: TerminalIdentity; path: string; online: boolean; theme: Theme;
-  onToggleTheme: () => void; onNavigate: (path: string) => void; children: ReactNode;
+  onToggleTheme: () => void; onNavigate: (path: string) => void; cartCount?: number; children: ReactNode;
 }) {
   const current = tabletNavigation.find(item => path.startsWith(item.path))?.path ?? false;
   return <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
@@ -43,6 +45,11 @@ export function TabletShell({ identity, path, online, theme, onToggleTheme, onNa
         </Box>
         <Chip color="primary" label={`Mesa ${identity.table.identification}`}
           sx={{ fontSize: 18, fontWeight: 700, height: 44, px: 1 }} />
+        {/* Fase 9.4: o carrinho fica a um toque em qualquer tela do atendimento. */}
+        <IconButton onClick={() => onNavigate("/tablet/cart")} sx={{ width: 52, height: 52 }}
+          aria-label={cartCount > 0 ? `Seu pedido, ${cartCount} ${cartCount === 1 ? "item" : "itens"}` : "Seu pedido"}>
+          <Badge badgeContent={cartCount} color="primary" max={99}><ShoppingBagIcon /></Badge>
+        </IconButton>
         <IconButton onClick={onToggleTheme} aria-label={theme === "light" ? "Usar tema escuro" : "Usar tema claro"}>
           {theme === "light" ? <DarkModeIcon /> : <LightModeIcon />}
         </IconButton>

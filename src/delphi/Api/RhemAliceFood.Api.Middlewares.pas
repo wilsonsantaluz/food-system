@@ -183,6 +183,9 @@ begin
   else if E is ETerminalConflict then Fail(409, E.Message)
   else if E is ESecurityValidation then Fail(422, E.Message)
   else if E is EBootstrapUnavailable then Fail(409, E.Message)
+  else if E is ETabletLineRejected then
+    // Fase 9.4: linha do carrinho recusada; o tablet aponta o item pelo índice.
+    WriteTabletLineError(AResponse, E.Message, ETabletLineRejected(E).Index, RequestId)
   else if E is EDomainValidation then Fail(422, E.Message)
   else if E is EOrganizationForbidden then Fail(403, E.Message)
   else if E is EOrganizationNotFound then Fail(404, 'not_found')

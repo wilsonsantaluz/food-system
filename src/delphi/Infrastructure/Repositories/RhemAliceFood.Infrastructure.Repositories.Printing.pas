@@ -155,10 +155,11 @@ procedure TPrintRepository.InsertJob(const AJob: TPrintJob);
 var Q: TFDQuery;
 begin
   Q := NewQuery('INSERT INTO print_jobs (id, company_id, establishment_id, order_id, kind, origin, status, ' +
-    'reprint, reprint_of, production_sector_id, sector_name, paper_columns, content, created_by, fiscal_document_id) ' +
+    'reprint, reprint_of, production_sector_id, sector_name, paper_columns, content, created_by, fiscal_document_id, ' +
+    'terminal_id) ' +
     'VALUES ' +
     '(:id, :company_id, :establishment_id, :order_id, :kind, :origin, ''pending'', :reprint, :reprint_of, ' +
-    ':sector_id, :sector_name, :columns, :content, :created_by, :fiscal_document_id)');
+    ':sector_id, :sector_name, :columns, :content, :created_by, :fiscal_document_id, :terminal_id)');
   try
     Q.ParamByName('content').DataType := ftWideMemo;
     Q.Prepare;
@@ -174,8 +175,9 @@ begin
     Q.ParamByName('sector_name').Value := Nullable(AJob.SectorName);
     Q.ParamByName('columns').Value := AJob.Columns;
     Q.ParamByName('content').AsWideMemo := AJob.Content;
-    Q.ParamByName('created_by').AsString := AJob.CreatedBy;
+    Q.ParamByName('created_by').Value := Nullable(AJob.CreatedBy);
     Q.ParamByName('fiscal_document_id').Value := Nullable(AJob.FiscalDocumentId);
+    Q.ParamByName('terminal_id').Value := Nullable(AJob.TerminalId);
     Q.ExecSQL;
   finally
     Q.Free;

@@ -15,7 +15,10 @@ export type TabletMenuItem = {
 };
 export type TabletMenu = { at: string; currency: "BRL"; categories: string[]; items: TabletMenuItem[] };
 
-export type TabletOption = { id: string; description: string; additional_cents: number; included: boolean };
+/** amount_cents: preço vigente do sabor (grupo "average", Fase 9.4); null/ausente nos demais. */
+export type TabletOption = {
+  id: string; description: string; additional_cents: number; included: boolean; amount_cents?: number | null;
+};
 export type TabletOptionGroup = {
   id: string; question: string; pricing: string;
   min_answers: number; max_answers: number; min_quantity: number; max_quantity: number;
@@ -55,6 +58,8 @@ export function menuSections(menu: TabletMenu, category: string | null, search: 
 
 /** Texto curto de uma pergunta: "Escolha 1", "Escolha até 2", "Opcional". */
 export function optionRule(group: TabletOptionGroup): string {
+  // Quantidade mínima também obriga a escolher (mesma regra do servidor, TOptionRules).
+  if (group.min_answers === 0 && group.min_quantity > 0) return group.max_answers === 1 ? "Escolha 1" : `Escolha de 1 a ${group.max_answers}`;
   if (group.min_answers === 0) return group.max_answers === 1 ? "Opcional" : `Opcional, até ${group.max_answers}`;
   if (group.min_answers === group.max_answers) return `Escolha ${group.min_answers}`;
   return `Escolha de ${group.min_answers} a ${group.max_answers}`;

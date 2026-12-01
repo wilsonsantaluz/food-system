@@ -14,6 +14,10 @@ type
     Id, GroupId, ProductId, Description: string;
     AdditionalCents: Int64;
     Included: Boolean;
+    // Fase 9.4: preço vigente do sabor (grupos 'average'), preenchido só pela fachada do tablet
+    // para o cálculo visual; o servidor recalcula no envio.
+    PriceCents: Int64;
+    HasPrice: Boolean;
   end;
   TOptionGroup = record
     Id, Question, Pricing: string;

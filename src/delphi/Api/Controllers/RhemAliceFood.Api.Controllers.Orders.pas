@@ -36,7 +36,7 @@
 interface
 
 uses
-  Horse, RhemAliceFood.Api.Controllers.Base;
+  Horse, System.JSON, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Api.Controllers.Base;
 
 type
   TOrdersController = class(TApiController)
@@ -66,10 +66,15 @@ type
 var
   OrderPaidHook: TOrderPaidHook;
 
+// Leitura do corpo reaproveitada pelo envio do tablet (Fase 9.4).
+function OptionalText(const ABody: TJSONObject; const AName: string): string;
+function OptionalInt(const ABody: TJSONObject; const AName: string; const ADefault: Int64): Int64;
+function ReadOptions(const ABody: TJSONObject): TArray<TOptionSelection>;
+
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
 
 const
@@ -295,6 +300,8 @@ begin
     Line.AddPair('sent_at', Nullable(Item.SentAt));
     Line.AddPair('cancel_reason', Nullable(Item.CancelReason));
     Line.AddPair('created_at', Item.CreatedAt);
+    // Fase 9.4: 'staff' ou 'tablet' (o Desktop destaca os itens pedidos pela mesa).
+    Line.AddPair('origin', Item.Origin);
     Items.AddElement(Line);
   end;
   Payments := TJSONArray.Create;

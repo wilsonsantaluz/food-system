@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { usePwaUpdate } from "../../features/pwa/usePwaUpdate";
 import { useInstallPrompt } from "../../features/pwa/useInstallPrompt";
+import { createCartApi } from "../../features/cart/api";
 import { createTabletMenuApi } from "../../features/menu/api";
 import { createTerminalApi } from "../../features/terminals/api";
 import { apiBaseUrl } from "../../shared/api/client";
@@ -21,17 +22,18 @@ export default function TabletApp() {
   const [queryClient] = useState(createQueryClient);
   const [theme, toggleTheme] = useThemePreference();
   const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
-  const [terminalApi, menuApi] = useMemo(() => {
+  const [terminalApi, menuApi, cartApi] = useMemo(() => {
     const fetchFn = window.fetch.bind(window);
     const baseUrl = apiBaseUrl(import.meta.env.VITE_API_BASE_URL);
-    return [createTerminalApi(fetchFn, baseUrl), createTabletMenuApi(fetchFn, baseUrl)] as const;
+    return [createTerminalApi(fetchFn, baseUrl), createTabletMenuApi(fetchFn, baseUrl),
+      createCartApi(fetchFn, baseUrl)] as const;
   }, []);
   const update = usePwaUpdate();
   const install = useInstallPrompt();
   return <QueryClientProvider client={queryClient}>
     <ThemeProvider theme={muiTheme}>
       <CssBaseline enableColorScheme />
-      <TabletRoutes terminalApi={terminalApi} menuApi={menuApi} update={update} install={install}
+      <TabletRoutes terminalApi={terminalApi} menuApi={menuApi} cartApi={cartApi} update={update} install={install}
         theme={theme} onToggleTheme={toggleTheme} version={__APP_VERSION__} />
     </ThemeProvider>
   </QueryClientProvider>;

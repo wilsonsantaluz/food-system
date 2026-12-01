@@ -158,6 +158,10 @@ begin
     Assert.IsTrue(Assigned(Form.Orders.TabsOrders.OnChange) and Assigned(Form.Orders.ButtonPay.OnClick) and
       Assigned(Form.Orders.ButtonAddItem.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
     Assert.IsFalse(Form.Orders.OrderBody.Visible);
+    // Fase 9.4: itens do tablet na mesma comanda (coluna Origem) e atualização periódica pelo .dfm.
+    Assert.AreEqual('origin_label', TRhemGridColumn(Form.Orders.GridItems.Header.Columns[6]).FieldName);
+    Assert.AreEqual(15000, Integer(Form.Orders.TimerRefresh.Interval));
+    Assert.IsTrue(Assigned(Form.Orders.TimerRefresh.OnTimer));
     Form.ShowPage(1);
     ExpandedWidth := Form.PanelSidebar.Width;
     Form.NavCollapseClick(nil);

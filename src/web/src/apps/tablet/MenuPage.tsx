@@ -4,32 +4,36 @@ import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import InputAdornment from "@mui/material/InputAdornment";
 import Skeleton from "@mui/material/Skeleton";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import Alert from "@mui/material/Alert";
+import Paper from "@mui/material/Paper";
+import Snackbar from "@mui/material/Snackbar";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
 import SearchIcon from "@mui/icons-material/Search";
 import SearchOffIcon from "@mui/icons-material/SearchOff";
+import ShoppingBagIcon from "@mui/icons-material/ShoppingBag";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { canOrder, menuQueryKey, menuSections, optionRule, optionsQueryKey } from "../../features/menu/api";
+import { orderBlocker } from "../../features/cart/api";
+import { cartCount, cartTotal } from "../../features/cart/cart";
+import { useCart } from "../../features/cart/CartContext";
+import { canOrder, menuQueryKey, menuSections, optionRule } from "../../features/menu/api";
 import type { TabletMenu, TabletMenuApi, TabletMenuItem, TabletOptionGroup } from "../../features/menu/api";
 import { useActivity } from "../../features/pwa/updatePolicy";
 import { ApiError, formatCents } from "../../shared/api/client";
+import { ProductDialog } from "./ProductDialog";
+import { ProductPhoto } from "./ProductPhoto";
 import { terminalQueryKey } from "./queryKeys";
 
 /** Cardápio da mesa: busca o menu do salão vigente e reage a credencial revogada (volta ao pareamento). */
-export function MenuPage({ menuApi }: { menuApi: TabletMenuApi }) {
+export function MenuPage({ menuApi, onOpenCart }: { menuApi: TabletMenuApi; onOpenCart: () => void }) {
   const queryClient = useQueryClient();
+  const cart = useCart();
+  const [added, setAdded] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<TabletMenuItem | null>(null);
@@ -56,12 +60,35 @@ export function MenuPage({ menuApi }: { menuApi: TabletMenuApi }) {
   }
   // Item aberto que saiu do cardápio (indisponível ou sem preço) é atualizado ou fechado na reconsulta.
   const current = selected ? menu.data.items.find(item => item.product_id === selected.product_id) ?? null : null;
-  return <>
+  const attendanceId = cart.attendance?.id ?? null;
+  return <Box sx={{ pb: cart.state.lines.length > 0 ? 10 : 0 }}>
     <MenuView menu={menu.data} category={category} search={search} onCategory={setCategory}
       onSearch={setSearch} onSelect={setSelected} />
     {selected && <ProductDialog item={current ?? { ...selected, available: false, amount_cents: null }}
-      menuApi={menuApi} onClose={() => setSelected(null)} />}
-  </>;
+      menuApi={menuApi} blocked={orderBlocker(cart.attendance)} onClose={() => setSelected(null)}
+      onConfirm={line => {
+        if (attendanceId === null) return;
+        cart.dispatch({ type: "add", line, attendanceId });
+        setSelected(null);
+        setAdded(`${line.quantity}× ${line.description} adicionado ao pedido`);
+      }} />}
+    <CartBar count={cartCount(cart.state.lines)} totalCents={cartTotal(cart.state.lines)} onOpen={onOpenCart} />
+    <Snackbar open={added !== ""} autoHideDuration={2500} onClose={() => setAdded("")} message={added}
+      anchorOrigin={{ vertical: "top", horizontal: "center" }} />
+  </Box>;
+}
+
+/** Atalho fixo para o carrinho enquanto houver itens (acima da navegação inferior). */
+export function CartBar({ count, totalCents, onOpen }: { count: number; totalCents: number; onOpen: () => void }) {
+  if (count === 0) return null;
+  return <Paper elevation={6} sx={{ position: "fixed", left: 16, right: 16, bottom: 72, zIndex: 3, maxWidth: 720,
+    mx: "auto", borderRadius: 3 }}>
+    <Button fullWidth size="large" variant="contained" onClick={onOpen} startIcon={<ShoppingBagIcon />}
+      sx={{ minHeight: 60, fontSize: 18, justifyContent: "space-between", px: 3 }}>
+      <span>Ver pedido · {count} {count === 1 ? "item" : "itens"}</span>
+      <span>{formatCents(totalCents)}</span>
+    </Button>
+  </Paper>;
 }
 
 /** Conteúdo do cardápio (sem busca de dados): categorias, busca e cards com foto. */
@@ -106,22 +133,12 @@ export function MenuView({ menu, category, search, onCategory, onSearch, onSelec
   </Box>;
 }
 
-function ProductPhoto({ item, height }: { item: TabletMenuItem; height: number }) {
-  const [failed, setFailed] = useState(false);
-  if (!item.image_url || failed)
-    return <Box aria-hidden sx={{ height, display: "grid", placeItems: "center", bgcolor: "action.hover" }}>
-      <RestaurantIcon sx={{ fontSize: 48, color: "text.disabled" }} />
-    </Box>;
-  return <Box component="img" src={item.image_url} alt="" loading="lazy" decoding="async"
-    onError={() => setFailed(true)} sx={{ display: "block", width: "100%", height, objectFit: "cover" }} />;
-}
-
 function ProductCard({ item, onSelect }: { item: TabletMenuItem; onSelect: (item: TabletMenuItem) => void }) {
   const orderable = canOrder(item);
   return <Card variant="outlined" sx={{ opacity: orderable ? 1 : 0.6 }}>
     <CardActionArea onClick={() => onSelect(item)} sx={{ height: "100%" }}
       aria-label={`${item.description}, ${orderable ? formatCents(item.amount_cents) : "indisponível"}`}>
-      <ProductPhoto item={item} height={150} />
+      <ProductPhoto url={item.image_url} height={150} />
       <CardContent>
         <Typography sx={{ fontWeight: 600, fontSize: 18, minHeight: 50, display: "-webkit-box",
           WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.description}</Typography>
@@ -131,31 +148,6 @@ function ProductCard({ item, onSelect }: { item: TabletMenuItem; onSelect: (item
       </CardContent>
     </CardActionArea>
   </Card>;
-}
-
-/** Detalhe do produto: foto, preço e perguntas/complementos (a escolha e o envio entram na 9.4). */
-function ProductDialog({ item, menuApi, onClose }: { item: TabletMenuItem; menuApi: TabletMenuApi; onClose: () => void }) {
-  const orderable = canOrder(item);
-  const options = useQuery({
-    queryKey: optionsQueryKey(item.product_id),
-    queryFn: ({ signal }) => menuApi.options(item.product_id, signal),
-    enabled: orderable,
-  });
-  return <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="produto-titulo">
-    <ProductPhoto item={item} height={260} />
-    <DialogTitle id="produto-titulo" sx={{ fontSize: 24 }}>{item.description}</DialogTitle>
-    <DialogContent>
-      {orderable
-        ? <Typography color="primary" sx={{ fontWeight: 700, fontSize: 22, mb: 2 }}>{formatCents(item.amount_cents)}</Typography>
-        : <Alert severity="info" sx={{ mb: 2 }}>Produto indisponível no momento.</Alert>}
-      {orderable && options.isPending && <CircularProgress size={28} aria-label="Carregando opções" />}
-      {orderable && options.isError && <Alert severity="warning">Não foi possível carregar as opções deste produto.</Alert>}
-      {options.data && <OptionGroups groups={options.data} />}
-    </DialogContent>
-    <DialogActions sx={{ p: 2 }}>
-      <Button size="large" variant="contained" onClick={onClose}>Fechar</Button>
-    </DialogActions>
-  </Dialog>;
 }
 
 export function OptionGroups({ groups }: { groups: TabletOptionGroup[] }) {

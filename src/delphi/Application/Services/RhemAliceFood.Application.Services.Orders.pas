@@ -5,12 +5,18 @@
 // auditoria → commit. A comanda é travada (SELECT ... WITH LOCK) em toda alteração, para que
 // garçons simultâneos somem lançamentos sem conflito (OP-01). Mudanças de estado exigem
 // If-Match (412 se a comanda mudou). A emissão fiscal acontece depois, fora desta transação.
+//
+// Fase 9.4: o tablet da mesa envia o carrinho por SubmitFromTablet, que usa as mesmas regras de
+// AddItem/Send (cardápio do salão, preço vigente, complementos, fila de produção) numa única
+// transação. Filial, empresa, mesa e comanda vêm da credencial do terminal (ITabletAuthenticator),
+// nunca do cliente; a chave de idempotência é do terminal e o conteúdo é conferido pelo hash.
 
 interface
 
 uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery;
 
 type
@@ -23,6 +29,8 @@ type
     UnitPriceCents, TotalCents: Int64;
     Status: TItemStatus;
     ServiceFeeExempt: Boolean;
+    // Fase 9.4: 'staff' (funcionário) ou 'tablet'; SubmissionId liga o item ao envio do tablet.
+    Origin, SubmissionId: string;
   end;
 
   // Fase 7: item quitado por um pagamento (quantidade do item principal e parte do valor).
@@ -134,6 +142,62 @@ type
   // Conflitos de estado da comanda (mesa ocupada, comanda fechada...): 409.
   EOrderConflict = class(Exception);
 
+  // Fase 9.4: linha do envio do tablet recusada (produto indisponível, opções inválidas): 422 com
+  // o índice da linha, para o tablet apontar o item do carrinho. Nada do envio é gravado.
+  ETabletLineRejected = class(EDomainValidation)
+  private
+    FIndex: Integer;
+  public
+    constructor Create(const ACode: string; const AIndex: Integer);
+    property Index: Integer read FIndex;
+  end;
+
+  // Terminal autenticado pela credencial do dispositivo (a mesa é a do cadastro do terminal).
+  TTabletActor = record
+    TerminalId, CompanyId, EstablishmentId, TableId: string;
+  end;
+
+  // Autenticação do tablet na mesma transação do pedido (implementada sobre table_terminals).
+  ITabletAuthenticator = interface
+    ['{5E0B7C21-93A4-4F6D-8B2E-1C7A9D3F4E60}']
+    function Identify(const ASecret: string; out AActor: TTabletActor): Boolean;
+    procedure Audit(const AAction, AOutcome: string; const AActor: TTabletActor; const ARequestId, AOrigin: string);
+  end;
+
+  TTabletSubmissionRow = record
+    Id, CompanyId, EstablishmentId, TerminalId, OrderId, IdempotencyKey, ContentHash, CreatedAt: string;
+    ItemCount: Integer;
+    TotalCents: Int64;
+  end;
+
+  // Linha cujo total vigente difere do que o consumidor viu: nada é gravado; o tablet mostra os
+  // valores novos e pede nova confirmação.
+  TTabletPriceChange = record
+    Index: Integer;
+    ExpectedTotalCents, TotalCents, UnitPriceCents: Int64;
+  end;
+
+  TTabletSubmission = record
+    Id, AttendanceId, IdempotencyKey, CreatedAt: string;
+    OrderNumber: Integer;
+    TotalCents: Int64;
+    Replayed: Boolean;
+    Items: TArray<TOrderItem>;            // itens principais e adicionais deste envio
+    PriceChanges: TArray<TTabletPriceChange>;
+  end;
+
+  TTabletSubmissionRequest = record
+    IdempotencyKey, AttendanceId: string;
+    Lines: TArray<TTabletLine>;
+  end;
+
+  // Atendimento da mesa: a comanda aberta (ou em fechamento) da mesa do terminal.
+  TTabletAttendance = record
+    Present: Boolean;
+    Id, Status, OpenedAt: string;
+    Number: Integer;
+  end;
+
   IOrderRepository = interface
     ['{8C3A1F52-6B0E-4D27-9A41-2E7D5C9B0F13}']
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
@@ -172,13 +236,21 @@ type
     function FindDeliveryZone(const AEstablishmentId, AId: string; out AZone: TDeliveryZoneInfo): Boolean;
     function UserIsActive(const AUserId: string): Boolean;
     procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
+    // Fase 9.4: comanda aberta ou em fechamento da mesa ('' se não houver).
+    function CurrentTableOrder(const AEstablishmentId, ATableId: string): string;
+    function FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
+    procedure InsertSubmission(const ARow: TTabletSubmissionRow);
+    // Marca como enviados só os itens do envio (os pendentes do garçom continuam pendentes).
+    function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
   end;
 
   // Fase 6: fila de impressão da produção. O envio chama OrderSent na mesma transação, com os
   // itens principais que acabaram de ir para a produção (Application.Services.Printing).
+  // ATerminalId: comanda de produção gerada por envio do tablet (sem usuário).
   IOrderPrintQueue = interface
     ['{7D2E4B91-5A03-4C8F-A6E1-0B9C3D7F2E58}']
-    procedure OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string);
+    procedure OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string;
+      const ATerminalId: string = '');
   end;
 
   TOrderService = class
@@ -189,14 +261,22 @@ type
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
     FSecurity: TSecurityService;
+    FTablet: ITabletAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
+    function StartTablet(const ASecret: string): TTabletActor;
     procedure Fail(const E: Exception);
     function LockOrder(const AContext: TAccessContext; const AId: string): TOrder;
     function Load(const AContext: TAccessContext; const AId: string): TOrder;
     procedure CheckVersion(const AOrder: TOrder; const AExpected: Integer);
     procedure Recalculate(var AOrder: TOrder);
-    procedure AddOptions(const AContext: TAccessContext; var AOrder: TOrder; var AItem: TOrderItem;
-      const AMenu: TArray<TMenuViewItem>; const ASelections: TArray<TOptionSelection>);
+    // Item do cardápio vigente com preço congelado (IT-01..03) e as escolhas de complementos/perguntas
+    // (C4): devolve os adicionais/inclusos e ajusta o preço do item (média de sabores). Não grava.
+    function NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>; const AProductId: string;
+      const AQuantity: Integer; const ANote: string): TOrderItem;
+    function PriceOptions(const AOrder: TOrder; var AItem: TOrderItem; const AMenu: TArray<TMenuViewItem>;
+      const ASelections: TArray<TOptionSelection>): TArray<TOrderItem>;
+    procedure InsertLine(var AOrder: TOrder; const AItem: TOrderItem; const AChildren: TArray<TOrderItem>);
+    function SubmissionResult(const AOrder: TOrder; const ARow: TTabletSubmissionRow): TTabletSubmission;
     function Finish(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string): TOrder;
     function UserReference(const AId, AField: string): string;
     procedure ApplyDetails(var AOrder: TOrder; const ADetails: TOrderDetails);
@@ -207,7 +287,7 @@ type
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-      const APrintQueue: IOrderPrintQueue = nil);
+      const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
       const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
@@ -239,6 +319,14 @@ type
       const AItems: TArray<TPaymentItem>; const ARequestId, AOrigin: string): TSplitResult;
     function Cancel(const AToken, AEstablishmentId, AId, AReason: string; const AExpectedVersion: Integer;
       const ARequestId, AOrigin: string): TOrder;
+    // Fase 9.4 (credencial do tablet). Atendimento atual da mesa do terminal.
+    function TabletAttendance(const ASecret, ARequestId, AOrigin: string): TTabletAttendance;
+    // Envio do carrinho: transacional (tudo ou nada) e idempotente pela chave do terminal. Com
+    // PriceChanges preenchido nada foi gravado (409 price_changed).
+    function SubmitFromTablet(const ASecret: string; const ARequest: TTabletSubmissionRequest;
+      const ARequestId, AOrigin: string): TTabletSubmission;
+    // Resultado de um envio anterior pela chave (recuperação após falha de rede); 404 se não houve.
+    function TabletSubmission(const ASecret, AKey, ARequestId, AOrigin: string): TTabletSubmission;
   end;
 
   IOrderServiceFactory = interface
@@ -252,7 +340,13 @@ function LocalBusinessDate: string;
 implementation
 
 uses
-  System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  System.DateUtils, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.TableTerminals;
+
+constructor ETabletLineRejected.Create(const ACode: string; const AIndex: Integer);
+begin
+  inherited Create(ACode);
+  FIndex := AIndex;
+end;
 
 function UtcNowText: string;
 begin
@@ -283,9 +377,10 @@ end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-  const APrintQueue: IOrderPrintQueue);
+  const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator);
 begin
   inherited Create;
+  FTablet := ATablet;
   FWork := AWork;
   FRepository := ARepository;
   FPrintQueue := APrintQueue;
@@ -658,10 +753,8 @@ var
   Context: TAccessContext;
   Order: TOrder;
   Menu: TArray<TMenuViewItem>;
-  Entry: TMenuViewItem;
   Item: TOrderItem;
-  Found: Boolean;
-  Product: string;
+  Children: TArray<TOrderItem>;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
   try
@@ -672,41 +765,16 @@ begin
       raise EDomainValidation.Create('invalid_field:quantity');
     if Length(ANote) > 140 then
       raise EDomainValidation.Create('invalid_field:note');
-    Product := LowerCase(AProductId);
-    if not IsCanonicalId(Product) then
-      raise EDomainValidation.Create('invalid_reference:product_id');
-    // IT-01/IT-03: produto do cardápio ativo, disponível e com preço vigente agora. O balcão usa o
-    // cardápio e os preços do salão; retirada e entrega, os do delivery (Fase 4).
+    // O balcão usa o cardápio e os preços do salão; retirada e entrega, os do delivery (Fase 4).
     if TDeliveryRules.HasStages(Order.Channel) then
       Menu := FRecords.MenuView(Context.Scope, 'delivery', UtcNowText)
     else
       Menu := FRecords.MenuView(Context.Scope, 'salon', UtcNowText);
-    Found := False;
-    for Entry in Menu do
-      if Entry.ProductId = Product then
-      begin
-        Found := True;
-        if not Entry.HasPrice then
-          raise EDomainValidation.Create('product_without_price');
-        Item := Default(TOrderItem);
-        Item.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
-        Item.Kind := 'product';
-        Item.ProductId := Product;
-        Item.Code := Entry.Code;
-        Item.Description := Entry.Description;
-        Item.UnitCode := Entry.UnitCode;
-        Item.Quantity := AQuantity;
-        Item.UnitPriceCents := Entry.AmountCents; // IT-02: preço congelado no lançamento
-        Item.TotalCents := Entry.AmountCents * AQuantity;
-        Item.Note := Trim(ANote);
-        Item.Status := isPending;
-        Item.ServiceFeeExempt := FRepository.ServiceFeeExempt(Order.CompanyId, Product);
-        Item.CreatedBy := Context.Identity.UserId;
-        Break;
-      end;
-    if not Found then
-      raise EDomainValidation.Create('product_not_in_menu');
-    AddOptions(Context, Order, Item, Menu, AOptions);
+    Item := NewProductItem(Order, Menu, AProductId, AQuantity, ANote);
+    Item.CreatedBy := Context.Identity.UserId;
+    Item.Origin := 'staff';
+    Children := PriceOptions(Order, Item, Menu, AOptions);
+    InsertLine(Order, Item, Children);
     Recalculate(Order);
     Result := Finish(Context, Order, 'orders.item.add');
   except
@@ -718,15 +786,48 @@ begin
   end;
 end;
 
-procedure TOrderService.AddOptions(const AContext: TAccessContext; var AOrder: TOrder;
-  var AItem: TOrderItem; const AMenu: TArray<TMenuViewItem>; const ASelections: TArray<TOptionSelection>);
+function TOrderService.NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>;
+  const AProductId: string; const AQuantity: Integer; const ANote: string): TOrderItem;
+var
+  Entry: TMenuViewItem;
+  Product: string;
+begin
+  Product := LowerCase(AProductId);
+  if not IsCanonicalId(Product) then
+    raise EDomainValidation.Create('invalid_reference:product_id');
+  // IT-01/IT-03: produto do cardápio ativo, disponível e com preço vigente agora. O preço é da
+  // filial/canal (não do cardápio): o mesmo produto em dois cardápios tem o mesmo preço.
+  for Entry in AMenu do
+    if Entry.ProductId = Product then
+    begin
+      if not Entry.HasPrice then
+        raise EDomainValidation.Create('product_without_price');
+      Result := Default(TOrderItem);
+      Result.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+      Result.Kind := 'product';
+      Result.ProductId := Product;
+      Result.Code := Entry.Code;
+      Result.Description := Entry.Description;
+      Result.UnitCode := Entry.UnitCode;
+      Result.Quantity := AQuantity;
+      Result.UnitPriceCents := Entry.AmountCents; // IT-02: preço congelado no lançamento
+      Result.TotalCents := Entry.AmountCents * AQuantity;
+      Result.Note := Trim(ANote);
+      Result.Status := isPending;
+      Result.ServiceFeeExempt := FRepository.ServiceFeeExempt(AOrder.CompanyId, Product);
+      Exit;
+    end;
+  raise EDomainValidation.Create('product_not_in_menu');
+end;
+
+function TOrderService.PriceOptions(const AOrder: TOrder; var AItem: TOrderItem;
+  const AMenu: TArray<TMenuViewItem>; const ASelections: TArray<TOptionSelection>): TArray<TOrderItem>;
 var
   Groups: TArray<TOptionGroup>;
   Group: TOptionGroup;
   Option: TOptionDefinition;
   Selection: TOptionSelection;
   Child: TOrderItem;
-  Children: TArray<TOrderItem>;
   Entry: TMenuViewItem;
   Prices: TArray<Int64>;
   Quantities: TArray<Integer>;
@@ -740,7 +841,7 @@ begin
     on E: EOptionRule do raise EDomainValidation.Create(E.Message);
   end;
   HasAverage := False;
-  Children := nil;
+  Result := nil;
   for Group in Groups do
   begin
     Prices := nil; Quantities := nil;
@@ -758,7 +859,9 @@ begin
           Child.UnitCode := AItem.UnitCode;
           Child.Kind := 'addon';
           Child.Status := isPending;
-          Child.CreatedBy := AContext.Identity.UserId;
+          Child.CreatedBy := AItem.CreatedBy;
+          Child.Origin := AItem.Origin;
+          Child.SubmissionId := AItem.SubmissionId;
           // Quantidade da escolha por unidade do produto principal.
           if Int64(AItem.Quantity) * Selection.Quantity > 9999 then
             raise EDomainValidation.Create('invalid_field:options.quantity');
@@ -786,7 +889,7 @@ begin
           else
             Child.UnitPriceCents := Option.AdditionalCents;
           Child.TotalCents := Child.UnitPriceCents * Child.Quantity;
-          Children := Children + [Child];
+          Result := Result + [Child];
         end;
     if Length(Prices) > 0 then
     begin
@@ -800,9 +903,15 @@ begin
       AItem.TotalCents := AItem.UnitPriceCents * AItem.Quantity;
     end;
   end;
+end;
+
+procedure TOrderService.InsertLine(var AOrder: TOrder; const AItem: TOrderItem; const AChildren: TArray<TOrderItem>);
+var
+  Child: TOrderItem;
+begin
   FRepository.InsertItem(AOrder.Id, AOrder.CompanyId, AItem);
   AOrder.Items := AOrder.Items + [AItem];
-  for Child in Children do
+  for Child in AChildren do
   begin
     FRepository.InsertItem(AOrder.Id, AOrder.CompanyId, Child);
     AOrder.Items := AOrder.Items + [Child];
@@ -1308,6 +1417,249 @@ begin
     Order.ClosedBy := Context.Identity.UserId;
     Order.ClosedAt := UtcNowText;
     Result := Finish(Context, Order, 'orders.cancel');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+
+{ Fase 9.4: autoatendimento da mesa (credencial do tablet) }
+
+// Abre a transação e autentica o terminal no banco (revogação vale já nesta requisição).
+function TOrderService.StartTablet(const ASecret: string): TTabletActor;
+begin
+  if FTablet = nil then
+    raise ENotSupportedException.Create('tablet_orders_not_configured');
+  FWork.BeginTransaction;
+  try
+    if not FTablet.Identify(ASecret, Result) then
+      raise ETerminalDenied.Create('invalid_terminal');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.SubmissionResult(const AOrder: TOrder; const ARow: TTabletSubmissionRow): TTabletSubmission;
+var
+  Item: TOrderItem;
+begin
+  Result := Default(TTabletSubmission);
+  Result.Id := ARow.Id;
+  Result.AttendanceId := AOrder.Id;
+  Result.IdempotencyKey := ARow.IdempotencyKey;
+  Result.CreatedAt := ARow.CreatedAt;
+  Result.OrderNumber := AOrder.Number;
+  Result.TotalCents := ARow.TotalCents;
+  for Item in AOrder.Items do
+    if Item.SubmissionId = ARow.Id then
+      Result.Items := Result.Items + [Item];
+end;
+
+function TOrderService.TabletAttendance(const ASecret, ARequestId, AOrigin: string): TTabletAttendance;
+var
+  Actor: TTabletActor;
+  Order: TOrder;
+  Id: string;
+begin
+  Actor := StartTablet(ASecret);
+  try
+    Result := Default(TTabletAttendance);
+    // A comanda é aberta pelo funcionário (regra existente de abertura, CM-01/CM-02).
+    Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
+    if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, False, Order) then
+    begin
+      Result.Present := True;
+      Result.Id := Order.Id;
+      Result.Status := TOrderRules.StatusText(Order.Status);
+      Result.OpenedAt := Order.OpenedAt;
+      Result.Number := Order.Number;
+    end;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.SubmitFromTablet(const ASecret: string; const ARequest: TTabletSubmissionRequest;
+  const ARequestId, AOrigin: string): TTabletSubmission;
+var
+  Actor: TTabletActor;
+  Order: TOrder;
+  Row: TTabletSubmissionRow;
+  Scope: TRecordScope;
+  Menu: TArray<TMenuViewItem>;
+  Items: TArray<TOrderItem>;
+  Children: TArray<TArray<TOrderItem>>;
+  Changes: TArray<TTabletPriceChange>;
+  Change: TTabletPriceChange;
+  Line: TTabletLine;
+  Child: TOrderItem;
+  MainIds: TArray<string>;
+  Hash, AttendanceId, Now: string;
+  I: Integer;
+  LineTotal, Total: Int64;
+begin
+  // Formato antes da transação (o controlador já recusou campos desconhecidos e valores do cliente).
+  if not TTerminalRules.ValidIdempotencyKey(ARequest.IdempotencyKey) then
+    raise EDomainValidation.Create('invalid_field:idempotency_key');
+  AttendanceId := LowerCase(ARequest.AttendanceId);
+  if not IsCanonicalId(AttendanceId) then
+    raise EDomainValidation.Create('invalid_field:attendance_id');
+  if (Length(ARequest.Lines) < 1) or (Length(ARequest.Lines) > TabletMaxLines) then
+    raise EDomainValidation.Create('invalid_field:items');
+  for I := 0 to High(ARequest.Lines) do
+  begin
+    Line := ARequest.Lines[I];
+    if (Line.Quantity < 1) or (Line.Quantity > TabletMaxQuantity) then
+      raise ETabletLineRejected.Create('invalid_field:quantity', I);
+    if Length(Line.Note) > 140 then
+      raise ETabletLineRejected.Create('invalid_field:note', I);
+    if Line.ExpectedTotalCents < 0 then
+      raise ETabletLineRejected.Create('invalid_field:expected_total_cents', I);
+  end;
+  Hash := TTerminalRules.SubmissionHash(AttendanceId, ARequest.Lines);
+  Actor := StartTablet(ASecret);
+  try
+    // A comanda fica travada até o commit: lançamentos e fechamento do Desktop e outro envio do
+    // tablet esperam. O segundo toque no botão (ou o reenvio após timeout) encontra a submissão.
+    if not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
+      raise EOrderConflict.Create('attendance_changed');
+    if FRepository.FindSubmission(Actor.TerminalId, ARequest.IdempotencyKey, Row) then
+    begin
+      if (Row.ContentHash <> Hash) or (Row.OrderId <> AttendanceId) then
+        raise EOrderConflict.Create('idempotency_key_reused');
+      if not FRepository.Find(Actor.EstablishmentId, Row.OrderId, True, Order) then
+        raise ERecordNotFound.Create('not_found');
+      Result := SubmissionResult(Order, Row);
+      Result.Replayed := True;
+      FWork.Commit;
+      Exit;
+    end;
+    // Só a comanda de salão da mesa do terminal (id de outra mesa, filial ou atendimento anterior
+    // transferido não vale). Encerrada (em fechamento, paga, cancelada): nada é incluído.
+    if not FRepository.Find(Actor.EstablishmentId, AttendanceId, True, Order) or (Order.Channel <> 'salon') or
+      (Order.TableId <> Actor.TableId) then
+      raise EOrderConflict.Create('attendance_changed');
+    if Order.Status <> osOpen then
+      raise EOrderConflict.Create('attendance_closed');
+    Scope.CompanyId := Actor.CompanyId;
+    Scope.EstablishmentId := Actor.EstablishmentId;
+    Now := UtcNowText;
+    Menu := FRecords.MenuView(Scope, 'salon', Now);
+    Row := Default(TTabletSubmissionRow);
+    Row.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    SetLength(Items, Length(ARequest.Lines));
+    SetLength(Children, Length(ARequest.Lines));
+    Changes := nil;
+    Total := 0;
+    // Primeiro calcula todas as linhas com as regras do Desktop; nada é gravado se uma falhar.
+    for I := 0 to High(ARequest.Lines) do
+    begin
+      Line := ARequest.Lines[I];
+      try
+        Items[I] := NewProductItem(Order, Menu, Line.ProductId, Line.Quantity, Line.Note);
+        Items[I].CreatedBy := Actor.TerminalId;
+        Items[I].Origin := 'tablet';
+        Items[I].SubmissionId := Row.Id;
+        Children[I] := PriceOptions(Order, Items[I], Menu, Line.Options);
+      except
+        on E: EDomainValidation do
+          raise ETabletLineRejected.Create(E.Message, I);
+      end;
+      LineTotal := Items[I].TotalCents;
+      for Child in Children[I] do
+        Inc(LineTotal, Child.TotalCents);
+      Inc(Total, LineTotal);
+      // O valor do cliente só é comparado: preço diferente do vigente pede nova confirmação.
+      if LineTotal <> Line.ExpectedTotalCents then
+      begin
+        Change.Index := I;
+        Change.ExpectedTotalCents := Line.ExpectedTotalCents;
+        Change.TotalCents := LineTotal;
+        Change.UnitPriceCents := Items[I].UnitPriceCents;
+        Changes := Changes + [Change];
+      end;
+    end;
+    if Length(Changes) > 0 then
+    begin
+      FWork.Rollback;
+      Result := Default(TTabletSubmission);
+      Result.AttendanceId := Order.Id;
+      Result.IdempotencyKey := ARequest.IdempotencyKey;
+      Result.PriceChanges := Changes;
+      Exit;
+    end;
+    Row.CompanyId := Actor.CompanyId;
+    Row.EstablishmentId := Actor.EstablishmentId;
+    Row.TerminalId := Actor.TerminalId;
+    Row.OrderId := Order.Id;
+    Row.IdempotencyKey := ARequest.IdempotencyKey;
+    Row.ContentHash := Hash;
+    Row.ItemCount := Length(Items);
+    Row.TotalCents := Total;
+    Row.CreatedAt := Now;
+    FRepository.InsertSubmission(Row);
+    MainIds := nil;
+    for I := 0 to High(Items) do
+    begin
+      InsertLine(Order, Items[I], Children[I]);
+      MainIds := MainIds + [Items[I].Id];
+    end;
+    // Como o Send do Desktop, mas só com os itens deste envio (pendentes do garçom não saem).
+    FRepository.MarkSubmissionSent(Order.Id, Row.Id, Now);
+    for I := 0 to High(Order.Items) do
+      if Order.Items[I].SubmissionId = Row.Id then
+      begin
+        Order.Items[I].Status := isSent;
+        Order.Items[I].SentAt := Now;
+      end;
+    Recalculate(Order);
+    Inc(Order.Version);
+    FRepository.Update(Order);
+    // Comanda de produção por setor na mesma transação: reenvio não imprime de novo.
+    if FPrintQueue <> nil then
+      FPrintQueue.OrderSent(Order, MainIds, '', Actor.TerminalId);
+    FTablet.Audit('tablet.orders.submit', 'success', Actor, ARequestId, AOrigin);
+    // Recarrega pelo id do envio (Order é parâmetro out de Find: não passar Order.Id).
+    if not FRepository.Find(Actor.EstablishmentId, Row.OrderId, True, Order) then
+      raise ERecordNotFound.Create('not_found');
+    Result := SubmissionResult(Order, Row);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.TabletSubmission(const ASecret, AKey, ARequestId, AOrigin: string): TTabletSubmission;
+var
+  Actor: TTabletActor;
+  Row: TTabletSubmissionRow;
+  Order: TOrder;
+begin
+  Actor := StartTablet(ASecret);
+  try
+    if not TTerminalRules.ValidIdempotencyKey(AKey) or not FRepository.FindSubmission(Actor.TerminalId, AKey, Row) or
+      not FRepository.Find(Actor.EstablishmentId, Row.OrderId, True, Order) then
+      raise ERecordNotFound.Create('not_found');
+    Result := SubmissionResult(Order, Row);
+    Result.Replayed := True;
+    FWork.Commit;
   except
     on E: Exception do
     begin

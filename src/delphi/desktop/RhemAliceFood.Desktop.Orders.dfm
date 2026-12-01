@@ -333,8 +333,20 @@ object OrdersFrame: TOrdersFrame
             Text = 'Situa'#231#227'o'
             Width = 110
             FieldName = 'status_label'
+          end
+          item
+            Position = 6
+            Text = 'Origem'
+            Width = 90
+            FieldName = 'origin_label'
           end>
       end
     end
+  end
+  object TimerRefresh: TTimer
+    Interval = 15000
+    OnTimer = TimerRefreshTimer
+    Left = 1040
+    Top = 24
   end
 end

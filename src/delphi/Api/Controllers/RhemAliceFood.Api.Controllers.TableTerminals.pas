@@ -16,7 +16,10 @@
 //   GET  /v1/tablet/logo               logotipo da empresa do terminal
 //   GET  /v1/tablet/menu               cardápio do salão vigente da filial (Fase 9.3)
 //   GET  /v1/tablet/products/{id}/options   perguntas/complementos de produto do cardápio
-//   GET  /v1/tablet/product-images/{id}     imagem de produto do cardápio vigente
+//   GET  /v1/tablet/product-images/{id}     imagem de produto do cardápio vigente (ETag/304)
+//   GET  /v1/tablet/attendance         comanda aberta da mesa do terminal (Fase 9.4)
+//   POST /v1/tablet/orders/submissions {idempotency_key, attendance_id, items[]} envio do carrinho
+//   GET  /v1/tablet/orders/submissions/{key}  resultado de um envio (recuperação após timeout)
 //
 // Transporte: Secure no cookie quando a requisição chegou por HTTPS (proxy confiável com
 // X-Forwarded-Proto=https). HTTP simples só do próprio servidor (loopback, inclusive o proxy do
@@ -49,6 +52,9 @@ type
     procedure TabletMenu(Req: THorseRequest; Res: THorseResponse);
     procedure TabletOptions(Req: THorseRequest; Res: THorseResponse);
     procedure TabletImage(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletAttendance(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletSubmit(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletSubmission(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -59,13 +65,18 @@ var
 
 // Set-Cookie que apaga a credencial (resposta 401 invalid_terminal).
 procedure ClearTerminalCookie(const ARequest: THorseRequest; const AResponse: THorseResponse);
+// 422 de uma linha do carrinho recusada no envio (Fase 9.4): {error, item_index, request_id}.
+procedure WriteTabletLineError(const AResponse: THorseResponse; const ACode: string; const AIndex: Integer;
+  const ARequestId: string);
 
 implementation
 
 uses
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
+  RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext,
+  RhemAliceFood.Api.Controllers.Orders;
 
 const
   Base = '/v1/establishments/:establishment_id/table-terminals';
@@ -117,6 +128,23 @@ end;
 procedure ClearTerminalCookie(const ARequest: THorseRequest; const AResponse: THorseResponse);
 begin
   AResponse.AddHeader('Set-Cookie', CookieText(ARequest, '', 0));
+end;
+
+procedure WriteTabletLineError(const AResponse: THorseResponse; const ACode: string; const AIndex: Integer;
+  const ARequestId: string);
+var
+  Body: TJSONObject;
+begin
+  Body := TJSONObject.Create;
+  Body.AddPair('error', ACode);
+  Body.AddPair('item_index', TJSONNumber.Create(AIndex));
+  Body.AddPair('request_id', ARequestId);
+  WriteJson(AResponse, 422, Body);
+end;
+
+function Orders(const ARequest: THorseRequest): TOrderService;
+begin
+  Result := TApiScope.Resolve<TOrderService>(ARequest);
 end;
 
 function TerminalSecret(const ARequest: THorseRequest): string;
@@ -202,6 +230,9 @@ begin
   THorse.Get('/v1/tablet/menu', TabletMenu);
   THorse.Get('/v1/tablet/products/:product_id/options', TabletOptions);
   THorse.Get('/v1/tablet/product-images/:image_id', TabletImage);
+  THorse.Get('/v1/tablet/attendance', TabletAttendance);
+  THorse.Post('/v1/tablet/orders/submissions', TabletSubmit);
+  THorse.Get('/v1/tablet/orders/submissions/:key', TabletSubmission);
 end;
 
 procedure TTableTerminalsController.ListTerminals(Req: THorseRequest; Res: THorseResponse);
@@ -439,6 +470,11 @@ begin
         Choice.AddPair('description', Option.Description);
         Choice.AddPair('additional_cents', TJSONNumber.Create(Option.AdditionalCents));
         Choice.AddPair('included', TJSONBool.Create(Option.Included));
+        // Preço do sabor (grupo 'average'); null nos demais.
+        if Option.HasPrice then
+          Choice.AddPair('amount_cents', TJSONNumber.Create(Option.PriceCents))
+        else
+          Choice.AddPair('amount_cents', TJSONNull.Create);
       end;
     end;
   except
@@ -451,17 +487,181 @@ end;
 procedure TTableTerminalsController.TabletImage(Req: THorseRequest; Res: THorseResponse);
 var
   Context: TApiRequestContext;
-  MediaType: string;
+  MediaType, ETag: string;
   Content: TBytes;
+  NotModified: Boolean;
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  Content := Service(Req).ProductImage(TerminalSecret(Req), Req.Params['image_id'], Context.RequestId,
-    Context.RemoteIp, MediaType);
-  // Cache-Control: no-store do pipeline da API (vale como as demais rotas; o SW não guarda /v1).
+  // A credencial e o cardápio vigente são conferidos antes de qualquer resposta, inclusive o 304.
+  Content := Service(Req).ProductImage(TerminalSecret(Req), Req.Params['image_id'], Header(Req, 'If-None-Match'),
+    Context.RequestId, Context.RemoteIp, MediaType, ETag, NotModified);
+  // Fase 9.4: cache só no navegador do tablet (private), sempre revalidado (no-cache): o 304 evita
+  // baixar a foto de novo. O Service Worker continua sem guardar /v1.
+  Res.AddHeader('Cache-Control', 'private, no-cache');
+  Res.AddHeader('ETag', ETag);
+  if NotModified then
+  begin
+    Res.Status(304).Send('');
+    Exit;
+  end;
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
   Res.ContentType(MediaType);
   Res.Status(200).Send(Content);
+end;
+
+
+{ Fase 9.4: atendimento e envio do carrinho }
+
+function SubmissionJson(const ASubmission: TTabletSubmission): TJSONObject;
+var
+  Items: TJSONArray;
+  Item: TOrderItem;
+  Line: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', ASubmission.Id);
+  Result.AddPair('idempotency_key', ASubmission.IdempotencyKey);
+  Result.AddPair('attendance_id', ASubmission.AttendanceId);
+  Result.AddPair('order_number', TJSONNumber.Create(ASubmission.OrderNumber));
+  Result.AddPair('total_cents', TJSONNumber.Create(ASubmission.TotalCents));
+  Result.AddPair('created_at', ASubmission.CreatedAt);
+  Result.AddPair('replayed', TJSONBool.Create(ASubmission.Replayed));
+  Items := TJSONArray.Create;
+  Result.AddPair('items', Items);
+  for Item in ASubmission.Items do
+  begin
+    Line := TJSONObject.Create;
+    Line.AddPair('id', Item.Id);
+    Line.AddPair('parent_item_id', Nullable(Item.ParentItemId));
+    Line.AddPair('kind', Item.Kind);
+    Line.AddPair('description', Item.Description);
+    Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
+    Line.AddPair('unit_price_cents', TJSONNumber.Create(Item.UnitPriceCents));
+    Line.AddPair('total_cents', TJSONNumber.Create(Item.TotalCents));
+    Line.AddPair('note', Nullable(Item.Note));
+    Line.AddPair('status', TOrderRules.ItemStatusText(Item.Status));
+    Items.AddElement(Line);
+  end;
+end;
+
+// Corpo do envio. Só os campos conhecidos: preço unitário, mesa, filial ou comanda enviados pelo
+// cliente são recusados (400/422); o valor esperado só serve para detectar mudança de preço.
+function ReadSubmission(const ABody: TJSONObject): TTabletSubmissionRequest;
+var
+  Value, Entry: TJSONValue;
+  Row: TJSONObject;
+  Line: TTabletLine;
+  Number: Int64;
+begin
+  RequireOnlyFields(ABody, ['idempotency_key', 'attendance_id', 'items']);
+  Result := Default(TTabletSubmissionRequest);
+  Result.IdempotencyKey := TextField(ABody, 'idempotency_key');
+  Result.AttendanceId := TextField(ABody, 'attendance_id');
+  Value := ABody.GetValue('items');
+  if not (Value is TJSONArray) or (TJSONArray(Value).Count < 1) or (TJSONArray(Value).Count > TabletMaxLines) then
+    raise EResourceValidation.Create('invalid_field:items');
+  for Entry in TJSONArray(Value) do
+  begin
+    if not (Entry is TJSONObject) then
+      raise EResourceValidation.Create('invalid_field:items');
+    Row := TJSONObject(Entry);
+    RequireOnlyFields(Row, ['product_id', 'quantity', 'note', 'options', 'expected_total_cents']);
+    Line := Default(TTabletLine);
+    Line.ProductId := TextField(Row, 'product_id');
+    Number := OptionalInt(Row, 'quantity', 1);
+    if (Number < 1) or (Number > TabletMaxQuantity) then
+      raise EResourceValidation.Create('invalid_field:quantity');
+    Line.Quantity := Number;
+    Line.Note := OptionalText(Row, 'note');
+    Line.Options := ReadOptions(Row);
+    if Row.GetValue('expected_total_cents') = nil then
+      raise EResourceValidation.Create('required_field:expected_total_cents');
+    Line.ExpectedTotalCents := OptionalInt(Row, 'expected_total_cents', -1);
+    if Line.ExpectedTotalCents < 0 then
+      raise EResourceValidation.Create('invalid_field:expected_total_cents');
+    Result.Lines := Result.Lines + [Line];
+  end;
+end;
+
+procedure TTableTerminalsController.TabletAttendance(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Attendance: TTabletAttendance;
+  Body, Row: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  Attendance := Orders(Req).TabletAttendance(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Body := TJSONObject.Create;
+  if Attendance.Present then
+  begin
+    Row := TJSONObject.Create;
+    Row.AddPair('id', Attendance.Id);
+    Row.AddPair('number', TJSONNumber.Create(Attendance.Number));
+    Row.AddPair('status', Attendance.Status);
+    Row.AddPair('opened_at', Attendance.OpenedAt);
+    Body.AddPair('attendance', Row);
+  end
+  else
+    Body.AddPair('attendance', TJSONNull.Create);
+  WriteJson(Res, 200, Body);
+end;
+
+procedure TTableTerminalsController.TabletSubmit(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body, Error, Row: TJSONObject;
+  Request: TTabletSubmissionRequest;
+  Submission: TTabletSubmission;
+  Change: TTabletPriceChange;
+  Changes: TJSONArray;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Body := ReadJsonObject(Req);
+  try
+    Request := ReadSubmission(Body);
+  finally
+    Body.Free;
+  end;
+  Submission := Orders(Req).SubmitFromTablet(TerminalSecret(Req), Request, Context.RequestId, Context.RemoteIp);
+  if Length(Submission.PriceChanges) > 0 then
+  begin
+    // Nada foi gravado: o tablet mostra os valores vigentes e pede nova confirmação.
+    Error := TJSONObject.Create;
+    Error.AddPair('error', 'price_changed');
+    Error.AddPair('request_id', Context.RequestId);
+    Changes := TJSONArray.Create;
+    Error.AddPair('items', Changes);
+    for Change in Submission.PriceChanges do
+    begin
+      Row := TJSONObject.Create;
+      Row.AddPair('index', TJSONNumber.Create(Change.Index));
+      Row.AddPair('expected_total_cents', TJSONNumber.Create(Change.ExpectedTotalCents));
+      Row.AddPair('total_cents', TJSONNumber.Create(Change.TotalCents));
+      Row.AddPair('unit_price_cents', TJSONNumber.Create(Change.UnitPriceCents));
+      Changes.AddElement(Row);
+    end;
+    WriteJson(Res, 409, Error);
+    Exit;
+  end;
+  // 201 no primeiro envio; 200 no reenvio da mesma chave (mesmo resultado, nada duplicado).
+  if Submission.Replayed then
+    WriteJson(Res, 200, SubmissionJson(Submission))
+  else
+    WriteJson(Res, 201, SubmissionJson(Submission));
+end;
+
+procedure TTableTerminalsController.TabletSubmission(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  WriteJson(Res, 200, SubmissionJson(Orders(Req).TabletSubmission(TerminalSecret(Req), Req.Params['key'],
+    Context.RequestId, Context.RemoteIp)));
 end;
 
 end.

@@ -23,6 +23,8 @@ type
     // Fase 8: DANFE NFC-e (kind fiscal), impresso pelo Desktop a partir do XML da nota.
     FiscalDocumentId: string;
     Content, LastError, CreatedBy, CreatedAt, PrintedBy, PrintedAt: string;
+    // Fase 9.4: comanda gerada por envio do tablet (CreatedBy vazio).
+    TerminalId: string;
     OrderNumber, PrinterPort, Columns, Attempts: Integer;
     Reprint: Boolean;
   end;
@@ -57,7 +59,8 @@ type
     FRepository: IPrintRepository;
   public
     constructor Create(const ARepository: IPrintRepository);
-    procedure OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string);
+    procedure OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string;
+      const ATerminalId: string = '');
   end;
 
   TPrintService = class
@@ -96,7 +99,7 @@ type
 // ARequireSectors: sem setor ativo na filial, não gera nada (impressão automática opcional).
 function EnqueueProduction(const ARepository: IPrintRepository; const AOrder: TOrder;
   const AItemIds: TArray<string>; const AOrigin: string; const AReprint, ARequireSectors: Boolean;
-  const AUserId: string): TArray<TPrintJob>;
+  const AUserId: string; const ATerminalId: string = ''): TArray<TPrintJob>;
 
 implementation
 
@@ -204,7 +207,7 @@ end;
 
 function EnqueueProduction(const ARepository: IPrintRepository; const AOrder: TOrder;
   const AItemIds: TArray<string>; const AOrigin: string; const AReprint, ARequireSectors: Boolean;
-  const AUserId: string): TArray<TPrintJob>;
+  const AUserId: string; const ATerminalId: string): TArray<TPrintJob>;
 var
   Sectors: TArray<TProductionSector>;
   Map: TArray<TItemSector>;
@@ -242,6 +245,7 @@ begin
     for SectorId in Order do
     begin
       Job := NewJob(AOrder, 'production', AOrigin, AUserId, AReprint);
+      Job.TerminalId := ATerminalId;
       Job.SectorId := SectorId;
       Job.SectorName := 'Produção';
       for Sector in Sectors do
@@ -252,6 +256,9 @@ begin
         end;
       Ticket := TicketFor(ARepository, AOrder, tkProduction, AReprint, Job.Columns);
       Ticket.SectorName := Job.SectorName;
+      // A cozinha sabe que o pedido veio do tablet da mesa (Fase 9.4).
+      if ATerminalId <> '' then
+        Ticket.ChannelLabel := Ticket.ChannelLabel + ' (tablet)';
       Ticket.Lines := TicketLines(AOrder, Groups[SectorId], False);
       Job.Content := TPrintRules.Build(Ticket);
       ARepository.InsertJob(Job);
@@ -271,9 +278,10 @@ begin
   FRepository := ARepository;
 end;
 
-procedure TProductionQueue.OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId: string);
+procedure TProductionQueue.OrderSent(const AOrder: TOrder; const AItemIds: TArray<string>; const AUserId,
+  ATerminalId: string);
 begin
-  EnqueueProduction(FRepository, AOrder, AItemIds, 'auto', False, True, AUserId);
+  EnqueueProduction(FRepository, AOrder, AItemIds, 'auto', False, True, AUserId, ATerminalId);
 end;
 
 { TPrintService }

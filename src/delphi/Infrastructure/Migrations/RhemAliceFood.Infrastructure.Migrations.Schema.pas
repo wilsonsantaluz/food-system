@@ -476,6 +476,31 @@ begin
     GrantToInstallationRole(['terminals.read', 'terminals.write'])];
 end;
 
+function Migration019: TArray<string>;
+begin
+  Result := [
+    // Fase 9.4: envio de pedidos pelo tablet. Cada envio é uma submissão idempotente (chave do
+    // terminal) sobre a comanda aberta da mesa; os itens entram na mesma comanda do Desktop.
+    'CREATE TABLE tablet_order_submissions (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, terminal_id VARCHAR(36) NOT NULL REFERENCES table_terminals(id), ' +
+      'order_id VARCHAR(36) NOT NULL REFERENCES orders(id), idempotency_key VARCHAR(64) NOT NULL, ' +
+      'content_hash VARCHAR(64) NOT NULL CHECK (content_hash SIMILAR TO ''[0-9a-f]{64}''), ' +
+      'item_count INTEGER NOT NULL CHECK (item_count >= 1), total_cents BIGINT NOT NULL CHECK (total_cents >= 0), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'CONSTRAINT uq_tablet_submissions_key UNIQUE (terminal_id, idempotency_key), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    'CREATE INDEX ix_tablet_submissions_order ON tablet_order_submissions (order_id)',
+    // Origem do item (auditoria e exibição no Desktop): funcionário ou tablet (com a submissão).
+    'ALTER TABLE order_items ADD origin VARCHAR(8) DEFAULT ''staff'' NOT NULL ' +
+      'CHECK (origin IN (''staff'',''tablet''))',
+    'ALTER TABLE order_items ADD submission_id VARCHAR(36) REFERENCES tablet_order_submissions(id)',
+    'CREATE INDEX ix_order_items_submission ON order_items (submission_id)',
+    // A comanda de produção do tablet não tem usuário: registra o terminal.
+    'ALTER TABLE print_jobs ALTER created_by DROP NOT NULL',
+    'ALTER TABLE print_jobs ADD terminal_id VARCHAR(36) REFERENCES table_terminals(id)',
+    'ALTER TABLE print_jobs ADD CONSTRAINT ck_print_jobs_author CHECK (created_by IS NOT NULL OR terminal_id IS NOT NULL)'];
+end;
+
 function Migration017: TArray<string>;
 begin
   Result := [
@@ -879,7 +904,8 @@ begin
     TMigration.New(15, '015_utc_now_fix', Migration015),
     TMigration.New(16, '016_split_and_call_number', Migration016),
     TMigration.New(17, '017_nfce_emission', Migration017),
-    TMigration.New(18, '018_table_terminals', Migration018)];
+    TMigration.New(18, '018_table_terminals', Migration018),
+    TMigration.New(19, '019_tablet_order_submissions', Migration019)];
 end;
 
 end.

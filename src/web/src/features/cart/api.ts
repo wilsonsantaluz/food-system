@@ -1,0 +1,122 @@
+// Atendimento e envio do carrinho pelo tablet (Fase 9.4), sobre o transporte comum de /v1/tablet/.
+//
+// - O servidor resolve filial, mesa e comanda pela credencial (cookie HttpOnly); o tablet envia só o
+//   id do atendimento que está vendo (para recusar envio atrasado de um atendimento anterior).
+// - POST /v1/tablet/orders/submissions é idempotente pela chave: 201 no primeiro envio, 200 no reenvio.
+// - Falha de rede ou 5xx depois de enviar não significa que falhou: consultar GET .../{key}.
+import { ApiError } from "../../shared/api/client";
+import type { FetchLike } from "../../shared/api/client";
+import { createTabletTransport } from "../terminals/api";
+import type { PriceChange, SubmissionBody } from "./cart";
+
+export type Attendance = { id: string; number: number; status: "open" | "closing"; opened_at: string };
+
+export type SubmittedItem = {
+  id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
+  unit_price_cents: number; total_cents: number; note: string | null; status: string;
+};
+export type Submission = {
+  id: string; idempotency_key: string; attendance_id: string; order_number: number; total_cents: number;
+  created_at: string; replayed: boolean; items: SubmittedItem[];
+};
+
+export const attendancePath = "/v1/tablet/attendance";
+export const submissionsPath = "/v1/tablet/orders/submissions";
+export const attendanceQueryKey = ["tablet", "attendance"] as const;
+
+/** Recusa do envio com detalhes: linha (422 + item_index) ou mudança de preço (409 + items). */
+export class SubmissionError extends ApiError {
+  constructor(status: number, code: string, readonly itemIndex?: number, readonly priceChanges?: PriceChange[]) {
+    super(status, code);
+    this.name = "SubmissionError";
+  }
+}
+
+/** Resultado incerto (rede caiu, timeout, servidor indisponível): o pedido pode ter sido gravado. */
+export function isUncertain(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
+export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
+  const { send, getJson } = createTabletTransport(fetchFn, baseUrl);
+  return {
+    async attendance(signal?: AbortSignal): Promise<Attendance | null> {
+      return (await getJson<{ attendance: Attendance | null }>(attendancePath, signal)).attendance;
+    },
+    async submit(body: SubmissionBody, signal?: AbortSignal): Promise<Submission> {
+      const response = await send("POST", submissionsPath, body, signal);
+      if (response.status === 200 || response.status === 201) return (await response.json()) as Submission;
+      let payload: { error?: string; item_index?: number; items?: PriceChange[] } = {};
+      try { payload = await response.json(); } catch { /* corpo não JSON */ }
+      throw new SubmissionError(response.status, payload.error ?? `http_${response.status}`, payload.item_index,
+        payload.items);
+    },
+    /** Envio já registrado com esta chave? null = não chegou ao servidor (pode reenviar a mesma chave). */
+    async submission(key: string, signal?: AbortSignal): Promise<Submission | null> {
+      if (!/^[A-Za-z0-9-]{16,64}$/.test(key)) throw new RangeError("Chave inválida.");
+      try {
+        return await getJson<Submission>(`${submissionsPath}/${key}`, signal);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+  };
+}
+
+export type CartApi = ReturnType<typeof createCartApi>;
+
+export type SendOutcome =
+  | { kind: "sent"; submission: Submission }
+  | { kind: "price_changed"; changes: PriceChange[] }
+  | { kind: "rejected"; error: SubmissionError | ApiError }
+  | { kind: "uncertain"; error: ApiError };
+
+/**
+ * Envia e, se a resposta se perder (rede/5xx), confirma pela chave antes de dizer que falhou. Nunca
+ * declara sucesso sem 200/201 do POST ou o registro encontrado pelo GET.
+ */
+export async function sendCart(api: CartApi, body: SubmissionBody): Promise<SendOutcome> {
+  try {
+    return { kind: "sent", submission: await api.submit(body) };
+  } catch (error) {
+    if (error instanceof SubmissionError && error.code === "price_changed")
+      return { kind: "price_changed", changes: error.priceChanges ?? [] };
+    if (!isUncertain(error)) return { kind: "rejected", error: error as ApiError };
+    try {
+      const found = await api.submission(body.idempotency_key);
+      if (found) return { kind: "sent", submission: found };
+    } catch { /* continua incerto */ }
+    return { kind: "uncertain", error: error as ApiError };
+  }
+}
+
+/** Por que a mesa não pode pedir agora ('' = pode). A comanda é aberta pelo funcionário. */
+export function orderBlocker(attendance: Attendance | null | undefined): string {
+  if (attendance === undefined) return "Verificando o atendimento da mesa...";
+  if (attendance === null) return "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
+  if (attendance.status !== "open")
+    return "A conta desta mesa está em fechamento. Para pedir mais, chame o atendente.";
+  return "";
+}
+
+const messages: Record<string, string> = {
+  attendance_closed: "A conta desta mesa está em fechamento. Para pedir mais, chame o atendente.",
+  attendance_changed: "O atendimento desta mesa foi encerrado. Chame o atendente para abrir a mesa.",
+  product_not_in_menu: "Este produto não está mais disponível. Remova-o do pedido para continuar.",
+  product_without_price: "Este produto não está mais disponível. Remova-o do pedido para continuar.",
+  flavor_without_price: "Um dos sabores escolhidos não está mais disponível. Edite o item.",
+  idempotency_key_reused: "O pedido mudou durante o envio. Confira os itens e envie de novo.",
+  database_busy: "O sistema está ocupado. Tente enviar novamente.",
+};
+
+/** Mensagem ao consumidor para uma recusa do envio. */
+export function submissionMessage(error: ApiError): string {
+  if (error.status === 0) return "Sem conexão com o servidor. Seu pedido continua aqui; tente novamente.";
+  if (error.code in messages) return messages[error.code];
+  if (error.code.startsWith("option_group_limits") || error.code.startsWith("invalid_reference:option") ||
+    error.code === "duplicate_option" || error.code === "multiple_flavor_groups")
+    return "As opções deste item mudaram. Edite o item e escolha de novo.";
+  if (error.status === 422) return "Um item do pedido não pôde ser aceito. Revise o item destacado.";
+  return "Não foi possível enviar o pedido. Tente novamente ou chame o atendente.";
+}

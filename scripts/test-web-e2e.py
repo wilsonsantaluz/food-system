@@ -54,20 +54,40 @@ class WebOperationalE2E(unittest.TestCase):
         self.post(est + "/prices", {"product_id": dish["id"], "channel": "salon",
                                     "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 3290})
         ice = self.post(base + "/option-groups", {"question": "Gelo?", "min_answers": 0, "max_answers": 1,
-                                                  "min_quantity": 1, "max_quantity": 1, "pricing": "additional"})
+                                                  "min_quantity": 0, "max_quantity": 1, "pricing": "additional"})
         self.post(base + "/option-group-items", {"option_group_id": ice["id"], "description": "Com gelo",
                                                   "additional_cents": 0, "included": True})
         self.post(base + "/product-option-groups", {"product_id": juice["id"], "option_group_id": ice["id"]})
+        # Fase 9.4: prato com pergunta obrigatória e adicionais pagos; produção na Cozinha.
+        side = self.post(base + "/option-groups", {"question": "Acompanhamento", "min_answers": 1, "max_answers": 1,
+                                                   "min_quantity": 1, "max_quantity": 1, "pricing": "additional"})
+        for name in ("Arroz e feijão", "Salada"):
+            self.post(base + "/option-group-items", {"option_group_id": side["id"], "description": name,
+                                                      "additional_cents": 0, "included": True})
+        extras = self.post(base + "/option-groups", {"question": "Adicionais", "min_answers": 0, "max_answers": 2,
+                                                     "min_quantity": 0, "max_quantity": 2, "pricing": "additional"})
+        for name, cents in (("Ovo frito", 300), ("Bacon", 500)):
+            self.post(base + "/option-group-items", {"option_group_id": extras["id"], "description": name,
+                                                      "additional_cents": cents, "included": False})
+        for group in (side, extras):
+            self.post(base + "/product-option-groups", {"product_id": dish["id"], "option_group_id": group["id"]})
+        kitchen = self.post(est + "/production-sectors", {"name": "Cozinha"})
+        self.post(est + "/sector-categories", {"category_id": dishes["id"], "production_sector_id": kitchen["id"]})
         hall = self.post(est + "/rooms", {"name": "Salão principal"})
         tables = [self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4,
                                                "position": n}) for n in range(1, 7)]
         # Fase 9.2: terminal de autoatendimento da mesa M01 (o código é gerado pelo próprio teste).
         terminal = self.post(est + "/table-terminals", {"name": "Tablet M01", "table_id": tables[0]["id"]})
+        # Fase 9.4: terminal da mesa M02 para o pedido (o de M01 é revogado no teste de pareamento).
+        ordering = self.post(est + "/table-terminals", {"name": "Tablet M02", "table_id": tables[1]["id"]})
         env = os.environ.copy()
         env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
                     "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD,
                     "RHEMALICE_FOOD_E2E_API": self.url,
-                    "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"]})
+                    "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"],
+                    "RHEMALICE_FOOD_E2E_ORDER_TERMINAL": est + "/table-terminals/" + ordering["id"],
+                    "RHEMALICE_FOOD_E2E_ORDER_TABLE": tables[1]["id"],
+                    "RHEMALICE_FOOD_E2E_ESTABLISHMENT": est})
         npx = "npx.cmd" if sys.platform == "win32" else "npx"
         result = subprocess.run([npx, "playwright", "test"], cwd=WEB, env=env, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=600)

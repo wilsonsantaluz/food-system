@@ -44,6 +44,10 @@ type
     function FindDeliveryZone(const AEstablishmentId, AId: string; out AZone: TDeliveryZoneInfo): Boolean;
     function UserIsActive(const AUserId: string): Boolean;
     procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
+    function CurrentTableOrder(const AEstablishmentId, ATableId: string): string;
+    function FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
+    procedure InsertSubmission(const ARow: TTabletSubmissionRow);
+    function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
   end;
 
 // Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
@@ -329,6 +333,7 @@ begin
   AOrder.Payments := nil;
   Q := NewQuery('SELECT id, parent_item_id, kind, option_id, line_number, product_id, code, description, unit_code, quantity, unit_price_cents, ' +
     'total_cents, note, status, service_fee_exempt, created_by, sent_at, cancelled_at, cancel_reason, created_at, ' +
+    'origin, submission_id, ' +
     '(SELECT COALESCE(SUM(pi.quantity), 0) FROM payment_items pi JOIN order_payments p ON p.id = pi.payment_id ' +
     'WHERE pi.order_item_id = order_items.id AND p.status = ''confirmed'') AS paid_quantity ' +
     'FROM order_items WHERE order_id = :id ORDER BY line_number');
@@ -359,6 +364,8 @@ begin
       Item.CancelReason := Q.FieldByName('cancel_reason').AsString;
       Item.CreatedAt := Q.FieldByName('created_at').AsString;
       Item.PaidQuantity := Q.FieldByName('paid_quantity').AsInteger;
+      Item.Origin := Q.FieldByName('origin').AsString;
+      Item.SubmissionId := Q.FieldByName('submission_id').AsString;
       AOrder.Items := AOrder.Items + [Item];
       Q.Next;
     end;
@@ -550,10 +557,11 @@ var
 begin
   // A comanda está travada pelo chamador: MAX(line_number) + 1 não disputa com outro garçom.
   Q := NewQuery('INSERT INTO order_items (id, order_id, line_number, company_id, product_id, code, description, ' +
-    'unit_code, quantity, unit_price_cents, total_cents, note, status, service_fee_exempt, created_by, parent_item_id, kind, option_id) ' +
+    'unit_code, quantity, unit_price_cents, total_cents, note, status, service_fee_exempt, created_by, parent_item_id, kind, option_id, ' +
+    'origin, submission_id) ' +
     'VALUES (:id, :order_id, (SELECT COALESCE(MAX(line_number), 0) + 1 FROM order_items WHERE order_id = :order_id2), ' +
     ':company, :product, :code, :description, :unit_code, :quantity, :unit_price, :total, :note, ''pending'', ' +
-    ':exempt, :created_by, :parent, :kind, :option_id)');
+    ':exempt, :created_by, :parent, :kind, :option_id, :origin, :submission_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := AItem.Id;
@@ -573,6 +581,11 @@ begin
     Q.ParamByName('note').Value := Nullable(AItem.Note);
     Q.ParamByName('exempt').Value := Ord(AItem.ServiceFeeExempt);
     Q.ParamByName('created_by').AsString := AItem.CreatedBy;
+    if AItem.Origin = '' then
+      Q.ParamByName('origin').AsString := 'staff'
+    else
+      Q.ParamByName('origin').AsString := AItem.Origin;
+    Q.ParamByName('submission_id').Value := Nullable(AItem.SubmissionId);
     Q.ExecSQL;
   finally
     Q.Free;
@@ -883,6 +896,80 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+function TOrderRepository.CurrentTableOrder(const AEstablishmentId, ATableId: string): string;
+var
+  Value: Variant;
+begin
+  // ux_orders_open_table garante no máximo uma comanda aberta ou em fechamento por mesa (CM-01).
+  Value := FConnection.ExecSQLScalar('SELECT id FROM orders WHERE establishment_id = :e AND table_id = :t AND ' +
+    'status IN (''open'', ''closing'')', [AEstablishmentId, ATableId]);
+  if VarIsNull(Value) or VarIsEmpty(Value) then
+    Result := ''
+  else
+    Result := Value;
+end;
+
+function TOrderRepository.FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
+var
+  Q: TFDQuery;
+begin
+  ARow := Default(TTabletSubmissionRow);
+  Q := NewQuery('SELECT id, company_id, establishment_id, terminal_id, order_id, idempotency_key, content_hash, ' +
+    'item_count, total_cents, created_at FROM tablet_order_submissions WHERE terminal_id = :t AND idempotency_key = :k');
+  try
+    Q.ParamByName('t').AsString := ATerminalId;
+    Q.ParamByName('k').AsString := AKey;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      ARow.Id := Q.FieldByName('id').AsString;
+      ARow.CompanyId := Q.FieldByName('company_id').AsString;
+      ARow.EstablishmentId := Q.FieldByName('establishment_id').AsString;
+      ARow.TerminalId := Q.FieldByName('terminal_id').AsString;
+      ARow.OrderId := Q.FieldByName('order_id').AsString;
+      ARow.IdempotencyKey := Q.FieldByName('idempotency_key').AsString;
+      ARow.ContentHash := Q.FieldByName('content_hash').AsString;
+      ARow.ItemCount := Q.FieldByName('item_count').AsInteger;
+      ARow.TotalCents := Q.FieldByName('total_cents').AsLargeInt;
+      ARow.CreatedAt := Q.FieldByName('created_at').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TOrderRepository.InsertSubmission(const ARow: TTabletSubmissionRow);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO tablet_order_submissions (id, company_id, establishment_id, terminal_id, order_id, ' +
+    'idempotency_key, content_hash, item_count, total_cents, created_at) VALUES (:id, :c, :e, :t, :o, :k, :h, :n, ' +
+    ':total, :at)');
+  try
+    Q.Prepare;
+    Q.ParamByName('id').AsString := ARow.Id;
+    Q.ParamByName('c').AsString := ARow.CompanyId;
+    Q.ParamByName('e').AsString := ARow.EstablishmentId;
+    Q.ParamByName('t').AsString := ARow.TerminalId;
+    Q.ParamByName('o').AsString := ARow.OrderId;
+    Q.ParamByName('k').AsString := ARow.IdempotencyKey;
+    Q.ParamByName('h').AsString := ARow.ContentHash;
+    Q.ParamByName('n').AsInteger := ARow.ItemCount;
+    Q.ParamByName('total').AsLargeInt := ARow.TotalCents;
+    Q.ParamByName('at').AsString := ARow.CreatedAt;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
+begin
+  Result := FConnection.ExecSQL('UPDATE order_items SET status = ''sent'', sent_at = :at, updated_at = utc_now() ' +
+    'WHERE order_id = :id AND submission_id = :s AND status = ''pending''', [AAt, AOrderId, ASubmissionId]);
 end;
 
 end.
