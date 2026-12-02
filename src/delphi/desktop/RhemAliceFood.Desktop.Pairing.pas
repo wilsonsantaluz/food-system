@@ -32,6 +32,7 @@ type
     FRunner: TApiRunner;
     procedure Generate;
   public
+    constructor Create(AOwner: TComponent); override;
     class procedure Execute(const ASession: TDesktopSession; const APath, ATerminalId,
       ATerminalName: string);
   end;
@@ -42,6 +43,12 @@ implementation
 
 uses
   System.UITypes, System.DateUtils, Vcl.Clipbrd;
+
+constructor TPairingForm.Create(AOwner: TComponent);
+begin
+  inherited;
+  FRunner := TApiRunner.Create(Self);
+end;
 
 class procedure TPairingForm.Execute(const ASession: TDesktopSession; const APath, ATerminalId,
   ATerminalName: string);

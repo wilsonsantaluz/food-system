@@ -32,6 +32,7 @@ type
     FVersion: Integer;
     FRunner: TApiRunner;
   public
+    constructor Create(AOwner: TComponent); override;
     class function Execute(const ASession: TDesktopSession; const APath: string;
       const ARow: TJSONObject): Boolean;
   end;
@@ -42,6 +43,13 @@ implementation
 
 uses
   System.UITypes;
+
+constructor TTerminalEditForm.Create(AOwner: TComponent);
+begin
+  inherited;
+  // Sem isto o runner de API fica nulo e o primeiro Salvar falha com AV silenciosa.
+  FRunner := TApiRunner.Create(Self);
+end;
 
 class function TTerminalEditForm.Execute(const ASession: TDesktopSession; const APath: string;
   const ARow: TJSONObject): Boolean;
@@ -117,6 +125,7 @@ begin
   Id := FId;
   Version := FVersion;
   ButtonSave.Enabled := False;
+  try
   if not FRunner.Run(
     function: TJSONValue
     begin
@@ -134,6 +143,13 @@ begin
       ModalResult := mrOk;
     end) then
     ButtonSave.Enabled := True;
+  except
+    on E: Exception do
+    begin
+      ButtonSave.Enabled := True;
+      LabelError.Caption := 'Falha ao iniciar a chamada: ' + E.Message;
+    end;
+  end;
 end;
 
 end.

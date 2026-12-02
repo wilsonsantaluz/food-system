@@ -68,6 +68,7 @@ type
     function BuildBody: TJSONObject;
     procedure LoadAddresses;
   public
+    constructor Create(AOwner: TComponent); override;
     class procedure Execute(const ASession: TDesktopSession);
   end;
 
@@ -77,6 +78,12 @@ implementation
 
 uses
   Vcl.Dialogs, Vcl.ExtCtrls;
+
+constructor TCustomersForm.Create(AOwner: TComponent);
+begin
+  inherited;
+  FRunner := TApiRunner.Create(Self);
+end;
 
 class procedure TCustomersForm.Execute(const ASession: TDesktopSession);
 var
