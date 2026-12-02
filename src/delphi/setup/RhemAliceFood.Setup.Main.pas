@@ -11,8 +11,8 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.WinXPanels, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls,
-  RhemAliceFood.UI.DataGrid, RhemAliceFood.Setup.Engine;
+  Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.WinXPanels, Vcl.Graphics, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls,
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.Setup.Engine, RhemAliceFood.Setup.QrCode;
 
 type
   TSetupForm = class(TForm)
@@ -48,6 +48,17 @@ type
     LabelStep: TLabel;
     ProgressBar: TProgressBar;
     MemoLog: TMemo;
+    CardFinish: TCard;
+    FinishMain: TPanel;
+    LabelFinishBrand: TLabel;
+    LabelFinishTitle: TLabel;
+    LabelFinishOk: TLabel;
+    ImageQr: TImage;
+    LabelFinishScan: TLabel;
+    LabelFinishWifi: TLabel;
+    LabelFinishPlatforms: TLabel;
+    MemoTechnical: TMemo;
+    ButtonTechnical: TRhemButton;
     FooterCard: TRhemCard;
     LabelMessage: TLabel;
     ButtonMain: TRhemButton;
@@ -62,6 +73,7 @@ type
     procedure ButtonRemoveClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure ButtonCloseClick(Sender: TObject);
+    procedure ButtonTechnicalClick(Sender: TObject);
     procedure GridChecksGetCellTone(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;
       var ATone: TRhemTone);
   private
@@ -93,7 +105,7 @@ implementation
 
 uses
   System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, System.Hash, Vcl.Dialogs,
-  RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
+  RhemAliceFood.Setup.Release,
   RhemAliceFood.Infrastructure.Windows.Deployment;
 
 // Leva o trabalho da thread para a tela (procedimento sem sobrecarga: o compilador não resolve
@@ -282,6 +294,17 @@ procedure TSetupForm.UpdateButtons;
 var
   OnCheck, OnOptions: Boolean;
 begin
+  if Pages.ActiveCard = CardFinish then
+  begin
+    ButtonMain.Visible := False;
+    ButtonOptions.Visible := False;
+    ButtonRemove.Visible := False;
+    ButtonRefresh.Visible := False;
+    ButtonClose.Enabled := True;
+    ButtonClose.Caption := 'Concluir';
+    Exit;
+  end;
+  ButtonClose.Caption := 'Fechar';
   OnCheck := Pages.ActiveCard = CardCheck;
   OnOptions := Pages.ActiveCard = CardOptions;
   ButtonMain.Visible := OnCheck or OnOptions;
@@ -420,68 +443,52 @@ begin
             LabelStep.Caption := 'Não concluído';
             LabelMessage.Caption := Failure;
           end;
-          ButtonRefresh.Visible := True;
+          ButtonRefresh.Visible := Pages.ActiveCard <> CardFinish;
           ButtonRefresh.Enabled := True;
           ButtonClose.Enabled := True;
+          UpdateButtons;
         end);
     end).Start;
 end;
 
 procedure TSetupForm.FinishInstallation(const AOptions: TSetupOptions);
 var
-  Urls: TArray<string>;
-  Url, Desktop, Host, CaFile, Hex, Fingerprint, DbPath: string;
-  Warning: Boolean;
+  Host, SetupUrl, Url, CaFile, Hex, Fingerprint, DbPath, Line: string;
   Probe: TServiceProbe;
   Certificate: TCertificateProbe;
   I: Integer;
-
-  procedure Open(const ATarget, ADirectory, ADescription: string);
-  begin
-    try
-      TSetupCompletion.OpenInUserSession(ATarget, ADirectory);
-      AddLog(ADescription + ': abertura solicitada ao Windows.');
-    except
-      on E: Exception do
-      begin
-        Warning := True;
-        AddLog('AVISO: não foi possível abrir ' + ADescription + ': ' + E.Message);
-        AddLog('Abra manualmente: ' + ATarget);
-      end;
-    end;
-  end;
-
+  Bitmap: TBitmap;
 begin
-  Warning := False;
-  LabelStep.Caption := 'Instalação concluída';
   Host := AOptions.ServerIp;
   if Host = '' then
-  begin
-    Urls := TSetupCompletion.TabletUrls(AOptions.PublicHost, AOptions.HttpsPort,
-      TWindowsDeploymentProbe.Addresses, TWindowsDeploymentProbe.HostName);
-    if Length(Urls) = 0 then
-      Host := TWindowsDeploymentProbe.HostName
-    else
-      Host := Urls[0].Replace('https://', '').Split([':'])[0];
-  end;
+    Host := AOptions.PublicHost;
+  if Host = '' then
+    Host := TWindowsDeploymentProbe.HostName;
+  SetupUrl := Format('http://%s:%d/setup', [Host, AOptions.Port]);
   Url := Format('https://%s:%d/tablet/menu', [Host, AOptions.HttpsPort]);
-  AddLog('');
-  AddLog('Estabelecimento: ' + AOptions.EstablishmentName);
-  AddLog('IP do servidor: ' + Host + '   Porta HTTPS: ' + IntToStr(AOptions.HttpsPort));
-  AddLog('URL do sistema: ' + Url);
-  AddLog('Página de configuração dos dispositivos: ' + Format('http://%s:%d/setup', [Host, AOptions.Port]));
+  LabelStep.Caption := 'Instalação concluída';
+
+  // Texto técnico (recolhido): preserva todo o log e os diagnósticos.
+  MemoTechnical.Clear;
+  for Line in MemoLog.Lines do
+    MemoTechnical.Lines.Add(Line);
+  MemoTechnical.Lines.Add('');
+  MemoTechnical.Lines.Add('Estabelecimento: ' + AOptions.EstablishmentName);
+  MemoTechnical.Lines.Add('IP do servidor: ' + Host + '   Porta HTTPS: ' + IntToStr(AOptions.HttpsPort));
+  MemoTechnical.Lines.Add('URL do sistema: ' + Url);
+  MemoTechnical.Lines.Add('Página de configuração: ' + SetupUrl);
   Probe := TWindowsDeploymentProbe.Service(AOptions.ServiceName);
-  AddLog('Serviço do Windows: ' + IfThen(Probe.Installed, Probe.State, 'não instalado'));
+  MemoTechnical.Lines.Add('Serviço do Windows: ' + IfThen(Probe.Installed, Probe.State, 'não instalado'));
   DbPath := TPath.Combine(AOptions.DataDir, 'rhemalice-food.fdb');
-  AddLog('Banco de dados: ' + IfThen(TFile.Exists(DbPath) and (TFile.GetSize(DbPath) > 0),
+  MemoTechnical.Lines.Add('Banco de dados: ' + IfThen(TFile.Exists(DbPath) and (TFile.GetSize(DbPath) > 0),
     'presente em ' + DbPath, 'NÃO ENCONTRADO em ' + DbPath));
-  AddLog('Migrations: aplicadas na inicialização do servidor (health respondeu).');
+  MemoTechnical.Lines.Add('Migrations: aplicadas na inicialização (health respondeu).');
   Certificate := TWindowsDeploymentProbe.Certificate(AOptions.HttpsPort);
   if Certificate.Found then
-    AddLog('Certificado HTTPS: ' + Certificate.Subject + ', válido até ' +
+    MemoTechnical.Lines.Add('Certificado HTTPS: ' + Certificate.Subject + ', válido até ' +
       FormatDateTime('dd/mm/yyyy', Certificate.NotAfter) + ' (' + Certificate.Issuer + ')')
   else
-    AddLog('Certificado HTTPS: não encontrado.');
+    MemoTechnical.Lines.Add('Certificado HTTPS: não encontrado.');
   CaFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'certificates'), 'rhemalice-food-ca.crt');
   Fingerprint := '';
   if TFile.Exists(CaFile) then
@@ -494,18 +501,37 @@ begin
       Fingerprint := Fingerprint + Hex[I];
     end;
   end;
-  AddLog('CA local SHA-256: ' + IfThen(Fingerprint <> '', Fingerprint, 'não se aplica (certificado público)'));
-  AddLog('Identificador da instalação: ' + AOptions.InstallationId);
-  AddLog('');
-  AddLog('No tablet conectado à mesma rede Wi-Fi, instale a CA e abra a página de configuração acima.');
-  AddLog('O QR Code do endereço está no Desktop: Salão e mesas > Terminais > Rede e tablets.');
-  AddLog('Gere o código de pareamento no Desktop: Salão e mesas > Terminais > Gerar código.');
-  Desktop := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Desktop.exe');
-  Open(Desktop, AOptions.InstallDir, 'Desktop');
-  Open(Format('http://%s:%d/setup', [Host, AOptions.Port]), '', 'página de configuração dos dispositivos');
-  LabelMessage.Caption := 'Concluído. Configuração em http://' + Host + ':' + IntToStr(AOptions.Port) + '/setup';
-  if Warning then
-    LabelMessage.Caption := 'Instalação concluída. Confira no log as orientações para abrir os aplicativos.';
+  MemoTechnical.Lines.Add('CA local SHA-256: ' + IfThen(Fingerprint <> '', Fingerprint,
+    'não se aplica (certificado público)'));
+  MemoTechnical.Lines.Add('Identificador da instalação: ' + AOptions.InstallationId);
+
+  // QR Code real da página HTTP de configuração (grande, para o leigo escanear).
+  try
+    Bitmap := TBitmap.Create;
+    try
+      TSetupQrCode.Paint(SetupUrl, Bitmap, 6);
+      ImageQr.Picture.Bitmap.Assign(Bitmap);
+      // Exibe os módulos em escala 1:1 (sem interpolação) para a câmera ler com nitidez.
+      ImageQr.Stretch := False;
+      ImageQr.Width := Bitmap.Width;
+      ImageQr.Height := Bitmap.Height;
+      ImageQr.Left := (FinishMain.ClientWidth - Bitmap.Width) div 2;
+      ImageQr.Top := 84;
+    finally
+      Bitmap.Free;
+    end;
+  except
+    on E: Exception do
+      MemoTechnical.Lines.Add('AVISO: QR Code não gerado: ' + E.Message);
+  end;
+
+  FinishMain.Visible := True;
+  MemoTechnical.Visible := False;
+  ButtonTechnical.Caption := 'Informações técnicas';
+  ButtonClose.Caption := 'Concluir';
+  Pages.ActiveCard := CardFinish;
+  LabelMessage.Caption := 'Instalação concluída.';
+  UpdateButtons;
 end;
 
 procedure TSetupForm.ButtonMainClick(Sender: TObject);
@@ -559,6 +585,18 @@ procedure TSetupForm.ButtonRefreshClick(Sender: TObject);
 begin
   Pages.ActiveCard := CardCheck;
   Refresh;
+end;
+
+procedure TSetupForm.ButtonTechnicalClick(Sender: TObject);
+begin
+  if Pages.ActiveCard <> CardFinish then
+    Exit;
+  MemoTechnical.Visible := not MemoTechnical.Visible;
+  FinishMain.Visible := not MemoTechnical.Visible;
+  if MemoTechnical.Visible then
+    ButtonTechnical.Caption := 'Voltar para a conclusão'
+  else
+    ButtonTechnical.Caption := 'Informações técnicas';
 end;
 
 procedure TSetupForm.ButtonCloseClick(Sender: TObject);

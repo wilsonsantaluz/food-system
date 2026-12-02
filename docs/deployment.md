@@ -33,6 +33,11 @@ respondendo, aplicativo dos tablets, certificado, firewall) com a ação certa n
 **Instalar**, **Atualizar para X** ou **Reparar**; **Opções** (pastas, portas, nomes na rede, certificado de
 domínio próprio, origem das versões) e **Remover** (o banco sempre fica).
 
+Ao concluir, a tela final simplificada mostra um **QR Code grande** da página HTTP `/setup`, orientação
+de Wi-Fi e passos curtos para Android e iPhone/iPad. Endereços, serviço, banco, migrations, certificado,
+validade, SHA-256 da CA, identificador e logs ficam em **Informações técnicas**, recolhidas e fechadas
+por padrão.
+
 - **Origem das versões:** `https://santaluz.ddns.net/rhemalice-food/` (padrão) ou a pasta do próprio Setup
   se ela tiver `latest.json` (instalação offline por pendrive). `--source <url|pasta>` troca a origem.
 - **Segurança:** o `latest.json` é assinado (ECDSA P-256, chave pública embutida no Setup) e cada arquivo
@@ -109,12 +114,16 @@ console: `RhemAliceFood.AdminTool.exe bootstrap`.
 ## Página de configuração dos dispositivos (HTTP local)
 
 Com HTTPS ligado, o servidor publica `http://<IP do servidor>:<porta HTTP>/setup` (também acessível por
-HTTPS). A página mostra o nome do estabelecimento, o endereço HTTPS, a impressão digital SHA-256 da CA,
-instruções para Android, iPhone/iPad e Windows, o certificado público `.crt`, o perfil iOS
-`.mobileconfig` e o botão para abrir o sistema. Ela é servida por HTTP somente para instalar a CA antes
-da confiança HTTPS: não autentica, não mostra dados comerciais e não permite operações. Confira a
-impressão digital com a tela final do Setup ou com o Desktop, pois a página HTTP não tem autenticação
-criptográfica. Nenhuma chave privada, PFX ou credencial é exposta.
+HTTPS). A página é um assistente responsivo, mobile-first, em três etapas: instalar o certificado,
+verificar a conexão segura e instalar o aplicativo. Ela detecta Android, iPhone/iPad ou Windows pelo
+navegador e permite trocar manualmente; mostra somente as instruções do aparelho escolhido, com textos
+curtos e botões grandes. No Android há orientações recolhíveis por fabricante (Samsung, Xiaomi/Redmi/POCO,
+Motorola e padrão). A etapa 2 abre a mesma página por HTTPS e confirma a conexão segura; a etapa 3 orienta
+a PWA/Adicionar à Tela de Início e o modo quiosque opcional. A seção de segurança mostra a impressão
+digital SHA-256 da CA. A página é servida por HTTP somente para instalar a CA antes da confiança HTTPS:
+não autentica, não mostra dados comerciais e não permite operações. Confira a impressão digital com a
+tela final do Setup ou com o Desktop, pois a página HTTP não tem autenticação criptográfica. Nenhuma
+chave privada, PFX ou credencial é exposta.
 
 O perfil iOS contém apenas o certificado público da CA (não é MDM); depois de instalado, habilite a
 confiança total em Ajustes › Geral › Sobre › Ajustes de Confiança de Certificados.

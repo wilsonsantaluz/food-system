@@ -102,7 +102,7 @@ if exist "%DELPHI_ROOT%\Redist\styles\vcl\Glow.vsf" set "SETUP_STYLE_DEFINE=-dRH
 if errorlevel 1 goto :compileFailed
 popd
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DRHEMALICE_SETUP_SCRIPT_BUILD -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DRHEMALICE_SETUP_SCRIPT_BUILD -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%" -I"%VTV_SOURCE%;%ACBR_PATHS%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
 if errorlevel 1 goto :compileFailed
 popd
 python "%PROJECT_ROOT%\scripts\test-setup-manifest.py" "%OUTPUT_DIR%\RhemAliceFood.Setup.exe"

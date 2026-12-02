@@ -147,91 +147,224 @@ begin
   Result := Host;
 end;
 
-function DeviceSetupPage(const APolicy: TApiPolicy; const AHost: string): string;
-var
-  Name, HttpsUrl, SetupUrl, Fingerprint, CaDownloads, CaBlock, HttpsNote: string;
+function NormalizePlatform(const APlatform: string): string;
 begin
-  Name := HtmlEscape(APolicy.EstablishmentName);
-  if Name = '' then
-    Name := 'RhemAlice-Food';
-  HttpsUrl := Format('https://%s:%d/tablet/menu', [AHost, APolicy.HttpsPort]);
-  SetupUrl := Format('http://%s:%d/setup', [AHost, APolicy.Port]);
-  Fingerprint := FileSha256Fingerprint(APolicy.CaCertificateFile);
-  if Fingerprint <> '' then
+  Result := LowerCase(Trim(APlatform));
+  if (Result = 'ios') or (Result = 'iphone') or (Result = 'ipad') then
+    Result := 'ios'
+  else if Result = 'windows' then
+    Result := 'windows'
+  else
+    Result := 'android';
+end;
+
+function PlatformFromAgent(const AUserAgent: string): string;
+begin
+  if (Pos('iPhone', AUserAgent) > 0) or (Pos('iPad', AUserAgent) > 0) or (Pos('iPod', AUserAgent) > 0) then
+    Result := 'ios'
+  else if Pos('Windows', AUserAgent) > 0 then
+    Result := 'windows'
+  else
+    Result := 'android';
+end;
+
+function HostForUrl(const AHost: string): string;
+begin
+  Result := AHost;
+  if (Pos(':', Result) > 0) and not Result.StartsWith('[') then
+    Result := '[' + Result + ']';
+end;
+
+function DeviceSetupPage(const APolicy: TApiPolicy; const AHost, APlatform: string;
+  const AStep: Integer; const ASecure: Boolean): string;
+var
+  Name, Platform, PlatformLabel, UrlHost, HttpsBase, HttpBase, HttpsUrl, Fingerprint: string;
+  Content, Steps, NextButton, BackButton, CertButton, PlatformLinks, Security: string;
+  Step: Integer;
+
+  function Chip(const AKey, ALabel: string): string;
   begin
-    CaBlock := '<section class="card"><h2>Certificado desta instalação</h2>' +
-      '<p>Impressão digital SHA-256 da autoridade certificadora (CA):</p>' +
-      '<code class="fingerprint">' + HtmlEscape(Fingerprint) + '</code>' +
-      '<p class="muted">Confira esta impressão com a tela final do Setup ou com o aplicativo Desktop ' +
-      '(Rede e tablets) antes de confiar na CA.</p>' +
-      '<div class="actions"><a class="button" href="/rhemalice-food-ca.crt">Baixar certificado .crt</a>' +
-      '<a class="button secondary" href="' + MobileConfigPath + '">Baixar perfil iOS (.mobileconfig)</a></div>' +
-      '</section>';
-    CaDownloads := '';
+    if Platform = AKey then
+      Result := '<a class="chip active" href="?platform=' + AKey + '&step=1">' + ALabel + '</a>'
+    else
+      Result := '<a class="chip" href="?platform=' + AKey + '&step=1">' + ALabel + '</a>';
+  end;
+
+  function ProgressBars(const AActive: Integer): string;
+  var
+    I: Integer;
+  begin
+    Result := '';
+    for I := 1 to 3 do
+      if I <= AActive then
+        Result := Result + '<span class="active"></span>'
+      else
+        Result := Result + '<span></span>';
+  end;
+
+begin
+  Platform := NormalizePlatform(APlatform);
+  if Platform = 'ios' then PlatformLabel := 'iPhone / iPad'
+  else if Platform = 'windows' then PlatformLabel := 'Windows'
+  else PlatformLabel := 'Android';
+  Step := AStep;
+  if (Step < 1) or (Step > 3) then
+    Step := 1;
+  Name := HtmlEscape(APolicy.EstablishmentName);
+  if Name = '' then Name := 'RhemAlice-Food';
+  UrlHost := HostForUrl(AHost);
+  HttpsBase := Format('https://%s:%d', [UrlHost, APolicy.HttpsPort]);
+  HttpBase := Format('http://%s:%d', [UrlHost, APolicy.Port]);
+  HttpsUrl := HttpsBase + '/tablet/menu';
+  Fingerprint := HtmlEscape(FileSha256Fingerprint(APolicy.CaCertificateFile));
+  PlatformLinks := Chip('android', 'Android') + Chip('ios', 'iPhone / iPad') + Chip('windows', 'Windows');
+
+  if Fingerprint = '' then
+    CertButton := '<p class="note">Esta instalação usa um certificado público já confiável; não há CA local para instalar.</p>'
+  else if Platform = 'ios' then
+    CertButton := '<a class="button" href="' + MobileConfigPath + '">Baixar perfil de segurança</a>'
+  else
+    CertButton := '<a class="button" href="' + CaCertificatePath + '">Baixar certificado de segurança</a>';
+
+  if Step = 1 then
+  begin
+    if Platform = 'android' then
+    begin
+      Content := '<div class="center"><svg class="shield" viewBox="0 0 24 24" width="56" height="56" ' +
+        'aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 8.7-8 11-4.6-2.3-8-6-8-11V5l8-3z" ' +
+        'fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Instale o certificado</h1>' +
+        '<p>Faça isso uma única vez para acessar o sistema pela rede do restaurante.</p></div>' +
+        CertButton +
+        '<div class="card"><strong>Como instalar no Android</strong><ol>' +
+        '<li>Toque em <strong>Baixar certificado</strong> acima.</li>' +
+        '<li>Abra as configurações de segurança do aparelho e procure <strong>Instalar certificado</strong> ou ' +
+        '<strong>Instalar certificado de CA</strong>.</li>' +
+        '<li>Escolha o arquivo baixado e confirme.</li></ol>' +
+        '<p class="note">O caminho muda conforme o fabricante e a versão do Android.</p>' +
+        '<details><summary>Samsung</summary><p>Configurações &gt; Segurança e privacidade &gt; Mais configurações ' +
+        'de segurança &gt; Instalar certificados &gt; Certificado de CA.</p></details>' +
+        '<details><summary>Xiaomi, Redmi e POCO</summary><p>Configurações &gt; Senhas e segurança &gt; Privacidade ' +
+        '&gt; Instalar certificado &gt; Certificado de CA.</p></details>' +
+        '<details><summary>Motorola</summary><p>Configurações &gt; Segurança &gt; Criptografia e credenciais &gt; ' +
+        'Instalar certificado &gt; Certificado de CA.</p></details>' +
+        '<details><summary>Android padrão</summary><p>Configurações &gt; Segurança &gt; Criptografia e credenciais ' +
+        '&gt; Instalar certificado &gt; Certificado de CA.</p></details>' +
+        '<details><summary>Outros fabricantes</summary><p>Pesquise por "certificado" nas configurações e escolha ' +
+        'a opção de instalar certificado de CA. Em algumas versões ela fica em Segurança ou Senhas e segurança. ' +
+        'Nenhum sistema instala a CA sozinho: a confirmação é sempre sua.</p></details></div>';
+    end
+    else if Platform = 'ios' then
+    begin
+      Content := '<div class="center"><div class="symbol">&#9670;</div><h1>Instale o perfil</h1>' +
+        '<p>O perfil contém somente o certificado público desta instalação.</p></div>' + CertButton +
+        '<div class="card"><strong>Como instalar no iPhone ou iPad</strong><ol>' +
+        '<li>Toque em <strong>Baixar perfil de segurança</strong> e permita o download.</li>' +
+        '<li>Ajustes &gt; Geral &gt; VPN e Gerenciamento de Dispositivo &gt; instale o perfil.</li>' +
+        '<li>Ajustes &gt; Geral &gt; Sobre &gt; Ajustes de Confiança de Certificados &gt; habilite a confiança total.</li>' +
+        '</ol><p class="note">Sem a confiança total, o Safari continua avisando sobre o certificado.</p></div>';
+    end
+    else
+    begin
+      Content := '<div class="center"><div class="symbol">&#9635;</div><h1>Instale o certificado</h1>' +
+        '<p>Faça isso uma única vez neste computador.</p></div>' + CertButton +
+        '<div class="card"><strong>Como instalar no Windows</strong><ol>' +
+        '<li>Abra o arquivo .crt baixado.</li><li>Escolha <strong>Instalar certificado</strong> e ' +
+        '<strong>Computador local</strong>.</li><li>Coloque em <strong>Autoridades de Certificação Raiz ' +
+        'Confiáveis</strong> e confirme.</li></ol><p class="note">Confira a impressão digital nas informações ' +
+        'técnicas antes de confirmar.</p></div>';
+    end;
+    NextButton := '<a class="button" href="?platform=' + Platform + '&step=2">Já instalei o certificado</a>';
+    BackButton := '';
+  end
+  else if Step = 2 then
+  begin
+    if APolicy.HttpsPort = 0 then
+      Security := '<p class="warn">HTTPS está desligado neste servidor. Ative pelo Setup antes de continuar.</p>'
+    else if ASecure then
+      Security := '<p class="ok">&#10003; Conexão segura confirmada. O certificado deste servidor é válido para este aparelho.</p>'
+    else
+      Security := '<p>Toque no botão abaixo para abrir a mesma página pelo endereço HTTPS. ' +
+        'Não continue se o navegador mostrar aviso de certificado.</p>' +
+        '<p><a class="button" href="' + HttpsBase + '/setup?platform=' + Platform + '&step=2">Verificar conexão segura</a></p>';
+    Content := '<div class="center"><div class="symbol">&#128274;</div><h1>Verifique a conexão</h1>' +
+      '<p>Abra o sistema pelo endereço seguro abaixo.</p></div>' +
+      '<div class="card">' + Security + '<p class="url">' + HtmlEscape(HttpsUrl) + '</p>' +
+      '<p><a class="button secondary" href="' + HttpsUrl + '">Abrir o sistema</a></p></div>';
+    NextButton := '<a class="button" href="?platform=' + Platform + '&step=3">A conexão está segura</a>';
+    BackButton := '<a class="button secondary" href="?platform=' + Platform + '&step=1">Voltar</a>';
   end
   else
   begin
-    CaBlock := '<section class="card"><h2>Certificado desta instalação</h2>' +
-      '<p>Esta instalação usa um certificado de domínio já confiável; não há CA local para instalar.</p></section>';
-    CaDownloads := '';
+    if Platform = 'android' then
+      Content := '<div class="center"><div class="symbol">&#9638;</div><h1>Instale o aplicativo</h1></div>' +
+        '<div class="card"><strong>No Chrome</strong><ol><li>Abra o sistema pelo botão abaixo.</li>' +
+        '<li>Toque no menu (três pontos) e escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela ' +
+        'inicial</strong>.</li><li>Confirme a instalação.</li></ol>' +
+        '<details><summary>Usar como quiosque (opcional)</summary><p>Ative a fixação de tela nas configurações ' +
+        'do Android e fixe o aplicativo. Para sair, use o gesto ou PIN configurado no aparelho.</p></details></div>'
+    else if Platform = 'ios' then
+      Content := '<div class="center"><div class="symbol">&#9638;</div><h1>Instale o aplicativo</h1></div>' +
+        '<div class="card"><strong>No Safari</strong><ol><li>Abra o sistema pelo botão abaixo.</li>' +
+        '<li>Toque em Compartilhar e escolha <strong>Adicionar à Tela de Início</strong>.</li>' +
+        '<li>Confirme o nome e adicione.</li></ol>' +
+        '<details><summary>Usar como quiosque (opcional)</summary><p>Ative o Acesso Guiado em Ajustes &gt; ' +
+        'Acessibilidade e inicie o aplicativo pela Tela de Início.</p></details></div>'
+    else
+      Content := '<div class="center"><div class="symbol">&#9638;</div><h1>Abra o sistema</h1></div>' +
+        '<div class="card"><p>Use o navegador para abrir o sistema com a conexão segura já validada.</p>' +
+        '<p><a class="button" href="' + HttpsUrl + '">Abrir o sistema</a></p></div>';
+    NextButton := '<a class="button" href="' + HttpsUrl + '">Concluir e abrir o sistema</a>';
+    BackButton := '<a class="button secondary" href="?platform=' + Platform + '&step=2">Voltar</a>';
   end;
-  if APolicy.HttpsPort = 0 then
-    HttpsNote := '<p class="warn">HTTPS está desligado neste servidor. Ative pelo Setup antes de usar os tablets.</p>'
+
+  if Fingerprint <> '' then
+    Steps := '<details class="card"><summary>Segurança e informações técnicas</summary>' +
+      '<p>Impressão digital SHA-256 da CA:</p><code class="fingerprint">' + Fingerprint + '</code>' +
+      '<p class="note">Confira esta impressão com a tela final do Setup ou com o Desktop (Rede e tablets). ' +
+      'Esta página HTTP não tem autenticação criptográfica.</p>' +
+      '<p class="note">Endereço HTTPS: ' + HtmlEscape(HttpsUrl) + '<br>Endereço desta configuração: ' +
+      HtmlEscape(HttpBase + '/setup') + '</p></details>'
   else
-    HttpsNote := '<p>Depois de instalar e confiar na CA, abra <a href="' + HtmlEscape(HttpsUrl) + '">' +
-      HtmlEscape(HttpsUrl) + '</a>. O cadeado deve aparecer sem avisos.</p>';
-  Result :=
-    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
+    Steps := '';
+
+  Result := '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>' + Name + ' - configuração dos dispositivos</title><style>' +
+    '<title>' + Name + ' - configurar dispositivo</title><style>' +
     ':root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0f766e;' +
-    '--border:#e5e7eb;--warn:#92400e;--warnbg:#fef3c7}' +
+    '--border:#e5e7eb;--warn:#92400e;--warnbg:#fef3c7;--ok:#047857}' +
     '@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#111a2b;--text:#e5e7eb;--muted:#9ca3af;' +
-    '--border:#1f2a3d;--primary:#2dd4bf;--warn:#fde68a;--warnbg:#3f2d0a}}' +
-    'body{margin:0;font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}' +
-    'main{max-width:840px;margin:0 auto;padding:24px 16px 48px}' +
-    'header{display:flex;align-items:center;gap:12px;margin-bottom:20px}' +
-    '.logo{width:48px;height:48px;border-radius:12px;background:var(--primary);color:#04121a;display:grid;' +
-    'place-items:center;font-weight:800;font-size:22px}' +
-    'h1{font-size:24px;margin:0}h2{font-size:19px;margin:0 0 10px}' +
-    '.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin:14px 0}' +
-    '.muted{color:var(--muted)}.warn{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px}' +
-    '.fingerprint{display:block;word-break:break-all;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;' +
-    'font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}' +
-    '.button{display:inline-block;background:var(--primary);color:#04121a;text-decoration:none;font-weight:700;' +
-    'padding:12px 16px;border-radius:10px}.button.secondary{background:transparent;color:var(--primary);' +
-    'border:1px solid var(--primary)}ol,ul{padding-left:22px}li{margin:6px 0}' +
-    'code{font-size:14px}footer{margin-top:24px;color:var(--muted);font-size:14px}' +
-    '</style></head><body><main><header><div class="logo">R</div><div><h1>' + Name + '</h1>' +
-    '<div class="muted">Configuração dos dispositivos</div></div></header>' +
-    '<section class="card"><h2>Endereço do sistema</h2><p><strong>' + HtmlEscape(HttpsUrl) + '</strong></p>' +
-    HttpsNote + '<p>Configuração desta página: <code>' + HtmlEscape(SetupUrl) + '</code></p>' +
-    '<p><a class="button" href="' + HtmlEscape(HttpsUrl) + '">Abrir o sistema por HTTPS</a></p></section>' +
-    CaBlock + CaDownloads +
-    '<section class="card"><h2>Android</h2><ol>' +
-    '<li>Baixe o certificado .crt nesta página.</li>' +
-    '<li>Abra Configurações &gt; Segurança &gt; Criptografia e credenciais &gt; Instalar certificado &gt; ' +
-    'Certificado CA e escolha o arquivo baixado.</li>' +
-    '<li>Abra o endereço HTTPS no Chrome e confira que não há aviso de certificado.</li>' +
-    '<li>No menu do Chrome, use "Adicionar à tela inicial" para instalar o aplicativo.</li>' +
-    '<li>Para quiosque, ative a fixação de tela nas configurações do Android.</li></ol></section>' +
-    '<section class="card"><h2>iPhone e iPad</h2><ol>' +
-    '<li>Baixe o perfil .mobileconfig nesta página e permita o download.</li>' +
-    '<li>Ajustes &gt; Geral &gt; VPN e Gerenciamento de Dispositivo &gt; instale o perfil.</li>' +
-    '<li>Ajustes &gt; Geral &gt; Sobre &gt; Ajustes de Confiança de Certificados &gt; habilite a confiança total na CA.</li>' +
-    '<li>Abra o endereço HTTPS no Safari.</li><li>Compartilhar &gt; Adicionar à Tela de Início.</li>' +
-    '<li>Para quiosque, use Acesso Guiado nos ajustes de Acessibilidade.</li></ol>' +
-    '<p class="muted">O perfil contém somente o certificado público da CA; não é um perfil MDM.</p></section>' +
-    '<section class="card"><h2>Windows</h2><ol>' +
-    '<li>Baixe o certificado .crt e abra-o.</li>' +
-    '<li>Instalar certificado &gt; Computador local &gt; Colocar todos os certificados no repositório seguinte &gt; ' +
-    'Autoridades de Certificação Raiz Confiáveis.</li>' +
-    '<li>Confirme a impressão digital SHA-256 mostrada nesta página.</li>' +
-    '<li>Abra o endereço HTTPS no navegador e confira o cadeado.</li></ol></section>' +
-    '<footer>Esta página é servida por HTTP apenas para instalar a CA e configurar os dispositivos. ' +
-    'Ela não autentica, não mostra dados comerciais e não permite operações administrativas. ' +
-    'A página HTTP não tem autenticação criptográfica: confira a impressão digital da CA com o Setup ou o Desktop.</footer>' +
-    '</main></body></html>';
+    '--border:#1f2a3d;--primary:#2dd4bf;--warn:#fde68a;--warnbg:#3f2d0a;--ok:#6ee7b7}}' +
+    '*{box-sizing:border-box}body{margin:0;font:17px/1.5 system-ui,Segoe UI,Roboto,sans-serif;' +
+    'background:var(--bg);color:var(--text)}main{max-width:480px;margin:0 auto;padding:16px 16px 40px}' +
+    'header{display:flex;align-items:center;gap:12px;margin:8px 0 16px}.logo{width:48px;height:48px;' +
+    'border-radius:12px;background:var(--primary);color:#04121a;display:grid;place-items:center;' +
+    'font-weight:800;font-size:22px}h1{font-size:23px;margin:0 0 8px}.brand{font-weight:700;color:var(--primary);' +
+    'font-size:20px}.center{text-align:center}.symbol{font-size:44px;color:var(--primary);margin:8px 0}' +
+    '.shield{width:56px;height:56px;color:var(--primary);margin:8px 0}' +
+    '.platforms{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.chip{padding:9px 12px;border-radius:999px;' +
+    'border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:15px}.chip.active{' +
+    'background:var(--primary);color:#04121a;border-color:var(--primary);font-weight:700}' +
+    '.progress{display:flex;gap:6px;margin:14px 0 6px}.progress span{height:6px;background:var(--border);flex:1;' +
+    'border-radius:4px}.progress .active{background:var(--primary)}.counter{color:var(--muted);font-size:14px}' +
+    '.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0}' +
+    'p{margin:10px 0}ol,ul{padding-left:22px}li{margin:8px 0}.button{display:block;width:100%;text-align:center;' +
+    'background:var(--primary);color:#04121a;text-decoration:none;font-weight:700;padding:16px;border-radius:12px;' +
+    'margin:10px 0;font-size:17px}.button.secondary{background:transparent;color:var(--primary);' +
+    'border:1px solid var(--primary)}.ok{color:var(--ok);font-weight:700}.warn{background:var(--warnbg);' +
+    'color:var(--warn);padding:10px 12px;border-radius:10px}.note{color:var(--muted);font-size:14px}' +
+    '.url{word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:15px}' +
+    'details{border-top:1px solid var(--border);padding-top:8px;margin-top:8px}summary{cursor:pointer;' +
+    'font-weight:600;color:var(--muted)}.fingerprint{display:block;word-break:break-all;font-size:13px;' +
+    'background:rgba(127,127,127,.12);padding:8px;border-radius:8px}footer{color:var(--muted);font-size:13px;' +
+    'margin-top:16px}</style></head><body><main><header><div class="logo">R</div><div><div class="brand">' + Name +
+    '</div><div class="note">Configurar dispositivo</div></div></header>' +
+    '<div class="platforms">' + PlatformLinks + '</div>' +
+    '<div class="progress">' + ProgressBars(Step) + '</div><div class="counter">Passo ' + IntToStr(Step) +
+    ' de 3 · ' + PlatformLabel + '</div>' + Content + NextButton + BackButton + Steps +
+    '<footer>Esta página não autentica, não mostra dados comerciais e não executa operações administrativas. ' +
+    'Ela apenas entrega o certificado público e as instruções de configuração.</footer></main></body></html>';
 end;
 
 function MobileConfig(const APolicy: TApiPolicy; const AHost: string): string;
@@ -572,9 +705,10 @@ end;
 
 procedure TApiPipeline.StaticFiles(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
-  Path, Relative, FullPath, Name, Ip, Target: string;
+  Path, Relative, FullPath, Name, Ip, Target, Platform, StepText: string;
   Method: string;
-  Separator: Integer;
+  Separator, Step: Integer;
+  Secure: Boolean;
 begin
   Path := Req.RawWebRequest.PathInfo;
   Method := Req.RawWebRequest.Method;
@@ -591,20 +725,27 @@ begin
     Res.AddHeader('Cache-Control', 'no-cache');
     Res.AddHeader('X-Content-Type-Options', 'nosniff');
     Res.AddHeader('Content-Disposition', 'attachment; filename="rhemalice-food-ca.crt"');
-    Res.SendFile(FPolicy.CaCertificateFile, StaticMediaType('.crt'));
+    Res.ContentType(StaticMediaType('.crt'));
+    Res.Status(200).Send(TFile.ReadAllBytes(FPolicy.CaCertificateFile));
     Exit;
   end;
   if SameText(Path, DeviceSetupPath) or SameText(Path, DeviceSetupPath + '/') then
   begin
-    // Página HTTP local de configuração (Fase 9.8): só certificado, endereços e instruções.
-    // Não autentica, não acessa dados comerciais e não executa operações.
+    // Página HTTP local de configuração (Fase 9.8): assistente de três etapas por dispositivo.
+    Platform := '';
+    if not Req.Query.TryGetValue('platform', Platform) then
+      Platform := PlatformFromAgent(Header(Req, 'User-Agent'));
+    Step := 1;
+    if Req.Query.TryGetValue('step', StepText) then
+      TryStrToInt(StepText, Step);
+    Secure := TApiRequestContext.Current(Req).Secure;
     Res.AddHeader('Cache-Control', 'no-store');
     Res.AddHeader('X-Content-Type-Options', 'nosniff');
     Res.AddHeader('X-Robots-Tag', 'noindex, nofollow');
     Res.AddHeader('Content-Security-Policy',
       'default-src ''none''; style-src ''unsafe-inline''; img-src data:; base-uri ''none''; form-action ''none''');
     Res.ContentType('text/html; charset=utf-8');
-    Res.Status(200).Send(DeviceSetupPage(FPolicy, SetupHost(FPolicy, Header(Req, 'Host'))));
+    Res.Status(200).Send(DeviceSetupPage(FPolicy, SetupHost(FPolicy, Header(Req, 'Host')), Platform, Step, Secure));
     Exit;
   end;
   if SameText(Path, MobileConfigPath) then

@@ -20,6 +20,7 @@ uses
   RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
   RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Engine in 'setup\RhemAliceFood.Setup.Engine.pas',
+  RhemAliceFood.Setup.QrCode in 'setup\RhemAliceFood.Setup.QrCode.pas',
   RhemAliceFood.Setup.Completion in 'setup\RhemAliceFood.Setup.Completion.pas',
   RhemAliceFood.Setup.Main in 'setup\RhemAliceFood.Setup.Main.pas' {SetupForm},
   Vcl.Themes,
