@@ -21,7 +21,13 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1
   powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -Upload
+  powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -Upload -RemotePassword 123456
+  powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -Upload -PromptPassword
   powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -NewKey
+
+  -Upload usa a chave OpenSSH quando -RemotePassword não é informado (ssh/scp -BatchMode).
+  Com -RemotePassword (ou a variável RHEMALICE_FOOD_RELEASE_PASSWORD), o envio usa o sftpc.exe
+  do Bitvise, que aceita autenticação por senha e usa as chaves/host keys do perfil do Bitvise.
 #>
 param(
     [string]$Version,
@@ -31,6 +37,9 @@ param(
     [switch]$Upload,
     [string]$RemoteHost = 'santaluz@192.168.1.61',
     [string]$RemotePath = '/srv/rhemalice-food/releases',
+    [string]$RemotePassword = '',
+    [switch]$PromptPassword,
+    [string]$SftpClient = '',
     [string]$KeyFile = (Join-Path $env:APPDATA 'RhemAliceFood\release-signing.key'),
     [switch]$NewKey
 )
@@ -52,6 +61,58 @@ function Get-SigningKey {
 function Get-PublicKeyText([Security.Cryptography.CngKey]$Key) {
     return [Convert]::ToBase64String($Key.Export([Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob))
 }
+
+function Find-SftpClient {
+    $candidates = @($SftpClient)
+    $command = Get-Command sftpc.exe -ErrorAction SilentlyContinue
+    if ($command) { $candidates += $command.Source }
+    $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Bitvise SSH Client\sftpc.exe')
+    $candidates += (Join-Path $env:ProgramFiles 'Bitvise SSH Client\sftpc.exe')
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+    throw 'sftpc.exe do Bitvise não encontrado. Informe -SftpClient ou instale o Bitvise SSH Client.'
+}
+
+function Find-SExecClient {
+    $candidates = @()
+    $command = Get-Command sexec.exe -ErrorAction SilentlyContinue
+    if ($command) { $candidates += $command.Source }
+    $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Bitvise SSH Client\sexec.exe')
+    $candidates += (Join-Path $env:ProgramFiles 'Bitvise SSH Client\sexec.exe')
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+    throw 'sexec.exe do Bitvise não encontrado.'
+}
+
+function Invoke-Sftp([string]$Commands) {
+    $arguments = @($RemoteHost, "-pw=$script:releasePassword", "-cmd=$Commands", '-progress=none')
+    & $script:sftpClient @arguments | Out-Host
+    return $LASTEXITCODE
+}
+
+function Invoke-SExec([string]$Command) {
+    $arguments = @($RemoteHost, "-pw=$script:releasePassword", "-cmd=$Command", '-exitZero')
+    & $script:execClient @arguments | Out-Host
+    return $LASTEXITCODE
+}
+
+function Test-RemoteFile([string]$Name) {
+    $code = Invoke-Sftp "stat $RemotePath/$Name"
+    return $code -eq 0
+}
+
+$script:releasePassword = $RemotePassword
+if (-not $script:releasePassword) { $script:releasePassword = $env:RHEMALICE_FOOD_RELEASE_PASSWORD }
+if (-not $script:releasePassword -and $PromptPassword) {
+    $secure = Read-Host -AsSecureString "Senha SSH de $RemoteHost"
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $script:releasePassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+$script:sftpClient = ''
+$script:execClient = ''
 
 if ($NewKey) {
     if (Test-Path $KeyFile) { throw "Já existe uma chave em $KeyFile; não sobrescrevo (os Setups distribuídos dependem dela)." }
@@ -92,8 +153,19 @@ foreach ($artifact in @($zipName, $setupName)) {
 }
 if ($Upload) {
     if ($RemotePath -notmatch '^/[A-Za-z0-9_./-]+$') { throw 'RemotePath inválido.' }
-    & ssh.exe -o BatchMode=yes $RemoteHost "test ! -e '$RemotePath/$zipName' && test ! -e '$RemotePath/$setupName'"
-    if ($LASTEXITCODE -ne 0) { throw 'Destino inacessível ou versão já publicada; nenhum artefato foi enviado.' }
+    if ($script:releasePassword) {
+        $script:sftpClient = Find-SftpClient
+        $script:execClient = Find-SExecClient
+        if ((Invoke-Sftp 'pwd') -ne 0) {
+            throw 'Falha de conexão/autenticação no servidor de releases (sftpc/Bitvise).'
+        }
+        foreach ($name in @($zipName, $setupName)) {
+            if (Test-RemoteFile $name) { throw "Destino já tem $name; use outra versão." }
+        }
+    } else {
+        & ssh.exe -o BatchMode=yes $RemoteHost "test ! -e '$RemotePath/$zipName' && test ! -e '$RemotePath/$setupName'"
+        if ($LASTEXITCODE -ne 0) { throw 'Destino inacessível ou versão já publicada; nenhum artefato foi enviado.' }
+    }
 }
 $stage = Join-Path $Output "stage-$Version"
 if (Test-Path $stage) { throw "Staging já existe: $stage. Use outra pasta de saída." }
@@ -143,14 +215,23 @@ Write-Host "  latest.json + latest.json.sig (chave pública $((Get-PublicKeyText
 
 if ($Upload) {
     Write-Host "Enviando para ${RemoteHost}:$RemotePath ..."
-    & scp.exe -q $zip $setup "${RemoteHost}:$RemotePath/"
-    if ($LASTEXITCODE -ne 0) { throw "scp dos pacotes falhou ($LASTEXITCODE)." }
-    & scp.exe -q (Join-Path $Output 'latest.json') "${RemoteHost}:$RemotePath/latest.json.new"
-    if ($LASTEXITCODE -ne 0) { throw "scp do manifesto falhou ($LASTEXITCODE)." }
-    & scp.exe -q (Join-Path $Output 'latest.json.sig') "${RemoteHost}:$RemotePath/latest.json.sig.new"
-    if ($LASTEXITCODE -ne 0) { throw "scp da assinatura falhou ($LASTEXITCODE)." }
-    $rp = $RemotePath
-    & ssh.exe $RemoteHost "cd $rp && cp -f $setupName RhemAliceFood.Setup.exe.new && mv -f RhemAliceFood.Setup.exe.new RhemAliceFood.Setup.exe && mv -f latest.json.sig.new latest.json.sig && mv -f latest.json.new latest.json"
-    if ($LASTEXITCODE -ne 0) { throw "Troca do manifesto falhou ($LASTEXITCODE)." }
+    if ($script:releasePassword) {
+        $commands = 'cd ' + $RemotePath + '; lcd \"' + $Output + '\"; put \"' + $zipName + '\"; put \"' +
+            $setupName + '\"; put \"' + $setupName + '\" RhemAliceFood.Setup.exe -o; put \"latest.json\" latest.json.new -o; ' +
+            'put \"latest.json.sig\" latest.json.sig.new -o'
+        if ((Invoke-Sftp $commands) -ne 0) { throw 'Envio por sftpc/Bitvise falhou; o manifesto anterior não foi trocado.' }
+        $move = "cd $RemotePath && mv -f latest.json.sig.new latest.json.sig && mv -f latest.json.new latest.json"
+        if ((Invoke-SExec $move) -ne 0) { throw 'Troca do manifesto por sexec/Bitvise falhou.' }
+    } else {
+        & scp.exe -q $zip $setup "${RemoteHost}:$RemotePath/"
+        if ($LASTEXITCODE -ne 0) { throw "scp dos pacotes falhou ($LASTEXITCODE)." }
+        & scp.exe -q (Join-Path $Output 'latest.json') "${RemoteHost}:$RemotePath/latest.json.new"
+        if ($LASTEXITCODE -ne 0) { throw "scp do manifesto falhou ($LASTEXITCODE)." }
+        & scp.exe -q (Join-Path $Output 'latest.json.sig') "${RemoteHost}:$RemotePath/latest.json.sig.new"
+        if ($LASTEXITCODE -ne 0) { throw "scp da assinatura falhou ($LASTEXITCODE)." }
+        $rp = $RemotePath
+        & ssh.exe $RemoteHost "cd $rp && cp -f $setupName RhemAliceFood.Setup.exe.new && mv -f RhemAliceFood.Setup.exe.new RhemAliceFood.Setup.exe && mv -f latest.json.sig.new latest.json.sig && mv -f latest.json.new latest.json"
+        if ($LASTEXITCODE -ne 0) { throw "Troca do manifesto falhou ($LASTEXITCODE)." }
+    }
     Write-Host 'Publicado. O Setup passa a oferecer esta versão.'
 }

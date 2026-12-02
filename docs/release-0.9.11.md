@@ -43,12 +43,21 @@
 - Artefatos gerados: `build/releases/rhemalice-food-0.9.11.zip` (31,9 MB),
   `RhemAliceFood.Setup-0.9.11.exe` e manifesto assinado.
 
-## Limites e pendências
+## Publicação
 
-- O upload para o servidor de distribuição (`192.168.1.61`) não foi concluído nesta sessão: a chave
-  SSH não está disponível para autenticação não interativa (`Permission denied (publickey,password)`).
-  Os artefatos estão prontos em `build/releases` para envio com
-  `scripts\publish-release.ps1 -Upload` a partir do ambiente com a chave.
+Publicado no servidor de distribuição em 2026-12-02:
+
+- https://santaluz.ddns.net/rhemalice-food/latest.json — versão **0.9.11**, assinatura válida.
+- https://santaluz.ddns.net/rhemalice-food/RhemAliceFood.Setup-0.9.11.exe — 4.796.416 bytes.
+- https://santaluz.ddns.net/rhemalice-food/rhemalice-food-0.9.11.zip — SHA-256 conferido com o manifesto.
+- Alias estável `RhemAliceFood.Setup.exe` trocado para o Setup 0.9.11.
+
+O envio automático agora aceita senha pelo próprio Bitvise (`sftpc.exe` + `sexec.exe`), sem depender de
+chave OpenSSH: `-Upload -PromptPassword` (ou `-RemotePassword`/`RHEMALICE_FOOD_RELEASE_PASSWORD`).
+O caminho por chave OpenSSH continua disponível quando nenhuma senha é informada.
+
+## Limites e pendências restantes
+
 - A instalação real do Setup pela interface, o backup/rollback completo do Setup e a validação física em
   Android/iOS ficam para a homologação do proprietário.
 - A tela final do Setup apresenta os dados em log (nome, IP, porta, serviço, banco, migrations por
@@ -56,3 +65,4 @@
   (Rede e tablets).
 - O Windows desta máquina está com a rede `SANTALUZ 2` no perfil Público; os tablets não alcançam o
   servidor até mudar para Privada.
+

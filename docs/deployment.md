@@ -52,6 +52,13 @@ Por dentro, o Setup executa o `scripts\install-server.ps1` que vem no pacote ass
    gera `rhemalice-food-<versão>.zip`, `RhemAliceFood.Setup-<versão>.exe`, `latest.json` e
    `latest.json.sig` em `build\releases` e envia por `scp` para `santaluz@192.168.1.61:/srv/rhemalice-food/releases`
    (o manifesto é trocado por último, junto com a assinatura).
+   Sem chave OpenSSH, use a autenticação por senha do próprio Bitvise:
+   `-Upload -PromptPassword` (pede a senha uma vez) ou `-RemotePassword` /
+   `RHEMALICE_FOOD_RELEASE_PASSWORD`. Nesse modo o script usa `sftpc.exe`/`sexec.exe` do Bitvise,
+   envia os arquivos versionados e o alias `RhemAliceFood.Setup.exe` e só então troca
+   `latest.json.sig`/`latest.json` com `mv -f`. Manualmente, a pasta no servidor é
+   `/srv/rhemalice-food/releases` (envie primeiro os arquivos versionados e o alias, e o manifesto +
+   assinatura por último).
 3. Chave de assinatura: `%APPDATA%\RhemAliceFood\release-signing.key` (DPAPI do usuário que publica; criada
    uma vez com `-NewKey`). **Guarde uma cópia**: sem ela, os Setups já distribuídos não aceitam versões novas.
 
