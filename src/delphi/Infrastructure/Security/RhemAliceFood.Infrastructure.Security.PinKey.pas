@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Security.PinKey;
+﻿unit RhemAliceFood.Infrastructure.Security.PinKey;
 
 // Fase 9.9: segredo local do HMAC usado para localizar o PIN do garçom sem guardar um hash
 // diretamente enumerável do PIN. O arquivo fica ao lado do banco (dados\secrets\pin_hmac.key),

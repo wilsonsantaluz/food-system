@@ -400,7 +400,9 @@ begin
         FCurrentId := JsonText(Row, 'id');
         FCurrentVersion := JsonInt(Row, 'version');
         if Assigned(OnLoad) then OnLoad(Row);
-        Body := OnBuild();
+        // Telas sem editor fixo (terminais) só precisam da situação no PUT.
+        if Assigned(OnBuild) then Body := OnBuild()
+        else Body := TJSONObject.Create.AddPair('active', TJSONBool.Create(JsonBool(Row, 'active')));
         try
           Body.RemovePair('active').Free;
           Body.AddPair('active', TJSONBool.Create(AActive));
@@ -467,7 +469,16 @@ begin
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
       if AError <> '' then
-        ShowMessageText('Não excluído: ' + AError + '. Se o registro tem histórico, use Inativar.')
+      begin
+        case AStatus of
+          404: ShowMessageText('Registro não encontrado. Atualize a lista.');
+          403: ShowMessageText('Sem permissão para excluir este registro.');
+          409: ShowMessageText('Registro em uso: possui vínculos ou histórico. Use Inativar.');
+          412: ShowMessageText('O registro foi alterado por outra pessoa. Atualize a lista.');
+        else
+          ShowMessageText('Não excluído: ' + AError);
+        end;
+      end
       else
       begin
         ShowMessageText('Registro excluído.');

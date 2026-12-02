@@ -4,6 +4,7 @@ uses
   Winapi.Windows,
   System.SysUtils,
   System.IOUtils,
+  System.JSON,
   Vcl.Forms,
   RhemAliceFood.UI.Theme in 'components\RhemAliceFood.UI.Theme.pas',
   RhemAliceFood.UI.Controls in 'components\RhemAliceFood.UI.Controls.pas',
@@ -49,7 +50,22 @@ uses
 
 {$R 'RhemAliceFood.Desktop.res'}
 
+type
+  TExceptionLogger = class
+    procedure Handle(Sender: TObject; E: Exception);
+  end;
+
+procedure TExceptionLogger.Handle(Sender: TObject; E: Exception);
+begin
+  try
+    TFile.AppendAllText(TPath.Combine(TPath.GetTempPath, 'rhemalice-desktop-error.log'),
+      FormatDateTime('yyyy-mm-dd hh:nn:ss', Now) + ' ' + E.ClassName + ': ' + E.Message + sLineBreak);
+  except
+  end;
+end;
+
 var
+  Logger: TExceptionLogger;
   Themes: TThemeManager;
   HealthClient: IHealthClient;
   StylesDirectory: string;
@@ -58,6 +74,8 @@ begin
     Application.Initialize;
     Application.MainFormOnTaskbar := True;
     Application.Title := 'RhemAlice-Food - Administrativo';
+    Logger := TExceptionLogger.Create;
+    Application.OnException := Logger.Handle;
     HealthClient := TApiHealthClient.Create(TApiHealthClient.PortFromEnvironment, TNetHttpTransport.Create);
     Application.CreateForm(TIconsModule, IconsModule);
     Application.CreateForm(TMainForm, MainForm);

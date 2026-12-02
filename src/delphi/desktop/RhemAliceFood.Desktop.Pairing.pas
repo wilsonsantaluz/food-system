@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Pairing;
+﻿unit RhemAliceFood.Desktop.Pairing;
 
 // Fase 9.9: pareamento em modal independente. Gera o código de uso único pela API, mostra a
 // validade e permite copiar. O código só existe nesta resposta (no banco fica o hash); fechar a
@@ -65,7 +65,9 @@ procedure TPairingForm.FormShow(Sender: TObject);
 begin
   if FTerminalName <> '' then
     LabelTerminal.Caption := 'Terminal: ' + FTerminalName;
-  Generate;
+  // Modo de pré-visualização visual (sem sessão): o código é preenchido pelo chamador.
+  if FSession <> nil then
+    Generate;
 end;
 
 procedure TPairingForm.Generate;

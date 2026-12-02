@@ -4,8 +4,8 @@ object TerminalEditForm: TTerminalEditForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Terminal'
-  ClientHeight = 330
-  ClientWidth = 540
+  ClientHeight = 380
+  ClientWidth = 520
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -20,44 +20,38 @@ object TerminalEditForm: TTerminalEditForm
   object PageBody: TRhemCard
     Left = 0
     Top = 0
-    Width = 540
-    Height = 330
+    Width = 520
+    Height = 380
     Align = alClient
-    Padding.Left = 24
-    Padding.Top = 16
-    Padding.Right = 24
-    Padding.Bottom = 16
+    Padding.Left = 20
+    Padding.Top = 14
+    Padding.Right = 20
+    Padding.Bottom = 14
     Variant = cvPage
     object HeaderCard: TRhemCard
-      Left = 0
-      Top = 0
-      Width = 492
-      Height = 64
+      Left = 20
+      Top = 14
+      Width = 480
+      Height = 56
       Align = alTop
       Padding.Left = 0
       Padding.Top = 0
       Padding.Right = 0
-      Padding.Bottom = 8
+      Padding.Bottom = 6
       Title = 'Novo terminal'
-      Description = 'Apelido opcional. A mesa '#233' definida no atendimento.'
+      Description = 'Apelido opcional; a mesa '#233' definida no atendimento.'
       Variant = cvTransparent
     end
     object FieldTerminalName: TRhemFormField
-      Left = 0
-      Top = 64
-      Width = 492
+      Left = 20
+      Top = 120
+      Width = 480
       Height = 58
-      Align = alTop
-      AlignWithMargins = True
-      Margins.Left = 0
-      Margins.Top = 0
-      Margins.Right = 0
-      Margins.Bottom = 12
       Caption = 'Apelido do terminal (opcional)'
       object EditTerminalName: TEdit
         Left = 12
         Top = 31
-        Width = 468
+        Width = 456
         Height = 25
         MaxLength = 60
         TabOrder = 0
@@ -65,48 +59,38 @@ object TerminalEditForm: TTerminalEditForm
       end
     end
     object CheckTerminalActive: TCheckBox
-      Left = 0
-      Top = 222
-      Width = 492
+      Left = 20
+      Top = 190
+      Width = 480
       Height = 24
       Caption = 'Terminal ativo'
-      TabOrder = 1
+      TabOrder = 0
     end
     object LabelHint: TLabel
-      Left = 0
-      Top = 250
-      Width = 492
-      Height = 40
+      Left = 20
+      Top = 220
+      Width = 480
+      Height = 44
       AutoSize = False
-      Caption = 'Em branco: o nome '#233' sugerido pelo aparelho no pareamento. Depois de salvar, use Parear.'
+      Caption = 'Em branco: o nome '#233' sugerido pelo aparelho no pareamento.'
       WordWrap = True
     end
     object FooterCard: TRhemCard
-      Left = 0
-      Top = 298
-      Width = 492
-      Height = 36
+      Left = 20
+      Top = 326
+      Width = 480
+      Height = 40
       Align = alBottom
       Padding.Left = 0
       Padding.Top = 0
       Padding.Right = 0
       Padding.Bottom = 0
       Variant = cvTransparent
-      object LabelError: TLabel
-        Left = 0
-        Top = 0
-        Width = 220
-        Height = 36
-        Align = alClient
-        AutoSize = False
-        Layout = tlCenter
-        WordWrap = True
-      end
       object ButtonSave: TRhemButton
-        Left = 352
+        Left = 340
         Top = 0
         Width = 140
-        Height = 36
+        Height = 40
         Align = alRight
         Kind = bkPrimary
         IconName = 'save'
@@ -115,10 +99,10 @@ object TerminalEditForm: TTerminalEditForm
         OnClick = ButtonSaveClick
       end
       object ButtonCancel: TRhemButton
-        Left = 212
+        Left = 200
         Top = 0
         Width = 132
-        Height = 36
+        Height = 40
         Align = alRight
         AlignWithMargins = True
         Margins.Left = 0
@@ -131,6 +115,16 @@ object TerminalEditForm: TTerminalEditForm
         ModalResult = 2
         TabOrder = 1
       end
+    end
+    object LabelError: TLabel
+      Left = 20
+      Top = 286
+      Width = 480
+      Height = 24
+      Align = alBottom
+      AutoSize = False
+      Layout = tlCenter
+      WordWrap = False
     end
   end
 end

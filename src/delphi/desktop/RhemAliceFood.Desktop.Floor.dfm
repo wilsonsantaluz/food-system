@@ -1258,7 +1258,7 @@ object FloorFrame: TFloorFrame
                 Height = 36
                 Align = alClient
                 Constraints.MinWidth = 160
-                TextHint = 'Pesquisar terminal, mesa ou ambiente...'
+                TextHint = 'Pesquisar terminal, apelido ou aparelho...'
                 TabOrder = 0
               end
               object StatusTerminal: TRhemTabBar
@@ -1373,46 +1373,6 @@ object FloorFrame: TFloorFrame
                 Hint = 'QR Code inicial (HTTP /setup), Wi-Fi e impress'#227'o digital da CA; diagn'#243'stico do servidor'
                 ShowHint = True
                 OnClick = ButtonTerminalNetworkClick
-              end
-            end
-            object TabletModeCard: TRhemCard
-              Left = 1
-              Top = 280
-              Width = 714
-              Height = 44
-              Align = alBottom
-              AlignWithMargins = True
-              Margins.Left = 16
-              Margins.Top = 8
-              Margins.Right = 16
-              Margins.Bottom = 0
-              Padding.Left = 16
-              Padding.Top = 4
-              Padding.Right = 16
-              Padding.Bottom = 4
-              Hint = 'Configura'#231#227'o dos tablets desta filial'
-              Variant = cvSubtle
-              TabOrder = 3
-              object CheckTabletSelfOpen: TCheckBox
-                Left = 16
-                Top = 4
-                Width = 680
-                Height = 36
-                Align = alClient
-                Caption =
-                  'Autoatendimento: o tablet abre a mesa no primeiro pedido (sem esperar o atendente)'
-                Font.Charset = DEFAULT_CHARSET
-                Font.Color = clWindowText
-                Font.Height = -12
-                Font.Name = 'Segoe UI'
-                Font.Style = []
-                Hint =
-                  'Desmarcado: o cliente s'#243' pede depois que um funcion'#225'rio abrir a mesa em Pedidos'
-                ParentFont = False
-                ParentShowHint = False
-                ShowHint = True
-                TabOrder = 0
-                OnClick = CheckTabletSelfOpenClick
               end
             end
             object PairingCard: TRhemCard
@@ -1577,7 +1537,7 @@ object FloorFrame: TFloorFrame
                 item
                   Position = 5
                   Text = #218'ltimo acesso'
-                  Width = 120
+                  Width = 140
                   FieldName = 'last_seen_at'
                 end
                 item
@@ -1645,37 +1605,49 @@ object FloorFrame: TFloorFrame
       OnClick = MenuDeleteClick
     end
   end
+  object MenuImages: TImageList
+    Left = 1120
+    Top = 152
+    Width = 16
+    Height = 16
+  end
   object PopupTerminalActions: TPopupMenu
     Left = 1000
     Top = 152
     object MenuTerminalEdit: TMenuItem
       Tag = 3
       Caption = 'Editar terminal'
+      Hint = 'Editar apelido e situa'#231#227'o do terminal'
       OnClick = MenuEditClick
     end
     object MenuTerminalCode: TMenuItem
       Tag = 3
-      Caption = 'Gerar c'#243'digo de pareamento'
+      Caption = 'Parear / gerar c'#243'digo'
+      Hint = 'Gerar c'#243'digo de uso '#250'nico para vincular o aparelho'
       OnClick = ButtonTerminalCodeClick
     end
     object MenuTerminalRevoke: TMenuItem
       Tag = 3
       Caption = 'Revogar credencial'
+      Hint = 'Desvincular o aparelho; o tablet volta ao pareamento'
       OnClick = ButtonTerminalRevokeClick
     end
     object MenuTerminalDeactivate: TMenuItem
       Tag = 3
       Caption = 'Inativar selecionados'
+      Hint = 'Desativar os terminais selecionados sem apagar o hist'#243'rico'
       OnClick = MenuDeactivateClick
     end
     object MenuTerminalActivate: TMenuItem
       Tag = 3
       Caption = 'Ativar selecionados'
+      Hint = 'Reativar os terminais selecionados'
       OnClick = MenuActivateClick
     end
     object MenuTerminalDelete: TMenuItem
       Tag = 3
       Caption = 'Excluir definitivamente...'
+      Hint = 'Excluir somente terminais sem atendimento ou hist'#243'rico'
       OnClick = MenuTerminalDeleteClick
     end
   end

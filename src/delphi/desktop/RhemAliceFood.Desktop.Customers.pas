@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Customers;
+﻿unit RhemAliceFood.Desktop.Customers;
 
 // Fase 9.9: cadastro administrativo de clientes (empresa) em modal. Reutiliza os recursos
 // declarativos /customers e /customer-addresses: CPF/CNPJ é normalizado para dígitos, validado
@@ -32,12 +32,8 @@ type
     EditPhone: TEdit;
     FieldPhone2: TRhemFormField;
     EditPhone2: TEdit;
-    FieldEmail: TRhemFormField;
-    EditEmail: TEdit;
     FieldCredit: TRhemFormField;
     EditCredit: TEdit;
-    FieldNote: TRhemFormField;
-    EditNote: TEdit;
     CheckActive: TCheckBox;
     AddressCard: TRhemCard;
     GridAddress: TRhemDataGrid;
@@ -63,6 +59,8 @@ type
     FRunner: TApiRunner;
     FId: string;
     FVersion: Integer;
+    // Campos sem editor nesta tela, preservados no PUT (o recurso substitui todos os campos).
+    FEmail, FNote: string;
     procedure Load;
     procedure LoadRow(const ARow: TJSONObject);
     procedure ClearEditor;
@@ -101,7 +99,8 @@ end;
 
 procedure TCustomersForm.FormShow(Sender: TObject);
 begin
-  Load;
+  if FSession <> nil then
+    Load;
 end;
 
 procedure TCustomersForm.ClearEditor;
@@ -112,9 +111,9 @@ begin
   EditDocument.Clear;
   EditPhone.Clear;
   EditPhone2.Clear;
-  EditEmail.Clear;
   EditCredit.Clear;
-  EditNote.Clear;
+  FEmail := '';
+  FNote := '';
   CheckActive.Checked := True;
   GridAddress.ClearRows;
   Editor.Title := 'Novo cliente';
@@ -167,9 +166,9 @@ begin
   EditDocument.Text := JsonText(ARow, 'document');
   EditPhone.Text := JsonText(ARow, 'phone');
   EditPhone2.Text := JsonText(ARow, 'phone2');
-  EditEmail.Text := JsonText(ARow, 'email');
+  FEmail := JsonText(ARow, 'email');
+  FNote := JsonText(ARow, 'note');
   EditCredit.Text := JsonInt(ARow, 'credit_limit_cents').ToString;
-  EditNote.Text := JsonText(ARow, 'note');
   CheckActive.Checked := JsonBool(ARow, 'active');
   Editor.Title := 'Dados do cliente';
   Editor.Description := 'Alterações valem para o fiado e futuras compras.';
@@ -232,8 +231,8 @@ begin
     Result.AddPair('document', Document);
     Result.AddPair('phone', DigitsOnly(EditPhone.Text));
     Result.AddPair('phone2', DigitsOnly(EditPhone2.Text));
-    Result.AddPair('email', Trim(EditEmail.Text));
-    Result.AddPair('note', Trim(EditNote.Text));
+    Result.AddPair('email', FEmail);
+    Result.AddPair('note', FNote);
     Result.AddPair('credit_limit_cents', TJSONNumber.Create(Credit));
     Result.AddPair('active', TJSONBool.Create(CheckActive.Checked or (FId = '')));
   except

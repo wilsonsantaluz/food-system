@@ -56,6 +56,8 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     class procedure Execute(ASession: TDesktopSession);
+    // Pré-visualização de layout (diagnóstico visual, sem sessão).
+    procedure Preview;
     // Linhas da grade (item, situação, tom, detalhe) a partir do relatório da API.
     class function StatusRows(const AReport: TJSONObject): TJSONArray; static;
     // Pendência (código estável da API) em português, com a ação sugerida.
@@ -129,8 +131,12 @@ end;
 class function TNetworkForm.StatusRows(const AReport: TJSONObject): TJSONArray;
 
   function Obj(const AName: string): TJSONObject;
+  var V: TJSONValue;
   begin
-    Result := AReport.GetValue(AName) as TJSONObject;
+    Result := nil;
+    if AReport = nil then Exit;
+    V := AReport.GetValue(AName);
+    if V is TJSONObject then Result := TJSONObject(V);
   end;
 
   procedure Add(const AId, AItem, AStatus, ATone, ADetail: string);
@@ -148,6 +154,8 @@ var
 begin
   Result := TJSONArray.Create;
   Service := Obj('service');
+  if Service = nil then
+    Exit;
   State := JsonText(Service, 'state');
   if State = 'running' then
     Add('service', 'Serviço do Windows', 'Em execução', ToneOk, JsonText(Service, 'name'))
@@ -157,16 +165,18 @@ begin
     Add('service', 'Serviço do Windows', 'Não instalado', ToneWarning,
       'Servidor rodando como ' + JsonText(Obj('server'), 'process') + '; não volta sozinho após reiniciar.');
 
-  Add('http', 'Porta HTTP', IntToStr(JsonInt(Obj('http'), 'port')), ToneNeutral,
-    'Escuta em ' + JsonText(Obj('http'), 'bind'));
+  if Obj('http') <> nil then
+    Add('http', 'Porta HTTP', IntToStr(JsonInt(Obj('http'), 'port')), ToneNeutral,
+      'Escuta em ' + JsonText(Obj('http'), 'bind'));
 
   Https := Obj('https');
-  if JsonBool(Https, 'enabled') then
+  if (Https <> nil) and JsonBool(Https, 'enabled') then
     Add('https', 'Porta HTTPS', IntToStr(JsonInt(Https, 'port')), ToneOk, 'HTTPS nativo do Windows (HTTP.sys)')
   else
     Add('https', 'Porta HTTPS', 'Desligada', ToneDanger, 'Sem HTTPS os tablets não instalam o aplicativo.');
 
-  Value := Https.GetValue('certificate');
+  Value := nil;
+  if Https <> nil then Value := Https.GetValue('certificate');
   if (Value is TJSONObject) then
   begin
     Certificate := TJSONObject(Value);
@@ -182,11 +192,11 @@ begin
       Add('certificate', 'Certificado HTTPS', 'Válido', ToneOk,
         Detail + ' · até ' + LocalDateTimeText(JsonText(Certificate, 'not_after')));
   end
-  else if JsonBool(Https, 'enabled') then
+  else if (Https <> nil) and JsonBool(Https, 'enabled') then
     Add('certificate', 'Certificado HTTPS', 'Não associado', ToneDanger, 'Rode o instalador (netsh http sslcert).');
 
   Web := Obj('web');
-  if JsonBool(Web, 'published') then
+  if (Web <> nil) and JsonBool(Web, 'published') then
     Add('web', 'Aplicativo dos tablets', 'Publicado', ToneOk,
       'Atualizado em ' + LocalDateTimeText(JsonText(Web, 'updated_at')) + ' · ' + JsonText(Web, 'root'))
   else
@@ -194,15 +204,18 @@ begin
       'Pasta web sem index.html, manifesto ou sw.js: ' + JsonText(Web, 'root'));
 
   Firewall := Obj('firewall');
-  if not JsonBool(Firewall, 'checked') then
+  if (Firewall = nil) or not JsonBool(Firewall, 'checked') then
     Add('firewall', 'Firewall do Windows', 'Não verificado', ToneNeutral, 'Sem acesso às regras do firewall.')
   else if JsonBool(Firewall, 'http_open') and (not JsonBool(Https, 'enabled') or JsonBool(Firewall, 'https_open')) then
     Add('firewall', 'Firewall do Windows', 'Liberado', ToneOk, 'Regras de entrada para as portas do servidor.')
   else
     Add('firewall', 'Firewall do Windows', 'Bloqueado', ToneDanger, 'Falta regra de entrada para a porta HTTP ou HTTPS.');
 
-  Addresses := AReport.GetValue('addresses') as TJSONArray;
+  Addresses := nil;
+  if AReport.GetValue('addresses') is TJSONArray then
+    Addresses := TJSONArray(AReport.GetValue('addresses'));
   Text := '';
+  if Addresses = nil then Exit;
   for Value in Addresses do
     if Text = '' then Text := Value.Value else Text := Text + ', ' + Value.Value;
   if Text = '' then
@@ -212,7 +225,7 @@ begin
       Text + ' · ' + JsonText(Obj('server'), 'host_name'));
 
   Ca := Obj('ca_certificate');
-  if JsonBool(Ca, 'available') then
+  if (Ca <> nil) and JsonBool(Ca, 'available') then
     Add('ca', 'CA interna (tablets)', 'Disponível', ToneOk, JsonText(Ca, 'url'))
   else
     Add('ca', 'CA interna (tablets)', 'Ausente', ToneNeutral, 'Sem CA interna (certificado de domínio próprio).');
@@ -241,6 +254,34 @@ begin
           ABitmap.Canvas.FillRect(Rect(Column * AModule, Row * AModule, (Column + 1) * AModule, (Row + 1) * AModule));
   finally
     Encoder.Free;
+  end;
+end;
+
+procedure TNetworkForm.Preview;
+const
+  Sample =
+    '{"server":{"host_name":"servidor","process":"console"},' +
+    '"service":{"name":"RhemAliceFoodServer","installed":true,"state":"running"},' +
+    '"http":{"bind":"0.0.0.0","port":8090},' +
+    '"https":{"enabled":true,"port":8443,"certificate":{"thumbprint":"","store":"My","found":true,' +
+    '"subject":"CN=192.168.1.143","issuer":"RhemAlice-Food CA","not_after":"2027-12-02T00:00:00Z",' +
+    '"days_left":365,"dns_names":[]}},' +
+    '"web":{"root":"web","published":true,"index":true,"manifest":true,"service_worker":true,"updated_at":"2026-12-02T00:00:00Z"},' +
+    '"addresses":["192.168.1.143"],' +
+    '"tablet_urls":["https://192.168.1.143:8443/tablet"],' +
+    '"setup_urls":["http://192.168.1.143:8090/setup"],' +
+    '"ca_certificate":{"available":true,"url":"http://192.168.1.143:8090/rhemalice-food-ca.crt",' +
+    '"fingerprint_sha256":"AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"},' +
+    '"firewall":{"checked":true,"http_open":true,"https_open":true},' +
+    '"issues":[]}';
+var
+  Report: TJSONObject;
+begin
+  Report := TJSONObject.ParseJSONValue(Sample) as TJSONObject;
+  try
+    if Report <> nil then ShowReport(Report);
+  finally
+    Report.Free;
   end;
 end;
 
@@ -289,10 +330,14 @@ end;
 
 procedure TNetworkForm.ShowReport(const AReport: TJSONObject);
 var
-  Rows, Issues: TJSONArray;
+  Rows, Issues, SetupUrls, TabletUrls: TJSONArray;
   Value: TJSONValue;
-  Text, Previous: string;
+  Ca, Http: TJSONObject;
+  Text, Previous, SetupUrl: string;
+  I: Integer;
 begin
+  if AReport = nil then
+    Exit;
   Rows := StatusRows(AReport);
   try
     GridStatus.SetRows(Rows);
@@ -302,23 +347,66 @@ begin
   Previous := SelectedUrl;
   ComboAddress.Items.Clear;
   // O endereço principal é o HTTP /setup: o aparelho escolhe plataforma e etapa no assistente.
-  for Value in AReport.GetValue('setup_urls') as TJSONArray do
-    ComboAddress.Items.Add(Value.Value);
+  // Servidores anteriores à 9.9 não enviam setup_urls: deriva do endereço dos tablets.
+  SetupUrls := nil;
+  if AReport.GetValue('setup_urls') is TJSONArray then
+    SetupUrls := TJSONArray(AReport.GetValue('setup_urls'));
+  Http := nil;
+  if AReport.GetValue('http') is TJSONObject then
+    Http := TJSONObject(AReport.GetValue('http'));
+  FHttpPort := 0;
+  if Http <> nil then
+    FHttpPort := JsonInt(Http, 'port');
+  if SetupUrls <> nil then
+    for Value in SetupUrls do
+      ComboAddress.Items.Add(Value.Value)
+  else
+  begin
+    TabletUrls := nil;
+    if AReport.GetValue('tablet_urls') is TJSONArray then
+      TabletUrls := TJSONArray(AReport.GetValue('tablet_urls'));
+    if (TabletUrls <> nil) and (FHttpPort > 0) then
+      for Value in TabletUrls do
+      begin
+        SetupUrl := Value.Value;
+        I := Pos('://', SetupUrl);
+        if I > 0 then
+        begin
+          I := Pos('/', SetupUrl, I + 3);
+          if I > 0 then SetupUrl := Copy(SetupUrl, 1, I - 1);
+        end;
+        SetupUrl := StringReplace(SetupUrl, 'https://', 'http://', [rfIgnoreCase]);
+        // Remove a porta HTTPS e usa a HTTP do diagnóstico.
+        I := LastDelimiter(':', SetupUrl);
+        if I > 7 then SetupUrl := Copy(SetupUrl, 1, I - 1);
+        ComboAddress.Items.Add(SetupUrl + ':' + IntToStr(FHttpPort) + '/setup');
+      end;
+  end;
   ComboAddress.ItemIndex := ComboAddress.Items.IndexOf(Previous);
   if (ComboAddress.ItemIndex < 0) and (ComboAddress.Items.Count > 0) then
     ComboAddress.ItemIndex := 0;
-  FCaUrl := JsonText(AReport.GetValue('ca_certificate') as TJSONObject, 'url');
-  FCaFingerprint := JsonText(AReport.GetValue('ca_certificate') as TJSONObject, 'fingerprint_sha256');
-  FHttpPort := JsonInt(AReport.GetValue('http') as TJSONObject, 'port');
-  Issues := AReport.GetValue('issues') as TJSONArray;
+  Ca := nil;
+  if AReport.GetValue('ca_certificate') is TJSONObject then
+    Ca := TJSONObject(AReport.GetValue('ca_certificate'));
+  FCaUrl := '';
+  FCaFingerprint := '';
+  if Ca <> nil then
+  begin
+    FCaUrl := JsonText(Ca, 'url');
+    FCaFingerprint := JsonText(Ca, 'fingerprint_sha256');
+  end;
+  Issues := nil;
+  if AReport.GetValue('issues') is TJSONArray then
+    Issues := TJSONArray(AReport.GetValue('issues'));
   Text := '';
-  for Value in Issues do
-    Text := Text + '• ' + IssueText(Value.Value) + sLineBreak;
+  if Issues <> nil then
+    for Value in Issues do
+      Text := Text + '• ' + IssueText(Value.Value) + sLineBreak;
   if Text = '' then
     Text := 'Tudo pronto para os tablets. No tablet: abra o endereço no Chrome, instale o aplicativo e ' +
       'informe o código de pareamento gerado nesta tela.';
   LabelIssues.Caption := Trim(Text);
-  if Issues.Count = 0 then
+  if (Issues = nil) or (Issues.Count = 0) then
     LabelMessage.Caption := 'Servidor pronto para os tablets.'
   else
     LabelMessage.Caption := Format('%d pendência(s) encontrada(s).', [Issues.Count]);

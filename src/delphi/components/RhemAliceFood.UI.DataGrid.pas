@@ -1658,6 +1658,13 @@ function TRhemDataGrid.DoGetPopupMenu(Node: PVirtualNode; Column: TColumnIndex; 
 begin
   if (Node <> nil) and (FRowActions <> nil) then
   begin
+    // O menu age sobre a linha clicada: garante a seleção/foco antes do OnClick do item.
+    if not Selected[Node] then
+    begin
+      ClearSelection;
+      Selected[Node] := True;
+    end;
+    FocusedNode := Node;
     FActionNode := Node;
     Exit(FRowActions);
   end;

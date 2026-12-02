@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.TerminalEdit;
+﻿unit RhemAliceFood.Desktop.TerminalEdit;
 
 // Fase 9.9: cadastro/edição de terminal em modal. O Desktop não acessa o banco: monta o JSON e
 // chama a API (POST/PUT com ETag). Nome é um apelido opcional; em branco o servidor sugere

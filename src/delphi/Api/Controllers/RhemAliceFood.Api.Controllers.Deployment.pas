@@ -138,11 +138,13 @@ begin
   TabletUrls := nil;
   SetupUrls := nil;
   for Host in Hosts do
-  begin
     TabletUrls := TabletUrls + [TDeploymentRules.BaseUrl(Scheme, Host, Port) + TDeploymentRules.TabletPath];
-    // QR inicial de configuração: sempre HTTP /setup, sem plataforma/etapa fixas.
+  // QR inicial de configuração: sempre HTTP /setup e endereço LOCAL (IP/hostname da rede),
+  // sem depender de DNS público. O PublicHost continua valendo para o HTTPS dos tablets.
+  for Host in TDeploymentRules.TabletHosts('', HostName, Facts.Addresses) do
     SetupUrls := SetupUrls + [TDeploymentRules.BaseUrl('http', Host, Settings.Port) + '/setup'];
-  end;
+  if (Length(SetupUrls) = 0) and (Length(Hosts) > 0) then
+    SetupUrls := [TDeploymentRules.BaseUrl('http', Hosts[0], Settings.Port) + '/setup'];
   CaUrl := '';
   if Facts.CaCertificateAvailable and (Length(Hosts) > 0) then
     CaUrl := TDeploymentRules.BaseUrl('http', Hosts[0], Settings.Port) + CaCertificatePath;

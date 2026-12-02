@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Security.Random;
+﻿unit RhemAliceFood.Infrastructure.Security.Random;
 
 // Aleatoriedade criptográfica para credenciais emitidas pelo servidor (PIN do garçom e segredo
 // local do HMAC). Usa o gerador do sistema (BCryptGenRandom); nunca Random/RandomRange.

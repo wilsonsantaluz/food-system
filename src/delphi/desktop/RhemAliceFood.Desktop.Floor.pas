@@ -102,8 +102,6 @@ type
     ComboTerminalTable: TComboBox;
     CheckTerminalActive: TCheckBox;
     PairingCard: TRhemCard;
-    TabletModeCard: TRhemCard;
-    CheckTabletSelfOpen: TCheckBox;
     LabelPairingCode: TLabel;
     LabelPairingInfo: TLabel;
     PairingActions: TRhemCard;
@@ -124,11 +122,13 @@ type
     PagerTerminal: TRhemPagination;
     GridTerminal: TRhemDataGrid;
     PopupTerminalActions: TPopupMenu;
+    MenuImages: TImageList;
     MenuTerminalEdit: TMenuItem;
     MenuTerminalCode: TMenuItem;
     MenuTerminalRevoke: TMenuItem;
     MenuTerminalDeactivate: TMenuItem;
     MenuTerminalActivate: TMenuItem;
+    MenuTerminalDelete: TMenuItem;
     procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
@@ -150,7 +150,6 @@ type
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
     procedure MenuTerminalDeleteClick(Sender: TObject);
-    procedure CheckTabletSelfOpenClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
@@ -162,11 +161,6 @@ type
     FTableCounts: TDictionary<string, Integer>;
     // Chamado aberto por mesa (table_id -> texto), recebido do sino do cabeçalho.
     FTableCalls: TDictionary<string, string>;
-    // Autoatendimento da filial (GET/PUT tablet-settings); FSettingsLoading ignora o OnClick da carga.
-    FSettingsRunner: TApiRunner;
-    FSettingsLoading: Boolean;
-    procedure LoadTabletSettings;
-    procedure ShowTabletSelfOpen(const AValue: Boolean);
     procedure CMStyleChanged(var Message: TMessage); message CM_STYLECHANGED;
     procedure ApplyTheme;
     function Controller(Sender: TObject): TGridCrudController;
@@ -179,6 +173,9 @@ type
     procedure ClearMap;
     procedure BuildMap(const ARooms, ATables: TJSONArray);
     procedure ApplyRoomCounts;
+    procedure BuildMenuIcons;
+    procedure UpdateTerminalActions(const ARow: TJSONObject);
+    function TerminalRow: TJSONObject;
     // Fase 9.9: cadastro e pareamento em modais independentes (sem editor fixo sobre o grid).
     procedure NewTerminal;
     procedure EditTerminal(const ARow: TJSONObject);
@@ -236,7 +233,6 @@ begin
   FLookupRunner := TApiRunner.Create(Self);
   FMapRunner := TApiRunner.Create(Self);
   FActionRunner := TApiRunner.Create(Self);
-  FSettingsRunner := TApiRunner.Create(Self);
   FRoomNames := TDictionary<string, string>.Create;
   FTableCalls := TDictionary<string, string>.Create;
   FTableCounts := TDictionary<string, Integer>.Create;
@@ -344,8 +340,9 @@ begin
   FTerminals.NewButton := ButtonHeaderNew;
   FTerminals.OnStatus := ShowStatus;
   FTerminals.OnPath := function: string begin Result := EstablishmentPath('table-terminals'); end;
-  FTerminals.OnClear := procedure begin end;
-  FTerminals.OnLoad := procedure(ARow: TJSONObject) begin end;
+  FTerminals.OnClear := procedure begin UpdateTerminalActions(nil); end;
+  FTerminals.OnLoad := procedure(ARow: TJSONObject) begin UpdateTerminalActions(ARow); end;
+  BuildMenuIcons;
   // Editor/ painel de código legados não participam mais da tela.
   TerminalEditor.Visible := False;
   TerminalEditor.Align := alNone;
@@ -372,6 +369,58 @@ procedure TFloorFrame.ApplyTheme;
 begin
   // O fundo do mapa (área rolável) acompanha o token de fundo do tema ativo.
   ScrollBoxMap.Color := TRhemTheme.Tokens.Background;
+  BuildMenuIcons;
+end;
+
+procedure TFloorFrame.BuildMenuIcons;
+var
+  Bmp: TBitmap;
+
+  procedure AddIcon(const AItem: TMenuItem; const AName: string);
+  begin
+    Bmp.Canvas.Brush.Color := clFuchsia;
+    Bmp.Canvas.FillRect(Rect(0, 0, Bmp.Width, Bmp.Height));
+    TRhemIcons.Draw(Bmp.Canvas, AName, Rect(0, 0, Bmp.Width, Bmp.Height), Bmp.Width,
+      TRhemTheme.Tokens.Text);
+    AItem.ImageIndex := MenuImages.Add(Bmp, nil);
+  end;
+
+begin
+  if MenuImages = nil then Exit;
+  MenuImages.Clear;
+  MenuImages.Width := 16;
+  MenuImages.Height := 16;
+  Bmp := TBitmap.Create;
+  try
+    Bmp.SetSize(16, 16);
+    Bmp.TransparentColor := clFuchsia;
+    AddIcon(MenuTerminalEdit, 'edit');
+    AddIcon(MenuTerminalCode, 'key');
+    AddIcon(MenuTerminalRevoke, 'ban');
+    AddIcon(MenuTerminalActivate, 'check');
+    AddIcon(MenuTerminalDeactivate, 'ban');
+    AddIcon(MenuTerminalDelete, 'trash');
+  finally
+    Bmp.Free;
+  end;
+  PopupTerminalActions.Images := MenuImages;
+end;
+
+procedure TFloorFrame.UpdateTerminalActions(const ARow: TJSONObject);
+var
+  CanWrite, HasRow: Boolean;
+  Status: string;
+begin
+  CanWrite := (FSession <> nil) and FSession.HasPermission('terminals.write');
+  HasRow := ARow <> nil;
+  Status := '';
+  if HasRow then Status := JsonText(ARow, 'status');
+  MenuTerminalEdit.Enabled := HasRow and CanWrite;
+  MenuTerminalCode.Enabled := HasRow and CanWrite and (Status <> 'inactive');
+  MenuTerminalRevoke.Enabled := HasRow and CanWrite and ((Status = 'paired') or (Status = 'pending'));
+  MenuTerminalActivate.Enabled := HasRow and CanWrite and (Status = 'inactive');
+  MenuTerminalDeactivate.Enabled := HasRow and CanWrite and (Status <> 'inactive');
+  MenuTerminalDelete.Enabled := HasRow and CanWrite;
 end;
 
 function TFloorFrame.Controller(Sender: TObject): TGridCrudController;
@@ -420,67 +469,6 @@ procedure TFloorFrame.SessionChanged;
 begin
   ClearMap;
   LoadLookups;
-  LoadTabletSettings;
-end;
-
-procedure TFloorFrame.ShowTabletSelfOpen(const AValue: Boolean);
-begin
-  FSettingsLoading := True;
-  try
-    CheckTabletSelfOpen.Checked := AValue;
-  finally
-    FSettingsLoading := False;
-  end;
-end;
-
-procedure TFloorFrame.LoadTabletSettings;
-var Path, Token: string; Client: TApiClient;
-begin
-  Path := EstablishmentPath('tablet-settings');
-  CheckTabletSelfOpen.Enabled := False;
-  if (Path = '') or FSettingsRunner.Busy then Exit;
-  Token := FSession.Token; Client := FSession.Client;
-  FSettingsRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then Exit; // sem terminals.read ou API fora: a opção fica desabilitada
-      ShowTabletSelfOpen(JsonBool(AResult as TJSONObject, 'self_open'));
-      CheckTabletSelfOpen.Enabled := FSession.HasPermission('terminals.write');
-    end);
-end;
-
-procedure TFloorFrame.CheckTabletSelfOpenClick(Sender: TObject);
-var Path, Token, Body: string; Client: TApiClient; Wanted: Boolean;
-begin
-  if FSettingsLoading then Exit;
-  Path := EstablishmentPath('tablet-settings');
-  Wanted := CheckTabletSelfOpen.Checked;
-  if (Path = '') or FSettingsRunner.Busy then
-  begin
-    ShowTabletSelfOpen(not Wanted);
-    Exit;
-  end;
-  Token := FSession.Token; Client := FSession.Client;
-  Body := TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Wanted)).ToJSON;
-  CheckTabletSelfOpen.Enabled := False;
-  FSettingsRunner.Run(
-    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Body, 0); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      CheckTabletSelfOpen.Enabled := True;
-      if AError <> '' then
-      begin
-        ShowTabletSelfOpen(not Wanted);
-        ShowStatus(AError);
-        Exit;
-      end;
-      ShowTabletSelfOpen(JsonBool(AResult as TJSONObject, 'self_open'));
-      if CheckTabletSelfOpen.Checked then
-        ShowStatus('Autoatendimento ligado: o tablet abre a mesa no primeiro pedido.')
-      else
-        ShowStatus('Autoatendimento desligado: o atendente abre a mesa em Pedidos.');
-    end);
 end;
 
 procedure TFloorFrame.ShowMetrics(const ARooms, ATables: TJSONArray);
@@ -723,7 +711,7 @@ procedure TFloorFrame.MenuEditClick(Sender: TObject);
 begin
   if TComponent(Sender).Tag = 3 then
   begin
-    EditTerminal(GridTerminal.FocusedRow);
+    EditTerminal(TerminalRow);
     Exit;
   end;
   case TComponent(Sender).Tag of
@@ -870,12 +858,19 @@ begin
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
       if AError <> '' then
-        ShowStatus('Terminal não excluído: ' + AError + '. Use Inativar para preservar o histórico.')
-      else
       begin
-        ShowStatus('Terminal excluído.');
-        FTerminals.Refresh;
+        case AStatus of
+          404: ShowStatus('Terminal não encontrado. Atualize a lista e tente novamente.');
+          403: ShowStatus('Sem permissão para excluir terminais nesta filial.');
+          409: ShowStatus('Terminal não excluído: possui atendimento ou histórico. Use Inativar.');
+          412: ShowStatus('O terminal foi alterado por outra pessoa. Atualize a lista.');
+        else
+          ShowStatus('Terminal não excluído: ' + AError);
+        end;
+        Exit;
       end;
+      ShowStatus('Terminal excluído.');
+      FTerminals.Refresh;
     end);
 end;
 
@@ -906,14 +901,23 @@ begin
     end);
 end;
 
+function TFloorFrame.TerminalRow: TJSONObject;
+var Rows: TArray<TJSONObject>;
+begin
+  Result := GridTerminal.FocusedRow;
+  if Result <> nil then Exit;
+  Rows := GridTerminal.SelectedRows;
+  if Length(Rows) > 0 then Result := Rows[0];
+end;
+
 procedure TFloorFrame.ButtonTerminalCodeClick(Sender: TObject);
 begin
-  PairTerminal(GridTerminal.FocusedRow);
+  PairTerminal(TerminalRow);
 end;
 
 procedure TFloorFrame.MenuTerminalDeleteClick(Sender: TObject);
 begin
-  DeleteTerminal(GridTerminal.FocusedRow);
+  DeleteTerminal(TerminalRow);
 end;
 
 procedure TFloorFrame.ButtonTerminalNetworkClick(Sender: TObject);
@@ -926,8 +930,8 @@ end;
 procedure TFloorFrame.ButtonTerminalRevokeClick(Sender: TObject);
 var Id, Path, Token: string; Client: TApiClient;
 begin
-  if GridTerminal.FocusedRow = nil then Exit;
-  Id := JsonText(GridTerminal.FocusedRow, 'id');
+  if TerminalRow = nil then Exit;
+  Id := JsonText(TerminalRow, 'id');
   if (FSession = nil) or (FSession.Token = '') or (Id = '') then Exit;
   if MessageDlg('Revogar a credencial deste terminal? O tablet volta ' + #224 + ' tela de pareamento na pr' + #243 +
     'xima comunica' + #231 + #227 + 'o e precisar' + #225 + ' de um novo c' + #243 + 'digo.',
