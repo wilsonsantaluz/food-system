@@ -50,13 +50,21 @@ type
     MemoLog: TMemo;
     CardFinish: TCard;
     FinishMain: TPanel;
-    LabelFinishBrand: TLabel;
+    LabelFinishCheck: TLabel;
     LabelFinishTitle: TLabel;
-    LabelFinishOk: TLabel;
+    LabelFinishSubtitle: TLabel;
+    LabelFinishConfigure: TLabel;
     ImageQr: TImage;
+    LabelFinishUrl: TLabel;
     LabelFinishScan: TLabel;
     LabelFinishWifi: TLabel;
-    LabelFinishPlatforms: TLabel;
+    CardFinishAndroid: TRhemCard;
+    LabelAndroidTitle: TLabel;
+    LabelAndroidText: TLabel;
+    CardFinishIos: TRhemCard;
+    LabelIosTitle: TLabel;
+    LabelIosText: TLabel;
+    CheckFinishOpen: TCheckBox;
     MemoTechnical: TMemo;
     ButtonTechnical: TRhemButton;
     FooterCard: TRhemCard;
@@ -81,6 +89,8 @@ type
     FSource: string;
     FBusy: Boolean;
     FDone: Boolean;
+    FOpenTarget: string;
+    FPreview: Boolean;
     procedure Refresh;
     procedure ShowState;
     procedure UpdateButtons;
@@ -94,6 +104,8 @@ type
     class function CheckRows(const AState: TSetupState): TJSONArray; static;
     class function ActionCaption(const AState: TSetupState): string; static;
     property Source: string read FSource write FSource;
+    // Verificação de layout: mostra a tela final com a configuração atual, sem instalar.
+    property Preview: Boolean read FPreview write FPreview;
   end;
 
 var
@@ -105,7 +117,7 @@ implementation
 
 uses
   System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, System.Hash, Vcl.Dialogs,
-  RhemAliceFood.Setup.Release,
+  RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
   RhemAliceFood.Infrastructure.Windows.Deployment;
 
 // Leva o trabalho da thread para a tela (procedimento sem sobrecarga: o compilador não resolve
@@ -220,8 +232,19 @@ begin
 end;
 
 procedure TSetupForm.FormShow(Sender: TObject);
+var
+  State: TSetupState;
 begin
   Pages.ActiveCard := CardCheck;
+  if FPreview then
+  begin
+    State := TSetupEngine.Detect(FSource);
+    FState := State;
+    ShowState;
+    FDone := True;
+    FinishInstallation(State.Options);
+    Exit;
+  end;
   Refresh;
 end;
 
@@ -509,14 +532,9 @@ begin
   try
     Bitmap := TBitmap.Create;
     try
-      TSetupQrCode.Paint(SetupUrl, Bitmap, 6);
+      TSetupQrCode.Paint(SetupUrl, Bitmap, 7);
       ImageQr.Picture.Bitmap.Assign(Bitmap);
-      // Exibe os módulos em escala 1:1 (sem interpolação) para a câmera ler com nitidez.
-      ImageQr.Stretch := False;
-      ImageQr.Width := Bitmap.Width;
-      ImageQr.Height := Bitmap.Height;
-      ImageQr.Left := (FinishMain.ClientWidth - Bitmap.Width) div 2;
-      ImageQr.Top := 84;
+      // O QrHost centraliza a imagem proporcionalmente; o bitmap é gerado em módulos nítidos.
     finally
       Bitmap.Free;
     end;
@@ -527,7 +545,10 @@ begin
 
   FinishMain.Visible := True;
   MemoTechnical.Visible := False;
-  ButtonTechnical.Caption := 'Informações técnicas';
+  ButtonTechnical.Caption := 'Detalhes da instalação';
+  LabelFinishUrl.Caption := SetupUrl;
+  CheckFinishOpen.Checked := True;
+  FOpenTarget := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Desktop.exe');
   ButtonClose.Caption := 'Concluir';
   Pages.ActiveCard := CardFinish;
   LabelMessage.Caption := 'Instalação concluída.';
@@ -596,11 +617,19 @@ begin
   if MemoTechnical.Visible then
     ButtonTechnical.Caption := 'Voltar para a conclusão'
   else
-    ButtonTechnical.Caption := 'Informações técnicas';
+    ButtonTechnical.Caption := 'Detalhes da instalação';
 end;
 
 procedure TSetupForm.ButtonCloseClick(Sender: TObject);
 begin
+  // A página /setup nunca é aberta automaticamente. A opção marca apenas o aplicativo Desktop.
+  if FDone and CheckFinishOpen.Checked and (FOpenTarget <> '') and TFile.Exists(FOpenTarget) then
+    try
+      TSetupCompletion.OpenInUserSession(FOpenTarget, ExtractFilePath(FOpenTarget));
+    except
+      on E: Exception do
+        AddLog('AVISO: não foi possível abrir o Desktop: ' + E.Message);
+    end;
   Close;
 end;
 

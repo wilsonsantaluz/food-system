@@ -4,7 +4,7 @@ object SetupForm: TSetupForm
   BorderIcons = [biSystemMenu, biMinimize]
   BorderStyle = bsSingle
   Caption = 'RhemAlice-Food - Instala'#231#227'o e atualiza'#231#227'o'
-  ClientHeight = 640
+  ClientHeight = 780
   ClientWidth = 920
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -493,7 +493,7 @@ object SetupForm: TSetupForm
         Left = 0
         Top = 0
         Width = 872
-        Height = 440
+        Height = 620
         Caption = 'Conclu'#237'do'
         CardIndex = 3
         TabOrder = 3
@@ -501,53 +501,106 @@ object SetupForm: TSetupForm
           Left = 0
           Top = 0
           Width = 872
-          Height = 396
+          Height = 584
           Align = alClient
           BevelOuter = bvNone
           TabOrder = 0
-          object LabelFinishBrand: TLabel
-            AutoSize = False
+          object LabelFinishCheck: TLabel
             Left = 0
             Top = 0
             Width = 872
-            Height = 28
+            Height = 42
             Align = alTop
             Alignment = taCenter
-            Caption = 'RhemAlice-Food'
+            AutoSize = False
+            Caption = #10003
             Font.Charset = DEFAULT_CHARSET
             Font.Color = clTeal
-            Font.Height = -21
+            Font.Height = -29
             Font.Name = 'Segoe UI'
             Font.Style = [fsBold]
             ParentFont = False
             Layout = tlCenter
           end
           object LabelFinishTitle: TLabel
-            AutoSize = False
             Left = 0
-            Top = 28
+            Top = 42
             Width = 872
-            Height = 30
+            Height = 40
             Align = alTop
             Alignment = taCenter
-            Caption = 'Instala'#231#227'o conclu'#237'da'
+            AutoSize = False
+            Caption = 'Instala'#231#227'o conclu'#237'da!'
             Font.Charset = DEFAULT_CHARSET
             Font.Color = clWindowText
-            Font.Height = -19
+            Font.Height = -24
             Font.Name = 'Segoe UI'
             Font.Style = [fsBold]
             ParentFont = False
             Layout = tlCenter
           end
-          object LabelFinishOk: TLabel
-            AutoSize = False
+          object LabelFinishSubtitle: TLabel
             Left = 0
-            Top = 58
+            Top = 82
             Width = 872
-            Height = 22
+            Height = 24
             Align = alTop
             Alignment = taCenter
-            Caption = 'Seu sistema est'#225' pronto.'
+            AutoSize = False
+            Caption = 'Seu sistema est'#225' pronto para uso.'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clGrayText
+            Font.Height = -14
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            Layout = tlCenter
+          end
+          object LabelFinishConfigure: TLabel
+            Left = 0
+            Top = 106
+            Width = 872
+            Height = 34
+            Align = alTop
+            Alignment = taCenter
+            AutoSize = False
+            Caption = 'Configure seus tablets e celulares'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -17
+            Font.Name = 'Segoe UI'
+            Font.Style = [fsBold]
+            ParentFont = False
+            Layout = tlCenter
+          end
+          object QrHost: TPanel
+            Left = 0
+            Top = 140
+            Width = 872
+            Height = 210
+            Align = alTop
+            BevelOuter = bvNone
+            TabOrder = 0
+            object ImageQr: TImage
+              Left = 0
+              Top = 0
+              Width = 872
+              Height = 210
+              Align = alClient
+              Center = True
+              Proportional = True
+              Stretch = True
+            end
+          end
+          object LabelFinishUrl: TLabel
+            Left = 0
+            Top = 350
+            Width = 872
+            Height = 24
+            Align = alTop
+            Alignment = taCenter
+            AutoSize = False
+            Caption = 'http://'
             Font.Charset = DEFAULT_CHARSET
             Font.Color = clTeal
             Font.Height = -14
@@ -556,69 +609,165 @@ object SetupForm: TSetupForm
             ParentFont = False
             Layout = tlCenter
           end
-          object ImageQr: TImage
-            Left = 337
-            Top = 84
-            Width = 198
-            Height = 198
-            Center = True
-            Proportional = True
-            Stretch = True
-          end
           object LabelFinishScan: TLabel
-            AutoSize = False
             Left = 0
-            Top = 286
+            Top = 374
             Width = 872
-            Height = 20
+            Height = 24
+            Align = alTop
             Alignment = taCenter
-            Caption = 'Abra a c'#226'mera do celular e escaneie o QR Code'
+            AutoSize = False
+            Caption = 'Escaneie com a c'#226'mera do celular'
             Font.Charset = DEFAULT_CHARSET
             Font.Color = clWindowText
-            Font.Height = -13
+            Font.Height = -14
             Font.Name = 'Segoe UI'
             Font.Style = [fsBold]
             ParentFont = False
+            Layout = tlCenter
           end
           object LabelFinishWifi: TLabel
-            AutoSize = False
             Left = 0
-            Top = 306
+            Top = 398
             Width = 872
-            Height = 20
+            Height = 22
+            Align = alTop
             Alignment = taCenter
-            Caption = 'Conecte o aparelho ao mesmo Wi-Fi do restaurante e siga as instru'#231#245'es.'
+            AutoSize = False
+            Caption = 'Conecte o aparelho ao mesmo Wi-Fi do restaurante.'
             Font.Charset = DEFAULT_CHARSET
             Font.Color = clGrayText
             Font.Height = -12
             Font.Name = 'Segoe UI'
             Font.Style = []
             ParentFont = False
+            Layout = tlCenter
           end
-          object LabelFinishPlatforms: TLabel
-            AutoSize = False
+          object CardsHost: TPanel
             Left = 0
-            Top = 334
+            Top = 420
             Width = 872
-            Height = 44
-            Alignment = taCenter
-            Caption =
-              'Android: escaneie, instale o certificado e instale o aplicativo.' +
-              '   iPhone/iPad: escaneie, instale e confie no perfil e adicione '#224' tela de in'#237'cio.'
-            Font.Charset = DEFAULT_CHARSET
-            Font.Color = clWindowText
-            Font.Height = -12
-            Font.Name = 'Segoe UI'
-            Font.Style = []
-            ParentFont = False
-            WordWrap = True
+            Height = 94
+            Align = alTop
+            BevelOuter = bvNone
+            TabOrder = 1
+            object CardFinishAndroid: TRhemCard
+              Left = 36
+              Top = 0
+              Width = 396
+              Height = 88
+              Align = alLeft
+              AlignWithMargins = True
+              Margins.Left = 36
+              Margins.Top = 0
+              Margins.Right = 8
+              Margins.Bottom = 0
+              Padding.Left = 14
+              Padding.Top = 8
+              Padding.Right = 14
+              Padding.Bottom = 8
+              Variant = cvSubtle
+              TabOrder = 0
+              object LabelAndroidTitle: TLabel
+                Left = 14
+                Top = 10
+                Width = 368
+                Height = 20
+                Caption = 'Android'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clTeal
+                Font.Height = -13
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object LabelAndroidText: TLabel
+                Left = 14
+                Top = 32
+                Width = 368
+                Height = 46
+                Caption =
+                  'Escaneie o c'#243'digo, instale o certificado e siga as instru'#231#245'es pa' +
+                  'ra instalar o aplicativo.'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                WordWrap = True
+              end
+            end
+            object CardFinishIos: TRhemCard
+              Left = 440
+              Top = 0
+              Width = 396
+              Height = 88
+              Align = alClient
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 36
+              Margins.Bottom = 0
+              Padding.Left = 14
+              Padding.Top = 8
+              Padding.Right = 14
+              Padding.Bottom = 8
+              Variant = cvSubtle
+              TabOrder = 1
+              object LabelIosTitle: TLabel
+                Left = 14
+                Top = 10
+                Width = 368
+                Height = 20
+                Caption = 'iPhone / iPad'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clTeal
+                Font.Height = -13
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object LabelIosText: TLabel
+                Left = 14
+                Top = 32
+                Width = 368
+                Height = 46
+                Caption =
+                  'Escaneie o c'#243'digo e siga as instru'#231#245'es de configura'#231#227'o do aparelh' +
+                  'o.'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                WordWrap = True
+              end
+            end
+          end
+          object CheckFinishOpen: TCheckBox
+            Left = 36
+            Top = 528
+            Width = 360
+            Height = 28
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 36
+            Margins.Top = 10
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Caption = 'Abrir RhemAlice-Food ao concluir'
+            Checked = True
+            State = cbChecked
+            TabOrder = 2
           end
         end
         object MemoTechnical: TMemo
           Left = 0
           Top = 0
           Width = 872
-          Height = 396
+          Height = 584
           Align = alClient
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clWindowText
@@ -633,13 +782,13 @@ object SetupForm: TSetupForm
         end
         object ButtonTechnical: TRhemButton
           Left = 0
-          Top = 396
+          Top = 584
           Width = 872
           Height = 36
           Align = alBottom
           Kind = bkGhost
           IconName = 'info'
-          Caption = 'Informa'#231#245'es t'#233'cnicas'
+          Caption = 'Detalhes da instala'#231#227'o'
           OnClick = ButtonTechnicalClick
         end
       end

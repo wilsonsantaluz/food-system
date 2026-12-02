@@ -43,6 +43,16 @@ begin
       Exit(ParamStr(I + 1));
 end;
 
+function HasSwitch(const AName: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if SameText(ParamStr(I), AName) then
+      Exit(True);
+end;
+
 function Quoted(const AText: string): string;
 begin
   Result := '"' + AText + '"';
@@ -123,5 +133,6 @@ begin
   Application.Title := 'RhemAlice-Food - Instala' + #231 + #227 + 'o';
   Application.CreateForm(TSetupForm, SetupForm);
   SetupForm.Source := DefaultSource;
+  SetupForm.Preview := HasSwitch('--preview-finish');
   Application.Run;
 end.
