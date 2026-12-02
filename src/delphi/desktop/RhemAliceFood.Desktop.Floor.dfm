@@ -623,6 +623,62 @@ object FloorFrame: TFloorFrame
                 TextHint = 'M01'
               end
             end
+            object TableCodeCard: TRhemCard
+              Left = 20
+              Top = 204
+              Width = 300
+              Height = 62
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 2
+              object LabelTableCodeCaption: TLabel
+                Left = 0
+                Top = 0
+                Width = 300
+                Height = 17
+                Caption = 'C'#243'digo da mesa para o gar'#231'om'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+              end
+              object LabelTableCode: TLabel
+                Left = 0
+                Top = 22
+                Width = 140
+                Height = 28
+                Caption = #8212
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -20
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object ButtonTableCode: TRhemButton
+                Left = 148
+                Top = 0
+                Width = 152
+                Height = 40
+                Kind = bkSecondary
+                IconName = 'key'
+                Caption = 'Gerar c'#243'digo'
+                Hint = 'Gera um novo c'#243'digo curto para o gar'#231'om informar no tablet'
+                TabOrder = 0
+                OnClick = ButtonTableCodeClick
+              end
+            end
             object TableNumbersRow: TRhemCard
               Left = 20
               Top = 300
@@ -1052,7 +1108,7 @@ object FloorFrame: TFloorFrame
             Padding.Right = 20
             Padding.Bottom = 16
             Title = 'Dados do terminal'
-            Description = 'Tablet fixo de uma mesa para o autoatendimento.'
+            Description = 'Tablet da filial. Sem mesa fixa, o gar'#231'om inicia o atendimento.'
             Enabled = False
             TabOrder = 1
             object FieldTerminalName: TRhemFormField
@@ -1090,8 +1146,8 @@ object FloorFrame: TFloorFrame
               Margins.Top = 0
               Margins.Right = 0
               Margins.Bottom = 12
-              Caption = 'Mesa vinculada'
-              Required = True
+              Caption = 'Mesa fixa (opcional)'
+              Description = 'Sem mesa, o gar'#231'om escolhe no tablet.'
               TabOrder = 1
               object ComboTerminalTable: TComboBox
                 Left = 0

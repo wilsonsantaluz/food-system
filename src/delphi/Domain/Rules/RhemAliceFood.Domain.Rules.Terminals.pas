@@ -13,6 +13,9 @@ const
   PairingCodeLength = 8;
   // Sem caracteres ambíguos (0/O, 1/I/L): o funcionário digita o código no tablet.
   PairingCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  // Fase 9.7: código curto impresso da mesa e PIN individual do funcionário.
+  TableCodeLength = 6;
+  PinLength = 6;
   PairingCodeSeconds = 600;        // validade do código
   PairingMaxFailures = 10;         // falhas por IP na janela antes do bloqueio
   PairingWindowSeconds = 900;
@@ -43,8 +46,16 @@ type
   public
     // Código de 8 caracteres a partir de bytes aleatórios em hexadecimal (rejeição sem viés).
     class function CodeFromRandom(const ARandomHex: string): string; static;
+    // Fase 9.7: o mesmo gerador para o código curto da mesa (6 caracteres).
+    class function CodeFromRandomLength(const ARandomHex: string; const ALength: Integer): string; static;
     // Aceita minúsculas, hífen e espaços; '' quando não é um código possível.
     class function NormalizeCode(const AInput: string): string; static;
+    class function NormalizeShortCode(const AInput: string; const ALength: Integer): string; static;
+    // Código de mesa digitado pelo garçom: 6 caracteres do mesmo alfabeto sem ambíguos.
+    class function NormalizeTableCode(const AInput: string): string; static;
+    class function FormatTableCode(const ACode: string): string; static;
+    // PIN individual: exatamente 6 dígitos.
+    class function ValidPin(const APin: string): Boolean; static;
     // 'ABCDEFGH' -> 'ABCD-EFGH' (exibição no Desktop).
     class function FormatCode(const ACode: string): string; static;
     // Segredo do dispositivo: 64 hexadecimais minúsculos (32 bytes aleatórios).
@@ -81,14 +92,21 @@ uses
   System.DateUtils, System.Hash;
 
 class function TTerminalRules.CodeFromRandom(const ARandomHex: string): string;
+begin
+  Result := CodeFromRandomLength(ARandomHex, PairingCodeLength);
+end;
+
+class function TTerminalRules.CodeFromRandomLength(const ARandomHex: string; const ALength: Integer): string;
 const
   Limit = 248; // 8 x 31: bytes acima disso são descartados (distribuição uniforme)
 var
   I, Value: Integer;
 begin
+  if (ALength < 1) or (ALength > 32) then
+    raise EArgumentException.Create('invalid_length');
   Result := '';
   I := 1;
-  while (Length(Result) < PairingCodeLength) and (I < Length(ARandomHex)) do
+  while (Length(Result) < ALength) and (I < Length(ARandomHex)) do
   begin
     Value := StrToIntDef('$' + Copy(ARandomHex, I, 2), -1);
     Inc(I, 2);
@@ -97,11 +115,16 @@ begin
     if Value < Limit then
       Result := Result + PairingCodeAlphabet[(Value mod Length(PairingCodeAlphabet)) + 1];
   end;
-  if Length(Result) <> PairingCodeLength then
+  if Length(Result) <> ALength then
     raise EArgumentException.Create('insufficient_random');
 end;
 
 class function TTerminalRules.NormalizeCode(const AInput: string): string;
+begin
+  Result := NormalizeShortCode(AInput, PairingCodeLength);
+end;
+
+class function TTerminalRules.NormalizeShortCode(const AInput: string; const ALength: Integer): string;
 var
   C: Char;
 begin
@@ -116,8 +139,27 @@ begin
       Exit('');
     Result := Result + C;
   end;
-  if Length(Result) <> PairingCodeLength then
+  if Length(Result) <> ALength then
     Result := '';
+end;
+
+class function TTerminalRules.NormalizeTableCode(const AInput: string): string;
+begin
+  Result := NormalizeShortCode(AInput, TableCodeLength);
+end;
+
+class function TTerminalRules.FormatTableCode(const ACode: string): string;
+begin
+  Result := Copy(ACode, 1, 3) + '-' + Copy(ACode, 4, MaxInt);
+end;
+
+class function TTerminalRules.ValidPin(const APin: string): Boolean;
+var
+  C: Char;
+begin
+  Result := Length(APin) = PinLength;
+  for C in APin do
+    Result := Result and CharInSet(C, ['0'..'9']);
 end;
 
 class function TTerminalRules.FormatCode(const ACode: string): string;

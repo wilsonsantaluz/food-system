@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { createTerminalApi, terminalPath } from "../../features/terminals/api";
+import { createTerminalApi, terminalPath, sessionPath } from "../../features/terminals/api";
 import type { TerminalIdentity } from "../../features/terminals/api";
 import { createAppTheme } from "../../shared/theme/muiTheme";
 import { PairPage } from "./PairPage";
+import { StartPage } from "./StartPage";
 import { TabletShell } from "./TabletShell";
 
 const json = (status: number, body: unknown) =>
@@ -41,6 +42,24 @@ describe("terminal identity client", () => {
       .rejects.toMatchObject({ status: 0, code: "offline" });
     await expect(createTerminalApi(async () => json(500, { error: "internal_error" })).current())
       .rejects.toMatchObject({ status: 500, code: "internal_error" });
+  });
+  it("reads and starts the table session with the device cookie and CSRF (9.7)", async () => {
+    const session = {
+      id: "s1", attendance_id: "a1", order_number: 12, status: "open" as const, opened_at: "2026-12-01T10:00:00Z",
+      employee: { id: "u1", name: "Ana" }, table: { id: "m7", identification: "07", room_name: "Salão" },
+    };
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) =>
+      url === sessionPath && init?.method === "POST"
+        ? json(201, { session })
+        : json(200, { session: null, required: true }));
+    const api = createTerminalApi(fetchFn);
+    await expect(api.session()).resolves.toEqual({ session: null, required: true });
+    await expect(api.startSession("123456", "ABC-DEF")).resolves.toEqual(session);
+    const [url, init] = fetchFn.mock.calls[1];
+    expect(url).toBe(sessionPath);
+    expect(init?.credentials).toBe("same-origin");
+    expect(JSON.stringify(init?.headers)).toContain("X-RhemAlice-Terminal");
+    expect(JSON.parse(String(init?.body))).toEqual({ pin: "123456", table_code: "ABC-DEF" });
   });
 });
 
@@ -85,5 +104,17 @@ describe("tablet screens", () => {
     const markup = render(<TabletShell identity={identity} path="/tablet/menu" online={false} theme="light"
       onToggleTheme={() => {}} onNavigate={() => {}}><p /></TabletShell>);
     expect(markup).toContain("Sem conexão com o servidor");
+  });
+  it("start page asks the waiter for the individual PIN and the table code (9.7)", () => {
+    const markup = render(<StartPage online start={{ pending: false, error: "invalid_credentials", submit: () => {} }} />);
+    expect(markup).toContain("Iniciar atendimento");
+    expect(markup).toContain("Seu PIN");
+    expect(markup).toContain("Código da mesa");
+    expect(markup).toContain("PIN ou código da mesa incorreto");
+  });
+  it("shell without a started table says so instead of inventing a mesa", () => {
+    const markup = render(<TabletShell identity={{ ...identity, table: null }} table={null} path="/tablet/menu"
+      online theme="light" onToggleTheme={() => {}} onNavigate={() => {}}><p /></TabletShell>);
+    expect(markup).toContain("Sem mesa");
   });
 });

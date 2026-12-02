@@ -56,6 +56,10 @@ type
     FieldTableIdentification: TRhemFormField;
     TableNumbersRow: TRhemCard;
     EditTableIdentification: TEdit;
+    TableCodeCard: TRhemCard;
+    LabelTableCodeCaption: TLabel;
+    LabelTableCode: TLabel;
+    ButtonTableCode: TRhemButton;
     FieldTableCapacity: TRhemFormField;
     EditTableCapacity: TEdit;
     FieldTablePosition: TRhemFormField;
@@ -141,6 +145,7 @@ type
     procedure ButtonMapRefreshClick(Sender: TObject);
     procedure GridTerminalGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure ButtonTerminalCodeClick(Sender: TObject);
+    procedure ButtonTableCodeClick(Sender: TObject);
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
     procedure CheckTabletSelfOpenClick(Sender: TObject);
@@ -152,6 +157,8 @@ type
     // Último código gerado nesta tela (só aparece na resposta da API; no banco fica o hash).
     FLastCode, FLastCodeTerminal: string;
     FLastCodeExpires: TDateTime;
+    // Fase 9.7: último código de mesa gerado nesta sessão da tela (não pode ser consultado de novo).
+    FLastTableCode, FLastTableCodeTable: string;
     FRoomNames: TDictionary<string, string>;
     FTableCounts: TDictionary<string, Integer>;
     // Chamado aberto por mesa (table_id -> texto), recebido do sino do cabeçalho.
@@ -279,6 +286,10 @@ begin
       ComboTableRoom.ItemIndex := -1; EditTableIdentification.Clear; EditTableCapacity.Clear;
       EditTablePosition.Text := '0'; CheckTableActive.Checked := True;
       FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
+      // Código da mesa: só é exibido no instante da geração.
+      FLastTableCode := ''; FLastTableCodeTable := '';
+      LabelTableCode.Caption := #8212;
+      ButtonTableCode.Enabled := False;
     end;
   FTables.OnLoad := procedure(ARow: TJSONObject)
     begin
@@ -288,6 +299,12 @@ begin
       EditTablePosition.Text := JsonText(ARow, 'position');
       CheckTableActive.Checked := JsonBool(ARow, 'active');
       FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
+      // Fase 9.7: o código da mesa (hash no banco) só pode ser gerado; nunca consultado.
+      ButtonTableCode.Enabled := FTables.CurrentId <> '';
+      if (FTables.CurrentId <> '') and (FTables.CurrentId = FLastTableCodeTable) then
+        LabelTableCode.Caption := FLastTableCode
+      else
+        LabelTableCode.Caption := #8212;
     end;
   FTables.OnBuild := function: TJSONObject
     begin
@@ -344,11 +361,6 @@ begin
       begin
         FieldTerminalName.ErrorText := 'Informe o nome do terminal.';
         raise EInputError.Create('Informe o nome do terminal.');
-      end;
-      if FLookups.SelectedId(ComboTerminalTable) = '' then
-      begin
-        FieldTerminalTable.ErrorText := 'Selecione a mesa.';
-        raise EInputError.Create('Selecione a mesa do terminal.');
       end;
       Result := TJSONObject.Create
         .AddPair('name', Trim(EditTerminalName.Text))
@@ -560,7 +572,8 @@ begin
         if FRoomNames.TryGetValue(RoomId, RoomName) then
           (Item as TJSONObject).AddPair('room_name', RoomName);
       end;
-      FLookups.Fill(ComboTerminalTable, Tables, ['room_name', 'identification']);
+      // Fase 9.7: "(nenhum)" = terminal da filial, sem mesa fixa (o garçom inicia no tablet).
+      FLookups.Fill(ComboTerminalTable, Tables, ['room_name', 'identification'], True);
       ShowMetrics(Rooms, Tables);
       TabsMainChange(nil);
     end);
@@ -797,7 +810,36 @@ begin
   else Info := 'Nenhum aparelho vinculado. Gere um c' + #243 + 'digo.';
   if (Status = 'paired') and not JsonBool(ARow, 'table_active') then
     Info := Info + ' Mesa inativa.';
+  if (Id <> '') and (JsonText(ARow, 'table_id') = '') then
+    Info := Info + ' Sem mesa fixa: o gar' + #231 + 'om inicia o atendimento no tablet com PIN e c' + #243 + 'digo da mesa.';
   LabelPairingInfo.Caption := Info;
+end;
+
+procedure TFloorFrame.ButtonTableCodeClick(Sender: TObject);
+var Id, Path, Token: string; Client: TApiClient;
+begin
+  Id := FTables.CurrentId;
+  if (FSession = nil) or (FSession.Token = '') or (Id = '') then
+  begin
+    ShowStatus('Selecione uma mesa salva para gerar o c' + #243 + 'digo.');
+    Exit;
+  end;
+  Path := EstablishmentPath('tables/' + Id + '/access-code');
+  Token := FSession.Token; Client := FSession.Client;
+  FActionRunner.Run(
+    function: TJSONValue
+    begin
+      Result := Client.Post(Token, Path, '{}');
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then begin ShowStatus('C' + #243 + 'digo da mesa n' + #227 + 'o gerado: ' + AError); Exit; end;
+      FLastTableCodeTable := Id;
+      FLastTableCode := JsonText(TJSONObject(AResult), 'code_display');
+      LabelTableCode.Caption := FLastTableCode;
+      ShowStatus(Format('C' + #243 + 'digo %s da mesa %s gerado. Ele s' + #243 + ' aparece agora: imprima e afixe na mesa.',
+        [FLastTableCode, JsonText(TJSONObject(AResult), 'table_identification')]));
+    end);
 end;
 
 procedure TFloorFrame.ButtonTerminalCodeClick(Sender: TObject);

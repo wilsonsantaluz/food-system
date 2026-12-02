@@ -29,13 +29,15 @@ export const tabletNavigation = [
 ] as const;
 
 /** Moldura do atendimento: cabeçalho com empresa/filial/mesa, conteúdo e navegação por toque. */
-export function TabletShell({ identity, path, online, theme, onToggleTheme, onNavigate, cartCount = 0, openRequests = 0,
-  onService, children }: {
-  identity: TerminalIdentity; path: string; online: boolean; theme: Theme;
+export function TabletShell({ identity, table, employeeName = "", path, online, theme, onToggleTheme, onNavigate,
+  cartCount = 0, openRequests = 0, onService, children }: {
+  identity: TerminalIdentity; table?: { identification: string } | null; employeeName?: string;
+  path: string; online: boolean; theme: Theme;
   onToggleTheme: () => void; onNavigate: (path: string) => void; cartCount?: number;
   openRequests?: number; onService?: () => void; children: ReactNode;
 }) {
   const current = tabletNavigation.find(item => path.startsWith(item.path))?.path ?? false;
+  const currentTable = table === undefined ? identity.table : table;
   return <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
     <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
       <Toolbar sx={{ gap: 2, minHeight: { xs: 72 } }}>
@@ -45,9 +47,11 @@ export function TabletShell({ identity, path, online, theme, onToggleTheme, onNa
         </Avatar>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="h3" component="p" noWrap>{identity.company.name}</Typography>
-          <Typography color="text.secondary" noWrap>{identity.establishment.name}</Typography>
+          <Typography color="text.secondary" noWrap>
+            {identity.establishment.name}{employeeName ? ` · ${employeeName}` : ""}
+          </Typography>
         </Box>
-        <Chip color="primary" label={`Mesa ${identity.table.identification}`}
+        <Chip color="primary" label={currentTable ? `Mesa ${currentTable.identification}` : "Sem mesa"}
           sx={{ fontSize: 18, fontWeight: 700, height: 44, px: 1 }} />
         {/* Fase 9.5: chamar o atendente, pedir a conta ou ajuda, de qualquer tela. */}
         {onService && <Badge badgeContent={openRequests} color="warning">

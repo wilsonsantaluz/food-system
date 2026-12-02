@@ -34,6 +34,9 @@ async function admin() {
 }
 
 test("real pairing through the Vite proxy persists across browser restarts and ends on revocation", async ({ browser }) => {
+  // Dois contextos, capturas e polling do atendimento (Fase 9.7) numa API real: o limite padrão de
+  // 30 s não cobre a sequência inteira nesta máquina.
+  test.setTimeout(60_000);
   const staff = await admin();
   try {
     const first = await browser.newContext({ baseURL, serviceWorkers: "block", viewport: { width: 1280, height: 800 } });

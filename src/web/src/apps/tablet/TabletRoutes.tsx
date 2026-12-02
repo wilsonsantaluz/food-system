@@ -7,6 +7,7 @@ import type { PwaUpdate } from "../../features/pwa/usePwaUpdate";
 import type { InstallPrompt } from "../../features/pwa/useInstallPrompt";
 import type { TabletMenuApi } from "../../features/menu/api";
 import type { CartApi } from "../../features/cart/api";
+import { attendanceQueryKey } from "../../features/cart/api";
 import { cartCount } from "../../features/cart/cart";
 import { CartProvider, useCart } from "../../features/cart/CartContext";
 import type { TerminalApi, TerminalIdentity, TerminalStatus } from "../../features/terminals/api";
@@ -14,10 +15,11 @@ import { ApiError } from "../../shared/api/client";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../shared/theme/preference";
 import { PairPage } from "./PairPage";
+import { StartPage } from "./StartPage";
 import { BillPage, OrdersPage, ServiceDialog } from "./AttendancePages";
 import { CartPage } from "./CartPage";
 import { MenuPage } from "./MenuPage";
-import { terminalQueryKey } from "./queryKeys";
+import { sessionQueryKey, terminalQueryKey } from "./queryKeys";
 import { StatusScreen } from "./StatusScreen";
 import { TabletShell } from "./TabletShell";
 
@@ -50,10 +52,35 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
     onSuccess: identity => {
       const status: TerminalStatus = { paired: true, identity };
       queryClient.setQueryData(terminalQueryKey, status);
+      navigate("/tablet", { replace: true });
+    },
+  });
+  // Fase 9.7: sessão temporária de mesa. Sem terminal com mesa fixa, o garçom precisa iniciar.
+  const session = useQuery({
+    queryKey: sessionQueryKey,
+    queryFn: ({ signal }) => terminalApi.session(signal),
+    enabled: terminal.data?.paired === true,
+    refetchInterval: 15_000,
+    retry: (count, error) => error instanceof ApiError && error.status === 0 && count < 2,
+  });
+  const starting = useMutation({
+    mutationFn: ({ pin, code }: { pin: string; code: string }) => terminalApi.startSession(pin, code),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
+        queryClient.invalidateQueries({ queryKey: terminalQueryKey }),
+        queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
+      ]);
       navigate("/tablet/menu", { replace: true });
+    },
+    onError: error => {
+      // Credencial revogada enquanto o garçom iniciava: volta ao pareamento.
+      if (error instanceof ApiError && error.status === 401)
+        void queryClient.invalidateQueries({ queryKey: terminalQueryKey });
     },
   });
   useActivity("pairing", pairing.isPending);
+  useActivity("pairing", starting.isPending);
   // 401 nas rotas do atendimento: revalida a identidade (volta ao pareamento se foi revogada).
   const [serviceOpen, setServiceOpen] = useState(false);
   const denied = useCallback(() => void queryClient.invalidateQueries({ queryKey: terminalQueryKey }), [queryClient]);
@@ -80,9 +107,19 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
     </StatusScreen>;
   }
   const identity: TerminalIdentity | null = terminal.data.paired ? terminal.data.identity : null;
+  // Terminal sem mesa fixa: espera a sessão antes de decidir entre início e cardápio.
+  if (identity && identity.table === null && session.isPending)
+    return <StatusScreen state="loading" title="Verificando o atendimento" />;
+  if (identity && identity.table === null && session.isError && !session.data)
+    return <StatusScreen state="error" onRetry={() => void session.refetch()}
+      title="Não foi possível verificar o atendimento">{session.error.message}</StatusScreen>;
+  const activeSession = session.data?.session ?? null;
+  const table = activeSession?.table ?? identity?.table ?? null;
+  const employeeName = activeSession?.employee.name ?? identity?.employee_name ?? "";
+  const needsStart = identity !== null && session.data?.required === true && activeSession === null;
   const shell = (content: ReactNode) => identity
-    ? <CartShell identity={identity} path={location.pathname} online={online} theme={theme}
-        onToggleTheme={onToggleTheme} onNavigate={path => navigate(path)} serviceOpen={serviceOpen}
+    ? <CartShell identity={identity} table={table} employeeName={employeeName} path={location.pathname} online={online}
+        theme={theme} onToggleTheme={onToggleTheme} onNavigate={path => navigate(path)} serviceOpen={serviceOpen}
         onServiceOpen={setServiceOpen}>
         {content}
       </CartShell>
@@ -92,18 +129,28 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
     error: pairing.error ? pairing.error.message : "",
     submit: (code: string) => pairing.mutate(code),
   };
+  const startState = {
+    pending: starting.isPending,
+    // A tela de início traduz o código da API (invalid_credentials, limite, transporte, rede).
+    error: starting.error ? (starting.error instanceof ApiError ? starting.error.code : starting.error.message) : "",
+    submit: (pin: string, code: string) => starting.mutate({ pin, code }),
+  };
+  const guarded = (content: ReactNode) => needsStart ? <Navigate to="/tablet/start" replace /> : shell(content);
 
   // Fase 9.4: o carrinho fica acima das rotas (sobrevive à navegação interna), só em memória.
   return <CartProvider api={cartApi} enabled={identity !== null} onDenied={denied}>
    <Routes>
-    <Route index element={<Navigate to={identity ? "/tablet/menu" : "/tablet/pair"} replace />} />
-    <Route path="pair" element={identity ? <Navigate to="/tablet/menu" replace />
+    <Route index element={<Navigate to={identity ? (needsStart ? "/tablet/start" : "/tablet/menu") : "/tablet/pair"} replace />} />
+    <Route path="pair" element={identity ? <Navigate to="/tablet" replace />
       : <PairPage online={online} install={install} version={version} pairing={pairingState} />} />
-    <Route path="menu" element={shell(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")}
-      onCallService={() => setServiceOpen(true)} table={identity?.table.identification ?? ""} />)} />
-    <Route path="cart" element={shell(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")} />)} />
-    <Route path="orders" element={shell(<OrdersPage onMenu={() => navigate("/tablet/menu")} />)} />
-    <Route path="bill" element={shell(<BillPage onMenu={() => navigate("/tablet/menu")} />)} />
+    <Route path="start" element={!identity ? <Navigate to="/tablet/pair" replace />
+      : !needsStart ? <Navigate to="/tablet/menu" replace />
+      : <StartPage online={online} start={startState} />} />
+    <Route path="menu" element={guarded(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")}
+      onCallService={() => setServiceOpen(true)} table={table?.identification ?? ""} />)} />
+    <Route path="cart" element={guarded(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")} />)} />
+    <Route path="orders" element={guarded(<OrdersPage onMenu={() => navigate("/tablet/menu")} />)} />
+    <Route path="bill" element={guarded(<BillPage onMenu={() => navigate("/tablet/menu")} />)} />
     <Route path="*" element={<Navigate to="/tablet" replace />} />
    </Routes>
   </CartProvider>;

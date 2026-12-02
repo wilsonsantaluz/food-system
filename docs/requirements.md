@@ -83,3 +83,12 @@ caixa, clientes, delivery, complementos, impressao, divisao de conta e NFC-e.
 A solicitacao atual e continuar esse plano. Integracoes externas, estoque e
 sincronizacao continuam fora dele. Implementar uma fase nao comprova homologacao
 operacional ou fiscal de todas as demais.
+
+## Atualizacao operacional do salao - 2026-12-01
+
+A Fase 9.7 foi autorizada: o garcom inicia o atendimento no tablet com PIN pessoal e codigo curto
+da mesa digitado; o terminal passa a ser da filial, e nao de uma mesa permanente. A API abre ou
+associa a comanda, registra o responsavel e libera a sessao apos encerrar/pagar. O plano detalhado,
+contratos a implementar e criterios de aceite estao em
+`docs/architecture/pwa-phase-handoff.md` (Fase 9.7) e ADR-0019. Essa autorizacao nao define calculo
+nem distribuicao de gorjetas.

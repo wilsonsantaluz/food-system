@@ -51,6 +51,7 @@ type
     EditUserPassword: TEdit;
     CheckUserActive: TCheckBox;
     ButtonUserResetPassword: TRhemButton;
+    ButtonUserPin: TRhemButton;
     UserEditorActions: TRhemCard;
     ButtonUserSave: TRhemButton;
     ButtonUserCancel: TRhemButton;
@@ -115,6 +116,7 @@ type
     procedure GridBindingsText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure TabsMainChange(Sender: TObject);
     procedure ButtonUserResetPasswordClick(Sender: TObject);
+    procedure ButtonUserPinClick(Sender: TObject);
     procedure ButtonBindingAddClick(Sender: TObject);
     procedure ButtonBindingRemoveClick(Sender: TObject);
   private
@@ -204,6 +206,7 @@ begin
       EditUserName.Clear; EditUserPassword.Clear; FieldUserPassword.Enabled := True;
       CheckUserActive.Checked := True; CheckUserActive.Enabled := False;
       ButtonUserResetPassword.Enabled := False;
+      ButtonUserPin.Enabled := False; ButtonUserPin.Caption := 'Definir PIN do gar' + #231 + 'om';
       UserBindingsColumn.Enabled := False; GridBindings.ClearRows;
       FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
     end;
@@ -214,6 +217,10 @@ begin
       EditUserPassword.Clear; FieldUserPassword.Enabled := False;
       CheckUserActive.Checked := JsonBool(ARow, 'active'); CheckUserActive.Enabled := True;
       ButtonUserResetPassword.Enabled := True;
+      // Fase 9.7: PIN individual do garçom (o hash nunca volta; só a existência).
+      ButtonUserPin.Enabled := True;
+      if JsonBool(ARow, 'has_pin') then ButtonUserPin.Caption := 'PIN do gar' + #231 + 'om (definido)'
+      else ButtonUserPin.Caption := 'Definir PIN do gar' + #231 + 'om';
       UserBindingsColumn.Enabled := True;
       FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
       LoadBindings(JsonText(ARow, 'id'));
@@ -508,6 +515,88 @@ begin
     begin
       if AError <> '' then ShowStatus('Senha não alterada: ' + AError)
       else ShowStatus('Senha redefinida. As sessões abertas desse usuário foram encerradas.');
+    end);
+end;
+
+procedure TUsersFrame.ButtonUserPinClick(Sender: TObject);
+var
+  Pin, Body, Token, UserId: string;
+  Client: TApiClient;
+  Json: TJSONObject;
+  Row: TJSONObject;
+  I: Integer;
+
+  function SixDigits(const AText: string): Boolean;
+  var
+    C: Char;
+  begin
+    Result := Length(AText) = 6;
+    for C in AText do
+      Result := Result and CharInSet(C, ['0'..'9']);
+  end;
+
+  procedure ClearPin;
+  begin
+    if MessageDlg('Revogar o PIN deste funcion' + #225 + 'rio? Ele deixar' + #225 + ' de iniciar o atendimento no tablet.',
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+    FBindingRunner.Run(
+      function: TJSONValue
+      begin
+        Client.Delete(Token, '/v1/users/' + UserId + '/pin');
+        Result := nil;
+      end,
+      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+      begin
+        if AError <> '' then ShowStatus('PIN n' + #227 + 'o revogado: ' + AError)
+        else
+        begin
+          ShowStatus('PIN revogado.');
+          FUsers.Refresh(UserId);
+        end;
+      end);
+  end;
+
+begin
+  if FUsers.IsNew or (FSession = nil) then Exit;
+  UserId := FUsers.CurrentId;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  Row := GridUser.FocusedRow;
+  if (Row <> nil) and JsonBool(Row, 'has_pin') then
+    case MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Definir um novo? ' +
+      '(No = revogar o PIN atual.)', mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
+      mrYes: ;
+      mrNo: begin ClearPin; Exit; end;
+    else Exit;
+    end;
+  Pin := '';
+  if not InputQuery('PIN do gar' + #231 + 'om', #31'PIN individual (6 d' + #237 + 'gitos):', Pin) then Exit;
+  if not SixDigits(Pin) then
+  begin
+    ShowStatus('O PIN deve ter exatamente 6 d' + #237 + 'gitos.');
+    Exit;
+  end;
+  Json := TJSONObject.Create.AddPair('pin', Pin);
+  try
+    Body := Json.ToJSON;
+  finally
+    Json.Free;
+  end;
+  Pin := '';
+  FBindingRunner.Run(
+    function: TJSONValue
+    begin
+      Client.PutNoContent(Token, '/v1/users/' + UserId + '/pin', Body);
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowStatus('PIN n' + #227 + 'o definido: ' + AError)
+      else
+      begin
+        ShowStatus('PIN definido. O funcion' + #225 + 'rio j' + #225 + ' pode iniciar o atendimento no tablet.');
+        FUsers.Refresh(UserId);
+      end;
     end);
 end;
 

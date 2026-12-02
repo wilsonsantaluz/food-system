@@ -35,9 +35,9 @@ type
     function Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
     function PairingBlocker(const ATerminalId: string): string;
     procedure Touch(const ATerminalId, ANow: string);
-    function ReadAttempt(const AOrigin: string): TLoginAttempt;
-    procedure SaveAttempt(const AOrigin: string; const AAttempt: TLoginAttempt);
-    procedure ClearAttempt(const AOrigin: string);
+    function ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
+    procedure SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
+    procedure ClearAttempt(const AKey, AOrigin: string);
     procedure AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId, ARequestId,
       AOrigin: string; const AAt: Int64);
     function ReadLogo(const ACompanyId: string; out AMediaType: string; out AContent: TBytes): Boolean;
@@ -49,6 +49,21 @@ type
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
     function ReadSelfOpen(const AEstablishmentId: string): Boolean;
     procedure SaveSelfOpen(const AEstablishmentId: string; const AValue: Boolean);
+    // Fase 9.7: sessão temporária de mesa, PIN do funcionário e código da mesa.
+    function FindActiveSession(const ATerminalId: string; out ASession: TAttendanceSession): Boolean;
+    procedure EndSession(const AId, ANow, AReason: string);
+    procedure EndStaleSessions(const ATerminalId, ANow: string);
+    procedure EndSessionsOfTerminal(const ATerminalId, ANow, AReason: string);
+    procedure InsertSession(const ASession: TAttendanceSession);
+    function FindEmployeePin(const ACompanyId, AEstablishmentId, ALookup: string;
+      out AUserId, AName, AHash: string): Boolean;
+    function FindTableByCode(const AEstablishmentId, AHash: string;
+      out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+    function TableDetails(const AEstablishmentId, ATableId: string;
+      out AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+    procedure SaveTableCode(const ATableId, AHash, ANow: string);
+    procedure AuditAttendance(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId,
+      AEmployeeId, ARequestId, AOrigin: string; const AAt: Int64);
   end;
 
 implementation
@@ -59,6 +74,7 @@ uses
 
 const
   PairingKey = 'tablet.pair';
+  AttendanceKey = 'tablet.attendance';
   TerminalColumns = 't.id, t.company_id, t.establishment_id, t.table_id, d.identification AS table_identification, ' +
     'd.active AS table_active, r.id AS room_id, r.name AS room_name, r.active AS room_active, t.name, t.active, ' +
     't.last_seen_at, t.created_at, t.updated_at, t.version, ' +
@@ -66,7 +82,9 @@ const
     'AND c.revoked_at IS NULL) AS paired_at, ' +
     '(SELECT MAX(p.expires_at) FROM table_terminal_pairing_codes p WHERE p.terminal_id = t.id ' +
     'AND p.consumed_at IS NULL AND p.cancelled_at IS NULL AND p.expires_at > :now) AS code_expires_at';
-  TerminalFrom = ' FROM table_terminals t JOIN dining_tables d ON d.id = t.table_id JOIN rooms r ON r.id = d.room_id';
+  // Fase 9.7: a mesa fixa é opcional; sem ela o terminal pertence só à filial.
+  TerminalFrom = ' FROM table_terminals t LEFT JOIN dining_tables d ON d.id = t.table_id ' +
+    'LEFT JOIN rooms r ON r.id = d.room_id';
 
 const
   RequestSelect = 'SELECT r.id, r.company_id, r.establishment_id, r.table_id, d.identification, rm.name AS room_name, ' +
@@ -74,6 +92,31 @@ const
     'r.acknowledged_at, r.resolved_at, r.cancelled_at, r.version FROM service_requests r ' +
     'JOIN dining_tables d ON d.id = r.table_id JOIN rooms rm ON rm.id = d.room_id ' +
     'JOIN table_terminals t ON t.id = r.terminal_id LEFT JOIN orders o ON o.id = r.order_id ';
+  // Fase 9.7: sessão temporária de mesa, com a comanda (aberta ou em fechamento) e o garçom.
+  SessionSelect = 'SELECT s.id, s.company_id, s.establishment_id, s.terminal_id, s.table_id, ' +
+    'd.identification AS table_identification, rm.name AS room_name, s.employee_id, ' +
+    'u.display_name AS employee_name, s.order_id, o.order_number, o.status, s.opened_at ' +
+    'FROM table_attendance_sessions s JOIN dining_tables d ON d.id = s.table_id ' +
+    'JOIN rooms rm ON rm.id = d.room_id JOIN users u ON u.id = s.employee_id ' +
+    'JOIN orders o ON o.id = s.order_id ';
+
+function ReadSessionRow(const AQuery: TFDQuery): TAttendanceSession;
+begin
+  Result := Default(TAttendanceSession);
+  Result.Id := AQuery.FieldByName('id').AsString;
+  Result.CompanyId := AQuery.FieldByName('company_id').AsString;
+  Result.EstablishmentId := AQuery.FieldByName('establishment_id').AsString;
+  Result.TerminalId := AQuery.FieldByName('terminal_id').AsString;
+  Result.TableId := AQuery.FieldByName('table_id').AsString;
+  Result.TableIdentification := AQuery.FieldByName('table_identification').AsString;
+  Result.RoomName := AQuery.FieldByName('room_name').AsString;
+  Result.EmployeeId := AQuery.FieldByName('employee_id').AsString;
+  Result.EmployeeName := AQuery.FieldByName('employee_name').AsString;
+  Result.OrderId := AQuery.FieldByName('order_id').AsString;
+  Result.OrderNumber := AQuery.FieldByName('order_number').AsInteger;
+  Result.Status := AQuery.FieldByName('status').AsString;
+  Result.OpenedAt := AQuery.FieldByName('opened_at').AsString;
+end;
 
 function ReadRequests(const AQuery: TFDQuery): TArray<TServiceRequest>;
 var
@@ -132,8 +175,9 @@ begin
   ATerminal.EstablishmentId := AQuery.FieldByName('establishment_id').AsString;
   ATerminal.TableId := AQuery.FieldByName('table_id').AsString;
   ATerminal.TableIdentification := AQuery.FieldByName('table_identification').AsString;
-  ATerminal.TableActive := (AQuery.FieldByName('table_active').AsInteger = 1) and
-    (AQuery.FieldByName('room_active').AsInteger = 1);
+  // Sem mesa fixa (Fase 9.7) não há mesa para estar inativa.
+  ATerminal.TableActive := (ATerminal.TableId = '') or
+    ((AQuery.FieldByName('table_active').AsInteger = 1) and (AQuery.FieldByName('room_active').AsInteger = 1));
   ATerminal.RoomId := AQuery.FieldByName('room_id').AsString;
   ATerminal.RoomName := AQuery.FieldByName('room_name').AsString;
   ATerminal.Name := AQuery.FieldByName('name').AsString;
@@ -279,7 +323,7 @@ begin
     Q.ParamByName('id').AsString := ATerminal.Id;
     Q.ParamByName('company').AsString := ATerminal.CompanyId;
     Q.ParamByName('e').AsString := ATerminal.EstablishmentId;
-    Q.ParamByName('t').AsString := ATerminal.TableId;
+    Q.ParamByName('t').Value := Nullable(ATerminal.TableId);
     Q.ParamByName('name').AsString := ATerminal.Name;
     Q.ParamByName('active').Value := Ord(ATerminal.Active);
     Write(Q);
@@ -296,7 +340,7 @@ begin
     'updated_at = :u WHERE id = :id');
   try
     Q.ParamByName('name').AsString := ATerminal.Name;
-    Q.ParamByName('t').AsString := ATerminal.TableId;
+    Q.ParamByName('t').Value := Nullable(ATerminal.TableId);
     Q.ParamByName('active').Value := Ord(ATerminal.Active);
     Q.ParamByName('v').AsInteger := ATerminal.Version;
     Q.ParamByName('u').AsString := ATerminal.UpdatedAt;
@@ -366,16 +410,24 @@ end;
 function TTableTerminalRepository.Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
 var
   Q: TFDQuery;
+  TableId, TableIdentification, RoomName, LastSeenAt: string;
+  HasLogo: Boolean;
+  Session: TAttendanceSession;
 begin
   AIdentity := Default(TTerminalIdentity);
+  TableId := '';
+  TableIdentification := '';
+  RoomName := '';
+  LastSeenAt := '';
+  HasLogo := False;
   Q := NewQuery('SELECT t.id, t.name, t.company_id, co.name AS company_name, t.establishment_id, ' +
     'e.name AS establishment_name, t.table_id, d.identification, r.name AS room_name, t.last_seen_at, ' +
     '(SELECT COUNT(*) FROM company_logos l WHERE l.company_id = t.company_id) AS logos ' +
     'FROM table_terminal_credentials c JOIN table_terminals t ON t.id = c.terminal_id ' +
-    'JOIN dining_tables d ON d.id = t.table_id JOIN rooms r ON r.id = d.room_id ' +
+    'LEFT JOIN dining_tables d ON d.id = t.table_id LEFT JOIN rooms r ON r.id = d.room_id ' +
     'JOIN establishments e ON e.id = t.establishment_id JOIN companies co ON co.id = t.company_id ' +
-    'WHERE c.secret_hash = :h AND c.revoked_at IS NULL AND t.active = 1 AND d.active = 1 AND r.active = 1 ' +
-    'AND e.active = 1 AND co.active = 1');
+    'WHERE c.secret_hash = :h AND c.revoked_at IS NULL AND t.active = 1 AND e.active = 1 AND co.active = 1 ' +
+    'AND (t.table_id IS NULL OR (d.active = 1 AND r.active = 1))');
   try
     Q.ParamByName('h').AsString := ASecretHash;
     Q.Open;
@@ -388,32 +440,58 @@ begin
       AIdentity.CompanyName := Q.FieldByName('company_name').AsString;
       AIdentity.EstablishmentId := Q.FieldByName('establishment_id').AsString;
       AIdentity.EstablishmentName := Q.FieldByName('establishment_name').AsString;
-      AIdentity.TableId := Q.FieldByName('table_id').AsString;
-      AIdentity.TableIdentification := Q.FieldByName('identification').AsString;
-      AIdentity.RoomName := Q.FieldByName('room_name').AsString;
-      AIdentity.LastSeenAt := Q.FieldByName('last_seen_at').AsString;
-      AIdentity.HasLogo := Q.FieldByName('logos').AsInteger > 0;
+      AIdentity.FixedTableId := Q.FieldByName('table_id').AsString;
+      TableId := AIdentity.FixedTableId;
+      TableIdentification := Q.FieldByName('identification').AsString;
+      RoomName := Q.FieldByName('room_name').AsString;
+      LastSeenAt := Q.FieldByName('last_seen_at').AsString;
+      HasLogo := Q.FieldByName('logos').AsInteger > 0;
     end;
   finally
     Q.Free;
   end;
+  if not Result then
+    Exit;
+  AIdentity.LastSeenAt := LastSeenAt;
+  AIdentity.HasLogo := HasLogo;
+  // A sessão ativa do garçom manda na mesa; sem ela vale a mesa fixa (legado) ou nenhuma.
+  if FindActiveSession(AIdentity.TerminalId, Session) then
+  begin
+    TableId := Session.TableId;
+    TableIdentification := Session.TableIdentification;
+    RoomName := Session.RoomName;
+    AIdentity.SessionId := Session.Id;
+    AIdentity.EmployeeId := Session.EmployeeId;
+    AIdentity.EmployeeName := Session.EmployeeName;
+    AIdentity.AttendanceId := Session.OrderId;
+  end;
+  AIdentity.TableId := TableId;
+  AIdentity.TableIdentification := TableIdentification;
+  AIdentity.RoomName := RoomName;
 end;
 
 function TTableTerminalRepository.PairingBlocker(const ATerminalId: string): string;
 var
   Q: TFDQuery;
+  TableId: string;
 begin
-  Q := NewQuery('SELECT t.active, d.active AS table_active, r.active AS room_active FROM table_terminals t ' +
-    'JOIN dining_tables d ON d.id = t.table_id JOIN rooms r ON r.id = d.room_id WHERE t.id = :t');
+  Q := NewQuery('SELECT t.active, t.table_id, d.active AS table_active, r.active AS room_active FROM table_terminals t ' +
+    'LEFT JOIN dining_tables d ON d.id = t.table_id LEFT JOIN rooms r ON r.id = d.room_id WHERE t.id = :t');
   try
     Q.ParamByName('t').AsString := ATerminalId;
     Q.Open;
     if Q.Eof or (Q.FieldByName('active').AsInteger <> 1) then
       Result := 'terminal_inactive'
-    else if (Q.FieldByName('table_active').AsInteger <> 1) or (Q.FieldByName('room_active').AsInteger <> 1) then
-      Result := 'table_inactive'
     else
-      Result := '';
+    begin
+      TableId := Q.FieldByName('table_id').AsString;
+      // Sem mesa fixa (Fase 9.7) o aparelho pode parear: a mesa vem da sessão do garçom.
+      if (TableId <> '') and
+        ((Q.FieldByName('table_active').AsInteger <> 1) or (Q.FieldByName('room_active').AsInteger <> 1)) then
+        Result := 'table_inactive'
+      else
+        Result := '';
+    end;
   finally
     Q.Free;
   end;
@@ -437,7 +515,7 @@ begin
   FConnection.ExecSQL('UPDATE table_terminals SET last_seen_at = :now WHERE id = :t', [ANow, ATerminalId]);
 end;
 
-function TTableTerminalRepository.ReadAttempt(const AOrigin: string): TLoginAttempt;
+function TTableTerminalRepository.ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
 var
   Q: TFDQuery;
 begin
@@ -445,7 +523,7 @@ begin
   Q := NewQuery('SELECT window_start, failures, blocked_until FROM login_attempts ' +
     'WHERE identity_key = :k AND origin = :o');
   try
-    Q.ParamByName('k').AsString := PairingKey;
+    Q.ParamByName('k').AsString := AKey;
     Q.ParamByName('o').AsString := AOrigin;
     Q.Open;
     if not Q.Eof then
@@ -459,16 +537,16 @@ begin
   end;
 end;
 
-procedure TTableTerminalRepository.SaveAttempt(const AOrigin: string; const AAttempt: TLoginAttempt);
+procedure TTableTerminalRepository.SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
 begin
   FConnection.ExecSQL('UPDATE OR INSERT INTO login_attempts (identity_key, origin, window_start, failures, ' +
     'blocked_until) VALUES (:k, :o, :w, :f, :b) MATCHING (identity_key, origin)',
-    [PairingKey, AOrigin, AAttempt.WindowStart, AAttempt.Failures, AAttempt.BlockedUntil]);
+    [AKey, AOrigin, AAttempt.WindowStart, AAttempt.Failures, AAttempt.BlockedUntil]);
 end;
 
-procedure TTableTerminalRepository.ClearAttempt(const AOrigin: string);
+procedure TTableTerminalRepository.ClearAttempt(const AKey, AOrigin: string);
 begin
-  FConnection.ExecSQL('DELETE FROM login_attempts WHERE identity_key = :k AND origin = :o', [PairingKey, AOrigin]);
+  FConnection.ExecSQL('DELETE FROM login_attempts WHERE identity_key = :k AND origin = :o', [AKey, AOrigin]);
 end;
 
 procedure TTableTerminalRepository.AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId,
@@ -605,6 +683,162 @@ begin
   else
     FConnection.ExecSQL('UPDATE service_requests SET status = :s, cancelled_at = :at, version = version + 1 ' +
       'WHERE id = :id', [AStatus, AAt, AId]);
+end;
+
+{ Fase 9.7: sessão temporária de mesa, PIN do funcionário e código da mesa }
+
+function TTableTerminalRepository.FindActiveSession(const ATerminalId: string;
+  out ASession: TAttendanceSession): Boolean;
+var
+  Q: TFDQuery;
+begin
+  ASession := Default(TAttendanceSession);
+  // Só vale a sessão cuja comanda continua aberta ou em fechamento e cuja mesa/ambiente estão ativos.
+  Q := NewQuery(SessionSelect + 'WHERE s.terminal_id = :t AND s.ended_at IS NULL ' +
+    'AND o.status IN (''open'', ''closing'') AND d.active = 1 AND rm.active = 1 ORDER BY s.opened_at DESC');
+  try
+    Q.ParamByName('t').AsString := ATerminalId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+      ASession := ReadSessionRow(Q);
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TTableTerminalRepository.EndSession(const AId, ANow, AReason: string);
+begin
+  FConnection.ExecSQL('UPDATE table_attendance_sessions SET ended_at = :now, end_reason = :r, ' +
+    'version = version + 1 WHERE id = :id AND ended_at IS NULL', [ANow, AReason, AId]);
+end;
+
+procedure TTableTerminalRepository.EndStaleSessions(const ATerminalId, ANow: string);
+begin
+  // A comanda paga/encerrada ou a mesa/ambiente inativado liberam o aparelho sem depender de quem
+  // fechou o caixa ou de quem inativou a mesa.
+  FConnection.ExecSQL('UPDATE table_attendance_sessions SET ended_at = :now, end_reason = ''order_closed'', ' +
+    'version = version + 1 WHERE terminal_id = :t AND ended_at IS NULL AND (order_id IN ' +
+    '(SELECT id FROM orders WHERE status NOT IN (''open'', ''closing'')) OR table_id IN ' +
+    '(SELECT d.id FROM dining_tables d JOIN rooms r ON r.id = d.room_id WHERE d.active = 0 OR r.active = 0))',
+    [ANow, ATerminalId]);
+end;
+
+procedure TTableTerminalRepository.EndSessionsOfTerminal(const ATerminalId, ANow, AReason: string);
+begin
+  FConnection.ExecSQL('UPDATE table_attendance_sessions SET ended_at = :now, end_reason = :r, ' +
+    'version = version + 1 WHERE terminal_id = :t AND ended_at IS NULL', [ANow, AReason, ATerminalId]);
+end;
+
+procedure TTableTerminalRepository.InsertSession(const ASession: TAttendanceSession);
+begin
+  FConnection.ExecSQL('INSERT INTO table_attendance_sessions (id, company_id, establishment_id, terminal_id, ' +
+    'order_id, table_id, employee_id, opened_at, version) ' +
+    'VALUES (:id, :c, :e, :terminal, :o, :t, :u, :at, 1)',
+    [ASession.Id, ASession.CompanyId, ASession.EstablishmentId, ASession.TerminalId, ASession.OrderId,
+    ASession.TableId, ASession.EmployeeId, ASession.OpenedAt]);
+end;
+
+function TTableTerminalRepository.FindEmployeePin(const ACompanyId, AEstablishmentId, ALookup: string;
+  out AUserId, AName, AHash: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AUserId := '';
+  AName := '';
+  AHash := '';
+  // Funcionário ativo com vínculo ativo nesta filial (instalação, empresa ou estabelecimento).
+  Q := NewQuery('SELECT FIRST 1 u.id, u.display_name, u.pin_hash FROM users u WHERE u.pin_lookup = :lk ' +
+    'AND u.active = 1 AND EXISTS (SELECT 1 FROM role_bindings b JOIN roles r ON r.id = b.role_id AND r.active = 1 ' +
+    'WHERE b.user_id = u.id AND (b.scope_kind = ''installation'' OR ' +
+    '(b.scope_kind = ''company'' AND b.company_id = :c) OR ' +
+    '(b.scope_kind = ''establishment'' AND b.establishment_id = :e)))');
+  try
+    Q.ParamByName('lk').AsString := ALookup;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AUserId := Q.FieldByName('id').AsString;
+      AName := Q.FieldByName('display_name').AsString;
+      AHash := Q.FieldByName('pin_hash').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TTableTerminalRepository.FindTableByCode(const AEstablishmentId, AHash: string;
+  out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+var
+  Q: TFDQuery;
+begin
+  ATableId := '';
+  AIdentification := '';
+  ARoomName := '';
+  AActive := False;
+  Q := NewQuery('SELECT d.id, d.identification, r.name AS room_name, d.active, r.active AS room_active ' +
+    'FROM dining_tables d JOIN rooms r ON r.id = d.room_id ' +
+    'WHERE d.establishment_id = :e AND d.access_code_hash = :h');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('h').AsString := AHash;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      ATableId := Q.FieldByName('id').AsString;
+      AIdentification := Q.FieldByName('identification').AsString;
+      ARoomName := Q.FieldByName('room_name').AsString;
+      AActive := (Q.FieldByName('active').AsInteger = 1) and (Q.FieldByName('room_active').AsInteger = 1);
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TTableTerminalRepository.TableDetails(const AEstablishmentId, ATableId: string;
+  out AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AIdentification := '';
+  ARoomName := '';
+  AActive := False;
+  Q := NewQuery('SELECT d.identification, r.name AS room_name, d.active, r.active AS room_active ' +
+    'FROM dining_tables d JOIN rooms r ON r.id = d.room_id WHERE d.id = :id AND d.establishment_id = :e');
+  try
+    Q.ParamByName('id').AsString := ATableId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AIdentification := Q.FieldByName('identification').AsString;
+      ARoomName := Q.FieldByName('room_name').AsString;
+      AActive := (Q.FieldByName('active').AsInteger = 1) and (Q.FieldByName('room_active').AsInteger = 1);
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TTableTerminalRepository.SaveTableCode(const ATableId, AHash, ANow: string);
+begin
+  FConnection.ExecSQL('UPDATE dining_tables SET access_code_hash = :h, access_code_created_at = :now, ' +
+    'updated_at = :now WHERE id = :id', [AHash, ANow, ATableId]);
+end;
+
+procedure TTableTerminalRepository.AuditAttendance(const AAction, AOutcome, ACompanyId, AEstablishmentId,
+  ATerminalId, AEmployeeId, ARequestId, AOrigin: string; const AAt: Int64);
+begin
+  FConnection.ExecSQL('INSERT INTO audit_events (actor_id, company_id, establishment_id, action, outcome, ' +
+    'request_id, origin, occurred_at, resource_id) VALUES (' +
+    'NULLIF(CAST(:u AS VARCHAR(36)), ''''), NULLIF(CAST(:c AS VARCHAR(36)), ''''), ' +
+    'NULLIF(CAST(:e AS VARCHAR(36)), ''''), :a, :o, :r, :origin, :at, NULLIF(CAST(:t AS VARCHAR(400)), ''''))',
+    [AEmployeeId, ACompanyId, AEstablishmentId, AAction, AOutcome, ARequestId, AOrigin, AAt, ATerminalId]);
 end;
 
 end.

@@ -66,7 +66,8 @@ export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: 
       items: submissionItems(cart.state.lines) });
     if (outcome.kind === "sent") {
       cart.dispatch({ type: "clear" });
-      if (attendanceId === null) cart.refreshAttendance(); // a mesa acabou de ser aberta
+      // O consumo do tablet passa a incluir o que acabou de ser enviado sem esperar o polling.
+      cart.refreshAttendance();
       setPhase({ kind: "sent", submission: outcome.submission });
       return;
     }

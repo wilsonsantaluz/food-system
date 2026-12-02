@@ -8,8 +8,8 @@ atualize "Estado", "Testes executados" e "Próxima ação" e faça commit.
 > Leia `docs/architecture/pwa-phase-handoff.md` e execute a **Fase 9.N** inteira (migração,
 > API, Desktop, React, testes, documentação, commit). Não refaça o estudo inicial.
 
-Restrições permanentes (resumo do pedido do responsável, 2026-12-01): tablet Android fixo por
-mesa, sem login do consumidor; só o servidor acessa o banco; sem backend Node/BFF; regras só no
+Restrições permanentes (resumo do pedido do responsável, 2026-12-01): tablet Android da filial
+com atendimento temporário por mesa, sem login do consumidor; só o servidor acessa o banco; sem backend Node/BFF; regras só no
 Delphi (serviços existentes); dinheiro em centavos; migrações novas, nunca editar publicadas;
 sem fila offline de pedidos; Service Worker só com estáticos; NFC-e, TEF e Pix reais fora do
 escopo; o tablet não dá desconto, não cancela, não recebe e não fecha comanda.
@@ -25,6 +25,7 @@ escopo; o tablet não dá desconto, não cancela, não recebe e não fecha coman
 | 9.4 Carrinho e envio de pedidos | feito (migração 019) | "PWA Fase 9.4" |
 | 9.5 Consumo, conta e solicitações de atendimento | feito (migração 020) | "PWA Fase 9.5" |
 | 9.6 Implantação, HTTPS e rede | feito (sem migração) | "PWA Fase 9.6" |
+| 9.7 Abertura do atendimento pelo garçom e mesa informada no tablet | feito (migração 022) — validação e commit pendentes | |
 
 ## 9.0 — Matriz de reconciliação (2026-12-01, HEAD `3ddb4ac`, árvore limpa)
 
@@ -50,7 +51,7 @@ reexecutada nesta sessão, salvo indicação); **manual** = validado pelo respon
 | NFC-e (Fase 8) | impl. (mig. 017, commit `196abb4`) | FiscalDocuments, provider ACBr r49437 + Simulated | Desktop aba Fiscal, DANFE Fortes | test-fiscal-api, test-nfce-api/desktop | não | **homologação SEFAZ** (certificado A1, CSC, credenciais) | standby; não emitir com dados fictícios |
 | TEF, cartões, Pix | não impl. | — | — | — | — | plano abaixo | fase futura |
 | Web administrativo (consulta) | impl. | mesmos endpoints | `/admin` (login, cardápio, mesas) | Vitest + Playwright (E2E com API semeada) | não informado | — | preservado na 9.1 |
-| PWA do tablet | 9.1–9.6 feitas | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019); consumo, conta e chamados (mig. 020); HTTPS nativo, `web` automático e diagnóstico `/deployment` (9.6) | `/tablet/*`; Desktop Salão › Terminais (+ Rede e tablets); Pedidos (coluna Origem); sino = chamados | DUnitX, test-terminals-api, test-tablet-orders-api, test-tablet-attendance-api, test-https, test-server-infra, Vitest, Playwright (inclusive API real) | não | tablet Android real; instalador executado só em homologação | homologação no restaurante |
+| PWA do tablet | 9.1–9.7 feitas; homologação pendente | terminais e pareamento (mig. 018); cardápio `/v1/tablet/menu`; envio `/v1/tablet/orders/submissions` (mig. 019); consumo, conta e chamados (mig. 020); HTTPS nativo, `web` automático e diagnóstico `/deployment` (9.6); sessão de mesa iniciada pelo garçom com PIN e código da mesa (mig. 022, 9.7) | `/tablet/*` (`pair`, `start`, `menu`, `cart`, `orders`, `bill`); Desktop Salão › Terminais (+ Rede e tablets), Mesas (código) e Usuários (PIN) | DUnitX, test-terminals-api, test-tablet-orders-api, test-tablet-attendance-api, test-tablet-session-api, test-https, test-server-infra, Vitest, Playwright (inclusive API real) | não | tablet Android real; homologação no restaurante; 022 no banco real | validar a 9.7 e homologar |
 
 Banco real: migrações até a **020** aplicadas em 2026-12-01 (019 e 020 nesta data, build oficial refeito em
 `build\delphi` sem apps abertos e servidor iniciado com `--background`; `schema_migrations` = 20 conferido;
@@ -297,6 +298,50 @@ Sem migração. Decisão do ADR-0018 implementada sem proxy e **sem alterar o fo
 - **Documentação:** `docs/deployment.md` reescrito (instalação, HTTPS, CA no Android, domínio próprio,
   quiosque/fixação de tela, recuperação após reinício); ADR-0018 marcado como implementado.
 
+## 9.7 — como ficou
+
+Implementada conforme o ADR-0019 e o plano abaixo, **sem commit nesta sessão** (aguardando validação).
+
+- **Migração 022** `022_tablet_attendance_start`: `table_terminals.table_id` deixa de ser obrigatório;
+  `dining_tables.access_code_hash`/`access_code_created_at` (só SHA-256, índice único); `users.pin_lookup`
+  (SHA-256, único na instalação), `pin_hash` (Argon2id) e `pin_created_at`; `table_attendance_sessions`
+  (terminal, funcionário, mesa, comanda, aberta/encerrada, motivo; um atendimento ativo por terminal).
+  Migrações publicadas não foram editadas; terminais antigos mantêm a mesa e a credencial (modo legado).
+- **Regras puras** em `TTerminalRules`: código curto da mesa (6 caracteres do mesmo alfabeto sem
+  ambíguos, normalização e `ABC-DEF`) e PIN de exatamente 6 dígitos; DUnitX cobre geração, formato e
+  recusas.
+- **Aplicação** (`TTableTerminalService`): `StartSession` autentica o terminal pela credencial, trava a
+  linha do terminal (duas requisições simultâneas não abrem duas sessões), confere PIN (lookup + Argon2id)
+  e código da mesa (SHA-256) no escopo da filial, aplica o mesmo limite por IP do pareamento (chave
+  `tablet.attendance`, 10/15 min → 429 `attendance_temporarily_limited`), abre a comanda de salão com
+  `opened_by`/`attendant_id` = funcionário ou assume a comanda aberta da mesa (atualiza o atendente),
+  encerra a sessão anterior (`switched`/`assumed`) e grava auditoria com `actor_id` do funcionário e
+  `resource_id` do terminal. `ReadSession` informa a sessão ativa e `required`; `EndStaleSessions`
+  encerra a sessão quando a comanda foi paga/encerrada ou a mesa/ambiente foi inativado. A sessão manda
+  na mesa de todos os fluxos do
+  tablet; sem sessão e sem mesa fixa, as rotas de mesa respondem 409 `attendance_required`.
+- **Código da mesa** (`POST /v1/establishments/{e}/tables/{id}/access-code`, `floor.write`): gera (substitui)
+  o código e o devolve só nesta resposta; no banco fica o hash; mesa inativa 409 `table_inactive`, mesa de
+  outra filial 404.
+- **PIN do funcionário** (`PUT|DELETE /v1/users/{id}/pin`, `users.write`): PIN repetido na instalação 422
+  `pin_in_use`; `GET /v1/users` e `/v1/users/{id}` passam a informar `has_pin` (nunca o hash); auditoria
+  `users.pin_set`/`users.pin_clear`.
+- **API do tablet:** `GET /v1/tablet/session` (200 `{session|null, required}`) e `POST /v1/tablet/session`
+  `{pin, table_code}` (201 novo, 200 reenvio do mesmo garçom/mesa; 422 `invalid_credentials`/
+  `table_inactive`; 429; CSRF e transporte das demais escritas). `GET /v1/tablet/terminal` devolve
+  `table: null` enquanto não houver sessão e `employee_name` quando houver. OpenAPI atualizado.
+- **Desktop:** Terminais com mesa fixa opcional (`(nenhum)`); ao limpar a mesa a credencial do aparelho é
+  preservada. Mesas ganharam o cartão “Código da mesa para o garçom” (gerar/regerar; só o último código
+  gerado na sessão da tela fica visível). Usuários ganharam “PIN do garçom” (definir/revogar; 6 dígitos).
+  Tudo em `.pas`/`.dfm` com os componentes existentes.
+- **PWA:** após o pareamento, `GET /v1/tablet/session` decide: terminal com mesa fixa segue ao cardápio
+  (modo legado); terminal da filial sem sessão abre a nova **tela de início** (PIN + código da mesa). A
+  sessão é consultada a cada 15 s; comanda paga/encerrada devolve o tablet ao início. Claro/escuro,
+  erros de PIN/código/limite/rede e “Sem mesa” no cabeçalho cobertos por Vitest; alterar mesa exige o
+  fluxo do garçom (o consumidor não troca nem libera).
+- **Compatibilidade:** terminais pareados antes da 9.7 continuam funcionando com a mesa fixa; para adotar
+  o novo fluxo, o administrador limpa a mesa no cadastro (sem revogar a credencial).
+
 ## Plano resumido 9.3–9.6
 
 - **9.3** `GET /v1/tablet/menu` (fachada sobre `menu-view?channel=salon` da filial do terminal),
@@ -385,6 +430,37 @@ Migrações introduzidas na Fase 9: 018 (9.2), 019 (9.4), 020 (9.5); a 9.6 não 
 9.2 a 9.5 acima e `GET /v1/establishments/{e}/deployment` (9.6).
 
 ## Testes executados
+
+**9.7 (2026-12-01/02), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR=build\phase97`), bancos temporários:**
+- DUnitX núcleo 125/125 (novos: código curto da mesa e PIN individual); Desktop 40/40.
+- `test-tablet-session-api.py` 4/4 (novo): terminal sem mesa e `required`; hash do código da mesa e do
+  PIN no banco; PIN/código errados sem abrir comanda; início abre comanda com `opened_by`/`attendant_id`;
+  reenvio idempotente (uma sessão, uma comanda); seis inícios simultâneos no mesmo terminal (um 201,
+  sessão e comanda únicas); identidade/atendimento com a mesa; encerramento da
+  comanda libera a sessão (`order_closed`) e o tablet volta a `required`; mesa inativada também libera
+  e o novo início responde `table_inactive`; troca de mesa (`switched`),
+  assunção por outro garçom (`assumed`, atendente atualizado), funcionário de outra filial recusado,
+  outro terminal da filial; CSRF, `https_required`, limite por IP (429 com `Retry-After`), permissões
+  (`floor.write`, `users.write`), isolamento de mesa/filial, formato e duplicidade de PIN, `has_pin` e
+  revogação.
+- Regressão Python completa: contracts, security, organization, catalog, options, orders, cash,
+  customers, delivery, split, printing, fiscal, sample-data (última migração 22), terminals,
+  tablet-orders, tablet-attendance, server-infra 18/18 e https 7/7: OK.
+- Web: `tsc -b` OK; Vitest 77/77 (novos: cliente de sessão/CSRF, tela de início, “Sem mesa”);
+  `npm run build` OK (precache 17 arquivos); Playwright 20/20 com a API real: o cenário de comanda
+  aberta pelo funcionário passou a desligar o autoatendimento no próprio seed; o teste de pareamento
+  ganhou limite de 60 s por causa das consultas adicionais; novo cenário do garçom (parear um tablet
+  da filial, PIN errado com a mesma mensagem, PIN + código da mesa, cardápio na mesa M06 em claro e
+  escuro, sem ação de trocar/liberar mesa).
+- Desktop real: `test-terminals-desktop.py` OK (aba Terminais com o novo cadastro sem mesa obrigatória,
+  capturas claro/escuro). A tela Usuários e o cartão do código da mesa foram verificados por DUnitX e
+  pela API; não há captura automatizada dedicada.
+
+**Limitações efetivas:** a migração 022 **não** foi aplicada no banco real do servidor instalado
+(o servidor em execução continua com o esquema anterior); sem tablet Android real; o início do
+atendimento ainda não foi executado ponta a ponta em hardware (a homologação da Fase 9 continua o
+próximo passo). Gorjetas: só o registro do responsável na comanda; cálculo/distribuição/pagamento
+continuam fora de escopo.
 
 **9.6 (2026-12-01), build Delphi isolado (`RHEMALICE_FOOD_BUILD_DIR=build\phase96`), bancos temporários,
 PowerShell elevado:**
@@ -546,14 +622,89 @@ Não executado: instalação real em Android e atualização da PWA em dispositi
   autenticar cada rota nova pelo cookie e o `useActivity` para marcar atividade.
 - ~~9.6~~ feita. Homologação no restaurante: rodar `install-server.ps1` numa máquina real, instalar a CA e a
   PWA num tablet Android, fixar a tela e conferir reinício do servidor e do tablet.
+- 9.7 implementada e testada em banco temporário; **validação do responsável e commit pendentes**. A
+  migração 022 ainda não foi aplicada no banco real; ao aplicar, o build oficial deve ser refeito com os
+  apps fechados (o servidor em execução com o esquema anterior não abre o banco migrado).
 - Tela VCL de clientes. Homologação NFC-e.
 - `npm audit`: vulnerabilidades só em dependências de desenvolvimento (vitest/glob); produção limpa.
 
 ## Próxima ação
 
-Fase 9 concluída no código (9.0–9.6). Próximo passo é de homologação, não de desenvolvimento: numa máquina
-de homologação/servidor do restaurante, `npm run build` + `scripts\build-delphi.cmd` + `scripts\install-server.ps1`
-(PowerShell elevado); no Desktop, Salão e mesas › Terminais › Rede e tablets sem pendências; num tablet Android,
-instalar a CA (QR "Certificado da CA"), abrir o QR "Aplicativo", instalar a PWA, parear, fixar a tela e
-conferir um pedido, a conta e um chamado; reiniciar servidor e tablet e conferir a volta sozinha. Pendências
-fora da Fase 9: tela VCL de clientes, homologação NFC-e, pagamentos integrados (seção acima).
+Validar a 9.7 nesta sessão (ou em revisão) e, aprovada, commit da fatia. Depois, a homologação da Fase 9
+no restaurante: numa máquina de homologação/servidor, `npm run build` + `scripts\build-delphi.cmd` +
+`scripts\install-server.ps1` (PowerShell elevado); aplicar a 022 no banco real com os apps fechados e
+reiniciar o servidor; no Desktop, Salão e mesas › Terminais › Rede e tablets sem pendências; gerar o
+código das mesas e o PIN dos garçons; num tablet Android, instalar a CA (QR "Certificado da CA"), abrir o
+QR "Aplicativo", instalar a PWA, parear, iniciar o atendimento com PIN + código da mesa, fixar a tela e
+conferir um pedido, a conta e um chamado; reiniciar servidor e tablet e conferir a volta sozinha.
+Pendências fora da Fase 9: tela VCL de clientes, homologação NFC-e, pagamentos integrados (seção acima).
+
+## Fase 9.7 — abertura do atendimento pelo garçom (autorizada em 2026-12-01)
+
+### Decisão operacional
+
+- O tablet é um dispositivo da filial, não fica permanentemente vinculado a uma mesa.
+- Um funcionário identifica-se no tablet com seu PIN individual; em seguida informa o código
+  curto impresso da mesa. Não haverá seleção livre de mesa nem dependência de câmera/QR.
+- A API valida funcionário, filial, mesa ativa e terminal; abre a comanda de salão (ou associa o
+  funcionário à comanda aberta, conforme a decisão abaixo) e passa a usar essa mesa como contexto
+  temporário do tablet. O cliente então navega no cardápio, monta o pedido, consulta o consumo e chama
+  o atendimento. IDs de funcionário, filial, mesa e comanda não são aceitos como autoridade do cliente.
+- O funcionário autenticado fica registrado como responsável/atendente da comanda para permitir
+  rastreabilidade da gorjeta por mesa. Este fluxo não define cálculo, distribuição nem pagamento de
+  gorjetas; a taxa de serviço existente continua sendo uma regra separada.
+- Quando a conta for encerrada/paga, a sessão temporária do tablet é liberada e a tela volta à
+  identificação do garçom/mesa. Antes disso, somente uma operação autorizada de funcionário pode
+  trocar/liberar a mesa; o tablet do consumidor não fecha conta.
+- Se já existir comanda aberta, o garçom autenticado pode continuar/assumir o atendimento, e sua
+  identidade é registrada na comanda. Conflitos e troca de responsável precisam ser transacionais e
+  auditados.
+
+### Plano de execução
+
+1. **Contratos e migração (Delphi / Firebird):** criar a migração 022 sem alterar migrações
+   publicadas; permitir terminais da filial sem `table_id`; persistir PIN de funcionário e
+   credencial de mesa somente em formato derivado seguro; manter índice/limite de um atendimento
+   ativo por mesa e relacionar a sessão temporária ao terminal, funcionário e comanda. Segredos não
+   devem ser retornados em leituras comuns; o identificador exibido no código de mesa deve ser
+   resolvido no servidor dentro da filial do terminal.
+2. **Camada de domínio/aplicação:** adicionar regras puras de validação e estados; casos de uso
+   para configurar/revogar PIN e código da mesa, autenticar funcionário, iniciar/continuar
+   atendimento, consultar sessão corrente e liberar após encerramento. Reutilizar transações,
+   autorização por filial, trilha de auditoria e prevenção de tentativas já existentes. Nenhuma
+   regra comercial ou SQL deve ir para controllers/telas.
+3. **API:** expor rotas administrativas com `terminals.write`/permissão de usuários apropriada e
+   rotas do tablet sob `/v1/tablet/`. Aplicar limitação de tentativas para PIN/código, respostas que
+   não revelem se funcionário ou mesa existem, cookie HttpOnly, CSRF, mesma origem e HTTPS. O
+   início deve ser idempotente sob requisições concorrentes; atendimento de outra filial/mesa deve
+   ser impossível mesmo com IDs forjados.
+4. **Desktop VCL:** manter o cadastro de terminais por filial, sem mesa obrigatória; permitir
+   gerar/renovar e imprimir/consultar o código da mesa no cadastro de mesas e configurar/revogar o
+   PIN individual na gestão de usuários. Exibir cada segredo apenas no momento da geração. Usar
+   `.pas` + `.dfm`, controles VCL existentes (`TRhemCard`, `TRhemFormField`, `TRhemButton`,
+   `TRhemDataGrid`) e serviços da API; sem lógica de negócio ou acesso ao banco na tela.
+5. **Tablet React/PWA:** substituir o fluxo operacional pelo passo a passo
+   **identificação do funcionário → código da mesa → atendimento iniciado → cardápio**; oferecer
+   teclado/touch, erros claros, estado offline, estados de mesa/comanda e retorno à identificação
+   após encerramento. Reutilizar MUI, TanStack Query, tokens/temas claro e escuro, identidade visual
+   e componentes existentes; não guardar PIN, código ou sessão em `localStorage`.
+6. **Compatibilidade e remoção do fluxo antigo:** preservar terminais e credenciais existentes com
+   migração compatível; documentar como as instalações atuais migram; eliminar a associação
+   permanente terminal–mesa como requisito, sem invalidar aparelhos ativos silenciosamente.
+7. **Verificação:** DUnitX para regras/serviços/repositórios, testes de API para PIN inválido,
+   tentativas bloqueadas, mesa inativa/ocupada, atendimento existente, concorrência, encerramento,
+   troca autorizada, isolamento entre filiais e auditoria; Vitest para estados/tema/navegação;
+   build Delphi, `npm test` e `npm run build` em `src/web`; atualizar OpenAPI, roteiro de homologação
+   e este handoff.
+
+### Critérios de aceite
+
+- Um tablet registrado para a filial pode ser usado em mesas diferentes sem reconfigurar o terminal.
+- Sem PIN válido e código da mesa válido, nenhuma comanda/sessão é aberta.
+- O funcionário fica associado à comanda e aparece na consulta administrativa; reenvio não abre
+  outra comanda nem duplica auditoria/efeitos.
+- O tablet não consegue trocar mesa ou liberar atendimento por conta própria.
+- Encerrar/pagar libera a sessão e retorna à tela inicial; falha de rede não simula sucesso nem
+  perde a sessão corrente.
+- Os testes cobrem tema claro/escuro e os fluxos de erro, e as mudanças preservam a segurança das
+  rotas existentes.

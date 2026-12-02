@@ -4,6 +4,7 @@
 //   GET  /v1/me/contexts                       empresas/filiais e permissões do usuário logado
 //   GET  /v1/permissions                       catálogo de permissões atômicas
 //   GET|POST /v1/users, GET|PUT /v1/users/{id}, PUT /v1/users/{id}/password
+//   PUT|DELETE /v1/users/{id}/pin              PIN individual do garçom (Fase 9.7)
 //   GET  /v1/users/{id}/bindings, POST /v1/role-bindings, DELETE /v1/role-bindings/{id}
 //   GET|POST /v1/roles, GET|PUT /v1/roles/{id}
 // Autenticação, autorização e auditoria são do TAccessService (token recebido da rota).
@@ -23,6 +24,8 @@ type
     procedure ReadUser(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateUser(Req: THorseRequest; Res: THorseResponse);
     procedure ResetPassword(Req: THorseRequest; Res: THorseResponse);
+    procedure SetPin(Req: THorseRequest; Res: THorseResponse);
+    procedure ClearPin(Req: THorseRequest; Res: THorseResponse);
     procedure ListBindings(Req: THorseRequest; Res: THorseResponse);
     procedure CreateBinding(Req: THorseRequest; Res: THorseResponse);
     procedure DeleteBinding(Req: THorseRequest; Res: THorseResponse);
@@ -48,6 +51,7 @@ begin
   Result.AddPair('login', AUser.Login);
   Result.AddPair('display_name', AUser.DisplayName);
   Result.AddPair('active', TJSONBool.Create(AUser.Active));
+  Result.AddPair('has_pin', TJSONBool.Create(AUser.HasPin));
   Result.AddPair('version', TJSONNumber.Create(AUser.Version));
 end;
 
@@ -121,6 +125,8 @@ begin
   THorse.Get('/v1/users/:id', ReadUser);
   THorse.Put('/v1/users/:id', UpdateUser);
   THorse.Put('/v1/users/:id/password', ResetPassword);
+  THorse.Put('/v1/users/:id/pin', SetPin);
+  THorse.Delete('/v1/users/:id/pin', ClearPin);
   THorse.Get('/v1/users/:id/bindings', ListBindings);
   THorse.Post('/v1/role-bindings', CreateBinding);
   THorse.Delete('/v1/role-bindings/:id', DeleteBinding);
@@ -269,6 +275,32 @@ begin
   finally
     Body.Free;
   end;
+  WriteNoContent(Res);
+end;
+
+procedure TAccessController.SetPin(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['pin']);
+    Service(Req).SetPin(BearerToken(Req), Req.Params['id'], TextField(Body, 'pin'),
+      Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteNoContent(Res);
+end;
+
+procedure TAccessController.ClearPin(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Service(Req).ClearPin(BearerToken(Req), Req.Params['id'], Context.RequestId, Context.RemoteIp);
   WriteNoContent(Res);
 end;
 

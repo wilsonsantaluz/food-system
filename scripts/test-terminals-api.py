@@ -163,7 +163,9 @@ class TerminalsApiTests(unittest.TestCase):
         # Um terminal ativo por mesa; mesa de outra filial é referência inválida.
         self.assertEqual("table_terminal_exists", self.ok("POST", unit["terminals"], {
             "name": "Outro", "table_id": unit["tables"][0]["id"]}, status=409)[1]["error"])
-        self.ok("POST", unit["terminals"], {"name": "Sem mesa"}, status=422)
+        # Fase 9.7: terminal da filial sem mesa fixa (a mesa vem da sessão iniciada pelo garçom).
+        free = self.ok("POST", unit["terminals"], {"name": "Sem mesa"}, status=201)[1]
+        self.assertEqual(("", True, "unpaired"), (free["table_id"], free["table_active"], free["status"]))
         listed = self.ok("GET", unit["terminals"] + "?q=mesa%201")[1]
         self.assertEqual([terminal["id"]], [t["id"] for t in listed["data"]])
         self.assertEqual(1, listed["meta"]["total"])

@@ -1479,7 +1479,13 @@ begin
   Actor := StartTablet(ASecret);
   try
     Result := Default(TTabletAttendance);
-    // A comanda é aberta pelo funcionário (regra existente de abertura, CM-01/CM-02).
+    // Fase 9.7: sem sessão de mesa (e sem mesa fixa legada) não há atendimento a consultar.
+    if Actor.TableId = '' then
+    begin
+      FWork.Commit;
+      Exit;
+    end;
+    // A comanda é aberta pelo funcionário (CM-01/CM-02) ou pelo garçom ao iniciar a sessão.
     Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
     if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, True, Order) then
     begin
@@ -1600,6 +1606,9 @@ begin
       FWork.Commit;
       Exit;
     end;
+    // Fase 9.7: terminal sem mesa (nenhuma sessão iniciada pelo garçom) não abre comanda.
+    if Actor.TableId = '' then
+      raise EOrderConflict.Create('attendance_required');
     if AttendanceId = '' then
       AttendanceId := OpenTabletOrder(Actor);
     // Só a comanda de salão da mesa do terminal (id de outra mesa, filial ou atendimento anterior

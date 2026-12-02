@@ -215,6 +215,12 @@ begin
     Fail(429, 'pairing_temporarily_limited');
   end
   else if E is EPairingRejected then Fail(422, E.Message)
+  else if E is EAttendanceThrottled then
+  begin
+    AResponse.AddHeader('Retry-After', IntToStr(EAttendanceThrottled(E).RetryAfter));
+    Fail(429, 'attendance_temporarily_limited');
+  end
+  else if E is EAttendanceRejected then Fail(422, E.Message)
   else if E is ETerminalConflict then Fail(409, E.Message)
   else if E is ESecurityValidation then Fail(422, E.Message)
   else if E is EBootstrapUnavailable then Fail(409, E.Message)

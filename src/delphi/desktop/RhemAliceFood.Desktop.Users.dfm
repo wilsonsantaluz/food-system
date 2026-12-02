@@ -517,6 +517,25 @@ object UsersFrame: TUsersFrame
                 TabOrder = 4
                 OnClick = ButtonUserResetPasswordClick
               end
+              object ButtonUserPin: TRhemButton
+                Left = 0
+                Top = 330
+                Width = 180
+                Height = 36
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 4
+                Margins.Right = 80
+                Margins.Bottom = 0
+                IconName = 'key'
+                Caption = 'PIN do gar'#231'om'
+                Hint = 'PIN individual de 6 d'#237'gitos usado para iniciar o atendimento no tablet'
+                ShowHint = True
+                Enabled = False
+                TabOrder = 5
+                OnClick = ButtonUserPinClick
+              end
             end
             object UserEditorActions: TRhemCard
               Left = 20

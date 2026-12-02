@@ -9,8 +9,11 @@
 //   PUT  /v1/establishments/{e}/table-terminals/{id}         If-Match {name, table_id, active}
 //   POST .../table-terminals/{id}/pairing-code               código de uso único (10 min)
 //   POST .../table-terminals/{id}/revoke                     revoga a credencial do aparelho
+//   POST /v1/establishments/{e}/tables/{id}/access-code      código curto impresso da mesa (Fase 9.7)
 //
 // Tablet (cookie HttpOnly rf_terminal, Path=/v1/tablet; sem token, sem ids do cliente):
+//   POST /v1/tablet/session            {pin, table_code}  o garçom inicia/assume o atendimento (9.7)
+//   GET  /v1/tablet/session            sessão ativa e se o garçom precisa iniciá-la (9.7)
 //   POST /v1/tablet/pairing   {code}   consome o código e grava o cookie   (exige X-RhemAlice-Terminal)
 //   GET  /v1/tablet/terminal           empresa, filial e mesa autorizadas (401 = parear de novo)
 //   GET  /v1/tablet/logo               logotipo da empresa do terminal
@@ -50,6 +53,10 @@ type
     procedure UpdateTerminal(Req: THorseRequest; Res: THorseResponse);
     procedure PairingCode(Req: THorseRequest; Res: THorseResponse);
     procedure RevokeTerminal(Req: THorseRequest; Res: THorseResponse);
+    // Fase 9.7: código curto da mesa e sessão temporária iniciada pelo garçom.
+    procedure TableAccessCode(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletSession(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletStartSession(Req: THorseRequest; Res: THorseResponse);
     procedure TabletPair(Req: THorseRequest; Res: THorseResponse);
     procedure TabletTerminal(Req: THorseRequest; Res: THorseResponse);
     procedure TabletLogo(Req: THorseRequest; Res: THorseResponse);
@@ -208,10 +215,39 @@ begin
   Establishment.AddPair('id', AIdentity.EstablishmentId);
   Establishment.AddPair('name', AIdentity.EstablishmentName);
   Result.AddPair('establishment', Establishment);
+  if AIdentity.TableId = '' then
+    // Fase 9.7: terminal da filial sem atendimento iniciado: o garçom informa PIN e mesa.
+    Result.AddPair('table', TJSONNull.Create)
+  else
+  begin
+    Table := TJSONObject.Create;
+    Table.AddPair('id', AIdentity.TableId);
+    Table.AddPair('identification', AIdentity.TableIdentification);
+    Table.AddPair('room_name', AIdentity.RoomName);
+    Result.AddPair('table', Table);
+  end;
+  if AIdentity.EmployeeName <> '' then
+    Result.AddPair('employee_name', AIdentity.EmployeeName);
+end;
+
+function SessionJson(const ASession: TAttendanceSession): TJSONObject;
+var
+  Employee, Table: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', ASession.Id);
+  Result.AddPair('attendance_id', ASession.OrderId);
+  Result.AddPair('order_number', TJSONNumber.Create(ASession.OrderNumber));
+  Result.AddPair('status', ASession.Status);
+  Result.AddPair('opened_at', ASession.OpenedAt);
+  Employee := TJSONObject.Create;
+  Employee.AddPair('id', ASession.EmployeeId);
+  Employee.AddPair('name', ASession.EmployeeName);
+  Result.AddPair('employee', Employee);
   Table := TJSONObject.Create;
-  Table.AddPair('id', AIdentity.TableId);
-  Table.AddPair('identification', AIdentity.TableIdentification);
-  Table.AddPair('room_name', AIdentity.RoomName);
+  Table.AddPair('id', ASession.TableId);
+  Table.AddPair('identification', ASession.TableIdentification);
+  Table.AddPair('room_name', ASession.RoomName);
   Result.AddPair('table', Table);
 end;
 
@@ -235,6 +271,9 @@ begin
   THorse.Put(Base + '/:terminal_id', UpdateTerminal);
   THorse.Post(Base + '/:terminal_id/pairing-code', PairingCode);
   THorse.Post(Base + '/:terminal_id/revoke', RevokeTerminal);
+  THorse.Post('/v1/establishments/:establishment_id/tables/:table_id/access-code', TableAccessCode);
+  THorse.Get('/v1/tablet/session', TabletSession);
+  THorse.Post('/v1/tablet/session', TabletStartSession);
   THorse.Post('/v1/tablet/pairing', TabletPair);
   THorse.Get('/v1/tablet/terminal', TabletTerminal);
   THorse.Get('/v1/tablet/logo', TabletLogo);
@@ -382,6 +421,72 @@ begin
   Context := TApiRequestContext.Current(Req);
   WriteTerminal(Res, Service(Req).Revoke(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Context.RequestId, Context.RemoteIp));
+end;
+
+procedure TTableTerminalsController.TableAccessCode(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Code: TTableCode;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Code := Service(Req).GenerateTableCode(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['table_id'], Context.RequestId, Context.RemoteIp);
+  // O código só aparece nesta resposta (no banco fica o hash); imprima e afixe na mesa.
+  Body := TJSONObject.Create;
+  Body.AddPair('code', Code.Code);
+  Body.AddPair('code_display', TTerminalRules.FormatTableCode(Code.Code));
+  Body.AddPair('table_id', Code.TableId);
+  Body.AddPair('table_identification', Code.TableIdentification);
+  Body.AddPair('room_name', Code.RoomName);
+  Body.AddPair('created_at', Code.CreatedAt);
+  WriteJson(Res, 201, Body);
+end;
+
+procedure TTableTerminalsController.TabletSession(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  State: TTabletSessionState;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  State := Service(Req).ReadSession(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Body := TJSONObject.Create;
+  if State.Session.Id = '' then
+    Body.AddPair('session', TJSONNull.Create)
+  else
+    Body.AddPair('session', SessionJson(State.Session));
+  // true: o garçom precisa informar PIN e código da mesa para liberar o cardápio.
+  Body.AddPair('required', TJSONBool.Create(State.Required));
+  WriteJson(Res, 200, Body);
+end;
+
+procedure TTableTerminalsController.TabletStartSession(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body, Response: TJSONObject;
+  Session: TAttendanceSession;
+  Created: Boolean;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['pin', 'table_code']);
+    Session := Service(Req).StartSession(TerminalSecret(Req), TextField(Body, 'pin'),
+      TextField(Body, 'table_code'), Context.RequestId, Context.RemoteIp, Created);
+  finally
+    Body.Free;
+  end;
+  Response := TJSONObject.Create;
+  Response.AddPair('session', SessionJson(Session));
+  // 201 na abertura; 200 no reenvio do mesmo garçom na mesma mesa.
+  if Created then
+    WriteJson(Res, 201, Response)
+  else
+    WriteJson(Res, 200, Response);
 end;
 
 procedure TTableTerminalsController.TabletPair(Req: THorseRequest; Res: THorseResponse);

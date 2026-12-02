@@ -25,6 +25,9 @@ type
     [Test] procedure MatchesConditionalEtags;
     // Fase 9.5: chamados da mesa.
     [Test] procedure ServiceRequestTransitions;
+    // Fase 9.7: PIN do garçom e código curto da mesa.
+    [Test] procedure GeneratesShortTableCodes;
+    [Test] procedure ValidatesEmployeePins;
     // Fase 9.6: implantação (endereço dos tablets e pendências).
     [Test] procedure DeploymentTabletAddresses;
     [Test] procedure DeploymentIssues;
@@ -201,6 +204,36 @@ begin
   Assert.AreEqual('', TTerminalRules.RequestTransition('acknowledged', 'cancel'));
   Assert.AreEqual('', TTerminalRules.RequestTransition('cancelled', 'cancel'));
   Assert.AreEqual('', TTerminalRules.RequestTransition('pending', 'close'));
+end;
+
+procedure TTerminalRuleTests.GeneratesShortTableCodes;
+var
+  Code: string;
+  C: Char;
+begin
+  Code := TTerminalRules.CodeFromRandomLength('00011e1f20f7f8ffaabb', TableCodeLength);
+  Assert.AreEqual(TableCodeLength, Length(Code));
+  for C in Code do
+    Assert.IsTrue(Pos(C, PairingCodeAlphabet) > 0, Code);
+  Assert.AreEqual('ABC-DEF', TTerminalRules.FormatTableCode('ABCDEF'));
+  Assert.AreEqual('ABCDEF', TTerminalRules.NormalizeTableCode('abc-def'));
+  Assert.AreEqual('ABCDEF', TTerminalRules.NormalizeTableCode(' ABC DEF '));
+  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDE'));   // curto
+  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDEFG')); // longo
+  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDE0'));  // 0 fora do alfabeto
+  Assert.WillRaise(procedure begin TTerminalRules.CodeFromRandomLength('ffff', TableCodeLength) end,
+    EArgumentException);
+end;
+
+procedure TTerminalRuleTests.ValidatesEmployeePins;
+begin
+  Assert.IsTrue(TTerminalRules.ValidPin('012345'));
+  Assert.IsTrue(TTerminalRules.ValidPin('999999'));
+  Assert.IsFalse(TTerminalRules.ValidPin('12345'));
+  Assert.IsFalse(TTerminalRules.ValidPin('1234567'));
+  Assert.IsFalse(TTerminalRules.ValidPin('12a456'));
+  Assert.IsFalse(TTerminalRules.ValidPin(''));
+  Assert.IsFalse(TTerminalRules.ValidPin(' 12345'));
 end;
 
 procedure TTerminalRuleTests.DeploymentTabletAddresses;

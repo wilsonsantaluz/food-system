@@ -8111,6 +8111,330 @@
           }
         }
       }
+    },
+    "/v1/establishments/{establishment_id}/tables/{table_id}/access-code": {
+      "post": {
+        "operationId": "generateTableAccessCode",
+        "x-implementation-status": "implemented",
+        "x-permission": "floor.write",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Código gerado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "code_display"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "code_display": {
+                      "type": "string"
+                    },
+                    "table_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "table_identification": {
+                      "type": "string"
+                    },
+                    "room_name": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "description": "Gera (substitui) o código curto de 6 caracteres impresso na mesa; no banco fica só o SHA-256. O valor só aparece nesta resposta."
+      }
+    },
+    "/v1/tablet/session": {
+      "get": {
+        "operationId": "readTabletSession",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminal",
+        "security": [
+          {
+            "TabletTerminal": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sessão ativa (ou null) e se o garçom precisa iniciá-la",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "session",
+                    "required"
+                  ],
+                  "properties": {
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "nullable": true,
+                      "$ref": "#/components/schemas/TabletAttendanceSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "description": "Sessão temporária de mesa iniciada pelo garçom (Fase 9.7). A comanda encerrada/paga libera a sessão e required volta a true em terminais sem mesa fixa."
+      },
+      "post": {
+        "operationId": "startTabletSession",
+        "x-implementation-status": "implemented",
+        "x-permission": "attendance-start",
+        "security": [
+          {
+            "TabletCsrf": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pin",
+                  "table_code"
+                ],
+                "properties": {
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$",
+                    "writeOnly": true
+                  },
+                  "table_code": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 7
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Atendimento iniciado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "session"
+                  ],
+                  "properties": {
+                    "session": {
+                      "$ref": "#/components/schemas/TabletAttendanceSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reenvio idempotente do mesmo garçom na mesma mesa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "session"
+                  ],
+                  "properties": {
+                    "session": {
+                      "$ref": "#/components/schemas/TabletAttendanceSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "description": "O garçom informa o PIN individual (6 dígitos) e o código curto da mesa. O servidor abre ou assume a comanda de salão da mesa, registra o funcionário como atendente e cria a sessão do terminal. PIN/código errados não revelam qual falhou; 10 falhas por IP em 15 min bloqueiam 15 min."
+      }
+    },
+    "/v1/users/{id}/pin": {
+      "put": {
+        "operationId": "setUserPin",
+        "x-implementation-status": "implemented",
+        "x-permission": "users.write",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pin"
+                ],
+                "properties": {
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sem conteúdo"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        },
+        "description": "Define o PIN individual de 6 dígitos usado pelo garçom no tablet. O lookup é SHA-256 e o hash Argon2id; PIN repetido em outro usuário é recusado.",
+        "x-precondition": "not-required: substituição completa de credencial, sem campos concorrentes a preservar"
+      },
+      "delete": {
+        "operationId": "clearUserPin",
+        "x-implementation-status": "implemented",
+        "x-permission": "users.write",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sem conteúdo"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Revoga o PIN do funcionário."
+      }
     }
   },
   "components": {
@@ -10639,8 +10963,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name",
-          "table_id"
+          "name"
         ],
         "properties": {
           "name": {
@@ -10650,7 +10973,8 @@
           },
           "table_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "active": {
             "type": "boolean",
@@ -10732,7 +11056,12 @@
               "room_name": {
                 "type": "string"
               }
-            }
+            },
+            "nullable": true
+          },
+          "employee_name": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -11160,6 +11489,59 @@
                 "ca_certificate_missing",
                 "tablet_http_allowed"
               ]
+            }
+          }
+        }
+      },
+      "TabletAttendanceSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attendance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_number": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closing"
+            ]
+          },
+          "opened_at": {
+            "type": "string"
+          },
+          "employee": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "table": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "identification": {
+                "type": "string"
+              },
+              "room_name": {
+                "type": "string"
+              }
             }
           }
         }

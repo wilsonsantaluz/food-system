@@ -23,6 +23,8 @@ type
     procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
     function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
     procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
+    procedure ReplacePin(const AUserId, ALookup, AHash: string; const ANow: Int64);
+    procedure ClearPin(const AUserId: string; const ANow: Int64);
     procedure RevokeSessions(const AUserId: string; const ANow: Int64);
     function ListPermissions: TArray<TPermissionView>;
     function ListRoles(const ACompanyId: string): TArray<TRoleView>;
@@ -95,6 +97,7 @@ begin
   Result.Login := AQuery.FieldByName('login').AsString;
   Result.DisplayName := AQuery.FieldByName('display_name').AsString;
   Result.Active := AQuery.FieldByName('active').AsInteger = 1;
+  Result.HasPin := AQuery.FieldByName('has_pin').AsInteger = 1;
   Result.Version := AQuery.FieldByName('version').AsInteger;
 end;
 
@@ -107,7 +110,8 @@ begin
   Q := Open('SELECT count(*) AS total' + Where, [AActive, ASearch]);
   try Result.Total := Q.FieldByName('total').AsLargeInt; finally Q.Free; end;
   Result.Page := APage; Result.PageSize := APageSize;
-  Q := Open('SELECT id,login,display_name,active,version' + Where + ' ORDER BY login OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY',
+  Q := Open('SELECT id,login,display_name,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
+    Where + ' ORDER BY login OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY',
     [AActive, ASearch, (APage - 1) * APageSize, APageSize]);
   try
     Count := 0; SetLength(Result.Items, APageSize);
@@ -119,7 +123,8 @@ end;
 function TAccessRepository.FindUser(const AId: string; out AUser: TUserView): Boolean;
 var Q: TFDQuery;
 begin
-  Q := Open('SELECT id,login,display_name,active,version FROM users WHERE id=:id', [AId]);
+  Q := Open('SELECT id,login,display_name,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
+    ' FROM users WHERE id=:id', [AId]);
   try
     Result := not Q.Eof;
     if Result then AUser := ReadUser(Q);
@@ -142,6 +147,19 @@ end;
 procedure TAccessRepository.ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
 begin
   Execute('UPDATE users SET password_hash=:hash,version=version+1,updated_at=:now WHERE id=:id', [AHash, ANow, AUserId]);
+end;
+
+procedure TAccessRepository.ReplacePin(const AUserId, ALookup, AHash: string; const ANow: Int64);
+begin
+  // pin_lookup é único na instalação: duplicado vira ERecordDuplicate e a API responde 422.
+  Execute('UPDATE users SET pin_lookup=:lookup,pin_hash=:hash,pin_created_at=:at,version=version+1,updated_at=:now ' +
+    'WHERE id=:id', [ALookup, AHash, IntToStr(ANow), ANow, AUserId]);
+end;
+
+procedure TAccessRepository.ClearPin(const AUserId: string; const ANow: Int64);
+begin
+  Execute('UPDATE users SET pin_lookup=NULL,pin_hash=NULL,pin_created_at=NULL,version=version+1,updated_at=:now ' +
+    'WHERE id=:id', [ANow, AUserId]);
 end;
 
 procedure TAccessRepository.RevokeSessions(const AUserId: string; const ANow: Int64);

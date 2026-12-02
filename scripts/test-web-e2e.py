@@ -81,6 +81,23 @@ class WebOperationalE2E(unittest.TestCase):
         terminal = self.post(est + "/table-terminals", {"name": "Tablet M01", "table_id": tables[0]["id"]})
         # Fase 9.4: terminal da mesa M02 para o pedido (o de M01 é revogado no teste de pareamento).
         ordering = self.post(est + "/table-terminals", {"name": "Tablet M02", "table_id": tables[1]["id"]})
+        # Cenário do roteiro: o funcionário abre a mesa (autoatendimento desligado nesta filial).
+        status, _, body = self.request("PUT", est + "/tablet-settings", {"self_open": False}, token=self.token)
+        self.assertEqual(200, status, body)
+        # Fase 9.7: terminal da filial (sem mesa), funcionário com PIN e código impresso da mesa M06.
+        session_terminal = self.post(est + "/table-terminals", {"name": "Tablet M06"})
+        employee = self.post("/v1/users", {"login": "garcom.web", "display_name": "Garçom Web",
+                                           "password": security.PUBLIC_PASSWORD})
+        role = self.post("/v1/roles", {"name": "Garçom Web", "scope_kind": "establishment",
+                                       "company_id": company["id"], "permissions": ["orders.read"]})
+        self.post("/v1/role-bindings", {"user_id": employee["id"], "role_id": role["id"],
+                                        "establishment_id": unit["id"]})
+        status, _, body = self.request("PUT", f"/v1/users/{employee['id']}/pin", {"pin": "246810"},
+                                       token=self.token)
+        self.assertEqual(204, status, body)
+        status, _, table_code = self.request("POST", f"{est}/tables/{tables[5]['id']}/access-code",
+                                             token=self.token)
+        self.assertEqual(201, status, table_code)
         env = os.environ.copy()
         env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
                     "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD,
@@ -88,7 +105,11 @@ class WebOperationalE2E(unittest.TestCase):
                     "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TERMINAL": est + "/table-terminals/" + ordering["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TABLE": tables[1]["id"],
-                    "RHEMALICE_FOOD_E2E_ESTABLISHMENT": est})
+                    "RHEMALICE_FOOD_E2E_ESTABLISHMENT": est,
+                    "RHEMALICE_FOOD_E2E_SESSION_TERMINAL": est + "/table-terminals/" + session_terminal["id"],
+                    "RHEMALICE_FOOD_E2E_SESSION_PIN": "246810",
+                    "RHEMALICE_FOOD_E2E_SESSION_CODE": table_code["code_display"],
+                    "RHEMALICE_FOOD_E2E_SESSION_TABLE": tables[5]["identification"]})
         npx = "npx.cmd" if sys.platform == "win32" else "npx"
         result = subprocess.run([npx, "playwright", "test"], cwd=WEB, env=env, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=600)

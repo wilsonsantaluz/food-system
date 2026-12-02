@@ -485,6 +485,40 @@ begin
       'CHECK (tablet_self_open IN (0,1))'];
 end;
 
+function Migration022: TArray<string>;
+begin
+  Result := [
+    // Fase 9.7: o terminal é um aparelho da filial, sem mesa fixa obrigatória. Terminais antigos
+    // mantêm a mesa (modo legado) até o administrador limpar o campo; a credencial não é revogada
+    // pela migração.
+    'ALTER TABLE table_terminals ALTER COLUMN table_id DROP NOT NULL',
+    // Código curto impresso da mesa, digitado pelo garçom no tablet. Só o SHA-256; gerar outro
+    // substitui o anterior e o valor só aparece na resposta da geração.
+    'ALTER TABLE dining_tables ADD access_code_hash VARCHAR(64)',
+    'ALTER TABLE dining_tables ADD access_code_created_at VARCHAR(24)',
+    'CREATE UNIQUE INDEX ux_tables_access_code ON dining_tables(access_code_hash)',
+    // PIN individual do funcionário: lookup por SHA-256 (busca) e verificação por Argon2id (hash).
+    'ALTER TABLE users ADD pin_lookup VARCHAR(64)',
+    'ALTER TABLE users ADD pin_hash VARCHAR(255)',
+    'ALTER TABLE users ADD pin_created_at VARCHAR(24)',
+    'CREATE UNIQUE INDEX ux_users_pin_lookup ON users(pin_lookup)',
+    'ALTER TABLE users ADD CONSTRAINT ck_users_pin_hash CHECK ' +
+      '(pin_hash IS NULL OR pin_hash LIKE ''$argon2id$v=19$%'')',
+    // Sessão temporária de atendimento: quem (funcionário), onde (terminal e mesa) e qual comanda.
+    // O término é liberado ao pagar/encerrar (a consulta confirma a comanda) ou por troca autorizada.
+    'CREATE TABLE table_attendance_sessions (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, terminal_id VARCHAR(36) NOT NULL REFERENCES table_terminals(id), ' +
+      'order_id VARCHAR(36) NOT NULL REFERENCES orders(id), table_id VARCHAR(36) NOT NULL REFERENCES dining_tables(id), ' +
+      'employee_id VARCHAR(36) NOT NULL REFERENCES users(id), opened_at VARCHAR(24) NOT NULL, ' +
+      'ended_at VARCHAR(24), end_reason VARCHAR(20), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version >= 1), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    // Um atendimento ativo por terminal: o aparelho está em uma mesa de cada vez.
+    'CREATE UNIQUE INDEX ux_attendance_sessions_terminal ON table_attendance_sessions COMPUTED BY ' +
+      '(IIF(ended_at IS NULL, terminal_id, NULL))',
+    'CREATE INDEX ix_attendance_sessions_order ON table_attendance_sessions (order_id)'];
+end;
+
 function Migration020: TArray<string>;
 begin
   Result := [
@@ -941,7 +975,8 @@ begin
     TMigration.New(18, '018_table_terminals', Migration018),
     TMigration.New(19, '019_tablet_order_submissions', Migration019),
     TMigration.New(20, '020_service_requests', Migration020),
-    TMigration.New(21, '021_tablet_self_open', Migration021)];
+    TMigration.New(21, '021_tablet_self_open', Migration021),
+    TMigration.New(22, '022_tablet_attendance_start', Migration022)];
 end;
 
 end.

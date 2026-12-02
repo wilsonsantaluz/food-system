@@ -13,20 +13,39 @@ export type TerminalIdentity = {
   name: string;
   company: { id: string; name: string; logo_url: string | null };
   establishment: { id: string; name: string };
+  // Fase 9.7: null enquanto o garçom não inicia o atendimento (terminal da filial).
+  table: { id: string; identification: string; room_name: string } | null;
+  employee_name?: string | null;
+};
+
+/** Sessão temporária de mesa iniciada pelo garçom (Fase 9.7). */
+export type TabletSession = {
+  id: string; attendance_id: string; order_number: number; status: "open" | "closing"; opened_at: string;
+  employee: { id: string; name: string };
   table: { id: string; identification: string; room_name: string };
 };
+
+/** required: o garçom precisa informar PIN e código da mesa antes de usar o tablet. */
+export type SessionStatus = { session: TabletSession | null; required: boolean };
 
 /** Resultado da consulta: pareado ou não pareado (sem credencial ou revogada). */
 export type TerminalStatus = { paired: true; identity: TerminalIdentity } | { paired: false };
 
 export const terminalPath = "/v1/tablet/terminal";
 export const pairingPath = "/v1/tablet/pairing";
+export const sessionPath = "/v1/tablet/session";
 export const csrfHeader = "X-RhemAlice-Terminal";
 
 /** Aceita o código com ou sem hífen/espaços; devolve 'ABCD-EFGH' para exibição no campo. */
 export function formatPairingInput(text: string): string {
   const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
   return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+}
+
+/** Código curto da mesa (Fase 9.7): 6 caracteres sem ambíguos, exibidos como 'ABC-DEF'. */
+export function formatTableCodeInput(text: string): string {
+  const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  return clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean;
 }
 
 /**
@@ -65,7 +84,7 @@ export function createTabletTransport(fetchFn: FetchLike, baseUrl = "") {
 }
 
 export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
-  const { send, failure, url } = createTabletTransport(fetchFn, baseUrl);
+  const { send, failure, getJson, url } = createTabletTransport(fetchFn, baseUrl);
   // O logotipo vem do servidor pela mesma credencial (rota relativa); com API em outra origem, prefixa.
   const resolve = (identity: TerminalIdentity): TerminalIdentity =>
     ({ ...identity, company: { ...identity.company, logo_url: url(identity.company.logo_url) } });
@@ -82,6 +101,17 @@ export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
       const response = await send("POST", pairingPath, { code: code.trim() });
       if (response.status !== 201) throw await failure(response);
       return resolve((await response.json()) as TerminalIdentity);
+    },
+    /** Fase 9.7: sessão ativa do terminal e se o garçom precisa iniciá-la. */
+    async session(signal?: AbortSignal): Promise<SessionStatus> {
+      const status = await getJson<SessionStatus>(sessionPath, signal);
+      return { session: status.session ?? null, required: status.required === true };
+    },
+    /** Início do atendimento pelo garçom: PIN individual + código curto da mesa. */
+    async startSession(pin: string, tableCode: string): Promise<TabletSession> {
+      const response = await send("POST", sessionPath, { pin, table_code: tableCode });
+      if (response.status !== 200 && response.status !== 201) throw await failure(response);
+      return ((await response.json()) as { session: TabletSession }).session;
     },
   };
 }

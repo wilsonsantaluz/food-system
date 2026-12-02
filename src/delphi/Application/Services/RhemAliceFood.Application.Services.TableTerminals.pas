@@ -23,6 +23,13 @@
 // por tipo e por mesa; repetir devolve o mesmo); o funcionário vê, confirma e resolve
 // (service_requests.read / service_requests.write). Toda escrita do tablet leva o atendimento que
 // ele está vendo: se a comanda da mesa mudou, 409 attendance_changed.
+//
+// Início do atendimento pelo garçom (Fase 9.7): o terminal é um aparelho da filial. O garçom
+// informa o PIN individual (hash Argon2id; lookup SHA-256) e o código curto impresso da mesa
+// (SHA-256); o servidor abre ou assume a comanda de salão da mesa, registra o funcionário como
+// atendente e cria a sessão temporária do terminal. A sessão manda na mesa dos demais fluxos e é
+// liberada quando a comanda é encerrada/paga. Sem sessão e sem mesa fixa (terminais antigos),
+// as rotas de mesa respondem 409 attendance_required.
 
 interface
 
@@ -30,7 +37,7 @@ uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Options,
-  RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Terminals;
 
 type
   TTableTerminal = record
@@ -43,8 +50,31 @@ type
 
   TTerminalIdentity = record
     TerminalId, TerminalName, CompanyId, CompanyName, EstablishmentId, EstablishmentName: string;
+    // Mesa efetiva: a da sessão de atendimento (Fase 9.7) ou a mesa fixa do terminal (modo legado).
+    // '' quando o terminal é da filial e nenhum garçom iniciou o atendimento.
     TableId, TableIdentification, RoomName, LastSeenAt: string;
+    FixedTableId: string;
+    SessionId, EmployeeId, EmployeeName, AttendanceId: string;
     HasLogo: Boolean;
+  end;
+
+  // Sessão temporária de mesa iniciada pelo garçom (Fase 9.7): terminal + funcionário + comanda.
+  TAttendanceSession = record
+    Id, CompanyId, EstablishmentId, TerminalId, TableId, TableIdentification, RoomName: string;
+    EmployeeId, EmployeeName, OrderId, Status, OpenedAt: string;
+    OrderNumber: Integer;
+  end;
+
+  // Estado do tablet perante o atendimento: Required = a mesa precisa ser iniciada por um
+  // funcionário (terminal sem mesa fixa e sem sessão ativa).
+  TTabletSessionState = record
+    Required: Boolean;
+    Session: TAttendanceSession;
+  end;
+
+  // Código curto da mesa: o valor só aparece nesta resposta (no banco fica o hash).
+  TTableCode = record
+    Code, TableId, TableIdentification, RoomName, CreatedAt: string;
   end;
 
   // Cardápio do salão vigente para a mesa: um item por produto (o primeiro cardápio em que
@@ -88,6 +118,16 @@ type
     constructor Create(const ARetryAfter: Integer);
     property RetryAfter: Integer read FRetryAfter;
   end;
+  // Fase 9.7: PIN ou código da mesa recusados (422 invalid_credentials, sem revelar qual).
+  EAttendanceRejected = class(Exception);
+  // Excesso de tentativas de início de atendimento do IP: 429 attendance_temporarily_limited.
+  EAttendanceThrottled = class(Exception)
+  private
+    FRetryAfter: Integer;
+  public
+    constructor Create(const ARetryAfter: Integer);
+    property RetryAfter: Integer read FRetryAfter;
+  end;
   // Conflito de estado (outro terminal ativo na mesa): 409.
   ETerminalConflict = class(Exception);
 
@@ -113,9 +153,9 @@ type
     // Situação do terminal para o pareamento: '' (pode parear), terminal_inactive, table_inactive.
     function PairingBlocker(const ATerminalId: string): string;
     procedure Touch(const ATerminalId, ANow: string);
-    function ReadAttempt(const AOrigin: string): TLoginAttempt;
-    procedure SaveAttempt(const AOrigin: string; const AAttempt: TLoginAttempt);
-    procedure ClearAttempt(const AOrigin: string);
+    function ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
+    procedure SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
+    procedure ClearAttempt(const AKey, AOrigin: string);
     // Auditoria do tablet (sem usuário: actor_id nulo; o terminal vai em resource_id).
     procedure AuditTablet(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId, ARequestId,
       AOrigin: string; const AAt: Int64);
@@ -131,6 +171,24 @@ type
     // Autoatendimento (migração 021): o tablet abre a comanda no primeiro envio.
     function ReadSelfOpen(const AEstablishmentId: string): Boolean;
     procedure SaveSelfOpen(const AEstablishmentId: string; const AValue: Boolean);
+    // Fase 9.7: sessão temporária de mesa e credenciais do garçom/mesa.
+    function FindActiveSession(const ATerminalId: string; out ASession: TAttendanceSession): Boolean;
+    procedure EndSession(const AId, ANow, AReason: string);
+    // Encerra as sessões do terminal cuja comanda já foi paga/encerrada (nada trava a nova).
+    procedure EndStaleSessions(const ATerminalId, ANow: string);
+    procedure EndSessionsOfTerminal(const ATerminalId, ANow, AReason: string);
+    procedure InsertSession(const ASession: TAttendanceSession);
+    // Funcionário ativo com vínculo a esta filial: devolve o hash Argon2id do PIN.
+    function FindEmployeePin(const ACompanyId, AEstablishmentId, ALookup: string;
+      out AUserId, AName, AHash: string): Boolean;
+    function FindTableByCode(const AEstablishmentId, AHash: string;
+      out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+    function TableDetails(const AEstablishmentId, ATableId: string;
+      out AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
+    procedure SaveTableCode(const ATableId, AHash, ANow: string);
+    // Auditoria com o funcionário (actor) e o terminal (resource) da sessão de atendimento.
+    procedure AuditAttendance(const AAction, AOutcome, ACompanyId, AEstablishmentId, ATerminalId,
+      AEmployeeId, ARequestId, AOrigin: string; const AAt: Int64);
   end;
 
   TTableTerminalService = class
@@ -144,6 +202,7 @@ type
     FClock: IClock;
     FOrders: IOrderRepository;
     FImages: IImageStore;
+    FHasher: IPasswordHasher;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function Load(const AContext: TAccessContext; const AId: string): TTableTerminal;
@@ -154,12 +213,14 @@ type
     function BeginTabletIdentity(const ASecret: string): TTerminalIdentity;
     function ChangeRequest(const AToken, AEstablishmentId, AId, AAction, ARequestId, AOrigin: string): TServiceRequest;
     function SalonMenu(const AScope: TRecordScope; const AAt: string): TArray<TMenuViewItem>;
+    function StartAttendance(const ASecret, APin, ATableCode, ARequestId, AOrigin: string;
+      out ACreated: Boolean): TAttendanceSession;
   public
     // AOrders/AImages: só as rotas do cardápio do tablet os usam (Fase 9.3).
     constructor Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
       const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository = nil;
-      const AImages: IImageStore = nil);
+      const AImages: IImageStore = nil; const AHasher: IPasswordHasher = nil);
     destructor Destroy; override;
     // Administração (token Bearer do funcionário).
     function List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
@@ -173,9 +234,15 @@ type
       const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TTableTerminal;
     function GenerateCode(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TPairingCode;
     function Revoke(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
+    // Fase 9.7: créditos do garçom/mesa (floor.write gera o código da mesa; users.write define o PIN).
+    function GenerateTableCode(const AToken, AEstablishmentId, ATableId, ARequestId, AOrigin: string): TTableCode;
     // Tablet (credencial do dispositivo). ASecret volta preenchido só no pareamento.
     function Pair(const ACode, ARequestId, AOrigin: string; out ASecret: string): TTerminalIdentity;
     function Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+    // Sessão temporária de mesa (Fase 9.7): iniciar com PIN + código da mesa; consultar.
+    function StartSession(const ASecret, APin, ATableCode, ARequestId, AOrigin: string;
+      out ACreated: Boolean): TAttendanceSession;
+    function ReadSession(const ASecret, ARequestId, AOrigin: string): TTabletSessionState;
     function Logo(const ASecret, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
     // Cardápio digital (Fase 9.3), sempre da filial da credencial.
     function Menu(const ASecret, ARequestId, AOrigin: string): TTabletMenu;
@@ -228,6 +295,10 @@ implementation
 uses
   System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
+const
+  PairingKey = 'tablet.pair';
+  AttendanceKey = 'tablet.attendance';
+
 function SecretHash(const ASecret: string): string;
 begin
   Result := LowerCase(THashSHA2.GetHashString(ASecret));
@@ -259,8 +330,7 @@ begin
     AActor.CompanyId := Identity.CompanyId;
     AActor.EstablishmentId := Identity.EstablishmentId;
     AActor.TableId := Identity.TableId;
-  end;
-end;
+  end;end;
 
 procedure TTabletAuthenticator.Audit(const AAction, AOutcome: string; const AActor: TTabletActor;
   const ARequestId, AOrigin: string);
@@ -284,16 +354,25 @@ begin
   FRetryAfter := ARetryAfter;
 end;
 
+{ EAttendanceThrottled }
+
+constructor EAttendanceThrottled.Create(const ARetryAfter: Integer);
+begin
+  inherited Create('attendance_temporarily_limited');
+  FRetryAfter := ARetryAfter;
+end;
+
 { TTableTerminalService }
 
 constructor TTableTerminalService.Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
   const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository;
-  const AImages: IImageStore);
+  const AImages: IImageStore; const AHasher: IPasswordHasher);
 begin
   inherited Create;
   FOrders := AOrders;
   FImages := AImages;
+  FHasher := AHasher;
   FWork := AWork;
   FRepository := ARepository;
   FRecords := ARecords;
@@ -314,7 +393,8 @@ begin
   if not FWork.IsActive then
     Exit;
   // Negações são auditadas: a transação é confirmada para manter o registro.
-  if (E is EAccessForbidden) or (E is ESessionDenied) or (E is EPairingRejected) or (E is EPairingThrottled) then
+  if (E is EAccessForbidden) or (E is ESessionDenied) or (E is EPairingRejected) or (E is EPairingThrottled) or
+    (E is EAttendanceRejected) or (E is EAttendanceThrottled) then
     FWork.Commit
   else
     FWork.Rollback;
@@ -367,8 +447,9 @@ begin
     raise EDomainValidation.Create('required_field:name');
   if Length(Trim(AName)) > 60 then
     raise EDomainValidation.Create('invalid_field:name');
+  // Fase 9.7: a mesa fixa é opcional; sem ela o tablet inicia o atendimento pelo PIN do garçom.
   if ATableId = '' then
-    raise EDomainValidation.Create('required_field:table_id');
+    Exit;
   // Mesa de outra filial (ou inexistente) é recusada como referência inválida.
   if not IsCanonicalId(ATableId) or not FRepository.TableInfo(AContext.Scope.EstablishmentId, ATableId, TableActive) then
     raise EDomainValidation.Create('invalid_reference:table_id');
@@ -515,10 +596,11 @@ begin
     if Terminal.Version <> AExpectedVersion then
       raise EVersionConflict.Create('version_conflict');
     ValidateFields(Context, AName, LowerCase(ATableId), AActive);
-    // Trocar a mesa ou inativar encerra a credencial do dispositivo e os códigos pendentes:
-    // o tablet volta ao pareamento na próxima requisição.
+    // Trocar a mesa fixa (legado) ou inativar encerra a credencial do dispositivo e os códigos
+    // pendentes: o tablet volta ao pareamento na próxima requisição. Limpar a mesa fixa (adotar o
+    // início pelo garçom) preserva a credencial do aparelho; a sessão ativa também termina.
     Reason := '';
-    if Terminal.TableId <> LowerCase(ATableId) then
+    if (LowerCase(ATableId) <> '') and (Terminal.TableId <> LowerCase(ATableId)) then
       Reason := 'table_changed'
     else if Terminal.Active and not AActive then
       Reason := 'inactivated';
@@ -533,6 +615,8 @@ begin
       FRepository.RevokeCredentials(Terminal.Id, UtcNowText, Context.Identity.UserId, Reason);
       FRepository.CancelCodes(Terminal.Id, UtcNowText);
     end;
+    if not AActive then
+      FRepository.EndSessionsOfTerminal(Terminal.Id, UtcNowText, 'inactivated');
     FRecords.Audit('terminals.update', Terminal.Id, Context);
     Result := Load(Context, Terminal.Id);
     FWork.Commit;
@@ -589,8 +673,236 @@ begin
     LockOrFail(Context, AId);
     FRepository.RevokeCredentials(LowerCase(AId), UtcNowText, Context.Identity.UserId, 'revoked');
     FRepository.CancelCodes(LowerCase(AId), UtcNowText);
+    FRepository.EndSessionsOfTerminal(LowerCase(AId), UtcNowText, 'revoked');
     FRecords.Audit('terminals.revoke', LowerCase(AId), Context);
     Result := Load(Context, AId);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.GenerateTableCode(const AToken, AEstablishmentId, ATableId, ARequestId,
+  AOrigin: string): TTableCode;
+var
+  Context: TAccessContext;
+  TableId: string;
+  TableActive: Boolean;
+begin
+  Context := Start(AToken, AEstablishmentId, 'floor.write', ARequestId, AOrigin);
+  try
+    TableId := LowerCase(ATableId);
+    Result := Default(TTableCode);
+    if not IsCanonicalId(TableId) or
+      not FRepository.TableDetails(Context.Scope.EstablishmentId, TableId, Result.TableIdentification,
+        Result.RoomName, TableActive) then
+      raise ERecordNotFound.Create('not_found');
+    if not TableActive then
+      raise ETerminalConflict.Create('table_inactive');
+    Result.Code := TTerminalRules.CodeFromRandomLength(FTokens.NewToken, TableCodeLength);
+    Result.TableId := TableId;
+    Result.CreatedAt := UtcNowText;
+    FRepository.SaveTableCode(TableId, SecretHash(Result.Code), Result.CreatedAt);
+    FRecords.Audit('tables.access_code', TableId, Context);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.StartSession(const ASecret, APin, ATableCode, ARequestId,
+  AOrigin: string; out ACreated: Boolean): TAttendanceSession;
+begin
+  Result := StartAttendance(ASecret, APin, ATableCode, ARequestId, AOrigin, ACreated);
+end;
+
+function TTableTerminalService.ReadSession(const ASecret, ARequestId, AOrigin: string): TTabletSessionState;
+var
+  Identity_: TTerminalIdentity;
+  Now: string;
+begin
+  Identity_ := BeginTabletIdentity(ASecret);
+  try
+    Result := Default(TTabletSessionState);
+    Now := UtcNowText;
+    // Comanda paga/encerrada libera o aparelho; a sessão ativa é a única que vale.
+    FRepository.EndStaleSessions(Identity_.TerminalId, Now);
+    if not FRepository.FindActiveSession(Identity_.TerminalId, Result.Session) then
+    begin
+      Result.Session := Default(TAttendanceSession);
+      // Terminal com mesa fixa (modo legado) segue sem exigir identificação do garçom.
+      Result.Required := Identity_.FixedTableId = '';
+    end;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.StartAttendance(const ASecret, APin, ATableCode, ARequestId, AOrigin: string;
+  out ACreated: Boolean): TAttendanceSession;
+var
+  Identity_: TTerminalIdentity;
+  Code, TableId, TableIdentification, RoomName, PinLookup, EmployeeId, EmployeeName, PinHash: string;
+  OrderId, Now: string;
+  Unix: Int64;
+  Attempt: TLoginAttempt;
+  TableActive, TableFound, EmployeeFound: Boolean;
+  Session: TAttendanceSession;
+  Order: TOrder;
+begin
+  ACreated := False;
+  Result := Default(TAttendanceSession);
+  // Formato antes da transação: PIN de 6 dígitos e código da mesa de 6 caracteres.
+  if not TTerminalRules.ValidPin(APin) then
+    raise EDomainValidation.Create('invalid_field:pin');
+  Code := TTerminalRules.NormalizeTableCode(ATableCode);
+  if Code = '' then
+    raise EDomainValidation.Create('invalid_field:table_code');
+  FWork.BeginTransaction;
+  try
+    Unix := FClock.UnixSeconds;
+    Now := UtcNowText;
+    if not Identity(ASecret, Identity_) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    // Mesmo limite do pareamento, por IP: PIN e código da mesa não podem ser adivinhados.
+    Attempt := FRepository.ReadAttempt(AttendanceKey, AOrigin);
+    if Attempt.BlockedUntil > Unix then
+    begin
+      FRepository.AuditAttendance('tablet.attendance.start', 'limited', Identity_.CompanyId,
+        Identity_.EstablishmentId, Identity_.TerminalId, '', ARequestId, AOrigin, Unix);
+      raise EAttendanceThrottled.Create(Attempt.BlockedUntil - Unix);
+    end;
+    if (Attempt.WindowStart = 0) or (Unix - Attempt.WindowStart >= PairingWindowSeconds) then
+    begin
+      Attempt.WindowStart := Unix;
+      Attempt.Failures := 0;
+      Attempt.BlockedUntil := 0;
+    end;
+    // O terminal fica travado: dois toques simultâneos não abrem duas sessões/comandas.
+    if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    TableFound := FRepository.FindTableByCode(Identity_.EstablishmentId, SecretHash(Code), TableId,
+      TableIdentification, RoomName, TableActive);
+    PinLookup := SecretHash(APin);
+    EmployeeFound := FRepository.FindEmployeePin(Identity_.CompanyId, Identity_.EstablishmentId, PinLookup,
+      EmployeeId, EmployeeName, PinHash) and (FHasher <> nil) and FHasher.VerifyPassword(PinHash, APin);
+    if not TableFound or not TableActive or not EmployeeFound then
+    begin
+      Inc(Attempt.Failures);
+      if Attempt.Failures >= PairingMaxFailures then
+        Attempt.BlockedUntil := Unix + PairingBlockSeconds;
+      FRepository.SaveAttempt(AttendanceKey, AOrigin, Attempt);
+      FRepository.AuditAttendance('tablet.attendance.start', 'denied', Identity_.CompanyId,
+        Identity_.EstablishmentId, Identity_.TerminalId, '', ARequestId, AOrigin, Unix);
+      // Resposta única: não revela se o funcionário, o PIN ou a mesa existem.
+      if TableFound and not TableActive then
+        raise EAttendanceRejected.Create('table_inactive');
+      raise EAttendanceRejected.Create('invalid_credentials');
+    end;
+    FRepository.ClearAttempt(AttendanceKey, AOrigin);
+    FRepository.EndStaleSessions(Identity_.TerminalId, Now);
+    if FRepository.FindActiveSession(Identity_.TerminalId, Session) then
+    begin
+      if Session.TableId = TableId then
+      begin
+        if Session.EmployeeId <> EmployeeId then
+          // Outro funcionário assume a mesma mesa: a sessão anterior termina e a nova nasce.
+          FRepository.EndSession(Session.Id, Now, 'assumed')
+        else
+        begin
+          // Reenvio idempotente do mesmo garçom na mesma mesa.
+          FRepository.AuditAttendance('tablet.attendance.start', 'success', Identity_.CompanyId,
+            Identity_.EstablishmentId, Identity_.TerminalId, EmployeeId, ARequestId, AOrigin, Unix);
+          Result := Session;
+          FWork.Commit;
+          Exit;
+        end;
+      end
+      else
+      begin
+        FRepository.EndSession(Session.Id, Now, 'switched');
+        FRepository.AuditAttendance('tablet.attendance.switch', 'success', Identity_.CompanyId,
+          Identity_.EstablishmentId, Identity_.TerminalId, Session.EmployeeId, ARequestId, AOrigin, Unix);
+      end;
+    end;
+    // A comanda de salão da mesa: a aberta continua (o garçom assume) ou uma nova é aberta.
+    OrderId := FOrders.CurrentTableOrder(Identity_.EstablishmentId, TableId);
+    if OrderId = '' then
+    begin
+      Order := Default(TOrder);
+      Order.Id := NewId;
+      Order.CompanyId := Identity_.CompanyId;
+      Order.EstablishmentId := Identity_.EstablishmentId;
+      Order.Channel := 'salon';
+      Order.TableId := TableId;
+      Order.ServiceFeeBps := FOrders.ServiceFeeBps(Identity_.EstablishmentId);
+      Order.Status := osOpen;
+      Order.EstimatedMinutes := -1;
+      Order.BusinessDate := LocalBusinessDate;
+      Order.Number := FOrders.NextNumber(Identity_.EstablishmentId, Order.BusinessDate);
+      Order.OpenedBy := EmployeeId;
+      Order.AttendantId := EmployeeId;
+      Order.OpenedAt := Now;
+      Order.Version := 1;
+      try
+        FOrders.Insert(Order);
+        OrderId := Order.Id;
+      except
+        on E: EOrderConflict do
+        begin
+          // Outro garçom/terminal abriu a mesa ao mesmo tempo: usa a comanda dele.
+          if E.Message <> 'table_occupied' then
+            raise;
+          OrderId := FOrders.CurrentTableOrder(Identity_.EstablishmentId, TableId);
+          if OrderId = '' then
+            raise EOrderConflict.Create('attendance_changed');
+        end;
+      end;
+    end;
+    if not FOrders.Lock(Identity_.EstablishmentId, OrderId) or
+      not FOrders.Find(Identity_.EstablishmentId, OrderId, True, Order) then
+      raise EOrderConflict.Create('attendance_changed');
+    if (Order.Channel <> 'salon') or (Order.TableId <> TableId) then
+      raise EOrderConflict.Create('attendance_changed');
+    if Order.Status <> osOpen then
+      raise EOrderConflict.Create('attendance_closed');
+    if Order.AttendantId <> EmployeeId then
+    begin
+      // Comanda existente: registra o funcionário responsável (rastreabilidade da gorjeta).
+      Order.AttendantId := EmployeeId;
+      Inc(Order.Version);
+      FOrders.Update(Order);
+    end;
+    Result.Id := NewId;
+    Result.CompanyId := Identity_.CompanyId;
+    Result.EstablishmentId := Identity_.EstablishmentId;
+    Result.TerminalId := Identity_.TerminalId;
+    Result.TableId := TableId;
+    Result.TableIdentification := TableIdentification;
+    Result.RoomName := RoomName;
+    Result.EmployeeId := EmployeeId;
+    Result.EmployeeName := EmployeeName;
+    Result.OrderId := Order.Id;
+    Result.OrderNumber := Order.Number;
+    Result.Status := TOrderRules.StatusText(Order.Status);
+    Result.OpenedAt := Now;
+    FRepository.InsertSession(Result);
+    FRepository.AuditAttendance('tablet.attendance.start', 'success', Identity_.CompanyId,
+      Identity_.EstablishmentId, Identity_.TerminalId, EmployeeId, ARequestId, AOrigin, Unix);
+    ACreated := True;
     FWork.Commit;
   except
     on E: Exception do
@@ -615,7 +927,7 @@ begin
   try
     Unix := FClock.UnixSeconds;
     Now := UtcNowText;
-    Attempt := FRepository.ReadAttempt(AOrigin);
+    Attempt := FRepository.ReadAttempt(PairingKey, AOrigin);
     if Attempt.BlockedUntil > Unix then
     begin
       FRepository.AuditTablet('tablet.pair', 'limited', '', '', '', ARequestId, AOrigin, Unix);
@@ -640,7 +952,7 @@ begin
       Inc(Attempt.Failures);
       if Attempt.Failures >= PairingMaxFailures then
         Attempt.BlockedUntil := Unix + PairingBlockSeconds;
-      FRepository.SaveAttempt(AOrigin, Attempt);
+      FRepository.SaveAttempt(PairingKey, AOrigin, Attempt);
       FRepository.AuditTablet('tablet.pair', 'denied', '', '', Row.TerminalId, ARequestId, AOrigin, Unix);
       raise EPairingRejected.Create(Rejection);
     end;
@@ -658,7 +970,7 @@ begin
     ASecret := FTokens.NewToken;
     FRepository.InsertCredential(NewId, Row.TerminalId, SecretHash(ASecret), Now);
     FRepository.Touch(Row.TerminalId, Now);
-    FRepository.ClearAttempt(AOrigin);
+    FRepository.ClearAttempt(PairingKey, AOrigin);
     if not FRepository.Identify(SecretHash(ASecret), Result) then
       raise EPairingRejected.Create('terminal_inactive');
     FRepository.AuditTablet('tablet.pair', 'success', Result.CompanyId, Result.EstablishmentId, Result.TerminalId,
@@ -880,6 +1192,12 @@ begin
     raise ENotSupportedException.Create('tablet_requests_not_configured');
   Identity_ := BeginTabletIdentity(ASecret);
   try
+    // Fase 9.7: sem sessão de mesa não há chamado; a tela de início cuida do garçom.
+    if Identity_.TableId = '' then
+    begin
+      FWork.Commit;
+      Exit;
+    end;
     // Só os do atendimento atual (ou feitos sem comanda): o chamado de um atendimento encerrado não
     // aparece para a próxima pessoa da mesa, mas continua na lista do funcionário até ser resolvido.
     Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
@@ -914,6 +1232,8 @@ begin
     raise EDomainValidation.Create('invalid_field:attendance_id');
   Identity_ := BeginTabletIdentity(ASecret);
   try
+    if Identity_.TableId = '' then
+      raise ETerminalConflict.Create('attendance_required');
     // O terminal fica travado: dois toques simultâneos não criam dois chamados.
     if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
       raise ETerminalDenied.Create('invalid_terminal');

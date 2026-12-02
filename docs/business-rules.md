@@ -116,3 +116,21 @@ Detalhes tecnicos reversiveis desta implementacao:
   do produto do adicional; escolhas de texto herdam a isencao do principal.
 - Inativar/editar a pergunta ou escolha nao altera pedidos ja lancados. Novas
   escolhas usam apenas vinculos, grupos e opcoes ativos da mesma empresa.
+
+## Atendimento de salao pelo tablet - Fase 9.7 (2026-12-01)
+
+Fonte: decisao explicita do responsavel nesta conversa; detalhamento e plano em
+`architecture/pwa-phase-handoff.md` e ADR-0019.
+
+- O terminal pertence a filial, nao a uma mesa fixa. O garcom inicia o atendimento no tablet com
+  seu PIN individual e o codigo curto digitado da mesa.
+- A API valida o funcionario e a mesa, abre ou continua a comanda de salao e registra o funcionario
+  como responsavel/atendente. O consumidor so usa o tablet depois desse inicio.
+- Uma mesa com comanda aberta pode ser continuada/assumida pelo funcionario autenticado; a acao e
+  auditada. O tablet do consumidor nao troca nem libera a mesa.
+- Ao encerrar/pagar, a sessao temporaria do tablet e liberada. Troca/liberacao antecipada exige
+  operacao autorizada de funcionario.
+- A associacao da comanda ao funcionario permite rastrear gorjeta por mesa, mas nao define calculo,
+  distribuicao ou pagamento de gorjetas. A taxa de servico configurada permanece independente.
+- A opcao aprovada de identificacao da mesa e codigo impresso digitado manualmente; QR/camera nao
+  fazem parte da Fase 9.7.

@@ -545,4 +545,46 @@ Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.6 — como ficou"
   Vitest 74/74; build web; Playwright 19/19; capturas da modal em claro/escuro. Instalador não executado de ponta a ponta nesta
   máquina (bloqueado pela política da sessão); sem tablet Android real.
 
-Próxima ação exata: homologação da Fase 9 no restaurante (roteiro em `pwa-phase-handoff.md`, "Próxima ação").
+Próxima ação anterior: homologação da Fase 9 no restaurante (roteiro em `pwa-phase-handoff.md`).
+
+## Fase 9.7 — abertura do atendimento pelo garçom (2026-12-01)
+
+Autorizada nesta conversa. O plano de execução e os critérios de aceite estão em
+[`pwa-phase-handoff.md`](pwa-phase-handoff.md), com a decisão arquitetural em
+[`ADR-0019`](../adr/0019-tablet-attendance-start.md).
+
+- Escolhas confirmadas: PIN individual; mesa já aberta pode ser continuada/assumida pelo garçom
+  autenticado; digitação manual do código curto impresso (sem QR/câmera).
+- Objetivo: tablet cadastrado por filial, sessão temporária de mesa iniciada pelo funcionário,
+  atendente associado à comanda e liberação ao encerrar/pagar.
+- Ainda não implementada nesta revisão: migração, configuração de PIN/código, API, telas e testes.
+  (Implementada na sequência; ver a seção seguinte.)
+- Limite de escopo registrado: rastrear o responsável para controle de gorjeta; cálculo,
+  distribuição e pagamento de gorjetas permanecem sem regra aprovada.
+
+Próxima ação: executar integralmente a Fase 9.7 conforme o plano e critérios de aceite no handoff.
+
+## PWA de autoatendimento — Fase 9.7: início do atendimento pelo garçom (2026-12-01/02)
+
+Detalhes em [`pwa-phase-handoff.md`](pwa-phase-handoff.md) ("9.7 — como ficou") e decisão no
+[`ADR-0019`](../adr/0019-tablet-attendance-start.md). Implementação **não commitada** (aguardando
+validação do responsável).
+
+- Migração 022: terminal da filial sem mesa obrigatória; código curto da mesa e PIN individual do
+  funcionário só como hashes (SHA-256 de lookup + Argon2id para o PIN); sessão temporária de mesa
+  (terminal, funcionário, comanda, mesa) com um atendimento ativo por terminal.
+- Aplicação/API: `POST|GET /v1/tablet/session` (PIN + código da mesa; abre ou assume a comanda de
+  salão, registra o atendente, encerra a sessão anterior, auditoria, limite por IP, CSRF/HTTPS);
+  `POST /v1/establishments/{e}/tables/{id}/access-code` (`floor.write`); `PUT|DELETE
+  /v1/users/{id}/pin` (`users.write`, `has_pin` nas leituras). Sessão ativa manda na mesa dos fluxos
+  9.3–9.5; sem sessão e sem mesa fixa, 409 `attendance_required`. Terminais antigos continuam no
+  modo legado (mesa fixa) sem perder credencial. OpenAPI atualizado.
+- Desktop: mesa fixa opcional nos terminais; cartão do código da mesa em Mesas; botão de PIN em
+  Usuários, ambos `.pas`/`.dfm`.
+- PWA: tela de início (PIN + código da mesa), consulta da sessão a cada 15 s, retorno ao início
+  quando a comanda é encerrada/paga e “Sem mesa” no cabeçalho; Vitest e Playwright atualizados.
+- Testes: DUnitX 125/125 e 40/40; `test-tablet-session-api.py` 4/4; regressão Python completa
+  (incluindo server-infra 18/18 e https 7/7); Vitest 77/77; build web; Playwright 20/20 (novo
+  cenário real do início pelo garçom); captura da aba Terminais no Desktop.
+- Pendências: validação e commit; 022 **não** aplicada no banco real; tablet Android real e
+  homologação no restaurante; cálculo/distribuição de gorjetas fora de escopo.
