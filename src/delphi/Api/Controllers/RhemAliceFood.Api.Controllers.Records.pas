@@ -29,6 +29,7 @@ type
     procedure CreateRow(const ARule: TResourceRule; Req: THorseRequest; Res: THorseResponse);
     procedure ReadRow(const ARule: TResourceRule; Req: THorseRequest; Res: THorseResponse);
     procedure UpdateRow(const ARule: TResourceRule; Req: THorseRequest; Res: THorseResponse);
+    procedure DeleteRow(const ARule: TResourceRule; Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -170,6 +171,12 @@ begin
     procedure(Req: THorseRequest; Res: THorseResponse)
     begin
       UpdateRow(ARule, Req, Res);
+    end);
+  // Fase 9.9: exclusão definitiva; 409 record_in_use para registros com dependências.
+  THorse.Delete(Base + '/:id',
+    procedure(Req: THorseRequest; Res: THorseResponse)
+    begin
+      DeleteRow(ARule, Req, Res);
     end);
 end;
 
@@ -408,6 +415,21 @@ begin
   end;
   WriteEtag(Res, Row.Version);
   WriteJson(Res, 200, RowJson(ARule, Row));
+end;
+
+procedure TRecordsController.DeleteRow(const ARule: TResourceRule; Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Scope: TRecordScope;
+  Expected: Integer;
+begin
+  Scope := ScopeOf(Req, ARule.Scope);
+  Context := TApiRequestContext.Current(Req);
+  // Exclusão usa o mesmo controle de concorrência das demais alterações.
+  Expected := ReadIfMatch(Req);
+  Service(Req).DeleteRow(BearerToken(Req), ARule, Scope, Req.Params['id'], Expected,
+    Context.RequestId, Context.RemoteIp);
+  WriteNoContent(Res);
 end;
 
 end.

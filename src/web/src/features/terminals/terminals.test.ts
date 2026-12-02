@@ -15,7 +15,7 @@ const identity: TerminalIdentity = {
 };
 
 describe("pairing client", () => {
-  it("sends only the code, with the anti-CSRF header and the same-origin cookie", async () => {
+  it("sends the code and non-identifying platform metadata, with CSRF and the same-origin cookie", async () => {
     const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => json(201, identity));
     await expect(createTerminalApi(fetchFn).pair(" ABCD-EFGH ")).resolves.toEqual(identity);
     const [url, init] = fetchFn.mock.calls[0];
@@ -23,7 +23,8 @@ describe("pairing client", () => {
     expect(init?.method).toBe("POST");
     expect(init?.credentials).toBe("same-origin");
     expect((init?.headers as Record<string, string>)[csrfHeader]).toBe("1");
-    expect(JSON.parse(String(init?.body))).toEqual({ code: "ABCD-EFGH" });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ code: "ABCD-EFGH" });
+    expect(Object.keys(JSON.parse(String(init?.body))).sort()).toEqual(["code", "model", "platform"]);
     expect(JSON.stringify(init?.headers)).not.toMatch(/authorization/i);
   });
   it("maps rejected, expired, used and limited codes to staff-friendly messages", async () => {

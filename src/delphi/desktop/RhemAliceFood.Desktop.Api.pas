@@ -43,6 +43,8 @@ type
     // POST de ação que responde 200 (fechar, pagar...); If-Match quando AVersion > 0.
     function PostAction(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
     procedure Delete(const AToken, APath: string);
+    // Exclusão com If-Match (controle de concorrência dos cadastros).
+    procedure DeleteWithVersion(const AToken, APath: string; const AVersion: Integer);
     procedure PutNoContent(const AToken, APath, ABody: string);
     // PUT que cria (AVersion = 0, sem If-Match) ou altera (If-Match com a versão).
     function PutUpsert(const AToken, APath, ABody: string; const AVersion: Integer): TJSONObject;
@@ -329,6 +331,14 @@ end;
 procedure TApiClient.Delete(const AToken, APath: string);
 begin
   Send('DELETE', APath, AToken, '', '', 204);
+end;
+
+procedure TApiClient.DeleteWithVersion(const AToken, APath: string; const AVersion: Integer);
+var IfMatch: string;
+begin
+  IfMatch := '';
+  if AVersion > 0 then IfMatch := '"' + IntToStr(AVersion) + '"';
+  Send('DELETE', APath, AToken, '', IfMatch, 204);
 end;
 
 procedure TApiClient.PutNoContent(const AToken, APath, ABody: string);

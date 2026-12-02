@@ -23,7 +23,20 @@ export type TabletSession = {
   id: string; attendance_id: string; order_number: number; status: "open" | "closing"; opened_at: string;
   employee: { id: string; name: string };
   table: { id: string; identification: string; room_name: string };
+  // Fase 9.9: CPF opcional já resolvido neste atendimento (identificado ou "continuar sem CPF").
+  customer_identified: boolean; customer_skipped: boolean;
 };
+
+/** Metadados mínimos do navegador para o nome sugerido. Não identificam a pessoa. */
+export function deviceMetadata(): { platform: string; model: string } {
+  if (typeof navigator === "undefined") return { platform: "", model: "" };
+  const ua = navigator.userAgent;
+  const platform = ua.includes("Android") ? "Android" : ua.includes("iPhone") || ua.includes("iPad") ? "iOS"
+    : ua.includes("Windows") ? "Windows" : "";
+  // Modelo só quando o navegador expõe o padrão "Android ...; MODEL Build/..." (não é fingerprint).
+  const match = /Android[^;]*;\s*([^;)]+?)\s+Build\//.exec(ua);
+  return { platform, model: match?.[1]?.trim().slice(0, 80) ?? "" };
+}
 
 /** required: o garçom precisa informar PIN e código da mesa antes de usar o tablet. */
 export type SessionStatus = { session: TabletSession | null; required: boolean };
@@ -34,6 +47,8 @@ export type TerminalStatus = { paired: true; identity: TerminalIdentity } | { pa
 export const terminalPath = "/v1/tablet/terminal";
 export const pairingPath = "/v1/tablet/pairing";
 export const sessionPath = "/v1/tablet/session";
+export const customerPath = "/v1/tablet/customer";
+export const customerSkipPath = "/v1/tablet/customer/skip";
 export const csrfHeader = "X-RhemAlice-Terminal";
 
 /** Aceita o código com ou sem hífen/espaços; devolve 'ABCD-EFGH' para exibição no campo. */
@@ -98,7 +113,8 @@ export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
     },
     /** Consome o código de uso único; o servidor grava o cookie HttpOnly e devolve a mesa autorizada. */
     async pair(code: string): Promise<TerminalIdentity> {
-      const response = await send("POST", pairingPath, { code: code.trim() });
+      const metadata = deviceMetadata();
+      const response = await send("POST", pairingPath, { code: code.trim(), ...metadata });
       if (response.status !== 201) throw await failure(response);
       return resolve((await response.json()) as TerminalIdentity);
     },
@@ -112,6 +128,17 @@ export function createTerminalApi(fetchFn: FetchLike, baseUrl = "") {
       const response = await send("POST", sessionPath, { pin, table_code: tableCode });
       if (response.status !== 200 && response.status !== 201) throw await failure(response);
       return ((await response.json()) as { session: TabletSession }).session;
+    },
+    /** CPF opcional: o servidor associa orders.customer_id; a resposta não expõe o cadastro. */
+    async identify(cpf: string): Promise<boolean> {
+      const response = await send("POST", customerPath, { cpf });
+      if (response.status !== 200) throw await failure(response);
+      return ((await response.json()) as { identified: boolean }).identified === true;
+    },
+    /** Continuar sem CPF: registra a decisão no atendimento para não perguntar de novo. */
+    async skipCustomer(): Promise<void> {
+      const response = await send("POST", customerSkipPath, {});
+      if (response.status !== 204) throw await failure(response);
     },
   };
 }

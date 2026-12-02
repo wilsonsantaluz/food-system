@@ -23,9 +23,13 @@ type
     procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
     function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
     procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
-    procedure ReplacePin(const AUserId, ALookup, AHash: string; const ANow: Int64);
+    procedure ReplacePin(const AUserId, AHmac, AHash: string; const ANow: Int64);
     procedure ClearPin(const AUserId: string; const ANow: Int64);
     procedure RevokeSessions(const AUserId: string; const ANow: Int64);
+    // Fase 9.9: exclusão definitiva protegida (histórico e último administrador).
+    function UserHasHistory(const AUserId: string): Boolean;
+    function IsLastAdministrator(const AUserId: string): Boolean;
+    procedure DeleteUserAccount(const AUserId: string);
     function ListPermissions: TArray<TPermissionView>;
     function ListRoles(const ACompanyId: string): TArray<TRoleView>;
     function FindRole(const AId: string; out ARole: TRoleView): Boolean;
@@ -149,22 +153,61 @@ begin
   Execute('UPDATE users SET password_hash=:hash,version=version+1,updated_at=:now WHERE id=:id', [AHash, ANow, AUserId]);
 end;
 
-procedure TAccessRepository.ReplacePin(const AUserId, ALookup, AHash: string; const ANow: Int64);
+procedure TAccessRepository.ReplacePin(const AUserId, AHmac, AHash: string; const ANow: Int64);
 begin
-  // pin_lookup é único na instalação: duplicado vira ERecordDuplicate e a API responde 422.
-  Execute('UPDATE users SET pin_lookup=:lookup,pin_hash=:hash,pin_created_at=:at,version=version+1,updated_at=:now ' +
-    'WHERE id=:id', [ALookup, AHash, IntToStr(ANow), ANow, AUserId]);
+  // pin_hmac é único na instalação: duplicado vira ERecordDuplicate e a API responde 422.
+  Execute('UPDATE users SET pin_hmac=NULLIF(:hmac,''''),pin_hmac_created_at=:at,pin_lookup=NULL,pin_hash=:hash,' +
+    'pin_created_at=:at,version=version+1,updated_at=:now WHERE id=:id',
+    [AHmac, IntToStr(ANow), AHash, ANow, AUserId]);
 end;
 
 procedure TAccessRepository.ClearPin(const AUserId: string; const ANow: Int64);
 begin
-  Execute('UPDATE users SET pin_lookup=NULL,pin_hash=NULL,pin_created_at=NULL,version=version+1,updated_at=:now ' +
-    'WHERE id=:id', [ANow, AUserId]);
+  Execute('UPDATE users SET pin_hmac=NULL,pin_hmac_created_at=NULL,pin_lookup=NULL,pin_hash=NULL,' +
+    'pin_created_at=NULL,version=version+1,updated_at=:now WHERE id=:id', [ANow, AUserId]);
 end;
 
 procedure TAccessRepository.RevokeSessions(const AUserId: string; const ANow: Int64);
 begin
   Execute('UPDATE sessions SET revoked_at=:now WHERE user_id=:user AND revoked_at IS NULL', [ANow, AUserId]);
+end;
+
+function TAccessRepository.UserHasHistory(const AUserId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT ' +
+    '(SELECT COUNT(*) FROM orders WHERE opened_by=:u OR closed_by=:u OR attendant_id=:u OR courier_id=:u) + ' +
+    '(SELECT COUNT(*) FROM audit_events WHERE actor_id=:u) + ' +
+    '(SELECT COUNT(*) FROM cash_sessions WHERE opened_by=:u OR closed_by=:u) + ' +
+    '(SELECT COUNT(*) FROM cash_movements WHERE created_by=:u) + ' +
+    '(SELECT COUNT(*) FROM customer_ledger WHERE created_by=:u) + ' +
+    '(SELECT COUNT(*) FROM print_jobs WHERE created_by=:u OR printed_by=:u) + ' +
+    '(SELECT COUNT(*) FROM service_requests WHERE acknowledged_by=:u OR resolved_by=:u) + ' +
+    '(SELECT COUNT(*) FROM table_attendance_sessions WHERE employee_id=:u) + ' +
+    '(SELECT COUNT(*) FROM table_terminal_pairing_codes WHERE created_by=:u) + ' +
+    '(SELECT COUNT(*) FROM installations WHERE initial_administrator_id=:u)',
+    [AUserId]) > 0;
+end;
+
+function TAccessRepository.IsLastAdministrator(const AUserId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(DISTINCT u.id) FROM users u ' +
+    'JOIN role_bindings b ON b.user_id=u.id AND b.scope_kind=''installation'' ' +
+    'JOIN roles r ON r.id=b.role_id AND r.active=1 ' +
+    'JOIN role_permissions rp ON rp.role_id=b.role_id AND rp.permission_code=''users.write'' ' +
+    'WHERE u.active=1') <= 1;
+  if Result then
+    Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM users u ' +
+      'JOIN role_bindings b ON b.user_id=u.id AND b.scope_kind=''installation'' ' +
+      'JOIN roles r ON r.id=b.role_id AND r.active=1 ' +
+      'JOIN role_permissions rp ON rp.role_id=b.role_id AND rp.permission_code=''users.write'' ' +
+      'WHERE u.id=:u AND u.active=1', [AUserId]) > 0;
+end;
+
+procedure TAccessRepository.DeleteUserAccount(const AUserId: string);
+begin
+  Execute('DELETE FROM sessions WHERE user_id=:u', [AUserId]);
+  Execute('DELETE FROM role_bindings WHERE user_id=:u', [AUserId]);
+  Execute('DELETE FROM users WHERE id=:u', [AUserId]);
 end;
 
 function TAccessRepository.ListPermissions: TArray<TPermissionView>;

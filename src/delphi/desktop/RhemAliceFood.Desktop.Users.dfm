@@ -1241,6 +1241,11 @@ object UsersFrame: TUsersFrame
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end
+    object MenuUserDelete: TMenuItem
+      Tag = 0
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuUserDeleteClick
+    end
   end
   object PopupRoleActions: TPopupMenu
     Left = 1000

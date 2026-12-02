@@ -44,7 +44,7 @@ export function PairPage({ online, install, version, pairing, secure = isSecureC
           <TabletAndroidIcon color="primary" sx={{ fontSize: 72 }} aria-hidden />
           <Typography variant="h1">Tablet não vinculado</Typography>
           <Typography color="text.secondary" sx={{ fontSize: 18 }}>
-            Este tablet ainda não está vinculado a uma mesa. Chame um funcionário do restaurante.
+            Este aparelho ainda não está vinculado ao restaurante. Chame um funcionário para liberar o tablet.
           </Typography>
           {!secure && <Alert severity="warning" sx={{ width: "100%", maxWidth: 420, textAlign: "left" }}>
             Conexão sem HTTPS: o vínculo e a instalação do aplicativo podem ser recusados. Abra o endereço
@@ -68,8 +68,8 @@ export function PairPage({ online, install, version, pairing, secure = isSecureC
             </Stack>
           </Box>
           <Typography color="text.secondary" sx={{ fontSize: 15 }}>
-            No sistema administrativo: Salão e mesas › Terminais › Gerar código. O código vale 10 minutos e
-            pode ser usado uma vez.
+            No sistema administrativo: Salão e mesas › Terminais › Parear. O código vale 10 minutos e
+            pode ser usado uma vez. A mesa é escolhida pelo garçom a cada atendimento.
           </Typography>
           <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center" useFlexGap>
             <Chip color={online ? "success" : "warning"} label={online ? "Conectado à rede" : "Sem conexão"} />

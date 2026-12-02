@@ -50,6 +50,24 @@ object CatalogFrame: TCatalogFrame
         TabOrder = 0
         OnClick = ButtonHeaderNewClick
       end
+      object ButtonCustomers: TRhemButton
+        Left = 720
+        Top = 10
+        Width = 172
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 10
+        Margins.Right = 8
+        Margins.Bottom = 10
+        Kind = bkGhost
+        IconName = 'users'
+        Caption = 'Clientes'
+        Hint = 'Cadastro administrativo de clientes (CPF/CNPJ, telefones e endere'#231'os)'
+        TabOrder = 1
+        OnClick = ButtonCustomersClick
+      end
     end
     object MetricsRow: TRhemCard
       Left = 24
@@ -1747,6 +1765,11 @@ object CatalogFrame: TCatalogFrame
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end
+    object MenuProductDelete: TMenuItem
+      Tag = 0
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
+    end
   end
   object PopupCategoryActions: TPopupMenu
     Left = 1000
@@ -1765,6 +1788,11 @@ object CatalogFrame: TCatalogFrame
       Tag = 1
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
+    end
+    object MenuCategoryDelete: TMenuItem
+      Tag = 1
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
     end
   end
   object PopupUnitActions: TPopupMenu
@@ -1785,6 +1813,11 @@ object CatalogFrame: TCatalogFrame
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end
+    object MenuUnitDelete: TMenuItem
+      Tag = 2
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
+    end
   end
   object PopupAvailabilityActions: TPopupMenu
     Left = 1000
@@ -1803,6 +1836,11 @@ object CatalogFrame: TCatalogFrame
       Tag = 3
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
+    end
+    object MenuAvailabilityDelete: TMenuItem
+      Tag = 3
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
     end
   end
 end

@@ -23,7 +23,9 @@ type
     procedure CreateUser(Req: THorseRequest; Res: THorseResponse);
     procedure ReadUser(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateUser(Req: THorseRequest; Res: THorseResponse);
+    procedure DeleteUser(Req: THorseRequest; Res: THorseResponse);
     procedure ResetPassword(Req: THorseRequest; Res: THorseResponse);
+    procedure GeneratePin(Req: THorseRequest; Res: THorseResponse);
     procedure SetPin(Req: THorseRequest; Res: THorseResponse);
     procedure ClearPin(Req: THorseRequest; Res: THorseResponse);
     procedure ListBindings(Req: THorseRequest; Res: THorseResponse);
@@ -124,7 +126,10 @@ begin
   THorse.Post('/v1/users', CreateUser);
   THorse.Get('/v1/users/:id', ReadUser);
   THorse.Put('/v1/users/:id', UpdateUser);
+  THorse.Delete('/v1/users/:id', DeleteUser);
   THorse.Put('/v1/users/:id/password', ResetPassword);
+  // Fase 9.9: POST gera o PIN aleatório e devolve o valor uma única vez.
+  THorse.Post('/v1/users/:id/pin', GeneratePin);
   THorse.Put('/v1/users/:id/pin', SetPin);
   THorse.Delete('/v1/users/:id/pin', ClearPin);
   THorse.Get('/v1/users/:id/bindings', ListBindings);
@@ -261,6 +266,15 @@ begin
   WriteJson(Res, 200, UserJson(User));
 end;
 
+procedure TAccessController.DeleteUser(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Service(Req).DeleteUser(BearerToken(Req), Req.Params['id'], Context.RequestId, Context.RemoteIp);
+  WriteNoContent(Res);
+end;
+
 procedure TAccessController.ResetPassword(Req: THorseRequest; Res: THorseResponse);
 var
   Context: TApiRequestContext;
@@ -276,6 +290,17 @@ begin
     Body.Free;
   end;
   WriteNoContent(Res);
+end;
+
+procedure TAccessController.GeneratePin(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Pin: string;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Pin := Service(Req).GeneratePin(BearerToken(Req), Req.Params['id'], Context.RequestId, Context.RemoteIp);
+  // O valor só aparece nesta resposta; a listagem expõe apenas has_pin.
+  WriteJson(Res, 201, TJSONObject.Create.AddPair('pin', Pin));
 end;
 
 procedure TAccessController.SetPin(Req: THorseRequest; Res: THorseResponse);

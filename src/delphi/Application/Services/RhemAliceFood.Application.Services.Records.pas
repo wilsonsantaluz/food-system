@@ -106,6 +106,9 @@ type
     procedure Insert(const ARule: TResourceRule; const ARow: TRecordRow);
     function Update(const ARule: TResourceRule; const ARow: TRecordRow;
       const AExpectedVersion: Integer): Boolean;
+    // Exclusão física; False se o registro não existir no escopo. Dependências viram ERecordInUse.
+    function Delete(const ARule: TResourceRule; const AScope: TRecordScope;
+      const AId: string): Boolean;
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
     function MenuView(const AScope: TRecordScope; const AChannel, AAt: string): TArray<TMenuViewItem>;
     function CatalogSummary(const AScope: TRecordScope): TCatalogSummary;
@@ -141,6 +144,9 @@ type
     function UpdateRow(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
       const AId: string; const AInput: TArray<TRawValue>; const AExpectedVersion: Integer;
       const ARequestId, AOrigin: string): TRecordRow;
+    // Remove definitivamente um registro sem dependências; 409 record_in_use caso contrário.
+    procedure DeleteRow(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
+      const AId: string; const AExpectedVersion: Integer; const ARequestId, AOrigin: string);
     function MenuView(const AToken: string; const AScope: TRecordScope; const AChannel, AAt,
       ARequestId, AOrigin: string): TArray<TMenuViewItem>;
     function CatalogSummary(const AToken: string; const AScope: TRecordScope;
@@ -310,6 +316,27 @@ begin
     FRepository.Audit(ARule.Route + '.update', Row.Id, Context);
     if not FRepository.Find(ARule, Context.Scope, Row.Id, Result) then
       raise ERecordNotFound.Create('updated_row_not_readable');
+    FWork.Commit;
+  except
+    on E: Exception do begin Fail(E); raise; end;
+  end;
+end;
+
+procedure TRecordService.DeleteRow(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
+  const AId: string; const AExpectedVersion: Integer; const ARequestId, AOrigin: string);
+var Context: TAccessContext; Row: TRecordRow;
+begin
+  Context := Start(AToken, ARule, AScope, True, ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AId)) or
+      not FRepository.Find(ARule, Context.Scope, LowerCase(AId), Row) then
+      raise ERecordNotFound.Create('not_found');
+    if (AExpectedVersion > 0) and (AExpectedVersion <> Row.Version) then
+      raise ERecordConflict.Create('version_conflict');
+    // O Firebird recusa a exclusão referenciada (FK); o repositório traduz para 409.
+    if not FRepository.Delete(ARule, Context.Scope, Row.Id) then
+      raise ERecordNotFound.Create('not_found');
+    FRepository.Audit(ARule.Route + '.delete', Row.Id, Context);
     FWork.Commit;
   except
     on E: Exception do begin Fail(E); raise; end;

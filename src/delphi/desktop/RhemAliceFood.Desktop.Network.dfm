@@ -3,7 +3,7 @@ object NetworkForm: TNetworkForm
   Top = 0
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'Rede e tablets'
+  Caption = 'Configurar celulares e tablets'
   ClientHeight = 720
   ClientWidth = 1000
   Color = clBtnFace
@@ -39,8 +39,9 @@ object NetworkForm: TNetworkForm
       Padding.Top = 0
       Padding.Right = 0
       Padding.Bottom = 8
-      Title = 'Rede e tablets'
-      Description = 'Endere'#231'o dos tablets e situa'#231#227'o do servidor (servi'#231'o, HTTPS, certificado, firewall).'
+      Title = 'Configurar celulares e tablets'
+      Description = 'Escaneie o QR no aparelho, conectado ao mesmo Wi-Fi. Diagn'#243'stico do servidor' +
+        ' (HTTPS, certificado, firewall) nas op'#231#245'es secund'#225'rias.'
       Variant = cvTransparent
     end
     object FooterCard: TRhemCard
@@ -160,8 +161,8 @@ object NetworkForm: TNetworkForm
         Height = 36
         Align = alTop
         Tabs.Strings = (
-            'Aplicativo'
-            'Certificado da CA')
+            'Configurar aparelho'
+            'Certificado (avan'#231'ado)')
         Style = tsSegmented
         OnChange = TabQrChange
       end

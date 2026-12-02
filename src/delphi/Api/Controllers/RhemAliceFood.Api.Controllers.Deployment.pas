@@ -44,7 +44,7 @@ var
 implementation
 
 uses
-  System.SysUtils, System.JSON, System.IOUtils, System.DateUtils,
+  System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Rules.Deployment, RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Infrastructure.Windows.Deployment, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Middlewares;
@@ -84,11 +84,12 @@ var
   ServiceInfo: TServiceProbe;
   Certificate: TCertificateProbe;
   Firewall: TFirewallProbe;
-  HostName, IndexFile, Scheme, CaUrl: string;
-  Hosts, TabletUrls: TArray<string>;
+  HostName, IndexFile, Scheme, CaUrl, CaFingerprint, Hex: string;
+  Hosts, TabletUrls, SetupUrls: TArray<string>;
   Port: Word;
   Body, Item: TJSONObject;
   Host: string;
+  I: Integer;
 begin
   Context := TApiRequestContext.Current(Req);
   TApiScope.Resolve<TTableTerminalService>(Req).AuthorizeDeployment(BearerToken(Req),
@@ -135,11 +136,26 @@ begin
     Port := Settings.Port;
   end;
   TabletUrls := nil;
+  SetupUrls := nil;
   for Host in Hosts do
+  begin
     TabletUrls := TabletUrls + [TDeploymentRules.BaseUrl(Scheme, Host, Port) + TDeploymentRules.TabletPath];
+    // QR inicial de configuração: sempre HTTP /setup, sem plataforma/etapa fixas.
+    SetupUrls := SetupUrls + [TDeploymentRules.BaseUrl('http', Host, Settings.Port) + '/setup'];
+  end;
   CaUrl := '';
   if Facts.CaCertificateAvailable and (Length(Hosts) > 0) then
     CaUrl := TDeploymentRules.BaseUrl('http', Hosts[0], Settings.Port) + CaCertificatePath;
+  CaFingerprint := '';
+  if Facts.CaCertificateAvailable then
+  begin
+    Hex := UpperCase(THashSHA2.GetHashStringFromFile(Settings.CaCertificateFile));
+    for I := 1 to Length(Hex) do
+    begin
+      if (I > 1) and Odd(I) then CaFingerprint := CaFingerprint + ':';
+      CaFingerprint := CaFingerprint + Hex[I];
+    end;
+  end;
 
   Body := TJSONObject.Create;
   try
@@ -200,6 +216,11 @@ begin
     else
       Body.AddPair('tablet_url', TJSONNull.Create);
     Body.AddPair('tablet_urls', Strings(TabletUrls));
+    if Length(SetupUrls) > 0 then
+      Body.AddPair('setup_url', SetupUrls[0])
+    else
+      Body.AddPair('setup_url', TJSONNull.Create);
+    Body.AddPair('setup_urls', Strings(SetupUrls));
 
     Item := TJSONObject.Create;
     Body.AddPair('ca_certificate', Item);
@@ -208,6 +229,10 @@ begin
       Item.AddPair('url', CaUrl)
     else
       Item.AddPair('url', TJSONNull.Create);
+    if CaFingerprint <> '' then
+      Item.AddPair('fingerprint_sha256', CaFingerprint)
+    else
+      Item.AddPair('fingerprint_sha256', TJSONNull.Create);
 
     Item := TJSONObject.Create;
     Body.AddPair('firewall', Item);

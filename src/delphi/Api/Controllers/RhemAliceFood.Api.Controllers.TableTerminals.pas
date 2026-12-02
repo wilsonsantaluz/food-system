@@ -53,6 +53,9 @@ type
     procedure UpdateTerminal(Req: THorseRequest; Res: THorseResponse);
     procedure PairingCode(Req: THorseRequest; Res: THorseResponse);
     procedure RevokeTerminal(Req: THorseRequest; Res: THorseResponse);
+    procedure DeleteTerminal(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletIdentifyCustomer(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletSkipCustomer(Req: THorseRequest; Res: THorseResponse);
     // Fase 9.7: código curto da mesa e sessão temporária iniciada pelo garçom.
     procedure TableAccessCode(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSession(Req: THorseRequest; Res: THorseResponse);
@@ -175,6 +178,10 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('id', ATerminal.Id);
   Result.AddPair('name', ATerminal.Name);
+  Result.AddPair('nickname', Nullable(ATerminal.Nickname));
+  Result.AddPair('auto_name', TJSONBool.Create(ATerminal.AutoName));
+  Result.AddPair('device_platform', Nullable(ATerminal.DevicePlatform));
+  Result.AddPair('device_model', Nullable(ATerminal.DeviceModel));
   Result.AddPair('table_id', ATerminal.TableId);
   Result.AddPair('table_identification', ATerminal.TableIdentification);
   Result.AddPair('room_id', ATerminal.RoomId);
@@ -240,6 +247,9 @@ begin
   Result.AddPair('order_number', TJSONNumber.Create(ASession.OrderNumber));
   Result.AddPair('status', ASession.Status);
   Result.AddPair('opened_at', ASession.OpenedAt);
+  // Fase 9.9: o tablet pergunta o CPF uma vez por atendimento (identificado ou pulado).
+  Result.AddPair('customer_identified', TJSONBool.Create(ASession.CustomerIdentified));
+  Result.AddPair('customer_skipped', TJSONBool.Create(ASession.CustomerSkipped));
   Employee := TJSONObject.Create;
   Employee.AddPair('id', ASession.EmployeeId);
   Employee.AddPair('name', ASession.EmployeeName);
@@ -271,6 +281,9 @@ begin
   THorse.Put(Base + '/:terminal_id', UpdateTerminal);
   THorse.Post(Base + '/:terminal_id/pairing-code', PairingCode);
   THorse.Post(Base + '/:terminal_id/revoke', RevokeTerminal);
+  THorse.Delete(Base + '/:terminal_id', DeleteTerminal);
+  THorse.Post('/v1/tablet/customer', TabletIdentifyCustomer);
+  THorse.Post('/v1/tablet/customer/skip', TabletSkipCustomer);
   THorse.Post('/v1/establishments/:establishment_id/tables/:table_id/access-code', TableAccessCode);
   THorse.Get('/v1/tablet/session', TabletSession);
   THorse.Post('/v1/tablet/session', TabletStartSession);
@@ -356,9 +369,11 @@ begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
+    // Fase 9.9: nome/apelido opcional (vazio = sugerido no pareamento); a mesa saiu do cadastro.
+    // table_id é aceito apenas por compatibilidade e ignorado: a mesa vem da sessão.
     RequireOnlyFields(Body, ['name', 'table_id', 'active']);
-    Terminal := Service(Req).Add(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'name', True),
-      TextField(Body, 'table_id', True), OptionalBool(Body, 'active', True), Context.RequestId, Context.RemoteIp);
+    Terminal := Service(Req).Add(BearerToken(Req), Req.Params['establishment_id'],
+      TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
   end;
@@ -387,7 +402,7 @@ begin
   try
     RequireOnlyFields(Body, ['name', 'table_id', 'active']);
     Terminal := Service(Req).Update(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
-      TextField(Body, 'name', True), TextField(Body, 'table_id', True), OptionalBool(Body, 'active', True), Expected,
+      TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Expected,
       Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -421,6 +436,50 @@ begin
   Context := TApiRequestContext.Current(Req);
   WriteTerminal(Res, Service(Req).Revoke(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Context.RequestId, Context.RemoteIp));
+end;
+
+procedure TTableTerminalsController.DeleteTerminal(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Expected: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Expected := ReadIfMatch(Req);
+  Service(Req).DeleteTerminal(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+    Expected, Context.RequestId, Context.RemoteIp);
+  WriteNoContent(Res);
+end;
+
+procedure TTableTerminalsController.TabletIdentifyCustomer(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Identified: Boolean;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Body := ReadJsonObject(Req);
+  try
+    // O CPF viaja apenas no corpo; nunca em URL, log, cache ou armazenamento do tablet.
+    RequireOnlyFields(Body, ['cpf']);
+    Identified := Service(Req).IdentifyCustomer(TerminalSecret(Req), TextField(Body, 'cpf'),
+      Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('identified', TJSONBool.Create(Identified)));
+end;
+
+procedure TTableTerminalsController.TabletSkipCustomer(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(Req);
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Service(Req).SkipCustomer(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  WriteNoContent(Res);
 end;
 
 procedure TTableTerminalsController.TableAccessCode(Req: THorseRequest; Res: THorseResponse);
@@ -501,8 +560,10 @@ begin
   RequireCsrf(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['code']);
-    Identity := Service(Req).Pair(TextField(Body, 'code', True), Context.RequestId, Context.RemoteIp, Secret);
+    // platform/model são metadados opcionais do navegador; nunca credenciais.
+    RequireOnlyFields(Body, ['code', 'platform', 'model']);
+    Identity := Service(Req).Pair(TextField(Body, 'code', True), TextField(Body, 'platform', True),
+      TextField(Body, 'model', True), Context.RequestId, Context.RemoteIp, Secret);
   finally
     Body.Free;
   end;

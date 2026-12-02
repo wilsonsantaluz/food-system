@@ -45,6 +45,7 @@ type
     procedure Insert(const ARule: TResourceRule; const ARow: TRecordRow);
     function Update(const ARule: TResourceRule; const ARow: TRecordRow;
       const AExpectedVersion: Integer): Boolean;
+    function Delete(const ARule: TResourceRule; const AScope: TRecordScope; const AId: string): Boolean;
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
     function MenuView(const AScope: TRecordScope; const AChannel, AAt: string): TArray<TMenuViewItem>;
     function CatalogSummary(const AScope: TRecordScope): TCatalogSummary;
@@ -93,7 +94,8 @@ implementation
 uses
   System.RegularExpressions,
   System.IOUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Repositories.Identity;
+  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Infrastructure.Repositories.Identity;
 
 function NowIso: string;
 begin
@@ -417,6 +419,32 @@ begin
     Execute(Q);
     Result := Q.RowsAffected = 1;
   finally Q.Free; end;
+end;
+
+function TRecordRepository.Delete(const ARule: TResourceRule; const AScope: TRecordScope;
+  const AId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('DELETE FROM ' + ARule.Table + ' WHERE id=:id AND ' + ScopeWhere(ARule));
+  try
+    Q.ParamByName('id').AsString := AId;
+    BindScope(Q, ARule, AScope);
+    try
+      Q.ExecSQL;
+    except
+      on E: EFDDBEngineException do
+      begin
+        // Dependência de negócio/histórico: 409, nunca cascata nem remoção de vínculos.
+        if E.Kind = ekFKViolated then
+          raise ERecordInUse.Create('record_in_use');
+        raise;
+      end;
+    end;
+    Result := Q.RowsAffected = 1;
+  finally
+    Q.Free;
+  end;
 end;
 
 procedure TRecordRepository.Audit(const AAction, AResourceId: string; const AContext: TAccessContext);

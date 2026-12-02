@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Security,
-  RhemAliceFood.Application.Services.TableTerminals;
+  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.TableTerminals;
 
 type
   TTableTerminalRepository = class(TInterfacedObject, ITableTerminalRepository)
@@ -55,8 +55,16 @@ type
     procedure EndStaleSessions(const ATerminalId, ANow: string);
     procedure EndSessionsOfTerminal(const ATerminalId, ANow, AReason: string);
     procedure InsertSession(const ASession: TAttendanceSession);
-    function FindEmployeePin(const ACompanyId, AEstablishmentId, ALookup: string;
-      out AUserId, AName, AHash: string): Boolean;
+    function FindEmployeePin(const ACompanyId, AEstablishmentId, AHmac, ALegacyLookup: string;
+      out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
+    procedure SavePinHmac(const AUserId, AHmac: string);
+    procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
+    function NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
+    function FindCustomerByDocument(const ACompanyId, ADocument: string;
+      out AContact: TCustomerContact): Boolean;
+    procedure SaveCustomerSkipped(const ASessionId, ANow: string);
+    function HasHistory(const ATerminalId: string): Boolean;
+    procedure PurgeTerminal(const ATerminalId, ANow: string);
     function FindTableByCode(const AEstablishmentId, AHash: string;
       out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
     function TableDetails(const AEstablishmentId, ATableId: string;
@@ -77,6 +85,7 @@ const
   AttendanceKey = 'tablet.attendance';
   TerminalColumns = 't.id, t.company_id, t.establishment_id, t.table_id, d.identification AS table_identification, ' +
     'd.active AS table_active, r.id AS room_id, r.name AS room_name, r.active AS room_active, t.name, t.active, ' +
+    't.nickname, t.auto_name, t.device_platform, t.device_model, ' +
     't.last_seen_at, t.created_at, t.updated_at, t.version, ' +
     '(SELECT FIRST 1 c.created_at FROM table_terminal_credentials c WHERE c.terminal_id = t.id ' +
     'AND c.revoked_at IS NULL) AS paired_at, ' +
@@ -95,7 +104,9 @@ const
   // Fase 9.7: sessão temporária de mesa, com a comanda (aberta ou em fechamento) e o garçom.
   SessionSelect = 'SELECT s.id, s.company_id, s.establishment_id, s.terminal_id, s.table_id, ' +
     'd.identification AS table_identification, rm.name AS room_name, s.employee_id, ' +
-    'u.display_name AS employee_name, s.order_id, o.order_number, o.status, s.opened_at ' +
+    'u.display_name AS employee_name, s.order_id, o.order_number, o.status, s.opened_at, ' +
+    'CASE WHEN o.customer_id IS NULL THEN 0 ELSE 1 END AS customer_identified, ' +
+    'CASE WHEN s.customer_skipped_at IS NULL THEN 0 ELSE 1 END AS customer_skipped ' +
     'FROM table_attendance_sessions s JOIN dining_tables d ON d.id = s.table_id ' +
     'JOIN rooms rm ON rm.id = d.room_id JOIN users u ON u.id = s.employee_id ' +
     'JOIN orders o ON o.id = s.order_id ';
@@ -116,6 +127,8 @@ begin
   Result.OrderNumber := AQuery.FieldByName('order_number').AsInteger;
   Result.Status := AQuery.FieldByName('status').AsString;
   Result.OpenedAt := AQuery.FieldByName('opened_at').AsString;
+  Result.CustomerIdentified := AQuery.FieldByName('customer_identified').AsInteger = 1;
+  Result.CustomerSkipped := AQuery.FieldByName('customer_skipped').AsInteger = 1;
 end;
 
 function ReadRequests(const AQuery: TFDQuery): TArray<TServiceRequest>;
@@ -181,6 +194,10 @@ begin
   ATerminal.RoomId := AQuery.FieldByName('room_id').AsString;
   ATerminal.RoomName := AQuery.FieldByName('room_name').AsString;
   ATerminal.Name := AQuery.FieldByName('name').AsString;
+  ATerminal.Nickname := AQuery.FieldByName('nickname').AsString;
+  ATerminal.AutoName := AQuery.FieldByName('auto_name').AsInteger = 1;
+  ATerminal.DevicePlatform := AQuery.FieldByName('device_platform').AsString;
+  ATerminal.DeviceModel := AQuery.FieldByName('device_model').AsString;
   ATerminal.Active := AQuery.FieldByName('active').AsInteger = 1;
   ATerminal.LastSeenAt := AQuery.FieldByName('last_seen_at').AsString;
   ATerminal.CreatedAt := AQuery.FieldByName('created_at').AsString;
@@ -317,14 +334,19 @@ procedure TTableTerminalRepository.Insert(const ATerminal: TTableTerminal);
 var
   Q: TFDQuery;
 begin
-  Q := NewQuery('INSERT INTO table_terminals (id, company_id, establishment_id, table_id, name, active, version) ' +
-    'VALUES (:id, :company, :e, :t, :name, :active, 1)');
+  Q := NewQuery('INSERT INTO table_terminals (id, company_id, establishment_id, table_id, name, nickname, ' +
+    'auto_name, device_platform, device_model, active, version) ' +
+    'VALUES (:id, :company, :e, :t, :name, :nick, :auto, :platform, :model, :active, 1)');
   try
     Q.ParamByName('id').AsString := ATerminal.Id;
     Q.ParamByName('company').AsString := ATerminal.CompanyId;
     Q.ParamByName('e').AsString := ATerminal.EstablishmentId;
     Q.ParamByName('t').Value := Nullable(ATerminal.TableId);
     Q.ParamByName('name').AsString := ATerminal.Name;
+    Q.ParamByName('nick').Value := Nullable(ATerminal.Nickname);
+    Q.ParamByName('auto').AsInteger := Ord(ATerminal.AutoName);
+    Q.ParamByName('platform').Value := Nullable(ATerminal.DevicePlatform);
+    Q.ParamByName('model').Value := Nullable(ATerminal.DeviceModel);
     Q.ParamByName('active').Value := Ord(ATerminal.Active);
     Write(Q);
   finally
@@ -336,10 +358,12 @@ procedure TTableTerminalRepository.Update(const ATerminal: TTableTerminal);
 var
   Q: TFDQuery;
 begin
-  Q := NewQuery('UPDATE table_terminals SET name = :name, table_id = :t, active = :active, version = :v, ' +
-    'updated_at = :u WHERE id = :id');
+  Q := NewQuery('UPDATE table_terminals SET name = :name, nickname = :nick, auto_name = :auto, ' +
+    'table_id = :t, active = :active, version = :v, updated_at = :u WHERE id = :id');
   try
     Q.ParamByName('name').AsString := ATerminal.Name;
+    Q.ParamByName('nick').Value := Nullable(ATerminal.Nickname);
+    Q.ParamByName('auto').AsInteger := Ord(ATerminal.AutoName);
     Q.ParamByName('t').Value := Nullable(ATerminal.TableId);
     Q.ParamByName('active').Value := Ord(ATerminal.Active);
     Q.ParamByName('v').AsInteger := ATerminal.Version;
@@ -440,10 +464,12 @@ begin
       AIdentity.CompanyName := Q.FieldByName('company_name').AsString;
       AIdentity.EstablishmentId := Q.FieldByName('establishment_id').AsString;
       AIdentity.EstablishmentName := Q.FieldByName('establishment_name').AsString;
+      // Fase 9.9: a mesa fixa legada não autoriza mais nenhuma operação; a mesa efetiva vem
+      // exclusivamente da sessão iniciada pelo garçom (bloco abaixo).
       AIdentity.FixedTableId := Q.FieldByName('table_id').AsString;
-      TableId := AIdentity.FixedTableId;
-      TableIdentification := Q.FieldByName('identification').AsString;
-      RoomName := Q.FieldByName('room_name').AsString;
+      TableId := '';
+      TableIdentification := '';
+      RoomName := '';
       LastSeenAt := Q.FieldByName('last_seen_at').AsString;
       HasLogo := Q.FieldByName('logos').AsInteger > 0;
     end;
@@ -739,22 +765,27 @@ begin
     ASession.TableId, ASession.EmployeeId, ASession.OpenedAt]);
 end;
 
-function TTableTerminalRepository.FindEmployeePin(const ACompanyId, AEstablishmentId, ALookup: string;
-  out AUserId, AName, AHash: string): Boolean;
+function TTableTerminalRepository.FindEmployeePin(const ACompanyId, AEstablishmentId, AHmac,
+  ALegacyLookup: string; out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
 var
   Q: TFDQuery;
 begin
   AUserId := '';
   AName := '';
   AHash := '';
+  ALegacyMatch := False;
   // Funcionário ativo com vínculo ativo nesta filial (instalação, empresa ou estabelecimento).
-  Q := NewQuery('SELECT FIRST 1 u.id, u.display_name, u.pin_hash FROM users u WHERE u.pin_lookup = :lk ' +
+  // HMAC (Fase 9.9) ou lookup SHA-256 legado; o serviço migra o legado após o Argon2id.
+  Q := NewQuery('SELECT FIRST 1 u.id, u.display_name, u.pin_hash, ' +
+    'CASE WHEN u.pin_hmac = :hm THEN 0 ELSE 1 END AS legacy FROM users u ' +
+    'WHERE (u.pin_hmac = :hm OR u.pin_lookup = :lk) ' +
     'AND u.active = 1 AND EXISTS (SELECT 1 FROM role_bindings b JOIN roles r ON r.id = b.role_id AND r.active = 1 ' +
     'WHERE b.user_id = u.id AND (b.scope_kind = ''installation'' OR ' +
     '(b.scope_kind = ''company'' AND b.company_id = :c) OR ' +
     '(b.scope_kind = ''establishment'' AND b.establishment_id = :e)))');
   try
-    Q.ParamByName('lk').AsString := ALookup;
+    Q.ParamByName('hm').AsString := AHmac;
+    Q.ParamByName('lk').AsString := ALegacyLookup;
     Q.ParamByName('c').AsString := ACompanyId;
     Q.ParamByName('e').AsString := AEstablishmentId;
     Q.Open;
@@ -764,10 +795,81 @@ begin
       AUserId := Q.FieldByName('id').AsString;
       AName := Q.FieldByName('display_name').AsString;
       AHash := Q.FieldByName('pin_hash').AsString;
+      ALegacyMatch := Q.FieldByName('legacy').AsInteger = 1;
     end;
   finally
     Q.Free;
   end;
+end;
+
+procedure TTableTerminalRepository.SavePinHmac(const AUserId, AHmac: string);
+begin
+  FConnection.ExecSQL('UPDATE users SET pin_hmac = :hmac, pin_hmac_created_at = utc_now(), pin_lookup = NULL, ' +
+    'version = version + 1, updated_at = utc_now() WHERE id = :id', [AHmac, AUserId]);
+end;
+
+procedure TTableTerminalRepository.SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
+begin
+  // Só um nome automático é atualizado; apelido explícito (auto_name = 0) permanece.
+  FConnection.ExecSQL('UPDATE table_terminals SET device_platform = NULLIF(:platform, ''''), ' +
+    'device_model = NULLIF(:model, ''''), name = CASE WHEN auto_name = 1 THEN :name ELSE name END, ' +
+    'updated_at = utc_now() WHERE id = :id', [APlatform, AModel, AName, ATerminalId]);
+end;
+
+function TTableTerminalRepository.NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM table_terminals WHERE establishment_id = :e ' +
+    'AND id <> :id AND LOWER(name) = LOWER(:name)', [AEstablishmentId, ATerminalId, AName]) > 0;
+end;
+
+function TTableTerminalRepository.FindCustomerByDocument(const ACompanyId, ADocument: string;
+  out AContact: TCustomerContact): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AContact := Default(TCustomerContact);
+  Q := NewQuery('SELECT FIRST 1 id, name, COALESCE(phone, '''') AS phone FROM customers ' +
+    'WHERE company_id = :c AND document = :d AND active = 1');
+  try
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('d').AsString := ADocument;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AContact.Id := Q.FieldByName('id').AsString;
+      AContact.Name := Q.FieldByName('name').AsString;
+      AContact.Phone := Q.FieldByName('phone').AsString;
+      AContact.Active := True;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TTableTerminalRepository.SaveCustomerSkipped(const ASessionId, ANow: string);
+begin
+  FConnection.ExecSQL('UPDATE table_attendance_sessions SET customer_skipped_at = :now, version = version + 1 ' +
+    'WHERE id = :id AND ended_at IS NULL', [ANow, ASessionId]);
+end;
+
+function TTableTerminalRepository.HasHistory(const ATerminalId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT ' +
+    '(SELECT COUNT(*) FROM table_attendance_sessions WHERE terminal_id = :t) + ' +
+    '(SELECT COUNT(*) FROM service_requests WHERE terminal_id = :t) + ' +
+    '(SELECT COUNT(*) FROM tablet_order_submissions WHERE terminal_id = :t) + ' +
+    '(SELECT COUNT(*) FROM print_jobs WHERE terminal_id = :t)', [ATerminalId]) > 0;
+end;
+
+procedure TTableTerminalRepository.PurgeTerminal(const ATerminalId, ANow: string);
+begin
+  // Credenciais e códigos são artefatos de autenticação, não histórico de negócio.
+  FConnection.ExecSQL('UPDATE table_terminal_credentials SET revoked_at = :now, revoke_reason = ''deleted'' ' +
+    'WHERE terminal_id = :t AND revoked_at IS NULL', [ANow, ATerminalId]);
+  FConnection.ExecSQL('DELETE FROM table_terminal_pairing_codes WHERE terminal_id = :t', [ATerminalId]);
+  FConnection.ExecSQL('DELETE FROM table_terminal_credentials WHERE terminal_id = :t', [ATerminalId]);
+  FConnection.ExecSQL('DELETE FROM table_terminals WHERE id = :t', [ATerminalId]);
 end;
 
 function TTableTerminalRepository.FindTableByCode(const AEstablishmentId, AHash: string;

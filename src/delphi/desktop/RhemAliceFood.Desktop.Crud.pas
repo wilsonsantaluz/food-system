@@ -64,6 +64,8 @@ type
     procedure Clear;
     // Ativa/inativa os registros pela API (mesmo PUT da edição, com controle de versão).
     procedure SetActive(const ARows: TArray<TJSONObject>; const AActive: Boolean);
+    // Fase 9.9: exclusão definitiva com If-Match; 409 record_in_use pede inativação.
+    procedure Delete(const ARow: TJSONObject);
     function IsNew: Boolean;
     function Busy: Boolean;
     property Grid: TRhemDataGrid read FGrid write SetGrid;
@@ -109,6 +111,7 @@ type
     procedure Edit(const ASender: TObject);
     procedure Deactivate(const ASender: TObject);
     procedure Activate(const ASender: TObject);
+    procedure Delete(const ASender: TObject);
     procedure ClearAll;
   end;
 
@@ -444,6 +447,42 @@ begin
     ShowMessageText('Aguarde a operação em andamento.');
 end;
 
+procedure TGridCrudController.Delete(const ARow: TJSONObject);
+var
+  Id, Path, Token: string;
+  Version: Integer;
+  Client: TApiClient;
+begin
+  if (ARow = nil) or (Session = nil) or (Session.Token = '') then Exit;
+  Id := JsonText(ARow, 'id');
+  Version := JsonInt(ARow, 'version');
+  if Id = '' then Exit;
+  Path := OnPath(); Token := Session.Token; Client := Session.Client;
+  if not FWriteRunner.Run(
+    function: TJSONValue
+    begin
+      Client.DeleteWithVersion(Token, Path + '/' + Id, Version);
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then
+        ShowMessageText('Não excluído: ' + AError + '. Se o registro tem histórico, use Inativar.')
+      else
+      begin
+        ShowMessageText('Registro excluído.');
+        if Id = FCurrentId then
+        begin
+          FCurrentId := ''; FCurrentVersion := 0;
+          if Assigned(OnClear) then OnClear();
+          SetEditing(False);
+        end;
+        Refresh;
+      end;
+    end) then
+    ShowMessageText('Aguarde a operação em andamento.');
+end;
+
 { TCrudScreen }
 
 procedure TCrudScreen.Add(const AIndex: Integer; const AController: TGridCrudController; const ANewCaption: string;
@@ -565,6 +604,23 @@ end;
 procedure TCrudScreen.Activate(const ASender: TObject);
 begin
   if GridOf(ASender) <> nil then Controller(ASender).SetActive(GridOf(ASender).SelectedRows, True);
+end;
+
+procedure TCrudScreen.Delete(const ASender: TObject);
+var
+  Row: TJSONObject;
+  Name: string;
+begin
+  if (GridOf(ASender) = nil) or (Controller(ASender) = nil) then Exit;
+  Row := GridOf(ASender).FocusedRow;
+  if Row = nil then Exit;
+  Name := '';
+  if Row.GetValue('name') <> nil then Name := Row.GetValue('name').Value
+  else if Row.GetValue('description') <> nil then Name := Row.GetValue('description').Value
+  else if Row.GetValue('identification') <> nil then Name := Row.GetValue('identification').Value;
+  if MessageDlg('Excluir definitivamente "' + Name + '"? Esta ação não pode ser desfeita. ' +
+    'Registros com histórico são protegidos; nesse caso use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Controller(ASender).Delete(Row);
 end;
 
 procedure TCrudScreen.ClearAll;

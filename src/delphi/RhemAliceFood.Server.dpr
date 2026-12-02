@@ -72,6 +72,8 @@ uses
   RhemAliceFood.Infrastructure.Repositories.FiscalDocuments in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.FiscalDocuments.pas',
   RhemAliceFood.Infrastructure.Fiscal.Simulated in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Simulated.pas',
   RhemAliceFood.Infrastructure.Security.Dpapi in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Dpapi.pas',
+  RhemAliceFood.Infrastructure.Security.Random in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Random.pas',
+  RhemAliceFood.Infrastructure.Security.PinKey in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.PinKey.pas',
   RhemAliceFood.Infrastructure.Fiscal.Certificate in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Certificate.pas',
   RhemAliceFood.Infrastructure.Fiscal.Acbr in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Acbr.pas',
   RhemAliceFood.Infrastructure.Logging.FileLog in 'Infrastructure\Logging\RhemAliceFood.Infrastructure.Logging.FileLog.pas',

@@ -14,6 +14,7 @@ import type { TerminalApi, TerminalIdentity, TerminalStatus } from "../../featur
 import { ApiError } from "../../shared/api/client";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../shared/theme/preference";
+import { IdentifyPage } from "./IdentifyPage";
 import { PairPage } from "./PairPage";
 import { StartPage } from "./StartPage";
 import { BillPage, OrdersPage, ServiceDialog } from "./AttendancePages";
@@ -65,13 +66,15 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
   });
   const starting = useMutation({
     mutationFn: ({ pin, code }: { pin: string; code: string }) => terminalApi.startSession(pin, code),
-    onSuccess: async () => {
+    onSuccess: async session => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
         queryClient.invalidateQueries({ queryKey: terminalQueryKey }),
         queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
       ]);
-      navigate("/tablet/menu", { replace: true });
+      // Fase 9.9: uma única etapa opcional de CPF por atendimento.
+      const identified = session.customer_identified || session.customer_skipped;
+      navigate(identified ? "/tablet/menu" : "/tablet/identify", { replace: true });
     },
     onError: error => {
       // Credencial revogada enquanto o garçom iniciava: volta ao pareamento.
@@ -79,8 +82,36 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
         void queryClient.invalidateQueries({ queryKey: terminalQueryKey });
     },
   });
+  // CPF opcional: o servidor decide se associa o cliente; o tablet nunca guarda o CPF.
+  const identifying = useMutation({
+    mutationFn: async (cpf: string) => {
+      const found = await terminalApi.identify(cpf);
+      // CPF desconhecido segue sem identificação e não cria cadastro fictício.
+      if (!found) await terminalApi.skipCustomer();
+      return found;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
+        queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
+      ]);
+      navigate("/tablet/menu", { replace: true });
+    },
+  });
+  const skipping = useMutation({
+    mutationFn: () => terminalApi.skipCustomer(),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
+        queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
+      ]);
+      navigate("/tablet/menu", { replace: true });
+    },
+  });
   useActivity("pairing", pairing.isPending);
   useActivity("pairing", starting.isPending);
+  useActivity("pairing", identifying.isPending);
+  useActivity("pairing", skipping.isPending);
   // 401 nas rotas do atendimento: revalida a identidade (volta ao pareamento se foi revogada).
   const [serviceOpen, setServiceOpen] = useState(false);
   const denied = useCallback(() => void queryClient.invalidateQueries({ queryKey: terminalQueryKey }), [queryClient]);
@@ -117,6 +148,8 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
   const table = activeSession?.table ?? identity?.table ?? null;
   const employeeName = activeSession?.employee.name ?? identity?.employee_name ?? "";
   const needsStart = identity !== null && session.data?.required === true && activeSession === null;
+  const needsIdentification = activeSession !== null && !activeSession.customer_identified &&
+    !activeSession.customer_skipped;
   const shell = (content: ReactNode) => identity
     ? <CartShell identity={identity} table={table} employeeName={employeeName} path={location.pathname} online={online}
         theme={theme} onToggleTheme={onToggleTheme} onNavigate={path => navigate(path)} serviceOpen={serviceOpen}
@@ -135,17 +168,34 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
     error: starting.error ? (starting.error instanceof ApiError ? starting.error.code : starting.error.message) : "",
     submit: (pin: string, code: string) => starting.mutate({ pin, code }),
   };
-  const guarded = (content: ReactNode) => needsStart ? <Navigate to="/tablet/start" replace /> : shell(content);
+  const identifyState = {
+    pending: identifying.isPending,
+    skipping: skipping.isPending,
+    error: identifying.error
+      ? (identifying.error instanceof ApiError ? identifying.error.code : identifying.error.message)
+      : skipping.error ? (skipping.error instanceof ApiError ? skipping.error.code : skipping.error.message) : "",
+    submit: (cpf: string) => identifying.mutate(cpf),
+    skip: () => skipping.mutate(),
+  };
+  const guarded = (content: ReactNode) => needsStart ? <Navigate to="/tablet/start" replace />
+    : needsIdentification ? <Navigate to="/tablet/identify" replace />
+    : shell(content);
 
   // Fase 9.4: o carrinho fica acima das rotas (sobrevive à navegação interna), só em memória.
   return <CartProvider api={cartApi} enabled={identity !== null} onDenied={denied}>
    <Routes>
-    <Route index element={<Navigate to={identity ? (needsStart ? "/tablet/start" : "/tablet/menu") : "/tablet/pair"} replace />} />
+    <Route index element={<Navigate to={identity
+      ? (needsStart ? "/tablet/start" : needsIdentification ? "/tablet/identify" : "/tablet/menu")
+      : "/tablet/pair"} replace />} />
     <Route path="pair" element={identity ? <Navigate to="/tablet" replace />
       : <PairPage online={online} install={install} version={version} pairing={pairingState} />} />
     <Route path="start" element={!identity ? <Navigate to="/tablet/pair" replace />
-      : !needsStart ? <Navigate to="/tablet/menu" replace />
+      : !needsStart ? <Navigate to={needsIdentification ? "/tablet/identify" : "/tablet/menu"} replace />
       : <StartPage online={online} start={startState} />} />
+    <Route path="identify" element={!identity ? <Navigate to="/tablet/pair" replace />
+      : needsStart ? <Navigate to="/tablet/start" replace />
+      : !needsIdentification ? <Navigate to="/tablet/menu" replace />
+      : <IdentifyPage online={online} state={identifyState} />} />
     <Route path="menu" element={guarded(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")}
       onCallService={() => setServiceOpen(true)} table={table?.identification ?? ""} />)} />
     <Route path="cart" element={guarded(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")} />)} />

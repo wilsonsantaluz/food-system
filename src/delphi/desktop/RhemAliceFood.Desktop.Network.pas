@@ -47,6 +47,7 @@ type
     FSession: TDesktopSession;
     FRunner: TApiRunner;
     FCaUrl: string;
+    FCaFingerprint: string;
     FHttpPort: Integer;
     procedure Load;
     procedure ShowReport(const AReport: TJSONObject);
@@ -68,7 +69,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.DateUtils, Vcl.Clipbrd, ACBrDelphiZXingQRCode, RhemAliceFood.Desktop.Http;
+  System.DateUtils, System.StrUtils, Vcl.Clipbrd, ACBrDelphiZXingQRCode, RhemAliceFood.Desktop.Http;
 
 const
   ToneOk = 'success';
@@ -300,12 +301,14 @@ begin
   end;
   Previous := SelectedUrl;
   ComboAddress.Items.Clear;
-  for Value in AReport.GetValue('tablet_urls') as TJSONArray do
+  // O endereço principal é o HTTP /setup: o aparelho escolhe plataforma e etapa no assistente.
+  for Value in AReport.GetValue('setup_urls') as TJSONArray do
     ComboAddress.Items.Add(Value.Value);
   ComboAddress.ItemIndex := ComboAddress.Items.IndexOf(Previous);
   if (ComboAddress.ItemIndex < 0) and (ComboAddress.Items.Count > 0) then
     ComboAddress.ItemIndex := 0;
   FCaUrl := JsonText(AReport.GetValue('ca_certificate') as TJSONObject, 'url');
+  FCaFingerprint := JsonText(AReport.GetValue('ca_certificate') as TJSONObject, 'fingerprint_sha256');
   FHttpPort := JsonInt(AReport.GetValue('http') as TJSONObject, 'port');
   Issues := AReport.GetValue('issues') as TJSONArray;
   Text := '';
@@ -368,10 +371,12 @@ begin
   end;
   if TabQr.TabIndex = 1 then
     LabelQr.Caption := Text + sLineBreak + 'Uma vez por tablet: baixe e instale em Configurações › Segurança › ' +
-      'Criptografia e credenciais › Instalar certificado › Certificado CA.'
+      'Criptografia e credenciais › Instalar certificado › Certificado CA.' +
+      IfThen(FCaFingerprint <> '', sLineBreak + 'Impressão digital SHA-256: ' + FCaFingerprint, '')
   else
-    LabelQr.Caption := Text + sLineBreak + 'Aponte a câmera do tablet, abra no Chrome e toque em ' +
-      '"Instalar aplicativo".';
+    LabelQr.Caption := Text + sLineBreak + 'Conecte o aparelho ao mesmo Wi-Fi do restaurante e escaneie o código. ' +
+      'O assistente mostra a plataforma e as etapas de instalação.' +
+      IfThen(FCaFingerprint <> '', sLineBreak + 'Impressão digital da CA: ' + FCaFingerprint, '');
 end;
 
 procedure TNetworkForm.ComboAddressChange(Sender: TObject);
@@ -418,7 +423,11 @@ begin
   Url := SelectedUrl;
   if Url = '' then
     Exit;
-  Url := Copy(Url, 1, Length(Url) - Length('/tablet')) + '/health';
+  // Testa o servidor pela raiz HTTP do endereço de configuração escolhido.
+  Delete(Url, Pos('://', Url) + 3 + Pos('/', Copy(Url, Pos('://', Url) + 3, MaxInt)) - 1, MaxInt);
+  if Url.EndsWith('/') then
+    Url := Copy(Url, 1, Length(Url) - 1);
+  Url := Url + '/health';
   Transport := TNetHttpTransport.Create;
   Screen.Cursor := crHourGlass;
   try

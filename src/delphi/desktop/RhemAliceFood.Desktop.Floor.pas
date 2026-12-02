@@ -139,6 +139,7 @@ type
     procedure MenuEditClick(Sender: TObject);
     procedure MenuDeactivateClick(Sender: TObject);
     procedure MenuActivateClick(Sender: TObject);
+    procedure MenuDeleteClick(Sender: TObject);
     procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
     procedure GridTableGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure TabsMainChange(Sender: TObject);
@@ -148,15 +149,13 @@ type
     procedure ButtonTableCodeClick(Sender: TObject);
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
+    procedure MenuTerminalDeleteClick(Sender: TObject);
     procedure CheckTabletSelfOpenClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
     FLookupRunner, FMapRunner, FActionRunner: TApiRunner;
     FRooms, FTables, FTerminals: TGridCrudController;
-    // Último código gerado nesta tela (só aparece na resposta da API; no banco fica o hash).
-    FLastCode, FLastCodeTerminal: string;
-    FLastCodeExpires: TDateTime;
     // Fase 9.7: último código de mesa gerado nesta sessão da tela (não pode ser consultado de novo).
     FLastTableCode, FLastTableCodeTable: string;
     FRoomNames: TDictionary<string, string>;
@@ -180,7 +179,12 @@ type
     procedure ClearMap;
     procedure BuildMap(const ARooms, ATables: TJSONArray);
     procedure ApplyRoomCounts;
-    procedure ShowPairing(const ARow: TJSONObject);
+    // Fase 9.9: cadastro e pareamento em modais independentes (sem editor fixo sobre o grid).
+    procedure NewTerminal;
+    procedure EditTerminal(const ARow: TJSONObject);
+    procedure PairTerminal(const ARow: TJSONObject);
+    procedure DeleteTerminal(const ARow: TJSONObject);
+    function TerminalPath: string;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -197,7 +201,8 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.Desktop.Network;
+  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs,
+  RhemAliceFood.Desktop.Network, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Pairing;
 
 // Instante UTC da API ('AAAA-MM-DDThh:mm:ssZ') no horário local.
 function LocalText(const AUtc, AFormat: string): string;
@@ -332,42 +337,20 @@ begin
     end;
   FTables.OnSaved := procedure begin LoadLookups; end;
 
-  // Aba 3: terminais de autoatendimento (Fase 9.2).
+  // Aba 3: terminais móveis (Fases 9.2/9.9). O grid ocupa a área principal; cadastro e
+  // pareamento abrem em modais e nenhum editor fixo consome largura da lista.
   FTerminals := TGridCrudController.Create(Self);
-  FTerminals.Grid := GridTerminal; FTerminals.Editor := TerminalEditor; FTerminals.EditorCard := TerminalEditor;
-  FTerminals.NewButton := ButtonHeaderNew; FTerminals.SaveButton := ButtonTerminalSave;
-  FTerminals.CancelButton := ButtonTerminalCancel;
-  FTerminals.NewTitle := 'Novo terminal'; FTerminals.EditTitle := 'Dados do terminal';
+  FTerminals.Grid := GridTerminal;
+  FTerminals.NewButton := ButtonHeaderNew;
   FTerminals.OnStatus := ShowStatus;
   FTerminals.OnPath := function: string begin Result := EstablishmentPath('table-terminals'); end;
-  FTerminals.OnClear := procedure
-    begin
-      EditTerminalName.Clear; ComboTerminalTable.ItemIndex := -1; CheckTerminalActive.Checked := True;
-      FieldTerminalName.ErrorText := ''; FieldTerminalTable.ErrorText := '';
-      ShowPairing(nil);
-    end;
-  FTerminals.OnLoad := procedure(ARow: TJSONObject)
-    begin
-      EditTerminalName.Text := JsonText(ARow, 'name');
-      FLookups.Select(ComboTerminalTable, JsonText(ARow, 'table_id'));
-      CheckTerminalActive.Checked := JsonBool(ARow, 'active');
-      FieldTerminalName.ErrorText := ''; FieldTerminalTable.ErrorText := '';
-      ShowPairing(ARow);
-    end;
-  FTerminals.OnBuild := function: TJSONObject
-    begin
-      FieldTerminalName.ErrorText := ''; FieldTerminalTable.ErrorText := '';
-      if Trim(EditTerminalName.Text) = '' then
-      begin
-        FieldTerminalName.ErrorText := 'Informe o nome do terminal.';
-        raise EInputError.Create('Informe o nome do terminal.');
-      end;
-      Result := TJSONObject.Create
-        .AddPair('name', Trim(EditTerminalName.Text))
-        .AddPair('table_id', FLookups.SelectedId(ComboTerminalTable))
-        .AddPair('active', TJSONBool.Create(CheckTerminalActive.Checked or FTerminals.IsNew));
-    end;
-  ShowPairing(nil);
+  FTerminals.OnClear := procedure begin end;
+  FTerminals.OnLoad := procedure(ARow: TJSONObject) begin end;
+  // Editor/ painel de código legados não participam mais da tela.
+  TerminalEditor.Visible := False;
+  TerminalEditor.Align := alNone;
+  PairingCard.Visible := False;
+  PairingCard.Align := alNone;
   ApplyTheme;
 end;
 
@@ -573,7 +556,6 @@ begin
           (Item as TJSONObject).AddPair('room_name', RoomName);
       end;
       // Fase 9.7: "(nenhum)" = terminal da filial, sem mesa fixa (o garçom inicia no tablet).
-      FLookups.Fill(ComboTerminalTable, Tables, ['room_name', 'identification'], True);
       ShowMetrics(Rooms, Tables);
       TabsMainChange(nil);
     end);
@@ -695,10 +677,14 @@ end;
 procedure TFloorFrame.ButtonHeaderNewClick(Sender: TObject);
 begin
   if ControllerAt(TabsMain.TabIndex) = nil then Exit;
+  if TabsMain.TabIndex = 3 then
+  begin
+    NewTerminal;
+    Exit;
+  end;
   ControllerAt(TabsMain.TabIndex).NewRecord;
   case TabsMain.TabIndex of
     0: if EditRoomName.CanFocus then EditRoomName.SetFocus;
-    3: if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
   else if ComboTableRoom.CanFocus then ComboTableRoom.SetFocus;
   end;
 end;
@@ -735,9 +721,13 @@ end;
 
 procedure TFloorFrame.MenuEditClick(Sender: TObject);
 begin
+  if TComponent(Sender).Tag = 3 then
+  begin
+    EditTerminal(GridTerminal.FocusedRow);
+    Exit;
+  end;
   case TComponent(Sender).Tag of
     0: if EditRoomName.CanFocus then EditRoomName.SetFocus;
-    3: if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
   else if EditTableIdentification.CanFocus then EditTableIdentification.SetFocus;
   end;
 end;
@@ -755,6 +745,21 @@ end;
 procedure TFloorFrame.MenuActivateClick(Sender: TObject);
 begin
   Controller(Sender).SetActive(GridAt(TComponent(Sender).Tag).SelectedRows, True);
+end;
+
+procedure TFloorFrame.MenuDeleteClick(Sender: TObject);
+var
+  Row: TJSONObject;
+  Name: string;
+begin
+  if (Controller(Sender) = nil) or (GridAt(TComponent(Sender).Tag) = nil) then Exit;
+  Row := GridAt(TComponent(Sender).Tag).FocusedRow;
+  if Row = nil then Exit;
+  Name := JsonText(Row, 'name');
+  if Name = '' then Name := JsonText(Row, 'identification');
+  if MessageDlg('Excluir definitivamente "' + Name + '"? Esta ação não pode ser desfeita. ' +
+    'Registros com histórico são protegidos; nesse caso use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Controller(Sender).Delete(Row);
 end;
 
 procedure TFloorFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject);
@@ -786,33 +791,92 @@ begin
   GridTerminal.Invalidate;
 end;
 
-procedure TFloorFrame.ShowPairing(const ARow: TJSONObject);
-var Id, Status, Info: string;
+function TFloorFrame.TerminalPath: string;
 begin
-  Id := ''; Status := '';
-  if ARow <> nil then begin Id := JsonText(ARow, 'id'); Status := JsonText(ARow, 'status'); end;
-  ButtonTerminalCode.Enabled := (Id <> '') and (Status <> 'inactive');
-  ButtonTerminalRevoke.Enabled := (Status = 'paired') or (Status = 'pending');
-  if Status = 'paired' then ButtonTerminalCode.Caption := 'Reparear'
-  else ButtonTerminalCode.Caption := 'Gerar c' + #243 + 'digo';
-  if (Id <> '') and (Id = FLastCodeTerminal) and (Status = 'pending') and (FLastCodeExpires > Now) then
-    LabelPairingCode.Caption := FLastCode
-  else
-    LabelPairingCode.Caption := #8212;
-  if Id = '' then Info := 'Salve o terminal para gerar o c' + #243 + 'digo.'
-  else if Status = 'inactive' then Info := 'Terminal inativo: ative para parear.'
-  else if Status = 'pending' then
-    Info := 'Informe em /tablet/pair at' + #233 + ' ' + LocalText(JsonText(ARow, 'code_expires_at'), 'hh:nn') +
-      ' (uso ' + #250 + 'nico).'
-  else if Status = 'paired' then
-    Info := 'Pareado em ' + LocalText(JsonText(ARow, 'paired_at'), 'dd/mm hh:nn') + '. ' + #218 + 'ltimo acesso: ' +
-      LocalText(JsonText(ARow, 'last_seen_at'), 'dd/mm hh:nn') + '.'
-  else Info := 'Nenhum aparelho vinculado. Gere um c' + #243 + 'digo.';
-  if (Status = 'paired') and not JsonBool(ARow, 'table_active') then
-    Info := Info + ' Mesa inativa.';
-  if (Id <> '') and (JsonText(ARow, 'table_id') = '') then
-    Info := Info + ' Sem mesa fixa: o gar' + #231 + 'om inicia o atendimento no tablet com PIN e c' + #243 + 'digo da mesa.';
-  LabelPairingInfo.Caption := Info;
+  Result := EstablishmentPath('table-terminals');
+end;
+
+procedure TFloorFrame.NewTerminal;
+begin
+  if (FSession = nil) or (FSession.Token = '') then Exit;
+  if TTerminalEditForm.Execute(FSession, TerminalPath, nil) then
+  begin
+    ShowStatus('Terminal criado. Use Parear para gerar o código do aparelho.');
+    FTerminals.Refresh;
+  end;
+end;
+
+procedure TFloorFrame.EditTerminal(const ARow: TJSONObject);
+var Id: string;
+begin
+  if ARow = nil then
+  begin
+    ShowStatus('Selecione um terminal na lista.');
+    Exit;
+  end;
+  Id := JsonText(ARow, 'id');
+  if TTerminalEditForm.Execute(FSession, TerminalPath, ARow) then
+  begin
+    ShowStatus('Terminal atualizado.');
+    FTerminals.Refresh(Id);
+  end;
+end;
+
+procedure TFloorFrame.PairTerminal(const ARow: TJSONObject);
+var Id, Status: string;
+begin
+  if (ARow = nil) or (FSession = nil) then
+  begin
+    ShowStatus('Selecione um terminal na lista.');
+    Exit;
+  end;
+  Id := JsonText(ARow, 'id');
+  Status := JsonText(ARow, 'status');
+  if Status = 'inactive' then
+  begin
+    ShowStatus('Terminal inativo: ative antes de gerar o código.');
+    Exit;
+  end;
+  TPairingForm.Execute(FSession, TerminalPath, Id, JsonText(ARow, 'name'));
+  FTerminals.Refresh(Id);
+end;
+
+procedure TFloorFrame.DeleteTerminal(const ARow: TJSONObject);
+var
+  Id, Name: string;
+  Version: Integer;
+  Client: TApiClient;
+  Token, Path: string;
+begin
+  if (ARow = nil) or (FSession = nil) then
+  begin
+    ShowStatus('Selecione um terminal na lista.');
+    Exit;
+  end;
+  Id := JsonText(ARow, 'id');
+  Name := JsonText(ARow, 'name');
+  Version := JsonInt(ARow, 'version');
+  if MessageDlg('Excluir definitivamente o terminal "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Esta ação não pode ser desfeita. Terminais com histórico de atendimento, comandas ou chamados ' +
+    'são protegidos e devem ser apenas inativados.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  Token := FSession.Token; Client := FSession.Client;
+  Path := TerminalPath + '/' + Id;
+  FActionRunner.Run(
+    function: TJSONValue
+    begin
+      Client.DeleteWithVersion(Token, Path, Version);
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then
+        ShowStatus('Terminal não excluído: ' + AError + '. Use Inativar para preservar o histórico.')
+      else
+      begin
+        ShowStatus('Terminal excluído.');
+        FTerminals.Refresh;
+      end;
+    end);
 end;
 
 procedure TFloorFrame.ButtonTableCodeClick(Sender: TObject);
@@ -843,32 +907,13 @@ begin
 end;
 
 procedure TFloorFrame.ButtonTerminalCodeClick(Sender: TObject);
-var Id, Path, Token: string; Client: TApiClient;
 begin
-  Id := FTerminals.CurrentId;
-  if (FSession = nil) or (FSession.Token = '') or (Id = '') then
-  begin
-    ShowStatus('Selecione um terminal salvo para gerar o c' + #243 + 'digo.');
-    Exit;
-  end;
-  Path := EstablishmentPath('table-terminals/' + Id + '/pairing-code');
-  Token := FSession.Token; Client := FSession.Client;
-  FActionRunner.Run(
-    function: TJSONValue
-    begin
-      Result := Client.Post(Token, Path, '{}');
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then begin ShowStatus('C' + #243 + 'digo n' + #227 + 'o gerado: ' + AError); Exit; end;
-      FLastCode := JsonText(TJSONObject(AResult), 'code_display');
-      FLastCodeTerminal := Id;
-      FLastCodeExpires := IncSecond(Now, JsonInt(TJSONObject(AResult), 'expires_in'));
-      LabelPairingCode.Caption := FLastCode;
-      ShowStatus(Format('C' + #243 + 'digo %s gerado. Informe no tablet at' + #233 + ' %s (uso ' + #250 + 'nico).',
-        [FLastCode, LocalText(JsonText(TJSONObject(AResult), 'expires_at'), 'hh:nn')]));
-      FTerminals.Refresh(Id);
-    end);
+  PairTerminal(GridTerminal.FocusedRow);
+end;
+
+procedure TFloorFrame.MenuTerminalDeleteClick(Sender: TObject);
+begin
+  DeleteTerminal(GridTerminal.FocusedRow);
 end;
 
 procedure TFloorFrame.ButtonTerminalNetworkClick(Sender: TObject);
@@ -881,7 +926,8 @@ end;
 procedure TFloorFrame.ButtonTerminalRevokeClick(Sender: TObject);
 var Id, Path, Token: string; Client: TApiClient;
 begin
-  Id := FTerminals.CurrentId;
+  if GridTerminal.FocusedRow = nil then Exit;
+  Id := JsonText(GridTerminal.FocusedRow, 'id');
   if (FSession = nil) or (FSession.Token = '') or (Id = '') then Exit;
   if MessageDlg('Revogar a credencial deste terminal? O tablet volta ' + #224 + ' tela de pareamento na pr' + #243 +
     'xima comunica' + #231 + #227 + 'o e precisar' + #225 + ' de um novo c' + #243 + 'digo.',
@@ -896,7 +942,6 @@ begin
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
       if AError <> '' then begin ShowStatus('Credencial n' + #227 + 'o revogada: ' + AError); Exit; end;
-      FLastCodeTerminal := '';
       ShowStatus('Credencial revogada. O tablet precisa ser pareado de novo.');
       FTerminals.Refresh(Id);
     end);

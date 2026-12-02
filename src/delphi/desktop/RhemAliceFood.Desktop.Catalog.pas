@@ -18,6 +18,7 @@ type
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
     ButtonHeaderNew: TRhemButton;
+    ButtonCustomers: TRhemButton;
     MetricsRow: TRhemCard;
     MetricProducts: TRhemCard;
     MetricActiveProducts: TRhemCard;
@@ -143,6 +144,7 @@ type
     MenuAvailabilityDeactivate: TMenuItem;
     MenuAvailabilityActivate: TMenuItem;
     procedure ButtonHeaderNewClick(Sender: TObject);
+    procedure ButtonCustomersClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
@@ -151,6 +153,7 @@ type
     procedure ButtonFilterClick(Sender: TObject);
     procedure MenuEditClick(Sender: TObject);
     procedure MenuDeactivateClick(Sender: TObject);
+    procedure MenuDeleteClick(Sender: TObject);
     procedure MenuActivateClick(Sender: TObject);
     procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
     procedure GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
@@ -192,7 +195,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.Math, Winapi.Windows;
+  System.Math, Winapi.Windows, RhemAliceFood.Desktop.Customers;
 
 function RequirePosition(const AEdit: TEdit): Integer;
 begin
@@ -715,6 +718,13 @@ begin
   FScreen.TabChanged;
 end;
 
+procedure TCatalogFrame.ButtonCustomersClick(Sender: TObject);
+begin
+  if (FSession = nil) or (FSession.Token = '') then Exit;
+  // Fase 9.9: cadastro administrativo de clientes (empresa compartilhada pelas filiais).
+  TCustomersForm.Execute(FSession);
+end;
+
 procedure TCatalogFrame.ButtonHeaderNewClick(Sender: TObject);
 begin
   FScreen.NewRecord;
@@ -755,6 +765,11 @@ end;
 procedure TCatalogFrame.MenuEditClick(Sender: TObject);
 begin
   FScreen.Edit(Sender);
+end;
+
+procedure TCatalogFrame.MenuDeleteClick(Sender: TObject);
+begin
+  FScreen.Delete(Sender);
 end;
 
 procedure TCatalogFrame.MenuDeactivateClick(Sender: TObject);

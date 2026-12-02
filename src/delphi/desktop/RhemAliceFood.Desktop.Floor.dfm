@@ -1357,9 +1357,9 @@ object FloorFrame: TFloorFrame
               end
               object ButtonTerminalNetwork: TRhemButton
                 Tag = 3
-                Left = 220
+                Left = 180
                 Top = 14
-                Width = 150
+                Width = 190
                 Height = 36
                 Align = alRight
                 AlignWithMargins = True
@@ -1369,8 +1369,8 @@ object FloorFrame: TFloorFrame
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'tablet'
-                Caption = 'Rede e tablets'
-                Hint = 'Endere'#231'o e QR Code dos tablets, HTTPS, certificado e firewall do servidor'
+                Caption = 'Configurar dispositivos'
+                Hint = 'QR Code inicial (HTTP /setup), Wi-Fi e impress'#227'o digital da CA; diagn'#243'stico do servidor'
                 ShowHint = True
                 OnClick = ButtonTerminalNetworkClick
               end
@@ -1558,15 +1558,15 @@ object FloorFrame: TFloorFrame
                 end
                 item
                   Position = 2
-                  Text = 'Mesa'
-                  Width = 70
-                  FieldName = 'table_identification'
+                  Text = 'Plataforma'
+                  Width = 90
+                  FieldName = 'device_platform'
                 end
                 item
                   Position = 3
-                  Text = 'Ambiente'
-                  Width = 110
-                  FieldName = 'room_name'
+                  Text = 'Modelo'
+                  Width = 130
+                  FieldName = 'device_model'
                 end
                 item
                   Position = 4
@@ -1615,6 +1615,11 @@ object FloorFrame: TFloorFrame
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end
+    object MenuRoomDelete: TMenuItem
+      Tag = 0
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
+    end
   end
   object PopupTableActions: TPopupMenu
     Left = 1000
@@ -1633,6 +1638,11 @@ object FloorFrame: TFloorFrame
       Tag = 1
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
+    end
+    object MenuTableDelete: TMenuItem
+      Tag = 1
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuDeleteClick
     end
   end
   object PopupTerminalActions: TPopupMenu
@@ -1662,6 +1672,11 @@ object FloorFrame: TFloorFrame
       Tag = 3
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
+    end
+    object MenuTerminalDelete: TMenuItem
+      Tag = 3
+      Caption = 'Excluir definitivamente...'
+      OnClick = MenuTerminalDeleteClick
     end
   end
 end

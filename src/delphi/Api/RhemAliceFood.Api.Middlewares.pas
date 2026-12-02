@@ -534,6 +534,7 @@ begin
   else if E is EOrganizationForbidden then Fail(403, E.Message)
   else if E is EOrganizationNotFound then Fail(404, 'not_found')
   else if E is EDuplicateRecord then Fail(409, E.Message)
+  else if E is ERecordInUse then Fail(409, E.Message)
   else if E is EVersionConflict then Fail(412, E.Message)
   else if E is EOrganizationBadRequest then Fail(400, E.Message)
   else if E is EOrganizationPreconditionRequired then Fail(428, E.Message)

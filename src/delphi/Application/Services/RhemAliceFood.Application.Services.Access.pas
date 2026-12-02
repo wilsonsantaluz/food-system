@@ -61,10 +61,13 @@ type
     procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
     function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
     procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
-    // Fase 9.7: PIN individual do funcionário (lookup SHA-256 + hash Argon2id).
-    procedure ReplacePin(const AUserId, ALookup, AHash: string; const ANow: Int64);
+    // Fase 9.9: PIN individual do funcionário (lookup HMAC + hash Argon2id).
+    procedure ReplacePin(const AUserId, AHmac, AHash: string; const ANow: Int64);
     procedure ClearPin(const AUserId: string; const ANow: Int64);
     procedure RevokeSessions(const AUserId: string; const ANow: Int64);
+    function UserHasHistory(const AUserId: string): Boolean;
+    function IsLastAdministrator(const AUserId: string): Boolean;
+    procedure DeleteUserAccount(const AUserId: string);
     function ListPermissions: TArray<TPermissionView>;
     function ListRoles(const ACompanyId: string): TArray<TRoleView>;
     function FindRole(const AId: string; out ARole: TRoleView): Boolean;
@@ -91,13 +94,14 @@ type
     FSecurity: TSecurityService;
     FHasher: IPasswordHasher;
     FClock: IClock;
+    FPinKey: IPinLookupKey;
     function Start(const AToken, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     procedure ValidateRole(var ARole: TRoleView);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
       const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
-      const AClock: IClock);
+      const AClock: IClock; const APinKey: IPinLookupKey = nil);
     destructor Destroy; override;
     function ListUsers(const AToken, ASearch: string; const AActive, APage, APageSize: Integer;
       const ARequestId, AOrigin: string): TUserPage;
@@ -106,9 +110,13 @@ type
     function UpdateUser(const AToken, AId, ADisplayName: string; const AActive: Boolean;
       const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TUserView;
     procedure ResetPassword(const AToken, AId, APassword, ARequestId, AOrigin: string);
-    // Fase 9.7: define ou revoga o PIN usado pelo garçom no tablet (users.write).
+    // Fase 9.9: gera um PIN aleatório de seis dígitos (CSPRNG) e o devolve uma única vez;
+    // SetPin mantém a compatibilidade administrativa, ClearPin revoga.
+    function GeneratePin(const AToken, AId, ARequestId, AOrigin: string): string;
     procedure SetPin(const AToken, AId, APin, ARequestId, AOrigin: string);
     procedure ClearPin(const AToken, AId, ARequestId, AOrigin: string);
+    // Exclusão definitiva: bloqueada para usuário com histórico ou último administrador.
+    procedure DeleteUser(const AToken, AId, ARequestId, AOrigin: string);
     function ListPermissions(const AToken, ARequestId, AOrigin: string): TArray<TPermissionView>;
     function ListRoles(const AToken, ACompanyId, ARequestId, AOrigin: string): TArray<TRoleView>;
     function ReadRole(const AToken, AId, ARequestId, AOrigin: string): TRoleView;
@@ -132,7 +140,7 @@ implementation
 
 uses
   System.StrUtils, System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Infrastructure.Security.Random;
 
 function NewId: string;
 begin
@@ -156,11 +164,11 @@ end;
 
 constructor TAccessService.Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
   const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
-  const AClock: IClock);
+  const AClock: IClock; const APinKey: IPinLookupKey);
 begin
   inherited Create;
   FWork := AWork; FRepository := ARepository; FAuthorizer := AAuthorizer;
-  FSecurity := ASecurity; FHasher := AHasher; FClock := AClock;
+  FSecurity := ASecurity; FHasher := AHasher; FClock := AClock; FPinKey := APinKey;
 end;
 
 destructor TAccessService.Destroy;
@@ -267,27 +275,80 @@ begin
   except on E: Exception do begin Fail(E); raise; end; end;
 end;
 
+function TAccessService.GeneratePin(const AToken, AId, ARequestId, AOrigin: string): string;
+var
+  Context: TAccessContext;
+  User: TUserView;
+  Hash: string;
+  Attempt: Integer;
+begin
+  if (FPinKey = nil) or not FPinKey.Available then
+    raise ESecurityValidation.Create('pin_key_unavailable');
+  Context := Start(AToken, 'users.write', ARequestId, AOrigin);
+  try
+    if not FRepository.FindUser(RequireId(AId), User) then raise ERecordNotFound.Create('not_found');
+    Result := '';
+    Hash := '';
+    for Attempt := 1 to 25 do
+    begin
+      Result := TSecureRandom.Digits(6);
+      if Hash = '' then Hash := FHasher.HashPassword(Result);
+      try
+        // Unicidade no escopo do lookup (instalação); colisão repete a geração.
+        FRepository.ReplacePin(User.Id, FPinKey.Hmac(Result), Hash, FClock.UnixSeconds);
+        Break;
+      except
+        on E: ERecordDuplicate do
+          if Attempt = 25 then raise ESecurityValidation.Create('pin_generation_failed');
+      end;
+    end;
+    FRepository.Audit('users.pin_generated', User.Id, Context);
+    FWork.Commit;
+  except on E: Exception do begin Fail(E); raise; end; end;
+end;
+
 procedure TAccessService.SetPin(const AToken, AId, APin, ARequestId, AOrigin: string);
 var
   Context: TAccessContext;
   User: TUserView;
-  Lookup, Hash: string;
+  Hash: string;
 begin
-  // PIN do garçom: 6 dígitos; o lookup (SHA-256) acha o funcionário e o Argon2id confirma.
+  // PIN do garçom: 6 dígitos; o lookup HMAC acha o funcionário e o Argon2id confirma.
   if not TTerminalRules.ValidPin(APin) then
     raise ESecurityValidation.Create('invalid_field:pin');
-  Lookup := LowerCase(THashSHA2.GetHashString(APin));
+  if (FPinKey = nil) or not FPinKey.Available then
+    raise ESecurityValidation.Create('pin_key_unavailable');
   Hash := FHasher.HashPassword(APin);
   Context := Start(AToken, 'users.write', ARequestId, AOrigin);
   try
     if not FRepository.FindUser(RequireId(AId), User) then raise ERecordNotFound.Create('not_found');
     try
-      FRepository.ReplacePin(User.Id, Lookup, Hash, FClock.UnixSeconds);
+      FRepository.ReplacePin(User.Id, FPinKey.Hmac(APin), Hash, FClock.UnixSeconds);
     except
-      // ux_users_pin_lookup: PIN individual na instalação (não revela de quem é).
+      // ux_users_pin_hmac: PIN individual na instalação (não revela de quem é).
       on E: ERecordDuplicate do raise ESecurityValidation.Create('pin_in_use');
     end;
     FRepository.Audit('users.pin_set', User.Id, Context);
+    FWork.Commit;
+  except on E: Exception do begin Fail(E); raise; end; end;
+end;
+
+procedure TAccessService.DeleteUser(const AToken, AId, ARequestId, AOrigin: string);
+var
+  Context: TAccessContext;
+  User: TUserView;
+begin
+  Context := Start(AToken, 'users.write', ARequestId, AOrigin);
+  try
+    if not FRepository.FindUser(RequireId(AId), User) then raise ERecordNotFound.Create('not_found');
+    if SameText(User.Id, Context.Identity.UserId) then
+      raise ERecordInUse.Create('own_user');
+    if FRepository.IsLastAdministrator(User.Id) then
+      raise ERecordInUse.Create('last_administrator');
+    if FRepository.UserHasHistory(User.Id) then
+      raise ERecordInUse.Create('record_in_use');
+    FRepository.DeleteUserAccount(User.Id);
+    FRepository.Audit('users.delete', User.Id, Context);
     FWork.Commit;
   except on E: Exception do begin Fail(E); raise; end; end;
 end;

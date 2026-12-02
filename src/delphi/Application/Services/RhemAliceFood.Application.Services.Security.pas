@@ -35,6 +35,14 @@ type
     function NewToken: string;
   end;
 
+  // Fase 9.9: busca do PIN por HMAC-SHA256 com segredo local protegido (não derivável do hash
+  // Argon2id nem do antigo SHA-256). Disponível = o segredo local pôde ser carregado.
+  IPinLookupKey = interface
+    ['{5A7C1E63-4B90-4D2A-8F61-3C0D9E5B7A24}']
+    function Hmac(const APin: string): string;
+    function Available: Boolean;
+  end;
+
   IClock = interface
     ['{014E890B-4D34-415D-891C-C75F714B3871}']
     function UnixSeconds: Int64;

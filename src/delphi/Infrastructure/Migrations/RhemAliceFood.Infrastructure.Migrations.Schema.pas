@@ -519,6 +519,29 @@ begin
     'CREATE INDEX ix_attendance_sessions_order ON table_attendance_sessions (order_id)'];
 end;
 
+function Migration023: TArray<string>;
+begin
+  Result := [
+    // Fase 9.9: PIN do garçom com busca por HMAC (segredo local protegido) e Argon2id para a
+    // verificação. pin_lookup (SHA-256) permanece apenas para os PINs legados: na primeira
+    // apresentação válida o servidor grava o HMAC e limpa o lookup antigo (migração autenticada).
+    'ALTER TABLE users ADD pin_hmac VARCHAR(64)',
+    'ALTER TABLE users ADD pin_hmac_created_at VARCHAR(24)',
+    'CREATE UNIQUE INDEX ux_users_pin_hmac ON users(pin_hmac)',
+    // Terminal móvel (Fase 9.9): nome sugerido pelo aparelho, apelido administrativo opcional e
+    // metadados mínimos informados no pareamento. A mesa deixa de fazer parte do cadastro: a mesa
+    // efetiva vem sempre da sessão de atendimento iniciada pelo garçom.
+    'ALTER TABLE table_terminals ADD nickname VARCHAR(60)',
+    'ALTER TABLE table_terminals ADD auto_name SMALLINT DEFAULT 1 NOT NULL ' +
+      'CHECK (auto_name IN (0,1))',
+    'ALTER TABLE table_terminals ADD device_platform VARCHAR(40)',
+    'ALTER TABLE table_terminals ADD device_model VARCHAR(80)',
+    // CPF opcional na abertura do atendimento: registra que o consumidor optou por não se
+    // identificar, para não repetir a pergunta no recarregamento. O cliente associado fica em
+    // orders.customer_id (Fase 3), nunca em URL, log ou armazenamento do tablet.
+    'ALTER TABLE table_attendance_sessions ADD customer_skipped_at VARCHAR(24)'];
+end;
+
 function Migration020: TArray<string>;
 begin
   Result := [
@@ -976,7 +999,8 @@ begin
     TMigration.New(19, '019_tablet_order_submissions', Migration019),
     TMigration.New(20, '020_service_requests', Migration020),
     TMigration.New(21, '021_tablet_self_open', Migration021),
-    TMigration.New(22, '022_tablet_attendance_start', Migration022)];
+    TMigration.New(22, '022_tablet_attendance_start', Migration022),
+    TMigration.New(23, '023_phase_9_9_pin_hmac_and_mobile_terminals', Migration023)];
 end;
 
 end.

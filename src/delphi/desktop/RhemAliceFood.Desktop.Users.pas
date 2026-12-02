@@ -97,6 +97,7 @@ type
     MenuUserEdit: TMenuItem;
     MenuUserDeactivate: TMenuItem;
     MenuUserActivate: TMenuItem;
+    MenuUserDelete: TMenuItem;
     PopupRoleActions: TPopupMenu;
     MenuRoleEdit: TMenuItem;
     MenuRoleDeactivate: TMenuItem;
@@ -111,6 +112,7 @@ type
     procedure MenuEditClick(Sender: TObject);
     procedure MenuDeactivateClick(Sender: TObject);
     procedure MenuActivateClick(Sender: TObject);
+    procedure MenuUserDeleteClick(Sender: TObject);
     procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
     procedure GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure GridBindingsText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
@@ -520,81 +522,57 @@ end;
 
 procedure TUsersFrame.ButtonUserPinClick(Sender: TObject);
 var
-  Pin, Body, Token, UserId: string;
+  Token, UserId: string;
   Client: TApiClient;
-  Json: TJSONObject;
   Row: TJSONObject;
-  I: Integer;
-
-  function SixDigits(const AText: string): Boolean;
-  var
-    C: Char;
-  begin
-    Result := Length(AText) = 6;
-    for C in AText do
-      Result := Result and CharInSet(C, ['0'..'9']);
-  end;
-
-  procedure ClearPin;
-  begin
-    if MessageDlg('Revogar o PIN deste funcion' + #225 + 'rio? Ele deixar' + #225 + ' de iniciar o atendimento no tablet.',
-      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
-    FBindingRunner.Run(
-      function: TJSONValue
-      begin
-        Client.Delete(Token, '/v1/users/' + UserId + '/pin');
-        Result := nil;
-      end,
-      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-      begin
-        if AError <> '' then ShowStatus('PIN n' + #227 + 'o revogado: ' + AError)
-        else
-        begin
-          ShowStatus('PIN revogado.');
-          FUsers.Refresh(UserId);
-        end;
-      end);
-  end;
-
 begin
   if FUsers.IsNew or (FSession = nil) then Exit;
   UserId := FUsers.CurrentId;
   Token := FSession.Token;
   Client := FSession.Client;
   Row := GridUser.FocusedRow;
+  // PIN é gerado pelo servidor com CSPRNG e aparece uma única vez; o administrador não digita.
   if (Row <> nil) and JsonBool(Row, 'has_pin') then
-    case MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Definir um novo? ' +
+    case MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Gerar um novo (o atual deixa de valer)? ' +
       '(No = revogar o PIN atual.)', mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
       mrYes: ;
-      mrNo: begin ClearPin; Exit; end;
+      mrNo:
+        begin
+          if MessageDlg('Revogar o PIN deste funcion' + #225 + 'rio?',
+            mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+          FBindingRunner.Run(
+            function: TJSONValue
+            begin
+              Client.Delete(Token, '/v1/users/' + UserId + '/pin');
+              Result := nil;
+            end,
+            procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+            begin
+              if AError <> '' then ShowStatus('PIN n' + #227 + 'o revogado: ' + AError)
+              else
+              begin
+                ShowStatus('PIN revogado.');
+                FUsers.Refresh(UserId);
+              end;
+            end);
+          Exit;
+        end;
     else Exit;
     end;
-  Pin := '';
-  if not InputQuery('PIN do gar' + #231 + 'om', #31'PIN individual (6 d' + #237 + 'gitos):', Pin) then Exit;
-  if not SixDigits(Pin) then
-  begin
-    ShowStatus('O PIN deve ter exatamente 6 d' + #237 + 'gitos.');
-    Exit;
-  end;
-  Json := TJSONObject.Create.AddPair('pin', Pin);
-  try
-    Body := Json.ToJSON;
-  finally
-    Json.Free;
-  end;
-  Pin := '';
   FBindingRunner.Run(
     function: TJSONValue
     begin
-      Client.PutNoContent(Token, '/v1/users/' + UserId + '/pin', Body);
-      Result := nil;
+      Result := Client.Post(Token, '/v1/users/' + UserId + '/pin', '{}');
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      if AError <> '' then ShowStatus('PIN n' + #227 + 'o definido: ' + AError)
+      if AError <> '' then ShowStatus('PIN n' + #227 + 'o gerado: ' + AError)
       else
       begin
-        ShowStatus('PIN definido. O funcion' + #225 + 'rio j' + #225 + ' pode iniciar o atendimento no tablet.');
+        // Exibido uma vez; não vai para log nem para listagem.
+        ShowMessage('PIN do gar' + #231 + 'om: ' + JsonText(TJSONObject(AResult), 'pin') + sLineBreak + sLineBreak +
+          'Anote e entregue ao funcion' + #225 + 'rio. Este PIN n' + #227 + 'o ser' + #225 + ' mostrado novamente.');
+        ShowStatus('PIN gerado. O funcion' + #225 + 'rio j' + #225 + ' pode iniciar o atendimento no tablet.');
         FUsers.Refresh(UserId);
       end;
     end);
@@ -653,6 +631,40 @@ end;
 procedure TUsersFrame.MenuActivateClick(Sender: TObject);
 begin
   FScreen.Activate(Sender);
+end;
+
+procedure TUsersFrame.MenuUserDeleteClick(Sender: TObject);
+var
+  Row: TJSONObject;
+  Id, Name, Token: string;
+  Client: TApiClient;
+begin
+  Row := GridUser.FocusedRow;
+  if (Row = nil) or (FSession = nil) then Exit;
+  Id := JsonText(Row, 'id');
+  Name := JsonText(Row, 'display_name');
+  if MessageDlg('Excluir definitivamente o usu' + #225 + 'rio "' + Name + '"?' + sLineBreak + sLineBreak +
+    'A a' + #231 + #227 + 'o n' + #227 + 'o pode ser desfeita. Usu' + #225 + 'rios com hist' + #243 + 'ria e o ' +
+    #250 + 'ltimo administrador s' + #227 + 'o protegidos; nesse caso use Inativar.', mtWarning,
+    [mbYes, mbNo], 0) <> mrYes then Exit;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  FBindingRunner.Run(
+    function: TJSONValue
+    begin
+      Client.Delete(Token, '/v1/users/' + Id);
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then
+        ShowStatus('Usu' + #225 + 'rio n' + #227 + 'o excluído: ' + AError + '. Use Inativar para preservar o hist' + #243 + 'rico.')
+      else
+      begin
+        ShowStatus('Usu' + #225 + 'rio excluído.');
+        FUsers.Refresh;
+      end;
+    end);
 end;
 
 procedure TUsersFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject);

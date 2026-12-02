@@ -47,6 +47,7 @@ describe("terminal identity client", () => {
     const session = {
       id: "s1", attendance_id: "a1", order_number: 12, status: "open" as const, opened_at: "2026-12-01T10:00:00Z",
       employee: { id: "u1", name: "Ana" }, table: { id: "m7", identification: "07", room_name: "Salão" },
+      customer_identified: false, customer_skipped: false,
     };
     const fetchFn = vi.fn(async (url: string, init?: RequestInit) =>
       url === sessionPath && init?.method === "POST"

@@ -63,7 +63,7 @@ uses
   RhemAliceFood.Api.Controllers.Fiscal,
   RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings,
-  RhemAliceFood.Infrastructure.Security.Dpapi,
+  RhemAliceFood.Infrastructure.Security.Dpapi, RhemAliceFood.Infrastructure.Security.PinKey,
   RhemAliceFood.Infrastructure.Fiscal.Certificate,
   RhemAliceFood.Infrastructure.Fiscal.Acbr,
   RhemAliceFood.Application.Services.Orders,
@@ -102,9 +102,10 @@ type
     FSecurity: ISecurityServiceFactory;
     FClock: IClock;
     FIdleSeconds: Integer;
+    FPinKey: IPinLookupKey;
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-      const AClock: IClock; const AIdleSeconds: Integer);
+      const AClock: IClock; const AIdleSeconds: Integer; const APinKey: IPinLookupKey = nil);
     function CreateAccessService: TAccessService;
   end;
 
@@ -168,9 +169,11 @@ type
     FIdleSeconds: Integer;
     FTokens: ITokenGenerator;
     FClock: IClock;
+    FPinKey: IPinLookupKey;
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-      const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock);
+      const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock;
+      const APinKey: IPinLookupKey = nil);
     function CreateTableTerminalService: TTableTerminalService;
   end;
 
@@ -200,7 +203,7 @@ type
 
 constructor TTableTerminalServiceFactory.Create(const AConfig: TDatabaseConfig;
   const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer; const ATokens: ITokenGenerator;
-  const AClock: IClock);
+  const AClock: IClock; const APinKey: IPinLookupKey);
 begin
   inherited Create;
   FConfig := AConfig;
@@ -208,6 +211,7 @@ begin
   FIdleSeconds := AIdleSeconds;
   FTokens := ATokens;
   FClock := AClock;
+  FPinKey := APinKey;
 end;
 
 function TTableTerminalServiceFactory.CreateTableTerminalService: TTableTerminalService;
@@ -223,7 +227,7 @@ begin
     Result := TTableTerminalService.Create(Work, TTableTerminalRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
       Security, FTokens, FClock, TOrderRepository.Create(Database.Connection),
-      TFileImageStore.ForDatabase(FConfig), FSecurity.PasswordHasher);
+      TFileImageStore.ForDatabase(FConfig), FSecurity.PasswordHasher, FPinKey);
   except
     Security.Free;
     raise;
@@ -447,13 +451,15 @@ end;
 { TAccessServiceFactory }
 
 constructor TAccessServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AClock: IClock; const AIdleSeconds: Integer);
+  const ASecurity: ISecurityServiceFactory; const AClock: IClock; const AIdleSeconds: Integer;
+  const APinKey: IPinLookupKey = nil);
 begin
   inherited Create;
   FConfig := AConfig;
   FSecurity := ASecurity;
   FClock := AClock;
   FIdleSeconds := AIdleSeconds;
+  FPinKey := APinKey;
 end;
 
 function TAccessServiceFactory.CreateAccessService: TAccessService;
@@ -468,7 +474,7 @@ begin
     Work := Database;
     Result := TAccessService.Create(Work, TAccessRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
-      FSecurity.PasswordHasher, FClock);
+      FSecurity.PasswordHasher, FClock, FPinKey);
   except
     Security.Free;
     raise;
@@ -524,15 +530,18 @@ var
   Customers: ICustomerServiceFactory;
   Printing: IPrintServiceFactory;
   Terminals: ITableTerminalServiceFactory;
+  PinKey: IPinLookupKey;
   Policy: TApiPolicy;
   Pipeline: TApiPipeline;
 begin
   Config := ASettings.Database;
+  // Fase 9.9: segredo local (DPAPI) preservado junto ao diretório de dados.
+  PinKey := TPinLookupKey.Create(ExtractFileDir(Config.DatabasePath));
   Identity := TIdentityServiceFactory.Create(Config, ASodiumLibraryPath);
   Security := Identity;
   Organization := TOrganizationServiceFactory.Create(Config, Security, Identity.Clock,
     Identity.Policy.IdleSeconds);
-  Access := TAccessServiceFactory.Create(Config, Security, Identity.Clock, Identity.Policy.IdleSeconds);
+  Access := TAccessServiceFactory.Create(Config, Security, Identity.Clock, Identity.Policy.IdleSeconds, PinKey);
   Records := TRecordServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   FiscalFactory := TFiscalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds,
     ASettings.DataDirectory);
@@ -560,7 +569,7 @@ begin
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Terminals := TTableTerminalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Tokens,
-    Identity.Clock);
+    Identity.Clock, PinKey);
   TabletTransport.AllowHttp := ASettings.TabletAllowHttp;
   // Fase 9.6: diagnóstico de implantação (assistente "Rede e tablets" do Desktop).
   DeploymentSettings.ServiceName := 'RhemAliceFoodServer';
