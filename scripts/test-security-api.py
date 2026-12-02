@@ -14,6 +14,8 @@ import unittest
 import urllib.error
 import urllib.request
 
+from test_timing import Timer
+
 ROOT = Path(__file__).resolve().parent.parent
 # RHEMALICE_FOOD_BUILD_DIR: binários de um build isolado (o mesmo do build-delphi.cmd).
 BIN = Path(os.environ.get("RHEMALICE_FOOD_BUILD_DIR") or ROOT / "build/delphi")
@@ -46,28 +48,31 @@ class SecurityApiTests(unittest.TestCase):
         cls.env["RHEMALICE_FOOD_API_PORT"] = str(cls.port)
         cls.url = f"http://127.0.0.1:{cls.port}"
         cls.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        initialized = tool(cls.env)
+        with Timer("database_prepare", detail="AdminTool bootstrap + migrations") as database_timer:
+            initialized = tool(cls.env)
         if initialized.returncode:
             cls.directory.cleanup()
             raise RuntimeError("Fixture bootstrap failed: " + initialized.stderr)
-        cls.process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")],
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                       errors="replace", env=cls.env)
-        ready = False
-        for _ in range(70):
-            try:
-                with cls.opener.open(cls.url + "/health", timeout=1) as response:
-                    ready = response.status == 200
-                    if ready:
-                        break
-            except (OSError, urllib.error.URLError):
-                time.sleep(0.1)
+        with Timer("server_startup") as startup_timer:
+            cls.process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")],
+                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                           errors="replace", env=cls.env)
+            ready = False
+            for _ in range(70):
+                try:
+                    with cls.opener.open(cls.url + "/health", timeout=1) as response:
+                        ready = response.status == 200
+                        if ready:
+                            break
+                except (OSError, urllib.error.URLError):
+                    time.sleep(0.1)
         if not ready:
             cls.process.kill()
             output, error = cls.process.communicate()
             cls.directory.cleanup()
             raise RuntimeError("Server fixture did not start: " + error)
+        cls.timings = {"database_prepare": database_timer.seconds, "server_startup": startup_timer.seconds}
 
     @classmethod
     def tearDownClass(cls):

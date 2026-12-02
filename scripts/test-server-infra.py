@@ -22,6 +22,8 @@ import time
 import unittest
 import uuid
 
+from test_timing import Timer
+
 _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
 security = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(security)
@@ -106,22 +108,24 @@ class ServerInfrastructureTests(unittest.TestCase):
         if cls.lan_mode:
             cls.env["RHEMALICE_FOOD_API_BIND"] = "0.0.0.0"
             cls.env["RHEMALICE_FOOD_ALLOWED_HOSTS"] = cls.lan
-        initialized = security.tool(cls.env)
+        with Timer("database_prepare", detail="AdminTool bootstrap + migrations"):
+            initialized = security.tool(cls.env)
         if initialized.returncode:
             cls.directory.cleanup()
             raise RuntimeError("Fixture bootstrap failed: " + initialized.stderr)
-        cls.process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")], stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                       encoding="utf-8", errors="replace", env=cls.env)
-        for _ in range(100):
-            try:
-                if raw(cls.port, "GET", "/health")[0] == 200:
-                    break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            cls.process.kill()
-            raise RuntimeError("Server did not start: " + cls.process.communicate()[1])
+        with Timer("server_startup"):
+            cls.process = subprocess.Popen([str(BIN / "RhemAliceFood.Server.exe")], stdin=subprocess.PIPE,
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                           encoding="utf-8", errors="replace", env=cls.env)
+            for _ in range(100):
+                try:
+                    if raw(cls.port, "GET", "/health")[0] == 200:
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                cls.process.kill()
+                raise RuntimeError("Server did not start: " + cls.process.communicate()[1])
 
     @classmethod
     def tearDownClass(cls):

@@ -8,6 +8,11 @@ set "DELPHI_NAMESPACES=System;System.Win;Winapi;Data;Datasnap;Web;Soap;Xml;Vcl;V
 set "PROJECT_ROOT=%~dp0.."
 rem RHEMALICE_FOOD_BUILD_DIR permite compilar fora de build\delphi (por exemplo, com o app aberto).
 set "OUTPUT_DIR=%PROJECT_ROOT%\build\delphi"
+rem RHEMALICE_FOOD_INCREMENTAL=1: compilacao incremental (-M: refaz unidades modificadas), perfil Fast.
+set "BUILD_FLAG=-B"
+if defined RHEMALICE_FOOD_INCREMENTAL set "BUILD_FLAG=-M"
+rem DCUs antigos ao lado dos fontes (gerados pelo IDE) fariam o -M reutilizar unidades velhas.
+if defined RHEMALICE_FOOD_INCREMENTAL for /r "%PROJECT_ROOT%\src\delphi" %%D in (*.dcu) do del /q "%%D" >nul 2>nul
 if defined RHEMALICE_FOOD_BUILD_DIR set "OUTPUT_DIR=%RHEMALICE_FOOD_BUILD_DIR%"
 set "DUNITX_SOURCE=%DELPHI_ROOT%\source\DUnitX"
 set "VTV_SOURCE=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Source"
@@ -83,9 +88,9 @@ if errorlevel 8 exit /b 1
 if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%;%ACBR_PATHS%" -I"%HORSE%;%ACBR_PATHS%" -R"%ACBR_PATHS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%;%ACBR_PATHS%" -I"%HORSE%;%ACBR_PATHS%" -R"%ACBR_PATHS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.AdminTool.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
@@ -97,7 +102,7 @@ if exist "%DELPHI_ROOT%\Redist\styles\vcl\Glow.vsf" set "SETUP_STYLE_DEFINE=-dRH
 if errorlevel 1 goto :compileFailed
 popd
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -DRHEMALICE_SETUP_SCRIPT_BUILD -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DRHEMALICE_SETUP_SCRIPT_BUILD -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Setup.dpr
 if errorlevel 1 goto :compileFailed
 popd
 python "%PROJECT_ROOT%\scripts\test-setup-manifest.py" "%OUTPUT_DIR%\RhemAliceFood.Setup.exe"
@@ -109,7 +114,7 @@ if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
@@ -124,17 +129,17 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
 )
 
 pushd "%PROJECT_ROOT%\tests\delphi"
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.ComponentGallery.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.ComponentGallery.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.HttpProbe.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.HttpProbe.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.CryptoProbe.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.CryptoProbe.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" -B -Q -NS"%DELPHI_NAMESPACES%" -U"%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.DbProbe.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.DbProbe.dpr
 if errorlevel 1 goto :compileFailed
 popd
 
