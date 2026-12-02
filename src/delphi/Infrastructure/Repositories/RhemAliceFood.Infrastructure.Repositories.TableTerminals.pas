@@ -57,7 +57,7 @@ type
     procedure InsertSession(const ASession: TAttendanceSession);
     function FindEmployeePin(const ACompanyId, AEstablishmentId, AHmac, ALegacyLookup: string;
       out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
-    procedure SavePinHmac(const AUserId, AHmac: string);
+    procedure SavePinHmac(const AUserId, AHmac, ANow: string; const AEpoch: Int64);
     procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
     function NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
     function FindCustomerByDocument(const ACompanyId, ADocument: string;
@@ -802,10 +802,11 @@ begin
   end;
 end;
 
-procedure TTableTerminalRepository.SavePinHmac(const AUserId, AHmac: string);
+procedure TTableTerminalRepository.SavePinHmac(const AUserId, AHmac, ANow: string; const AEpoch: Int64);
 begin
-  FConnection.ExecSQL('UPDATE users SET pin_hmac = :hmac, pin_hmac_created_at = utc_now(), pin_lookup = NULL, ' +
-    'version = version + 1, updated_at = utc_now() WHERE id = :id', [AHmac, AUserId]);
+  // pin_hmac_created_at é VARCHAR(24) (texto ISO); users.updated_at é BIGINT (epoch).
+  FConnection.ExecSQL('UPDATE users SET pin_hmac = :hmac, pin_hmac_created_at = :now, pin_lookup = NULL, ' +
+    'version = version + 1, updated_at = :epoch WHERE id = :id', [AHmac, ANow, AEpoch, AUserId]);
 end;
 
 procedure TTableTerminalRepository.SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
@@ -854,12 +855,16 @@ begin
 end;
 
 function TTableTerminalRepository.HasHistory(const ATerminalId: string): Boolean;
+  function Count(const ASql: string): Int64;
+  begin
+    Result := FConnection.ExecSQLScalar(ASql, [ATerminalId]);
+  end;
 begin
-  Result := FConnection.ExecSQLScalar('SELECT ' +
-    '(SELECT COUNT(*) FROM table_attendance_sessions WHERE terminal_id = :t) + ' +
-    '(SELECT COUNT(*) FROM service_requests WHERE terminal_id = :t) + ' +
-    '(SELECT COUNT(*) FROM tablet_order_submissions WHERE terminal_id = :t) + ' +
-    '(SELECT COUNT(*) FROM print_jobs WHERE terminal_id = :t)', [ATerminalId]) > 0;
+  // Consultas simples: o Firebird não aceita somar subconsultas escalares sem parênteses externos.
+  Result := (Count('SELECT COUNT(*) FROM table_attendance_sessions WHERE terminal_id = :t') +
+    Count('SELECT COUNT(*) FROM service_requests WHERE terminal_id = :t') +
+    Count('SELECT COUNT(*) FROM tablet_order_submissions WHERE terminal_id = :t') +
+    Count('SELECT COUNT(*) FROM print_jobs WHERE terminal_id = :t')) > 0;
 end;
 
 procedure TTableTerminalRepository.PurgeTerminal(const ATerminalId, ANow: string);

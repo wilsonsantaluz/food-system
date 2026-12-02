@@ -50,6 +50,9 @@ class TerminalsApiTests(unittest.TestCase):
         # Reinicia já com o proxy confiável (o bootstrap do administrador foi feito acima).
         cls.stop_server()
         cls.env["RHEMALICE_FOOD_TRUST_PROXY"] = "true"
+        # O build local pode ter um INI de desenvolvimento com TabletAllowHttp=true.
+        # Os testes de transporte exigem o padrão de produção: nada de tablet por HTTP.
+        cls.env["RHEMALICE_FOOD_TABLET_ALLOW_HTTP"] = "false"
         cls.start_server()
 
     @classmethod
@@ -117,8 +120,10 @@ class TerminalsApiTests(unittest.TestCase):
         return units
 
     def terminal(self, unit, table_index=0, name=None):
-        return self.ok("POST", unit["terminals"], {"name": name or "Tablet " + uuid.uuid4().hex[:6],
-                                                   "table_id": unit["tables"][table_index]["id"]}, status=201)[1]
+        # Fase 9.9: a mesa não faz parte do cadastro; table_index fica por compatibilidade
+        # dos chamadores e não é enviado.
+        return self.ok("POST", unit["terminals"],
+                       {"name": name or "Tablet " + uuid.uuid4().hex[:6]}, status=201)[1]
 
     def code(self, unit, terminal):
         return self.ok("POST", f"{unit['terminals']}/{terminal['id']}/pairing-code", status=201)[1]
@@ -155,16 +160,17 @@ class TerminalsApiTests(unittest.TestCase):
 
     def test_register_pair_identify_and_revoke(self):
         unit = self.fixture()[0]
-        headers, terminal = self.ok("POST", unit["terminals"], {"name": "Tablet mesa 1",
-                                                                 "table_id": unit["tables"][0]["id"]}, status=201)
+        headers, terminal = self.ok("POST", unit["terminals"], {"name": "Tablet mesa 1"}, status=201)
         self.assertEqual('"1"', headers["ETag"])
-        self.assertEqual(("unpaired", "1", unit["room"]["name"]),
-                         (terminal["status"], terminal["table_identification"], terminal["room_name"]))
-        # Um terminal ativo por mesa; mesa de outra filial é referência inválida.
-        self.assertEqual("table_terminal_exists", self.ok("POST", unit["terminals"], {
-            "name": "Outro", "table_id": unit["tables"][0]["id"]}, status=409)[1]["error"])
-        # Fase 9.7: terminal da filial sem mesa fixa (a mesa vem da sessão iniciada pelo garçom).
-        free = self.ok("POST", unit["terminals"], {"name": "Sem mesa"}, status=201)[1]
+        # Fase 9.9: o cadastro não tem mesa nem nome obrigatório; dois terminais livres coexistem.
+        self.assertEqual(("unpaired", "", ""), (terminal["status"], terminal["table_identification"],
+                                                 terminal["room_name"]))
+        other = self.ok("POST", unit["terminals"], {"name": "Outro"}, status=201)[1]
+        self.assertEqual("", other["table_id"])
+        auto = self.ok("POST", unit["terminals"], {"active": True}, status=201)[1]
+        self.assertTrue(auto["auto_name"])
+        self.assertTrue(auto["name"].startswith("Tablet "))
+        free = auto
         self.assertEqual(("", True, "unpaired"), (free["table_id"], free["table_active"], free["status"]))
         listed = self.ok("GET", unit["terminals"] + "?q=mesa%201")[1]
         self.assertEqual([terminal["id"]], [t["id"] for t in listed["data"]])
@@ -184,11 +190,11 @@ class TerminalsApiTests(unittest.TestCase):
         self.assertRegex(secret, "^[0-9a-f]{64}$")
         for flag in ("HttpOnly", "SameSite=Strict", "Path=/v1/tablet", "Secure", "Max-Age=34560000"):
             self.assertIn(flag, set_cookie)
+        # Fase 9.9: a mesa aparece só depois de o garçom iniciar o atendimento.
         self.assertEqual({"terminal_id": terminal["id"], "name": "Tablet mesa 1",
                           "company": {"id": unit["company"]["id"], "name": unit["company"]["name"], "logo_url": None},
                           "establishment": {"id": unit["id"], "name": "Centro"},
-                          "table": {"id": unit["tables"][0]["id"], "identification": "1",
-                                    "room_name": unit["room"]["name"]}}, identity)
+                          "table": None}, identity)
         # Uso único.
         self.assertEqual("pairing_code_used", self.pair(generated["code"], status=422)[2]["error"])
 
@@ -289,6 +295,11 @@ class TerminalsApiTests(unittest.TestCase):
         self.assertEqual("https_required", self.identity(None, status=403, https=False)[1]["error"])
         # Pelo proxy HTTPS funciona; o código não foi gasto pelas tentativas recusadas.
         self.pair(code)
+        # A configuração inicial continua acessível por HTTP, inclusive para um aparelho da rede.
+        request = urllib.request.Request(self.url + "/setup", headers={"X-Forwarded-For": self.ip})
+        with self.opener.open(request, timeout=8) as response:
+            self.assertEqual(200, response.status)
+            self.assertIn(b"RhemAlice-Food", response.read())
 
     def test_loopback_http_without_secure_flag(self):
         # Proxy do Vite / navegador no próprio servidor: HTTP em loopback, cookie sem Secure.
@@ -301,37 +312,33 @@ class TerminalsApiTests(unittest.TestCase):
         self.assertEqual(200, self.request("GET", "/v1/tablet/terminal",
                                            headers={"Cookie": "rf_terminal=" + secret})[0])
 
-    def test_inactive_terminal_table_and_rebinding(self):
+    def test_inactive_and_rebinding(self):
         unit = self.fixture()[0]
         terminal = self.terminal(unit)
         secret = self.pair(self.code(unit, terminal)["code"])[0]
         path = f"{unit['terminals']}/{terminal['id']}"
-        body = {"name": terminal["name"], "table_id": unit["tables"][0]["id"], "active": False}
+        body = {"name": terminal["name"], "active": False}
         self.ok("PUT", path, body, status=428)
         self.ok("PUT", path, body, status=412, headers={"If-Match": '"9"'})
         updated = self.ok("PUT", path, body, headers={"If-Match": '"1"'})[1]
         self.assertEqual(("inactive", False), (updated["status"], updated["active"]))
         self.identity(secret, status=401)
         self.assertEqual("terminal_inactive", self.ok("POST", path + "/pairing-code", status=409)[1]["error"])
-        # Reativar em outra mesa (troca de vínculo) e parear de novo.
-        updated = self.ok("PUT", path, dict(body, active=True, table_id=unit["tables"][1]["id"]),
+        # Reativar (sem mesa no cadastro) e parear de novo; o vínculo é do aparelho, não da mesa.
+        updated = self.ok("PUT", path, {"name": terminal["name"], "active": True},
                           headers={"If-Match": '"2"'})[1]
-        self.assertEqual(("unpaired", "2"), (updated["status"], updated["table_identification"]))
+        self.assertEqual(("unpaired", ""), (updated["status"], updated["table_identification"]))
         secret = self.pair(self.code(unit, terminal)["code"])[0]
-        self.assertEqual("2", self.identity(secret)[1]["table"]["identification"])
-        # Trocar a mesa com o aparelho pareado revoga a credencial.
-        self.ok("PUT", path, dict(body, active=True), headers={"If-Match": '"3"'})
-        self.identity(secret, status=401)
-
-        # Mesa inativa: credencial deixa de valer e não se gera código.
-        secret = self.pair(self.code(unit, terminal)["code"])[0]
+        # Mesmo com a mesa 1 inativa, o terminal da filial continua válido: a mesa só é exigida
+        # quando o garçom inicia o atendimento (coberto na suíte de sessão).
         table = unit["tables"][0]
         self.ok("PUT", f"{unit['base']}/tables/{table['id']}", {"room_id": unit["room"]["id"], "identification": "1",
                                                                "active": False}, headers={"If-Match": '"1"'})
-        self.identity(secret, status=401)
-        self.assertEqual("table_inactive", self.ok("POST", path + "/pairing-code", status=409)[1]["error"])
-        self.assertEqual("table_inactive", self.ok("POST", unit["terminals"], {
-            "name": "Mesa parada", "table_id": table["id"]}, status=422)[1]["error"])
+        self.identity(secret)
+        # table_id enviado por cliente antigo é aceito e ignorado.
+        legacy = self.ok("POST", unit["terminals"], {"name": "Cliente antigo", "table_id": table["id"]},
+                         status=201)[1]
+        self.assertEqual("", legacy["table_id"])
 
     def test_isolation_between_establishments_tables_and_permissions(self):
         center, beach = self.fixture()
@@ -341,11 +348,15 @@ class TerminalsApiTests(unittest.TestCase):
         # Filial errada na URL administrativa: o terminal não existe ali.
         self.ok("GET", f"{beach['terminals']}/{terminal['id']}", status=404)
         self.ok("POST", f"{beach['terminals']}/{terminal['id']}/pairing-code", status=404)
-        self.ok("POST", center["terminals"], {"name": "Cruzado", "table_id": beach["tables"][1]["id"]}, status=422)
+        # Fase 9.9: o cadastro ignora table_id e nunca cria vínculo com mesa de outra filial.
+        cross = self.ok("POST", center["terminals"], {"name": "Cruzado",
+                                                      "table_id": beach["tables"][1]["id"]}, status=201)[1]
+        self.assertEqual("", cross["table_id"])
         # O tablet não escolhe mesa nem filial: parâmetros na URL são ignorados.
         body = self.tablet("GET", f"/v1/tablet/terminal?table_id={beach['tables'][0]['id']}"
                                   f"&establishment_id={beach['id']}", cookie=secret)[2]
-        self.assertEqual((center["id"], center["tables"][0]["id"]), (body["establishment"]["id"], body["table"]["id"]))
+        self.assertEqual(center["id"], body["establishment"]["id"])
+        self.assertIsNone(body["table"])
         self.assertNotEqual(other["id"], body["terminal_id"])
         # Cookie do tablet não autentica rotas administrativas; token administrativo não autentica o tablet.
         status, _, body = self.request("GET", center["terminals"], headers={"Cookie": "rf_terminal=" + secret})
@@ -374,7 +385,10 @@ class TerminalsApiTests(unittest.TestCase):
         type(self).stop_server()
         type(self).start_server()
         self.token = self.sign_in()
-        self.assertEqual(unit["tables"][0]["id"], self.identity(secret)[1]["table"]["id"])
+        body = self.identity(secret)[1]
+        # A credencial do aparelho sobrevive ao reinício; a mesa só entra com a sessão do garçom.
+        self.assertEqual(unit["id"], body["establishment"]["id"])
+        self.assertIsNone(body["table"])
 
 
     # ---- 9.3 cardápio digital ---------------------------------------------------------------

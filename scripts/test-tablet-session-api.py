@@ -255,6 +255,23 @@ class TabletSessionApiTests(unittest.TestCase):
         self.start(secret, "778899", generated["code_display"], status=422)
 
 
+    def test_attempt_limit_is_scoped_by_terminal_and_ip(self):
+        unit = self.fixture()[0]
+        terminal_a, secret_a = self.paired(unit)
+        terminal_b, secret_b = self.paired(unit)
+        self.employee(unit, "553311")
+        code_a = self.table_code(unit, 0)
+        ip = "41.41.41.41"
+        for _ in range(10):
+            status = self.tablet("POST", SESSION, {"pin": "000000", "table_code": code_a["code"]},
+                                 cookie=secret_a, ip=ip)[0]
+            self.assertEqual(422, status)
+        self.assertEqual(429, self.tablet("POST", SESSION, {"pin": "553311", "table_code": code_a["code"]},
+                                          cookie=secret_a, ip=ip)[0])
+        # O bloqueio do terminal A não atinge o terminal B no mesmo IP.
+        code_b = self.table_code(unit, 1)
+        self.start(secret_b, "553311", code_b["code_display"], ip=ip)
+
     def test_concurrent_start_is_idempotent(self):
         unit = self.fixture()[0]
         terminal, secret = self.paired(unit)
@@ -277,6 +294,81 @@ class TabletSessionApiTests(unittest.TestCase):
             self.assertEqual(1, database.execute("SELECT COUNT(*) FROM table_attendance_sessions "
                                                 "WHERE terminal_id=? AND ended_at IS NULL",
                                                 [terminal["id"]]).fetchone()[0])
+
+    def test_legacy_pin_is_migrated_after_valid_presentation(self):
+        unit = self.fixture()[0]
+        terminal, secret = self.paired(unit)
+        user = self.employee(unit, "975311")
+        # Simula um PIN definido antes da 9.9: lookup SHA-256 e nenhum HMAC.
+        with self.db() as database:
+            database.execute("UPDATE users SET pin_hmac=NULL, pin_lookup=? WHERE id=?",
+                             [hashlib.sha256(b"975311").hexdigest(), user["id"]])
+        generated = self.table_code(unit)
+        session = self.start(secret, "975311", generated["code_display"])
+        self.assertTrue(session["customer_identified"] is False and session["customer_skipped"] is False)
+        with self.db() as database:
+            self.assertIsNotNone(database.execute("SELECT pin_hmac FROM users WHERE id=?",
+                                                 [user["id"]]).fetchone()[0])
+            self.assertIsNone(database.execute("SELECT pin_lookup FROM users WHERE id=?",
+                                              [user["id"]]).fetchone()[0])
+
+    def test_optional_cpf_links_customer_and_skip_is_remembered(self):
+        unit = self.fixture()[0]
+        terminal, secret = self.paired(unit)
+        self.employee(unit, "246802")
+        customer = self.ok("POST", f"/v1/companies/{unit['company']['id']}/customers",
+                           {"name": "Cliente CRM", "document": "52998224725"}, status=201)[1]
+        first = self.start(secret, "246802", self.table_code(unit, 0)["code_display"])
+        code, _, body = self.tablet("POST", "/v1/tablet/customer", {"cpf": "529.982.247-25"}, cookie=secret)
+        self.assertEqual((200, True), (code, body["identified"]))
+        order = self.ok("GET", f"{unit['base']}/orders/{first['attendance_id']}")[1]
+        self.assertEqual(customer["id"], order["customer_id"])
+        # Reenvio idempotente não troca o cliente já associado.
+        self.assertEqual(200, self.tablet("POST", "/v1/tablet/customer",
+                                          {"cpf": "52998224725"}, cookie=secret)[0])
+        # Outro atendimento: "Continuar sem CPF" fica registrado e não é perguntado de novo.
+        second = self.start(secret, "246802", self.table_code(unit, 1)["code_display"])
+        self.assertEqual(204, self.tablet("POST", "/v1/tablet/customer/skip", {}, cookie=secret)[0])
+        state = self.session(secret)["session"]
+        self.assertEqual(second["id"], state["id"])
+        self.assertTrue(state["customer_skipped"])
+        self.assertFalse(state["customer_identified"])
+
+    def test_delete_protects_history_and_active_attendance(self):
+        unit = self.fixture()[0]
+        terminal, secret = self.paired(unit)
+        self.employee(unit, "112244")
+        self.start(secret, "112244", self.table_code(unit)["code_display"])
+        current = self.ok("GET", f"{unit['terminals']}/{terminal['id']}")[1]
+        path = f"{unit['terminals']}/{terminal['id']}"
+        self.assertEqual("active_attendance", self.ok("DELETE", path, status=409,
+                                                      headers={"If-Match": '"%d"' % current["version"]})[1]["error"])
+        # Terminal sem atendimento/histórico pode ser excluído.
+        free = self.ok("POST", unit["terminals"], {"name": "Descartável"}, status=201)[1]
+        self.ok("DELETE", f"{unit['terminals']}/{free['id']}", status=204, headers={"If-Match": '"1"'})
+        self.ok("GET", f"{unit['terminals']}/{free['id']}", status=404)
+
+    def test_generic_delete_blocks_referenced_record(self):
+        unit = self.fixture()[0]
+        company = unit["company"]["id"]
+        category = self.ok("POST", f"/v1/companies/{company}/categories", {"name": "Excluível"},
+                           status=201)[1]
+        self.ok("DELETE", f"/v1/companies/{company}/categories/{category['id']}", status=204,
+                headers={"If-Match": '"1"'})
+        referenced = self.ok("POST", f"/v1/companies/{company}/categories", {"name": "Com produto"},
+                             status=201)[1]
+        unit_ref = self.ok("POST", f"/v1/companies/{company}/units",
+                           {"code": "EX", "description": "Exclusão"}, status=201)[1]
+        product = self.ok("POST", f"/v1/companies/{company}/products",
+                          {"code": "EXCL", "description": "Produto", "category_id": referenced["id"],
+                           "unit_id": unit_ref["id"]}, status=201)[1]
+        self.assertEqual("record_in_use", self.ok(
+            "DELETE", f"/v1/companies/{company}/categories/{referenced['id']}", status=409,
+            headers={"If-Match": '"1"'})[1]["error"])
+        self.ok("DELETE", f"/v1/companies/{company}/products/{product['id']}", status=204,
+                headers={"If-Match": '"1"'})
+        self.ok("DELETE", f"/v1/companies/{company}/categories/{referenced['id']}", status=204,
+                headers={"If-Match": '"1"'})
 
 
 if __name__ == "__main__":

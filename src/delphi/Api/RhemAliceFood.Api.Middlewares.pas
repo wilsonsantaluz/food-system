@@ -666,7 +666,7 @@ end;
 
 procedure TApiPipeline.Security(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
-  Path, Origin: string;
+  Path, Origin, Ip: string;
   CrossOrigin: Boolean;
 begin
   Path := Req.RawWebRequest.PathInfo;
@@ -701,6 +701,15 @@ begin
   end;
   if not HostAllowed(Header(Req, 'Host')) then
     raise EApiBadRequest.Create('invalid_host');
+  // Fase 9.9: operações de API (login, PIN, CPF, pedidos, administração) exigem HTTPS quando
+  // vêm da rede. Loopback continua em HTTP para o Desktop local; /setup e o certificado da CA
+  // são servidos pelo middleware de arquivos estáticos e permanecem acessíveis por HTTP.
+  if IsApiPath(Path) and not TApiRequestContext.Current(Req).Secure then
+  begin
+    Ip := RemoteIp(Req);
+    if (Ip <> '127.0.0.1') and (Ip <> '::1') then
+      raise EApiForbidden.Create('https_required');
+  end;
   Next;
 end;
 

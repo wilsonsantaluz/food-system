@@ -1,4 +1,21 @@
-# Release 0.9.16 — Fase 9.9 (configuração de dispositivos, terminais móveis, PIN, clientes, CPF e exclusão)
+# Release 0.9.18 — Fase 9.9 estabilizada (configuração de dispositivos, terminais móveis, PIN, clientes, CPF e exclusão)
+
+## Correções da 0.9.18
+
+- Testes de terminais atualizados ao contrato 9.9: sem mesa no cadastro, nome opcional e sem
+  exclusividade de terminal por mesa; identidade do tablet nasce sem mesa até a sessão do garçom.
+- Transporte: o INI local de desenvolvimento não pode mais habilitar tablet por HTTP nos testes;
+  a suíte força o padrão de produção. Pareamento, autenticação, PIN, CPF, pedidos e operações
+  administrativas vindos da rede exigem HTTPS. `/setup` e o certificado da CA continuam por HTTP.
+- Limite de tentativas de PIN/CPF agora é por **terminal + IP**; um aparelho bloqueado não afeta
+  os demais da mesma rede.
+- Migração autenticada do PIN legado corrigida (timestamps: `pin_hmac_created_at` ISO e
+  `users.updated_at` epoch).
+- Exclusão de terminal corrigida (`HasHistory` sem SQL inválido) e auditoria de CPF desconhecido/
+  pulado usando os resultados aceitos pelo schema.
+- Cobertura adicionada: exclusão definitiva e bloqueio por dependência/atendimento ativo,
+  associação de CPF e “continuar sem CPF”, troca de mesa e migração do PIN legado.
+
 
 ## Entregas
 

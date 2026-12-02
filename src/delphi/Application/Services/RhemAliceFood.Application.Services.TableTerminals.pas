@@ -188,7 +188,7 @@ type
     // PIN veio do formato antigo e deve ser migrado para HMAC após a verificação Argon2id.
     function FindEmployeePin(const ACompanyId, AEstablishmentId, AHmac, ALegacyLookup: string;
       out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
-    procedure SavePinHmac(const AUserId, AHmac: string);
+    procedure SavePinHmac(const AUserId, AHmac, ANow: string; const AEpoch: Int64);
     // Metadados do pareamento: só preenche o nome quando ele ainda é automático e não há apelido.
     procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
     function NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
@@ -791,7 +791,7 @@ function TTableTerminalService.StartAttendance(const ASecret, APin, ATableCode, 
 var
   Identity_: TTerminalIdentity;
   Code, TableId, TableIdentification, RoomName, PinHmac, LegacyLookup, EmployeeId, EmployeeName, PinHash: string;
-  OrderId, Now: string;
+  OrderId, Now, AttemptKey: string;
   Unix: Int64;
   Attempt: TLoginAttempt;
   TableActive, TableFound, EmployeeFound, LegacyMatch: Boolean;
@@ -812,8 +812,9 @@ begin
     Now := UtcNowText;
     if not Identity(ASecret, Identity_) then
       raise ETerminalDenied.Create('invalid_terminal');
-    // Mesmo limite do pareamento, por IP: PIN e código da mesa não podem ser adivinhados.
-    Attempt := FRepository.ReadAttempt(AttendanceKey, AOrigin);
+    // Fase 9.9: o limite é por terminal E IP; um aparelho não bloqueia os demais da filial.
+    AttemptKey := AttendanceKey + ':' + Identity_.TerminalId;
+    Attempt := FRepository.ReadAttempt(AttemptKey, AOrigin);
     if Attempt.BlockedUntil > Unix then
     begin
       FRepository.AuditAttendance('tablet.attendance.start', 'limited', Identity_.CompanyId,
@@ -845,7 +846,7 @@ begin
       Inc(Attempt.Failures);
       if Attempt.Failures >= PairingMaxFailures then
         Attempt.BlockedUntil := Unix + PairingBlockSeconds;
-      FRepository.SaveAttempt(AttendanceKey, AOrigin, Attempt);
+      FRepository.SaveAttempt(AttemptKey, AOrigin, Attempt);
       FRepository.AuditAttendance('tablet.attendance.start', 'denied', Identity_.CompanyId,
         Identity_.EstablishmentId, Identity_.TerminalId, '', ARequestId, AOrigin, Unix);
       // Resposta única: não revela se o funcionário, o PIN ou a mesa existem.
@@ -853,10 +854,10 @@ begin
         raise EAttendanceRejected.Create('table_inactive');
       raise EAttendanceRejected.Create('invalid_credentials');
     end;
-    FRepository.ClearAttempt(AttendanceKey, AOrigin);
+    FRepository.ClearAttempt(AttemptKey, AOrigin);
     // Migração autenticada: o PIN antigo só é convertido depois de o Argon2id confirmar o valor.
     if LegacyMatch and (PinHmac <> '') then
-      FRepository.SavePinHmac(EmployeeId, PinHmac);
+      FRepository.SavePinHmac(EmployeeId, PinHmac, Now, Unix);
     FRepository.EndStaleSessions(Identity_.TerminalId, Now);
     if FRepository.FindActiveSession(Identity_.TerminalId, Session) then
     begin
@@ -1061,7 +1062,7 @@ var
   Session: TAttendanceSession;
   Order: TOrder;
   Contact: TCustomerContact;
-  Digits, Now: string;
+  Digits, Now, AttemptKey: string;
   C: Char;
   Unix: Int64;
   Attempt: TLoginAttempt;
@@ -1075,8 +1076,9 @@ begin
       raise ETerminalDenied.Create('invalid_terminal');
     if not FRepository.FindActiveSession(Identity_.TerminalId, Session) then
       raise ETerminalConflict.Create('attendance_required');
-    // Limite por IP do aparelho: o CPF não vira oráculo de cadastro.
-    Attempt := FRepository.ReadAttempt(CustomerKey, AOrigin);
+    // Limite por terminal e IP: o CPF não vira oráculo de cadastro.
+    AttemptKey := CustomerKey + ':' + Identity_.TerminalId;
+    Attempt := FRepository.ReadAttempt(AttemptKey, AOrigin);
     if Attempt.BlockedUntil > Unix then
     begin
       FRepository.AuditTablet('tablet.customer', 'limited', Identity_.CompanyId,
@@ -1098,7 +1100,7 @@ begin
       Inc(Attempt.Failures);
       if Attempt.Failures >= PairingMaxFailures then
         Attempt.BlockedUntil := Unix + PairingBlockSeconds;
-      FRepository.SaveAttempt(CustomerKey, AOrigin, Attempt);
+      FRepository.SaveAttempt(AttemptKey, AOrigin, Attempt);
       FRepository.AuditTablet('tablet.customer', 'denied', Identity_.CompanyId,
         Identity_.EstablishmentId, Identity_.TerminalId, ARequestId, AOrigin, Unix);
       FWork.Commit;
@@ -1110,13 +1112,14 @@ begin
       Inc(Attempt.Failures);
       if Attempt.Failures >= PairingMaxFailures then
         Attempt.BlockedUntil := Unix + PairingBlockSeconds;
-      FRepository.SaveAttempt(CustomerKey, AOrigin, Attempt);
-      FRepository.AuditTablet('tablet.customer', 'unknown', Identity_.CompanyId,
+      FRepository.SaveAttempt(AttemptKey, AOrigin, Attempt);
+      // outcome aceito pelo CHECK da auditoria; o código do CPF desconhecido não é registrado.
+      FRepository.AuditTablet('tablet.customer', 'denied', Identity_.CompanyId,
         Identity_.EstablishmentId, Identity_.TerminalId, ARequestId, AOrigin, Unix);
       FWork.Commit;
       Exit;
     end;
-    FRepository.ClearAttempt(CustomerKey, AOrigin);
+    FRepository.ClearAttempt(AttemptKey, AOrigin);
     if (FOrders = nil) or not FOrders.Lock(Identity_.EstablishmentId, Session.OrderId) or
       not FOrders.Find(Identity_.EstablishmentId, Session.OrderId, False, Order) then
       raise EOrderConflict.Create('attendance_changed');
@@ -1161,7 +1164,7 @@ begin
     if not FRepository.FindActiveSession(Identity_.TerminalId, Session) then
       raise ETerminalConflict.Create('attendance_required');
     FRepository.SaveCustomerSkipped(Session.Id, UtcNowText);
-    FRepository.AuditTablet('tablet.customer', 'skipped', Identity_.CompanyId,
+    FRepository.AuditTablet('tablet.customer', 'success', Identity_.CompanyId,
       Identity_.EstablishmentId, Identity_.TerminalId, ARequestId, AOrigin, FClock.UnixSeconds);
     FWork.Commit;
   except
