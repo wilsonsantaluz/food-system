@@ -9,6 +9,8 @@ Data: 02/12/2026. Base consultada: main, VERSION 0.9.14. Este documento é o pla
 3. Terminais móveis: identificação inicial proveniente do dispositivo quando possível; não exigir nome manual nem vinculação permanente à mesa. A abertura do atendimento exige código pessoal do garçom e código da mesa. Avaliar expiração diária do PIN.
 4. Clientes: disponibilizar cadastro administrativo e permitir CPF opcional na abertura do atendimento, associando o cliente à comanda para futuras iniciativas de CRM, promoções e descontos.
 
+5. Exclusão: disponibilizar exclusão definitiva de registros administrativos elegíveis, mantendo inativação e reativação e protegendo dependências e histórico.
+
 ## Pré-análise do código existente
 
 - Setup: src/delphi/setup/RhemAliceFood.Setup.Main.pas já contém SetupUrl e TSetupQrCode.Paint; preservar a entrega aprovada. Desktop/RhemAliceFood.Desktop.Network.pas já possui modal Rede e tablets e PaintQr usando ACBrDelphiZXingQRCode; atualmente alterna QR da PWA e da CA. Reutilizar, não duplicar gerador.
@@ -63,6 +65,16 @@ Data: 02/12/2026. Base consultada: main, VERSION 0.9.14. Este documento é o pla
 - CPF desconhecido: proposta de coletar nome mínimo opcional/necessário conforme regras atuais e confirmação explícita para cadastro; não inventar nome nem criar cliente sem consentimento. Se não houver cadastro ou cliente não quiser, permitir seguir sem identificação. Confirmar UX com responsável antes de implementar cadastro pelo tablet.
 - Não substituir cliente já associado a uma comanda sem autorização administrativa; preservar fiado e regras fiscais (CPF de CRM não equivale automaticamente a CPF na nota). Informar finalidade, minimizar dados e não presumir consentimento para marketing.
 - Aceite: CPF válido existente, inválido, desconhecido, pular, duplicidade concorrente, reload, tentativa de outra empresa/comanda, fechamento e novo atendimento sem dados anteriores.
+
+## Fase 9.9.7 — Exclusão definitiva nos cadastros administrativos
+
+- Inventariar cadastros, CRUD genérico, rotas DELETE, permissões e FKs existentes. Abranger terminais, mesas, salões, produtos, categorias, clientes, atendentes e demais cadastros elegíveis; documentar exceções.
+- Manter Inativar/Reativar e acrescentar Excluir, com ícone e confirmação explícita identificando o registro e a irreversibilidade. Disponibilizar no menu de contexto e nas ações administrativas, respeitando permissões.
+- Exclusão física de registros ativos ou inativos somente sem dependências de negócio ou histórico que exijam preservação. Validar no servidor em transação, com constraints do Firebird como última defesa. Não excluir em cascata pedidos, pagamentos, documentos fiscais, auditoria ou histórico; não remover vínculos para contornar restrições.
+- Para registro referenciado, retornar conflito 409 com motivo compreensível e oferecer inativação, sem executá-la automaticamente. Não excluir terminal com atendimento ativo; preservar histórico e revogar credencial de terminal elegível na mesma transação. Proteger usuários essenciais e último administrador.
+- Reutilizar CRUD, API e arquitetura existentes, sem acesso direto ao banco pelo Desktop. Auditar exclusões, minimizar dados pessoais e preservar isolamento por empresa/filial e concorrência.
+- Aceite: excluir registro ativo ou inativo sem dependências; cancelar confirmação; impedir exclusão de registro referenciado, de outra empresa/filial ou sem permissão; verificar concorrência, histórico intacto e atualização do grid. Testes direcionados por recurso.
+- Na fase 9.9.2 preparar menu de terminais para essa ação, sem habilitar exclusão antes do suporte seguro no servidor. A fase 9.9.7 pode ser antecipada mediante autorização.
 
 ## Entrega e controle de escopo
 
