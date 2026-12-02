@@ -24,6 +24,8 @@ unit RhemAliceFood.Bootstrap.Settings;
 //   TrustProxy     / RHEMALICE_FOOD_TRUST_PROXY      true atrás de reverse proxy HTTPS
 //   TabletAllowHttp / RHEMALICE_FOOD_TABLET_ALLOW_HTTP true aceita tablets por HTTP na rede local
 //                                                     (só desenvolvimento/homologação; produção usa HTTPS)
+//   EstablishmentName / InstallationId / ServerIp      identidade da instalação para o certificado e a
+//                                                     página de configuração dos dispositivos (Fase 9.8)
 
 interface
 
@@ -45,6 +47,10 @@ type
     LogDirectory: string;
     TrustProxy: Boolean;
     TabletAllowHttp: Boolean;
+    // Identidade da instalação (Fase 9.8): nome visível, identificador persistente e IP divulgado.
+    EstablishmentName: string;
+    InstallationId: string;
+    ServerIp: string;
     // AServiceMode muda apenas o diretório de dados padrão (ProgramData em vez do perfil).
     class function Load(const AServiceMode: Boolean): TServerSettings; static;
     function Database: TDatabaseConfig;
@@ -150,6 +156,9 @@ begin
       TPath.Combine(Result.DataDirectory, 'logs'));
     Result.TrustProxy := SameText(Value('RHEMALICE_FOOD_TRUST_PROXY', 'TrustProxy', 'false'), 'true');
     Result.TabletAllowHttp := SameText(Value('RHEMALICE_FOOD_TABLET_ALLOW_HTTP', 'TabletAllowHttp', 'false'), 'true');
+    Result.EstablishmentName := Trim(Value('RHEMALICE_FOOD_ESTABLISHMENT_NAME', 'EstablishmentName', ''));
+    Result.InstallationId := Trim(Value('RHEMALICE_FOOD_INSTALLATION_ID', 'InstallationId', ''));
+    Result.ServerIp := Trim(Value('RHEMALICE_FOOD_SERVER_IP', 'ServerIp', ''));
   finally
     Ini.Free;
   end;

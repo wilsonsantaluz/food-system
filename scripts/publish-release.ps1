@@ -103,7 +103,8 @@ $exclude = @('RhemAliceFood.Tests.exe', 'RhemAliceFood.Desktop.TestRunner.exe', 
              '*.ini', '*.res', '*.log', '*.map', '*.fdb', 'demo-credentials.txt')
 & robocopy.exe $BuildDir $stage /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XD dcu __history __recovery evidence /XF @exclude | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Falha ao montar o pacote ($LASTEXITCODE)." }
-Copy-Item (Join-Path $PSScriptRoot 'install-server.ps1'), (Join-Path $PSScriptRoot 'install-service.ps1') (Join-Path $stage 'scripts')
+Copy-Item (Join-Path $PSScriptRoot 'install-server.ps1'), (Join-Path $PSScriptRoot 'install-service.ps1'),
+    (Join-Path $PSScriptRoot 'renew-certificate.ps1') (Join-Path $stage 'scripts')
 [IO.File]::WriteAllText((Join-Path $stage 'version.txt'), $Version, (New-Object Text.UTF8Encoding($false)))
 
 $zip = Join-Path $Output $zipName

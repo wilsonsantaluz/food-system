@@ -27,6 +27,10 @@ type
     HostNames: string;          // nomes extras (vírgulas)
     PublicHost: string;
     CertificateThumbprint: string;
+    EstablishmentName: string;
+    ServerIp: string;            // IP privado divulgado aos dispositivos (detectado/ editável)
+    InstallationId: string;      // identidade persistente; nunca muda na atualização
+    MigrateToLocalCa: Boolean;   // opção explícita: trocar certificado público pela CA da instalação
     Source: string;             // pasta de releases (URL ou pasta local)
   end;
 
@@ -43,6 +47,12 @@ type
     ManifestLoaded: Boolean;
     Manifest: TReleaseManifest;
     SourceError: string;
+    // Fase 9.8: banco efetivamente configurado e identidade da instalação.
+    ServiceIniPath: string;
+    DatabasePath: string;
+    DatabasePresent: Boolean;
+    InstallationId: string;
+    CaFingerprint: string;
   end;
 
   TSetupAction = (saInstall, saUpdate, saRepair, saNone);
@@ -60,6 +70,7 @@ type
     procedure Say(const AText: string);
     procedure Step(const AText: string; const APercent: Integer);
     function RunPowerShell(const AScript: string; const AArguments: TArray<string>): Integer;
+    function RunAndWait(const ACommand: string; const ATimeoutMs: Cardinal): Integer;
     procedure ReleaseInstallFolder(const AOptions: TSetupOptions);
     function Backup(const AState: TSetupState): string;
     procedure Restore(const AOptions: TSetupOptions; const ABackup: string);
@@ -92,7 +103,8 @@ implementation
 
 uses
   Winapi.Windows, Winapi.WinSvc, Winapi.TlHelp32, System.IOUtils, System.IniFiles, System.Zip,
-  System.Net.HttpClient, System.Net.URLClient, System.StrUtils, System.DateUtils, System.Generics.Collections;
+  System.Net.HttpClient, System.Net.URLClient, System.StrUtils, System.DateUtils, System.Generics.Collections,
+  System.Win.Registry, System.Hash;
 
 const
   PROCESS_QUERY_LIMITED_INFORMATION = $1000;
@@ -140,6 +152,29 @@ begin
     end;
   finally
     CloseServiceHandle(Manager);
+  end;
+end;
+
+function ServiceConfigPath(const AName: string): string;
+var
+  Registry: TRegistry;
+  Values: TArray<string>;
+  Value: string;
+begin
+  Result := '';
+  Registry := TRegistry.Create(KEY_READ);
+  try
+    Registry.RootKey := HKEY_LOCAL_MACHINE;
+    if not Registry.OpenKeyReadOnly('\SYSTEM\CurrentControlSet\Services\' + AName) then
+      Exit;
+    if not Registry.ValueExists('Environment') then
+      Exit;
+    Values := Registry.ReadMultiString('Environment');
+    for Value in Values do
+      if Value.StartsWith('RHEMALICE_FOOD_CONFIG=', True) then
+        Exit(Trim(Value.Substring(Length('RHEMALICE_FOOD_CONFIG='))));
+  finally
+    Registry.Free;
   end;
 end;
 
@@ -196,6 +231,10 @@ begin
   Result.HostNames := '';
   Result.PublicHost := '';
   Result.CertificateThumbprint := '';
+  Result.EstablishmentName := GetEnvironmentVariable('COMPUTERNAME');
+  Result.ServerIp := '';
+  Result.InstallationId := '';
+  Result.MigrateToLocalCa := False;
   Result.Source := DefaultReleaseSource;
 end;
 
@@ -237,21 +276,33 @@ end;
 class function TSetupEngine.Detect(const ASource: string): TSetupState;
 var
   Ini: TMemIniFile;
-  IniPath, Folder, WebRoot, Name, Hosts: string;
+  IniPath, Folder, WebRoot, Name, Hosts, Hex: string;
+  Addresses: TArray<string>;
+  I: Integer;
 begin
   Result := Default(TSetupState);
   Result.Options := DefaultOptions;
   if ASource <> '' then
     Result.Options.Source := ASource;
-  IniPath := TPath.Combine(Result.Options.DataDir, IniName);
+  // A configuração do serviço existente manda: nunca assumir o .ini padrão e criar outro banco.
+  IniPath := ServiceConfigPath(Result.Options.ServiceName);
+  if (IniPath = '') or not TFile.Exists(IniPath) then
+    IniPath := TPath.Combine(Result.Options.DataDir, IniName);
+  Result.ServiceIniPath := IniPath;
   if TFile.Exists(IniPath) then
   begin
     Ini := TMemIniFile.Create(IniPath, TEncoding.UTF8);
     try
-      Result.Options.DataDir := Ini.ReadString('Server', 'DataDir', Result.Options.DataDir);
+      Result.Options.DataDir := ExcludeTrailingPathDelimiter(
+        Ini.ReadString('Server', 'DataDir', Result.Options.DataDir));
       Result.Options.Port := Ini.ReadInteger('Server', 'Port', Result.Options.Port);
       Result.Options.HttpsPort := Ini.ReadInteger('Server', 'HttpsPort', Result.Options.HttpsPort);
       Result.Options.PublicHost := Ini.ReadString('Server', 'PublicHost', '');
+      Result.Options.EstablishmentName := Trim(Ini.ReadString('Server', 'EstablishmentName',
+        Result.Options.EstablishmentName));
+      Result.Options.ServerIp := Trim(Ini.ReadString('Server', 'ServerIp', ''));
+      Result.Options.InstallationId := Trim(Ini.ReadString('Server', 'InstallationId', ''));
+      Result.InstallationId := Result.Options.InstallationId;
       WebRoot := Ini.ReadString('Server', 'WebRoot', '');
       Hosts := '';
       for Name in Ini.ReadString('Server', 'AllowedHosts', '').Split([',', ';']) do
@@ -276,6 +327,28 @@ begin
   if TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'version.txt')) then
     Result.InstalledVersion := Trim(TFile.ReadAllText(TPath.Combine(Result.Options.InstallDir, 'version.txt')));
   Result.WebPublished := TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'web\index.html'));
+  Result.DatabasePath := TPath.Combine(Result.Options.DataDir, 'rhemalice-food.fdb');
+  Result.DatabasePresent := TFile.Exists(Result.DatabasePath) and (TFile.GetSize(Result.DatabasePath) > 0);
+  if Result.Options.ServerIp = '' then
+  begin
+    Addresses := TWindowsDeploymentProbe.Addresses;
+    for I := 0 to High(Addresses) do
+      if not Addresses[I].StartsWith('127.') and not Addresses[I].StartsWith('169.254.') then
+      begin
+        Result.Options.ServerIp := Addresses[I];
+        Break;
+      end;
+  end;
+  Hex := '';
+  WebRoot := TPath.Combine(TPath.Combine(Result.Options.DataDir, 'certificates'), 'rhemalice-food-ca.crt');
+  if TFile.Exists(WebRoot) then
+    Hex := UpperCase(THashSHA2.GetHashStringFromFile(WebRoot));
+  for I := 1 to Length(Hex) do
+  begin
+    if (I > 1) and Odd(I) then
+      Result.CaFingerprint := Result.CaFingerprint + ':';
+    Result.CaFingerprint := Result.CaFingerprint + Hex[I];
+  end;
   Result.Certificate := TWindowsDeploymentProbe.Certificate(Result.Options.HttpsPort);
   Result.Firewall := TWindowsDeploymentProbe.Firewall(Result.Options.Port, Result.Options.HttpsPort);
   if Result.Installed then
@@ -297,16 +370,23 @@ begin
 end;
 
 class function TSetupEngine.ActionFor(const AState: TSetupState): TSetupAction;
+var
+  Comparison: Integer;
 begin
   if not AState.ManifestLoaded then
     Exit(saNone);
   if not AState.Installed then
-    Result := saInstall
-  else if (AState.InstalledVersion = '') or
-    (TRelease.CompareVersions(AState.Manifest.Version, AState.InstalledVersion) > 0) then
+    Exit(saInstall);
+  if AState.InstalledVersion = '' then
+    Exit(saUpdate);
+  Comparison := TRelease.CompareVersions(AState.Manifest.Version, AState.InstalledVersion);
+  if Comparison > 0 then
     Result := saUpdate
+  else if Comparison = 0 then
+    Result := saRepair
   else
-    Result := saRepair;
+    // Nunca rebaixar silenciosamente: a fonte publicada é mais antiga que a instalação.
+    Result := saNone;
 end;
 
 { ---- Origem e download ----------------------------------------------------------------------- }
@@ -529,6 +609,38 @@ begin
   Result := ExitCode_;
 end;
 
+function TSetupEngine.RunAndWait(const ACommand: string; const ATimeoutMs: Cardinal): Integer;
+var
+  StartInfo: TStartupInfo;
+  Info: TProcessInformation;
+  Command: string;
+  Wait: DWORD;
+  Code: DWORD;
+begin
+  FillChar(StartInfo, SizeOf(StartInfo), 0);
+  StartInfo.cb := SizeOf(StartInfo);
+  StartInfo.dwFlags := STARTF_USESHOWWINDOW;
+  StartInfo.wShowWindow := SW_HIDE;
+  Command := ACommand;
+  UniqueString(Command);
+  if not CreateProcess(nil, PChar(Command), nil, nil, False, CREATE_NO_WINDOW, nil, nil, StartInfo, Info) then
+    RaiseLastOSError;
+  try
+    Wait := WaitForSingleObject(Info.hProcess, ATimeoutMs);
+    if Wait = WAIT_TIMEOUT then
+    begin
+      TerminateProcess(Info.hProcess, 1);
+      Exit(-1);
+    end;
+    if not GetExitCodeProcess(Info.hProcess, Code) then
+      RaiseLastOSError;
+    Result := Code;
+  finally
+    CloseHandle(Info.hProcess);
+    CloseHandle(Info.hThread);
+  end;
+end;
+
 class function TSetupEngine.ProcessesInFolder(const AFolder: string): TArray<string>;
 var
   Snapshot, Process: THandle;
@@ -569,10 +681,22 @@ var
   StopEvent: THandle;
   Started: UInt64;
   Busy: TArray<string>;
+  Script, Exe: string;
+  Code: Integer;
 begin
-  if TWindowsDeploymentProbe.Service(AOptions.ServiceName).State = 'running' then
+  Script := TPath.Combine(AOptions.InstallDir, 'scripts\install-service.ps1');
+  Exe := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Server.exe');
+  if TFile.Exists(Script) and TFile.ReadAllText(Script).Contains('[switch]$Stop') then
   begin
-    Say('Parando o serviço ' + AOptions.ServiceName + '...');
+    Say('Parando o serviço ' + AOptions.ServiceName + ' com verificação de processo...');
+    Code := RunPowerShell(Script, ['-Stop', '-Name', AOptions.ServiceName, '-BinaryPath', Exe]);
+    if Code <> 0 then
+      raise ESetupFailed.CreateFmt('O serviço %s não parou com segurança (código %d). Reinicie o Windows e tente novamente.',
+        [AOptions.ServiceName, Code]);
+  end
+  else if TWindowsDeploymentProbe.Service(AOptions.ServiceName).State = 'running' then
+  begin
+    Say('Parando o serviço ' + AOptions.ServiceName + ' (instalação anterior)...');
     if not ControlServiceState(AOptions.ServiceName, False) then
       raise ESetupFailed.Create('O serviço não parou em 45 segundos.');
   end;
@@ -625,17 +749,36 @@ end;
 
 function TSetupEngine.Backup(const AState: TSetupState): string;
 var
-  Database: string;
+  Database, GBak, Target, Folder: string;
+  Code: Integer;
 begin
   Result := TPath.Combine(TPath.Combine(AState.Options.DataDir, 'backups'),
     FormatDateTime('yyyymmdd-hhnnss', Now) + '-' + IfThen(AState.InstalledVersion <> '', AState.InstalledVersion, 'anterior'));
   ForceDirectories(Result);
-  Database := TPath.Combine(AState.Options.DataDir, 'rhemalice-food.fdb');
-  if TFile.Exists(Database) then
+  Database := AState.DatabasePath;
+  if Database = '' then
+    Database := TPath.Combine(AState.Options.DataDir, 'rhemalice-food.fdb');
+  if not TFile.Exists(Database) or (TFile.GetSize(Database) = 0) then
+    raise ESetupFailed.Create('Banco de dados não encontrado em ' + Database + '. Nada foi alterado.');
+  GBak := TPath.Combine(AState.Options.InstallDir, 'firebird\gbak.exe');
+  if not TFile.Exists(GBak) then
+    raise ESetupFailed.Create('gbak.exe não encontrado na instalação; backup consistente impossível. Nada foi alterado.');
+  Target := TPath.Combine(Result, 'database.fbk');
+  Code := RunAndWait(Format('"%s" -b -g -user SYSDBA "%s" "%s"', [GBak, Database, Target]), 300000);
+  if (Code <> 0) or not TFile.Exists(Target) or (TFile.GetSize(Target) = 0) then
+    raise ESetupFailed.CreateFmt('Backup do banco falhou (gbak %d). Nada foi alterado.', [Code]);
+  Say('Backup consistente do banco: ' + Target);
+  if (AState.ServiceIniPath <> '') and TFile.Exists(AState.ServiceIniPath) then
   begin
-    TFile.Copy(Database, TPath.Combine(Result, 'rhemalice-food.fdb'), True);
-    Say('Backup do banco: ' + TPath.Combine(Result, 'rhemalice-food.fdb'));
+    ForceDirectories(TPath.Combine(Result, 'config'));
+    TFile.Copy(AState.ServiceIniPath, TPath.Combine(Result, 'config\RhemAliceFood.Server.ini'), True);
   end;
+  Folder := TPath.Combine(AState.Options.DataDir, 'certificates');
+  if TDirectory.Exists(Folder) then
+    CopyTree(Folder, TPath.Combine(Result, 'certificates'));
+  Folder := TPath.Combine(AState.Options.DataDir, 'images');
+  if TDirectory.Exists(Folder) then
+    CopyTree(Folder, TPath.Combine(Result, 'images'));
   if TDirectory.Exists(AState.Options.InstallDir) then
   begin
     CopyTree(AState.Options.InstallDir, TPath.Combine(Result, 'bin'));
@@ -646,14 +789,32 @@ end;
 
 procedure TSetupEngine.Restore(const AOptions: TSetupOptions; const ABackup: string);
 var
-  Url: string;
+  Url, GBak, Database, BackupDatabase: string;
 begin
   Say('Restaurando a versão anterior...');
   ControlServiceState(AOptions.ServiceName, False);
   if TDirectory.Exists(TPath.Combine(ABackup, 'bin')) then
     CopyTree(TPath.Combine(ABackup, 'bin'), AOptions.InstallDir);
-  if TFile.Exists(TPath.Combine(ABackup, 'rhemalice-food.fdb')) then
-    TFile.Copy(TPath.Combine(ABackup, 'rhemalice-food.fdb'), TPath.Combine(AOptions.DataDir, 'rhemalice-food.fdb'), True);
+  if TDirectory.Exists(TPath.Combine(ABackup, 'config')) and TFile.Exists(
+    TPath.Combine(ABackup, 'config\RhemAliceFood.Server.ini')) then
+    TFile.Copy(TPath.Combine(ABackup, 'config\RhemAliceFood.Server.ini'),
+      TPath.Combine(AOptions.DataDir, 'RhemAliceFood.Server.ini'), True);
+  if TDirectory.Exists(TPath.Combine(ABackup, 'certificates')) then
+    CopyTree(TPath.Combine(ABackup, 'certificates'), TPath.Combine(AOptions.DataDir, 'certificates'));
+  if TDirectory.Exists(TPath.Combine(ABackup, 'images')) then
+    CopyTree(TPath.Combine(ABackup, 'images'), TPath.Combine(AOptions.DataDir, 'images'));
+  BackupDatabase := TPath.Combine(ABackup, 'database.fbk');
+  if TFile.Exists(BackupDatabase) then
+  begin
+    GBak := TPath.Combine(AOptions.InstallDir, 'firebird\gbak.exe');
+    Database := TPath.Combine(AOptions.DataDir, 'rhemalice-food.fdb');
+    if not TFile.Exists(GBak) then
+      raise ESetupFailed.Create('gbak.exe ausente para restaurar o banco. Backup preservado em ' + ABackup + '.');
+    if TFile.Exists(Database) then
+      TFile.Delete(Database);
+    if RunAndWait(Format('"%s" -c -user SYSDBA "%s" "%s"', [GBak, BackupDatabase, Database]), 300000) <> 0 then
+      raise ESetupFailed.Create('A restauração do banco falhou. Backup preservado em ' + ABackup + '.');
+  end;
   if ControlServiceState(AOptions.ServiceName, True) and CheckHealth(AOptions, Url) then
     Say('Versão anterior restaurada e respondendo em ' + Url + '.')
   else
@@ -665,7 +826,14 @@ var
   Name: string;
 begin
   Result := ['-PackageDir', APackage, '-InstallDir', AOptions.InstallDir, '-DataDir', AOptions.DataDir,
-    '-Port', IntToStr(AOptions.Port), '-HttpsPort', IntToStr(AOptions.HttpsPort), '-Name', AOptions.ServiceName];
+    '-Port', IntToStr(AOptions.Port), '-HttpsPort', IntToStr(AOptions.HttpsPort), '-Name', AOptions.ServiceName,
+    '-EstablishmentName', AOptions.EstablishmentName, '-InstallationId', AOptions.InstallationId];
+  if Trim(AOptions.ServerIp) <> '' then
+    Result := Result + ['-ServerIp', Trim(AOptions.ServerIp)];
+  if AOptions.MigrateToLocalCa then
+    Result := Result + ['-NewCertificateAuthority']
+  else if Trim(AOptions.CertificateThumbprint) <> '' then
+    Result := Result + ['-CertificateThumbprint', Trim(AOptions.CertificateThumbprint)];
   if Trim(AOptions.HostNames) <> '' then
   begin
     Result := Result + ['-HostNames'];
@@ -675,8 +843,6 @@ begin
   end;
   if Trim(AOptions.PublicHost) <> '' then
     Result := Result + ['-PublicHost', Trim(AOptions.PublicHost)];
-  if Trim(AOptions.CertificateThumbprint) <> '' then
-    Result := Result + ['-CertificateThumbprint', Trim(AOptions.CertificateThumbprint)];
 end;
 
 function TSetupEngine.Install(const AState: TSetupState; const AOptions: TSetupOptions): string;
@@ -699,6 +865,9 @@ begin
   Extract(Package, Folder);
   if not TFile.Exists(TPath.Combine(Folder, 'scripts\install-server.ps1')) then
     raise ESetupFailed.Create('Pacote sem scripts\install-server.ps1.');
+  if AState.Installed and not AState.DatabasePresent then
+    raise ESetupFailed.Create('O banco de dados da instalação existente não foi encontrado em ' +
+      AState.DatabasePath + '. Atualização abortada; nada foi alterado.');
   BackupFolder := '';
   if AState.Installed then
   begin

@@ -75,14 +75,16 @@ O instalador é **idempotente** (rode de novo para atualizar binários, IPs/nome
 |---|---|
 | Binários | pacote copiado para `C:\Program Files\RhemAliceFood` (`-InstallDir`), sem `.ini`, `dcu` nem executáveis de teste; a pasta `web` é espelhada |
 | Dados graváveis | `C:\ProgramData\RhemAliceFood` (`-DataDir`): banco, imagens, logs, `RhemAliceFood.Server.ini` e `certificates\` |
-| Configuração | no `.ini` só as chaves gerenciadas (`DataDir`, `Bind=0.0.0.0`, `Port`, `HttpsPort`, `AllowedHosts`, `WebRoot`, `PublicHost`) são escritas; o resto é preservado |
-| Certificado | CA interna "RhemAlice-Food CA local" (10 anos, chave não exportável, confiável neste computador) e certificado do servidor assinado por ela (825 dias) com `localhost`, nome do computador, IPs da rede e `-HostNames`; reaproveitado enquanto nada mudar e faltarem mais de 30 dias |
-| HTTP.sys | `netsh http add sslcert ipport=0.0.0.0:8443` e URL ACL das duas portas (modo console de diagnóstico) |
+| Configuração | no `.ini` só as chaves gerenciadas (`DataDir`, `Bind=0.0.0.0`, `Port`, `HttpsPort`, `AllowedHosts`, `WebRoot`, `PublicHost`, `EstablishmentName`, `InstallationId`, `ServerIp`, `CaThumbprint`, `ServerThumbprint`) são escritas; o resto é preservado |
+| Certificado | CA interna exclusiva da instalação (10 anos, chave não exportável, confiável neste computador) e certificado do servidor assinado por ela (365 dias), com SAN de IP (`IPAddress=`); a CA existente é **sempre preservada**. Renovação diária local às 03:00 pela tarefa `RhemAlice-Food renovacao certificado (<serviço>)`, sem internet |
+| HTTP.sys | `netsh http add sslcert ipport=0.0.0.0:8443` (AppID fixo do produto) e URL ACL das duas portas (modo console de diagnóstico) |
 | Firewall | entrada TCP 8090 e 8443, perfis Domínio e Privado (grupo "RhemAlice-Food (RhemAliceFoodServer)") |
-| Serviço | `RhemAliceFoodServer`: início automático atrasado, LocalSystem, sem usuário logado, reinício após falha; `RHEMALICE_FOOD_CONFIG` aponta para o `.ini` em ProgramData |
-| Conferência | `https://localhost:8443/health` |
+| Serviço | `RhemAliceFoodServer`: início automático atrasado, LocalSystem, sem usuário logado, reinício após falha; `RHEMALICE_FOOD_CONFIG` aponta para o `.ini` em ProgramData. Parada de atualização pede parada normal, aguarda timeout, identifica o PID e só encerra o executável do serviço |
+| Atualização | recupera o `.ini` pelo ambiente do serviço, localiza e valida o banco existente (gbak) e aborta se ele não existir; o Setup faz backup consistente (`gbak`), dos binários, INI, certificados e imagens antes de trocar arquivos |
+| Conferência | `https://localhost:8443/health`, `https://localhost:8443/setup` e `http://localhost:8090/setup` |
 
-Parâmetros: `-Port 8090`, `-HttpsPort 8443`, `-HostNames`, `-PublicHost`, `-CertificateThumbprint`
+Parâmetros: `-Port 8090`, `-HttpsPort 8443`, `-HostNames`, `-PublicHost`, `-EstablishmentName`, `-ServerIp`,
+`-InstallationId`, `-NewCertificateAuthority` (migração explícita), `-CertificateThumbprint`
 (certificado já importado em `LocalMachine\My`, para domínio próprio), `-PackageDir`, `-InstallDir`,
 `-DataDir`, `-Name`, `-NoStart`.
 
@@ -96,6 +98,29 @@ Se a rede do servidor estiver como **Pública**, o instalador avisa: mude para P
 Primeiro uso: abra o `RhemAliceFood.Desktop.exe` nesta máquina; sem nenhum usuário ele pede o
 administrador (`POST /v1/setup/administrator`, aceito só na própria máquina e uma vez). Pelo
 console: `RhemAliceFood.AdminTool.exe bootstrap`.
+
+## Página de configuração dos dispositivos (HTTP local)
+
+Com HTTPS ligado, o servidor publica `http://<IP do servidor>:<porta HTTP>/setup` (também acessível por
+HTTPS). A página mostra o nome do estabelecimento, o endereço HTTPS, a impressão digital SHA-256 da CA,
+instruções para Android, iPhone/iPad e Windows, o certificado público `.crt`, o perfil iOS
+`.mobileconfig` e o botão para abrir o sistema. Ela é servida por HTTP somente para instalar a CA antes
+da confiança HTTPS: não autentica, não mostra dados comerciais e não permite operações. Confira a
+impressão digital com a tela final do Setup ou com o Desktop, pois a página HTTP não tem autenticação
+criptográfica. Nenhuma chave privada, PFX ou credencial é exposta.
+
+O perfil iOS contém apenas o certificado público da CA (não é MDM); depois de instalado, habilite a
+confiança total em Ajustes › Geral › Sobre › Ajustes de Confiança de Certificados.
+
+## Identidade da instalação e renovação
+
+Na instalação nova o Setup solicita o nome do estabelecimento, mostra o IP local detectado (editável) e
+gera um identificador persistente. Atualizações leem esses valores do `.ini` do serviço, junto com o
+banco efetivamente usado. O certificado do servidor vale 365 dias; a tarefa local diária reemite com a
+mesma CA quando faltarem 30 dias, atualiza o HTTP.sys e reinicia o serviço somente se ele estava em
+execução. Instalações existentes com certificado público não são convertidas sem marcar a opção
+explícita **Migrar para HTTPS local offline** no Setup. Se o IP mudar, reemita o certificado; a URL da
+PWA também muda e pode exigir reinstalação ou novo pareamento do tablet.
 
 ## Atualizar só o frontend
 

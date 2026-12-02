@@ -41,6 +41,10 @@ param(
     [string[]]$HostNames = @(),
     [string]$PublicHost = '',
     [string]$CertificateThumbprint = '',
+    [string]$EstablishmentName = '',
+    [string]$ServerIp = '',
+    [string]$InstallationId = '',
+    [switch]$NewCertificateAuthority,
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*$')][string]$Name = 'RhemAliceFoodServer',
     [switch]$Uninstall,
     [switch]$RemoveCertificates,
@@ -126,16 +130,101 @@ function Write-Ini([string]$Path, [System.Collections.Specialized.OrderedDiction
     [IO.File]::WriteAllLines($Path, $lines, (New-Object Text.UTF8Encoding($false)))
 }
 
+function Remove-IniKey([string]$Path, [string]$Key) {
+    if (-not (Test-Path $Path)) { return }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $section = ''
+    foreach ($line in Get-Content $Path -Encoding UTF8) {
+        if ($line -match '^\s*\[(.+)\]\s*$') { $section = $Matches[1] }
+        if ($section -eq 'Server' -and $line -match "^\s*$([regex]::Escape($Key))\s*=") { continue }
+        $lines.Add($line)
+    }
+    [IO.File]::WriteAllLines($Path, $lines, (New-Object Text.UTF8Encoding($false)))
+}
+
 function Get-LanAddresses {
     Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.AddressState -eq 'Preferred' } |
         Select-Object -ExpandProperty IPAddress -Unique
 }
 
+function Test-IsIpv4([string]$Text) {
+    return $Text -match '^\d{1,3}(\.\d{1,3}){3}$'
+}
+
 function Get-NamesTag([string[]]$Names) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($Names | Sort-Object) -join ','))
     return ([BitConverter]::ToString($bytes) -replace '-', '').Substring(0, 12)
+}
+
+function Get-ServiceConfigPath([string]$ServiceName) {
+    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    if (-not (Test-Path $key)) { return '' }
+    $environment = (Get-ItemProperty -LiteralPath $key -Name Environment -ErrorAction SilentlyContinue).Environment
+    foreach ($line in @($environment)) {
+        if ($line -match '^\s*RHEMALICE_FOOD_CONFIG\s*=\s*(.+)$') { return $Matches[1].Trim() }
+    }
+    return ''
+}
+
+# A instalação existente manda no caminho dos dados: o serviço pode apontar para outro .ini
+# (RHEMALICE_FOOD_CONFIG). Sem serviço, -DataDir explícito nunca é trocado pelo .ini padrão.
+$DefaultIniPath = Join-Path (Join-Path $env:ProgramData 'RhemAliceFood') 'RhemAliceFood.Server.ini'
+$IniPath = Join-Path $DataDir 'RhemAliceFood.Server.ini'
+$serviceObject = Get-Service -Name $Name -ErrorAction SilentlyContinue
+$serviceIni = ''
+if ($serviceObject) { $serviceIni = Get-ServiceConfigPath $Name }
+if ($serviceIni) {
+    $IniPath = $serviceIni
+} elseif (-not $serviceObject -and -not $PSBoundParameters.ContainsKey('DataDir')) {
+    $IniPath = $DefaultIniPath
+}
+$existingIni = Read-Ini $IniPath
+if ($serviceIni -and $existingIni.ContainsKey('DataDir') -and $existingIni['DataDir']) {
+    $DataDir = $existingIni['DataDir']
+    $IniPath = Join-Path $DataDir 'RhemAliceFood.Server.ini'
+}
+$CertificatesDir = Join-Path $DataDir 'certificates'
+$CaFile = Join-Path $CertificatesDir 'rhemalice-food-ca.crt'
+$IsExisting = (Get-Service -Name $Name -ErrorAction SilentlyContinue) -or (Test-Path $IniPath) -or
+    (Test-Path (Join-Path $DataDir 'rhemalice-food.fdb')) -or
+    (Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.FriendlyName -like "$($CaFriendly)" -or
+        $_.FriendlyName -like "$($ServerFriendly) *" } | Select-Object -First 1)
+if (-not $EstablishmentName -and $existingIni.ContainsKey('EstablishmentName')) {
+    $EstablishmentName = $existingIni['EstablishmentName']
+}
+if (-not $ServerIp -and $existingIni.ContainsKey('ServerIp')) { $ServerIp = $existingIni['ServerIp'] }
+if (-not $InstallationId -and $existingIni.ContainsKey('InstallationId')) {
+    $InstallationId = $existingIni['InstallationId']
+}
+if (-not $EstablishmentName) { $EstablishmentName = $env:COMPUTERNAME }
+if ($ServerIp -and $ServerIp -notmatch '^\d{1,3}(\.\d{1,3}){3}$') {
+    throw "IP local inválido: '$ServerIp'."
+}
+if (-not $InstallationId) { $InstallationId = [guid]::NewGuid().ToString() }
+if ($InstallationId -notmatch '^[0-9a-fA-F-]{36}$') { throw "Identificador de instalação inválido." }
+
+function Test-DatabaseFile([string]$Path) {
+    if (-not (Test-Path $Path) -or (Get-Item $Path).Length -le 0) {
+        throw "Banco de dados da instalação não localizado ou vazio em $Path. Atualização abortada; nada foi alterado."
+    }
+}
+
+function Test-DatabaseReadable([string]$Path, [string[]]$GBakCandidates) {
+    $gbak = $GBakCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $gbak) {
+        throw 'gbak.exe não encontrado para validar o banco existente; atualização abortada.'
+    }
+    $probe = Join-Path $env:TEMP ('rhemalice-dbcheck-' + [guid]::NewGuid().ToString('N') + '.fbk')
+    try {
+        & $gbak -b -g -user SYSDBA $Path $probe 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $probe) -or (Get-Item $probe).Length -le 0) {
+            throw "O banco $Path não pôde ser aberto/validado (gbak $LASTEXITCODE). Atualização abortada."
+        }
+    } finally {
+        if (Test-Path $probe) { Remove-Item $probe -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 function Remove-UrlAcls([int[]]$Ports) {
@@ -149,16 +238,12 @@ function Remove-UrlAcls([int[]]$Ports) {
 }
 
 function Stop-ServerService {
-    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
-    if ($service -and $service.Status -ne 'Stopped') {
-        $serviceProcessId = (Get-CimInstance Win32_Service -Filter "Name='$Name'").ProcessId
-        Stop-Service -Name $Name -Force
-        (Get-Service $Name).WaitForStatus('Stopped', '00:00:30')
-        # SCM Stopped can precede process exit; do not copy over DLLs still in use.
-        if ($serviceProcessId -gt 0) {
-            $process = Get-Process -Id $serviceProcessId -ErrorAction SilentlyContinue
-            if ($process) { $process | Wait-Process -Timeout 60 }
-        }
+    # Parada robusta: normal, timeout, PID do serviço validado e encerramento só desse processo.
+    $expected = Join-Path $InstallDir 'RhemAliceFood.Server.exe'
+    if (-not (Test-Path $expected)) { $expected = '' }
+    & $ServiceScript -Stop -Name $Name -BinaryPath $expected
+    if ($LASTEXITCODE -ne 0) {
+        throw "O serviço $Name não pôde ser parado com segurança. Reinicie o Windows e tente novamente."
     }
 }
 
@@ -174,6 +259,7 @@ if ($Uninstall) {
     if (Get-Service -Name $Name -ErrorAction SilentlyContinue) {
         & $ServiceScript -Uninstall -Name $Name
     }
+    Unregister-ScheduledTask -TaskName "RhemAlice-Food renovacao certificado ($Name)" -Confirm:$false -ErrorAction SilentlyContinue
     Step 'Firewall'
     Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     Step 'HTTP.sys (URL ACL e associação SSL)'
@@ -213,7 +299,8 @@ if ($Port -eq $HttpsPort) { throw '-Port e -HttpsPort devem ser diferentes.' }
 if (-not $PSBoundParameters.ContainsKey('HostNames') -and $current.ContainsKey('AllowedHosts')) {
     $HostNames = @($current['AllowedHosts'] -split ',' | Where-Object { $_ -notmatch '^\d{1,3}(\.\d{1,3}){3}$' })
 }
-if (-not $PSBoundParameters.ContainsKey('CertificateThumbprint') -and $current.ContainsKey('CertificateThumbprint')) {
+if (-not $PSBoundParameters.ContainsKey('CertificateThumbprint') -and -not $NewCertificateAuthority -and
+    $current.ContainsKey('CertificateThumbprint')) {
     $CertificateThumbprint = $current['CertificateThumbprint']
 }
 $PackageDir = (Resolve-Path $PackageDir).Path
@@ -225,7 +312,16 @@ if (-not (Test-Path (Join-Path $PackageDir 'web\index.html'))) {
 }
 
 Step "Binários em $InstallDir"
-Stop-ServerService
+if ($IsExisting) {
+    $database = Join-Path $DataDir 'rhemalice-food.fdb'
+    Test-DatabaseFile $database
+    Stop-ServerService
+    Test-DatabaseReadable $database @(
+        (Join-Path $InstallDir 'firebird\gbak.exe'),
+        (Join-Path $PackageDir 'firebird\gbak.exe'))
+} else {
+    Stop-ServerService
+}
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $exclude = @('RhemAliceFood.Tests.exe', 'RhemAliceFood.Desktop.TestRunner.exe', 'RhemAliceFood.ComponentGallery.exe',
              'RhemAliceFood.HttpProbe.exe', 'RhemAliceFood.CryptoProbe.exe', 'RhemAliceFood.DbProbe.exe', '*.ini', '*.res', '*.log', '*.fdb', '*.fbk')
@@ -243,57 +339,98 @@ $computer = $env:COMPUTERNAME.ToLowerInvariant()
 $fqdn = try { [Net.Dns]::GetHostEntry('').HostName.ToLowerInvariant() } catch { $computer }
 $addresses = @(Get-LanAddresses)
 $dnsNames = @('localhost', $computer, $fqdn) + $HostNames + @($PublicHost) |
-    Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique
-$ipNames = @('127.0.0.1') + $addresses | Select-Object -Unique
-$allowed = @($dnsNames + $ipNames | Where-Object { $_ -notin @('localhost', '127.0.0.1') })
+    Where-Object { $_ -and -not (Test-IsIpv4 $_) } | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique
+$ipNames = @('127.0.0.1') + $addresses + @($ServerIp) | Where-Object { $_ } | Select-Object -Unique
+$allowed = @(($dnsNames + $ipNames) | Where-Object { $_ -notin @('localhost', '127.0.0.1') } | Select-Object -Unique)
 $settings = [ordered]@{
-    DataDir      = $DataDir
-    Bind         = '0.0.0.0'
-    Port         = $Port
-    HttpsPort    = $HttpsPort
-    AllowedHosts = ($allowed -join ',')
-    WebRoot      = (Join-Path $InstallDir 'web')
+    DataDir           = $DataDir
+    Bind              = '0.0.0.0'
+    Port              = $Port
+    HttpsPort         = $HttpsPort
+    AllowedHosts      = ($allowed -join ',')
+    WebRoot           = (Join-Path $InstallDir 'web')
+    EstablishmentName = $EstablishmentName
+    InstallationId    = $InstallationId
 }
+if ($ServerIp) { $settings['ServerIp'] = $ServerIp }
 if ($PublicHost) { $settings['PublicHost'] = $PublicHost.ToLowerInvariant() }
+elseif ($ServerIp) { $settings['PublicHost'] = $ServerIp }
 if ($CertificateThumbprint) { $settings['CertificateThumbprint'] = $CertificateThumbprint }
 Write-Ini $IniPath $settings
 
 Step 'Certificado TLS'
 if ($CertificateThumbprint) {
+    # Certificado de domínio público já importado: preservado; a migração para CA local é explícita.
     $serverCert = Get-Item "Cert:\LocalMachine\My\$($CertificateThumbprint -replace '\s', '')" -ErrorAction SilentlyContinue
     if (-not $serverCert -or -not $serverCert.HasPrivateKey -or $serverCert.NotBefore -gt (Get-Date) -or $serverCert.NotAfter -le (Get-Date)) {
         throw 'O certificado informado não está válido em LocalMachine\My com chave privada.'
     }
 } else {
-    $ca = Get-ChildItem Cert:\LocalMachine\My |
-        Where-Object { $_.FriendlyName -eq $CaFriendly -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date).AddYears(1) } |
-        Sort-Object NotAfter -Descending | Select-Object -First 1
+    $safeName = ($EstablishmentName -replace '[^A-Za-z0-9 ._-]', '').Trim()
+    if (-not $safeName) { $safeName = $computer }
+    if ($safeName.Length -gt 60) { $safeName = $safeName.Substring(0, 60) }
+    $ca = $null
+    $savedCaThumb = $existingIni['CaThumbprint']
+    if ($savedCaThumb) {
+        $ca = Get-Item "Cert:\LocalMachine\My\$($savedCaThumb -replace '\s', '')" -ErrorAction SilentlyContinue
+        if ($ca -and (-not $ca.HasPrivateKey -or $ca.Subject -notlike '*CA*')) { $ca = $null }
+    }
     if (-not $ca) {
-        $ca = New-SelfSignedCertificate -Type Custom -Subject "CN=RhemAlice-Food CA local ($computer)" -FriendlyName $CaFriendly `
+        $ca = Get-ChildItem Cert:\LocalMachine\My |
+            Where-Object { $_.FriendlyName -eq $CaFriendly -and $_.HasPrivateKey } |
+            Sort-Object NotAfter -Descending | Select-Object -First 1
+    }
+    if ($ca -and $ca.NotAfter -le (Get-Date)) {
+        if (-not $NewCertificateAuthority) {
+            throw "A CA da instalação venceu em $($ca.NotAfter). Atualização abortada; reemita a CA com a opção explícita de migração."
+        }
+        $ca = $null
+    }
+    if (-not $ca) {
+        if ($IsExisting -and -not $NewCertificateAuthority) {
+            throw 'A CA desta instalação não foi encontrada. Nada foi alterado; use a migração explícita para gerar outra CA.'
+        }
+        $ca = New-SelfSignedCertificate -Type Custom -Subject "CN=RhemAlice-Food CA local - $safeName" -FriendlyName $CaFriendly `
             -KeyUsage CertSign, CRLSign, DigitalSignature -TextExtension @('2.5.29.19={critical}{text}ca=1&pathlength=0') `
             -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(10) `
             -KeyExportPolicy NonExportable -CertStoreLocation Cert:\LocalMachine\My
         Write-Host "   CA interna criada: $($ca.Thumbprint)"
     }
-    # Confiável neste computador (Desktop e navegador do servidor) e publicada para os tablets.
+    # O certificado público da CA vai para os dispositivos; a chave privada fica só nesta máquina.
     Export-Certificate -Cert $ca -FilePath $CaFile -Type CERT | Out-Null
     if (-not (Get-ChildItem Cert:\LocalMachine\Root | Where-Object Thumbprint -eq $ca.Thumbprint)) {
         $imported = Import-Certificate -FilePath $CaFile -CertStoreLocation Cert:\LocalMachine\Root
         $imported.FriendlyName = $CaFriendly
     }
-    $tag = Get-NamesTag ($dnsNames + $ipNames)
+    $tag = Get-NamesTag ($dnsNames + $ipNames + @($safeName))
     $friendly = "$ServerFriendly $tag"
-    $serverCert = Get-ChildItem Cert:\LocalMachine\My |
-        Where-Object { $_.FriendlyName -eq $friendly -and $_.HasPrivateKey -and $_.Issuer -eq $ca.Subject -and $_.NotAfter -gt (Get-Date).AddDays(30) } |
-        Sort-Object NotAfter -Descending | Select-Object -First 1
+    $serverCert = $null
+    $savedServerThumb = $existingIni['ServerThumbprint']
+    if ($savedServerThumb) {
+        $serverCert = Get-Item "Cert:\LocalMachine\My\$($savedServerThumb -replace '\s', '')" -ErrorAction SilentlyContinue
+        if ($serverCert -and ($serverCert.FriendlyName -ne $friendly -or $serverCert.Issuer -ne $ca.Subject -or
+            -not $serverCert.HasPrivateKey -or $serverCert.NotAfter -le (Get-Date).AddDays(30))) { $serverCert = $null }
+    }
+    if (-not $serverCert) {
+        $serverCert = Get-ChildItem Cert:\LocalMachine\My |
+            Where-Object { $_.FriendlyName -eq $friendly -and $_.HasPrivateKey -and $_.Issuer -eq $ca.Subject -and
+                $_.NotAfter -gt (Get-Date).AddDays(30) } |
+            Sort-Object NotAfter -Descending | Select-Object -First 1
+    }
     if (-not $serverCert) {
         $san = (($dnsNames | ForEach-Object { "DNS=$_" }) + ($ipNames | ForEach-Object { "IPAddress=$_" })) -join '&'
-        $serverCert = New-SelfSignedCertificate -Type Custom -Signer $ca -Subject "CN=$computer" -FriendlyName $friendly `
+        $serverCert = New-SelfSignedCertificate -Type Custom -Signer $ca -Subject "CN=$safeName" -FriendlyName $friendly `
             -TextExtension @("2.5.29.17={text}$san", '2.5.29.37={text}1.3.6.1.5.5.7.3.1') `
             -KeyUsage DigitalSignature, KeyEncipherment -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 `
-            -NotAfter (Get-Date).AddDays(825) -KeyExportPolicy NonExportable -CertStoreLocation Cert:\LocalMachine\My
+            -NotAfter (Get-Date).AddDays(365) -KeyExportPolicy NonExportable -CertStoreLocation Cert:\LocalMachine\My
         Write-Host "   Certificado do servidor criado: $($serverCert.Thumbprint) ($($dnsNames + $ipNames -join ', '))"
     }
+    $settings = [ordered]@{
+        CaThumbprint     = $ca.Thumbprint
+        ServerThumbprint = $serverCert.Thumbprint
+    }
+    Write-Ini $IniPath $settings
+    Remove-IniKey $IniPath 'CertificateThumbprint'
 }
 
 Step "HTTP.sys: associação SSL 0.0.0.0:$HttpsPort e URL ACL"
@@ -361,10 +498,31 @@ for ($i = 0; $i -lt 60 -and -not $healthy; $i++) {
 if (-not $healthy) {
     throw "O serviço não respondeu com status=ok em http://127.0.0.1:$Port/health e https://localhost:$HttpsPort/health. Veja os logs em $DataDir\logs."
 }
-$first = if ($PublicHost) { $PublicHost } elseif ($addresses) { $addresses[0] } else { $computer }
+$first = if ($ServerIp) { $ServerIp } elseif ($PublicHost) { $PublicHost } elseif ($addresses) { $addresses[0] } else { $computer }
+if (-not $CertificateThumbprint) {
+    Step 'Renovação automática do certificado (tarefa local)'
+    $renewScript = Join-Path $InstallDir 'scripts\renew-certificate.ps1'
+    if (Test-Path $renewScript) {
+        $taskName = "RhemAlice-Food renovacao certificado ($Name)"
+        try {
+            $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
+                -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$renewScript`" -Name $Name -IniPath `"$IniPath`""
+            $trigger = New-ScheduledTaskTrigger -Daily -At '03:00'
+            $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+            Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Force `
+                -Description 'Renova o certificado HTTPS local com a CA da instalação quando faltarem 30 dias.' | Out-Null
+            Write-Host '   Tarefa de renovação diária registrada (sem internet).'
+        } catch {
+            Write-Warning "Tarefa de renovação não registrada: $($_.Exception.Message)"
+        }
+    } else {
+        Write-Warning 'renew-certificate.ps1 ausente no pacote; a renovação automática não foi agendada.'
+    }
+}
 Write-Host ''
 Write-Host "Pronto. Tablets: https://$($first):$HttpsPort/tablet"
 if (-not $CertificateThumbprint) {
+    Write-Host "Página de configuração dos dispositivos: http://$($first):$Port/setup"
     Write-Host "Certificado da CA para os tablets: http://$($first):$Port/rhemalice-food-ca.crt"
 }
 Write-Host "Configuração: $IniPath. Desinstalar: install-server.ps1 -Uninstall"

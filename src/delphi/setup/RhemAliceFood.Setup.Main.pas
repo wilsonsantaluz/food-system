@@ -25,6 +25,10 @@ type
     CardOptions: TCard;
     FieldInstallDir: TRhemFormField;
     EditInstallDir: TEdit;
+    FieldEstablishmentName: TRhemFormField;
+    EditEstablishmentName: TEdit;
+    FieldServerIp: TRhemFormField;
+    EditServerIp: TEdit;
     FieldDataDir: TRhemFormField;
     EditDataDir: TEdit;
     FieldPorts: TRhemFormField;
@@ -39,6 +43,7 @@ type
     FieldSource: TRhemFormField;
     EditSource: TEdit;
     CheckRemoveCertificates: TCheckBox;
+    CheckMigrateLocalCa: TCheckBox;
     CardProgress: TCard;
     LabelStep: TLabel;
     ProgressBar: TProgressBar;
@@ -87,7 +92,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, Vcl.Dialogs,
+  System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, System.Hash, Vcl.Dialogs,
   RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
   RhemAliceFood.Infrastructure.Windows.Deployment;
 
@@ -103,6 +108,18 @@ const
   ToneWarning = 'warning';
   ToneDanger = 'danger';
   ToneNeutral = 'neutral';
+
+function LooksLikeIpv4(const AText: string): Boolean;
+var
+  Parts: TArray<string>;
+  Part: string;
+  Value: Integer;
+begin
+  Parts := AText.Split(['.']);
+  Result := Length(Parts) = 4;
+  for Part in Parts do
+    Result := Result and TryStrToInt(Part, Value) and (Value >= 0) and (Value <= 255);
+end;
 
 class function TSetupForm.ActionCaption(const AState: TSetupState): string;
 begin
@@ -253,6 +270,8 @@ begin
         'backup do banco e dos programas e volta sozinha para a versão atual se algo falhar.';
       saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Reparar" reinstala os programas e refaz ' +
         'certificado, firewall e serviço, sem mexer no banco.';
+      saNone: LabelSummary.Caption := 'A versão instalada (' + FState.InstalledVersion + ') é mais nova que a ' +
+        'publicada (' + FState.Manifest.Version + '). Nada será instalado (sem rebaixamento).';
     end;
   ButtonMain.Caption := ActionCaption(FState);
   LabelMessage.Caption := '';
@@ -266,7 +285,7 @@ begin
   OnCheck := Pages.ActiveCard = CardCheck;
   OnOptions := Pages.ActiveCard = CardOptions;
   ButtonMain.Visible := OnCheck or OnOptions;
-  ButtonMain.Enabled := not FBusy and FState.ManifestLoaded;
+  ButtonMain.Enabled := not FBusy and FState.ManifestLoaded and (TSetupEngine.ActionFor(FState) <> saNone);
   ButtonOptions.Visible := OnCheck or OnOptions;
   ButtonOptions.Enabled := not FBusy;
   if OnOptions then ButtonOptions.Caption := 'Voltar' else ButtonOptions.Caption := 'Opções';
@@ -279,6 +298,8 @@ end;
 
 procedure TSetupForm.WriteOptions(const AOptions: TSetupOptions);
 begin
+  EditEstablishmentName.Text := AOptions.EstablishmentName;
+  EditServerIp.Text := AOptions.ServerIp;
   EditInstallDir.Text := AOptions.InstallDir;
   EditDataDir.Text := AOptions.DataDir;
   EditPort.Text := IntToStr(AOptions.Port);
@@ -287,6 +308,9 @@ begin
   EditPublicHost.Text := AOptions.PublicHost;
   EditCertificate.Text := AOptions.CertificateThumbprint;
   EditSource.Text := AOptions.Source;
+  // Só faz sentido converter uma instalação existente que usa certificado público.
+  CheckMigrateLocalCa.Visible := FState.Installed and (Trim(AOptions.CertificateThumbprint) <> '');
+  CheckMigrateLocalCa.Checked := False;
 end;
 
 function TSetupForm.ReadOptions(out AOptions: TSetupOptions): Boolean;
@@ -310,6 +334,22 @@ begin
     LabelMessage.Caption := 'Informe as pastas dos programas e dos dados.';
     Exit(False);
   end;
+  if Trim(EditEstablishmentName.Text) = '' then
+  begin
+    Pages.ActiveCard := CardOptions;
+    UpdateButtons;
+    LabelMessage.Caption := 'Informe o nome do estabelecimento (usado no certificado).';
+    Exit(False);
+  end;
+  if (Trim(EditServerIp.Text) <> '') and not LooksLikeIpv4(Trim(EditServerIp.Text)) then
+  begin
+    Pages.ActiveCard := CardOptions;
+    UpdateButtons;
+    LabelMessage.Caption := 'IP local inválido: use o formato 192.168.1.100.';
+    Exit(False);
+  end;
+  AOptions.EstablishmentName := Trim(EditEstablishmentName.Text);
+  AOptions.ServerIp := Trim(EditServerIp.Text);
   AOptions.InstallDir := ExcludeTrailingPathDelimiter(Trim(EditInstallDir.Text));
   AOptions.DataDir := ExcludeTrailingPathDelimiter(Trim(EditDataDir.Text));
   AOptions.Port := Port;
@@ -317,6 +357,9 @@ begin
   AOptions.HostNames := Trim(EditHostNames.Text);
   AOptions.PublicHost := Trim(EditPublicHost.Text);
   AOptions.CertificateThumbprint := Trim(EditCertificate.Text).Replace(' ', '');
+  AOptions.MigrateToLocalCa := CheckMigrateLocalCa.Visible and CheckMigrateLocalCa.Checked;
+  if AOptions.MigrateToLocalCa then
+    AOptions.CertificateThumbprint := '';
   AOptions.Source := Trim(EditSource.Text);
 end;
 
@@ -387,8 +430,11 @@ end;
 procedure TSetupForm.FinishInstallation(const AOptions: TSetupOptions);
 var
   Urls: TArray<string>;
-  Url, Desktop: string;
+  Url, Desktop, Host, CaFile, Hex, Fingerprint, DbPath: string;
   Warning: Boolean;
+  Probe: TServiceProbe;
+  Certificate: TCertificateProbe;
+  I: Integer;
 
   procedure Open(const ATarget, ADirectory, ADescription: string);
   begin
@@ -408,25 +454,56 @@ var
 begin
   Warning := False;
   LabelStep.Caption := 'Instalação concluída';
-  Urls := TSetupCompletion.TabletUrls(AOptions.PublicHost, AOptions.HttpsPort,
-    TWindowsDeploymentProbe.Addresses, TWindowsDeploymentProbe.HostName);
+  Host := AOptions.ServerIp;
+  if Host = '' then
+  begin
+    Urls := TSetupCompletion.TabletUrls(AOptions.PublicHost, AOptions.HttpsPort,
+      TWindowsDeploymentProbe.Addresses, TWindowsDeploymentProbe.HostName);
+    if Length(Urls) = 0 then
+      Host := TWindowsDeploymentProbe.HostName
+    else
+      Host := Urls[0].Replace('https://', '').Split([':'])[0];
+  end;
+  Url := Format('https://%s:%d/tablet/menu', [Host, AOptions.HttpsPort]);
   AddLog('');
-  AddLog('No tablet conectado à mesma rede Wi-Fi, abra um destes endereços:');
-  for Url in Urls do AddLog(Url);
-  AddLog('Gere o código no Desktop: Salão e mesas > Terminais > Gerar código.');
-  AddLog('Rede e tablets mostra o QR Code do endereço e orienta a instalação do certificado HTTPS no tablet.');
+  AddLog('Estabelecimento: ' + AOptions.EstablishmentName);
+  AddLog('IP do servidor: ' + Host + '   Porta HTTPS: ' + IntToStr(AOptions.HttpsPort));
+  AddLog('URL do sistema: ' + Url);
+  AddLog('Página de configuração dos dispositivos: ' + Format('http://%s:%d/setup', [Host, AOptions.Port]));
+  Probe := TWindowsDeploymentProbe.Service(AOptions.ServiceName);
+  AddLog('Serviço do Windows: ' + IfThen(Probe.Installed, Probe.State, 'não instalado'));
+  DbPath := TPath.Combine(AOptions.DataDir, 'rhemalice-food.fdb');
+  AddLog('Banco de dados: ' + IfThen(TFile.Exists(DbPath) and (TFile.GetSize(DbPath) > 0),
+    'presente em ' + DbPath, 'NÃO ENCONTRADO em ' + DbPath));
+  AddLog('Migrations: aplicadas na inicialização do servidor (health respondeu).');
+  Certificate := TWindowsDeploymentProbe.Certificate(AOptions.HttpsPort);
+  if Certificate.Found then
+    AddLog('Certificado HTTPS: ' + Certificate.Subject + ', válido até ' +
+      FormatDateTime('dd/mm/yyyy', Certificate.NotAfter) + ' (' + Certificate.Issuer + ')')
+  else
+    AddLog('Certificado HTTPS: não encontrado.');
+  CaFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'certificates'), 'rhemalice-food-ca.crt');
+  Fingerprint := '';
+  if TFile.Exists(CaFile) then
+  begin
+    Hex := UpperCase(THashSHA2.GetHashStringFromFile(CaFile));
+    for I := 1 to Length(Hex) do
+    begin
+      if (I > 1) and Odd(I) then
+        Fingerprint := Fingerprint + ':';
+      Fingerprint := Fingerprint + Hex[I];
+    end;
+  end;
+  AddLog('CA local SHA-256: ' + IfThen(Fingerprint <> '', Fingerprint, 'não se aplica (certificado público)'));
+  AddLog('Identificador da instalação: ' + AOptions.InstallationId);
+  AddLog('');
+  AddLog('No tablet conectado à mesma rede Wi-Fi, instale a CA e abra a página de configuração acima.');
+  AddLog('O QR Code do endereço está no Desktop: Salão e mesas > Terminais > Rede e tablets.');
+  AddLog('Gere o código de pareamento no Desktop: Salão e mesas > Terminais > Gerar código.');
   Desktop := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Desktop.exe');
   Open(Desktop, AOptions.InstallDir, 'Desktop');
-  if Length(Urls) > 0 then
-  begin
-    Open(Urls[0], '', 'página de pareamento');
-    LabelMessage.Caption := 'Concluído. No navegador do tablet: ' + Urls[0];
-  end
-  else
-  begin
-    Warning := True;
-    AddLog('AVISO: endereço de rede indisponível. Consulte Rede e tablets no Desktop.');
-  end;
+  Open(Format('http://%s:%d/setup', [Host, AOptions.Port]), '', 'página de configuração dos dispositivos');
+  LabelMessage.Caption := 'Concluído. Configuração em http://' + Host + ':' + IntToStr(AOptions.Port) + '/setup';
   if Warning then
     LabelMessage.Caption := 'Instalação concluída. Confira no log as orientações para abrir os aplicativos.';
 end;

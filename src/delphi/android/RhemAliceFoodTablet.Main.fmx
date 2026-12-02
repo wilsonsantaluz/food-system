@@ -11,12 +11,9 @@ object TabletForm: TTabletForm
   OnKeyDown = FormKeyDown
   DesignerMasterStyle = 0
   object Toolbar: TToolBar
-    Position.X = 0.000000000000000000
-    Position.Y = 0.000000000000000000
     Size.Width = 360.000000000000000000
     Size.Height = 48.000000000000000000
     Size.PlatformDefault = False
-    Align = Top
     TabOrder = 0
     object ButtonSettings: TButton
       Position.X = 8.000000000000000000
@@ -34,28 +31,24 @@ object TabletForm: TTabletForm
       Size.Width = 240.000000000000000000
       Size.Height = 17.000000000000000000
       Size.PlatformDefault = False
-      TabOrder = 1
       Text = 'Configure o servidor'
+      TabOrder = 1
     end
   end
   object WebBrowser1: TWebBrowser
-    Position.X = 0.000000000000000000
-    Position.Y = 48.000000000000000000
+    Align = Client
     Size.Width = 360.000000000000000000
     Size.Height = 592.000000000000000000
     Size.PlatformDefault = False
-    Align = Client
-    Visible = False
-    TabOrder = 1
+    WindowsEngine = IEOnly
     URL = 'about:blank'
+    Visible = False
   end
   object ConfigPanel: TPanel
-    Position.X = 0.000000000000000000
-    Position.Y = 48.000000000000000000
+    Align = Client
     Size.Width = 360.000000000000000000
     Size.Height = 592.000000000000000000
     Size.PlatformDefault = False
-    Align = Client
     TabOrder = 2
     object LabelTitle: TLabel
       Position.X = 24.000000000000000000
@@ -63,9 +56,9 @@ object TabletForm: TTabletForm
       Size.Width = 312.000000000000000000
       Size.Height = 40.000000000000000000
       Size.PlatformDefault = False
-      TabOrder = 0
-      Text = 'RhemAlice-Food'
       TextSettings.HorzAlign = Center
+      Text = 'RhemAlice-Food'
+      TabOrder = 0
     end
     object LabelHint: TLabel
       Position.X = 24.000000000000000000
@@ -73,18 +66,20 @@ object TabletForm: TTabletForm
       Size.Width = 312.000000000000000000
       Size.Height = 64.000000000000000000
       Size.PlatformDefault = False
+      Text = 
+        'Informe a URL completa do servidor, como https://192.168.1.143:8' +
+        '443/tablet/menu. O tablet precisa estar na mesma rede do servido' +
+        'r.'
       TabOrder = 1
-      Text =
-        'Informe a URL completa do servidor, como https://192.168.1.143:8443/' +
-        'tablet/menu. O tablet precisa estar na mesma rede do servidor.'
     end
     object EditUrl: TEdit
+      Touch.InteractiveGestures = [LongTap, DoubleTap]
+      TabOrder = 2
       Position.X = 24.000000000000000000
       Position.Y = 168.000000000000000000
       Size.Width = 312.000000000000000000
       Size.Height = 40.000000000000000000
       Size.PlatformDefault = False
-      TabOrder = 2
       TextPrompt = 'https://192.168.1.143:8443/tablet/menu'
       OnKeyDown = EditUrlKeyDown
     end
@@ -113,10 +108,10 @@ object TabletForm: TTabletForm
       Size.Width = 312.000000000000000000
       Size.Height = 48.000000000000000000
       Size.PlatformDefault = False
+      Text = 
+        'A credencial de pareamento e a URL ficam gravadas apenas neste a' +
+        'plicativo. Para trocar de servidor, toque em Servidor.'
       TabOrder = 5
-      Text =
-        'A credencial de pareamento e a URL ficam gravadas apenas neste ' +
-        'aplicativo. Para trocar de servidor, toque em Servidor.'
     end
   end
 end

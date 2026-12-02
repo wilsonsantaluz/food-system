@@ -1,4 +1,4 @@
-unit RhemAliceFoodTablet.Main;
+﻿unit RhemAliceFoodTablet.Main;
 
 // Container Android (Fase 9.8): WebView exibindo a PWA/React do RhemAlice-Food.
 // O app não implementa regras, autenticação nem HTTPS: apenas abre a URL completa configurada
@@ -9,7 +9,8 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.UITypes, System.IOUtils, System.IniFiles,
-  FMX.Types, FMX.Controls, FMX.Forms, FMX.StdCtrls, FMX.Edit, FMX.WebBrowser;
+  FMX.Types, FMX.Controls, FMX.Forms, FMX.StdCtrls, FMX.Edit, FMX.WebBrowser,
+  FMX.Controls.Presentation;
 
 type
   TTabletForm = class(TForm)

@@ -584,6 +584,10 @@ begin
   Policy.AllowedOrigins := ASettings.AllowedOrigins;
   Policy.WebRoot := ASettings.WebRoot;
   Policy.TrustProxy := ASettings.TrustProxy;
+  Policy.EstablishmentName := ASettings.EstablishmentName;
+  Policy.InstallationId := ASettings.InstallationId;
+  Policy.ServerIp := ASettings.ServerIp;
+  Policy.PublicHost := ASettings.PublicHost;
   Pipeline := TApiPipeline.Create(Policy, ALog,
     procedure(const ARequest: THorseRequest)
     begin

@@ -229,6 +229,46 @@ object SetupForm: TSetupForm
         Caption = 'Op'#231#245'es'
         CardIndex = 1
         TabOrder = 1
+        object FieldEstablishmentName: TRhemFormField
+          Left = 0
+          Top = 500
+          Width = 400
+          Height = 58
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 0
+          Margins.Right = 0
+          Margins.Bottom = 6
+          Caption = 'Nome do estabelecimento (certificado e p'#225'gina de configura'#231#227'o)'
+          object EditEstablishmentName: TEdit
+            Left = 0
+            Top = 27
+            Width = 400
+            Height = 25
+            TextHint = 'ex.: Restaurante Sabor da Casa'
+          end
+        end
+        object FieldServerIp: TRhemFormField
+          Left = 0
+          Top = 750
+          Width = 400
+          Height = 58
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 0
+          Margins.Right = 0
+          Margins.Bottom = 6
+          Caption = 'IP local do servidor (detectado; usado no certificado e no endere'#231'o HTTPS)'
+          object EditServerIp: TEdit
+            Left = 0
+            Top = 27
+            Width = 400
+            Height = 25
+            TextHint = 'ex.: 192.168.1.100'
+          end
+        end
         object FieldInstallDir: TRhemFormField
           Left = 0
           Top = 1000
@@ -377,6 +417,15 @@ object SetupForm: TSetupForm
             Height = 25
             TextHint = ''
           end
+        end
+        object CheckMigrateLocalCa: TCheckBox
+          Left = 0
+          Top = 7600
+          Width = 400
+          Height = 24
+          Align = alTop
+          Caption = 'Migrar para HTTPS local offline (gerar CA desta instala'#231#227'o)'
+          TabOrder = 6
         end
         object CheckRemoveCertificates: TCheckBox
           Left = 0

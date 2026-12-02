@@ -28,6 +28,10 @@ type
     WebRoot: string;
     CaCertificateFile: string;
     TrustProxy: Boolean;
+    EstablishmentName: string;
+    InstallationId: string;
+    ServerIp: string;
+    PublicHost: string;
   end;
 
   TScopeRegistrar = reference to procedure(const ARequest: THorseRequest);
@@ -58,6 +62,9 @@ type
 
 const
   CaCertificatePath = '/rhemalice-food-ca.crt';
+  DeviceSetupPath = '/setup';
+  MobileConfigPath = '/setup/rhemalice-food-ca.mobileconfig';
+  MobileConfigMediaType = 'application/x-apple-aspen-config';
 
 // Tipo de conteúdo dos arquivos publicados (independente da tabela MIME do Horse).
 function StaticMediaType(const AExtension: string): string;
@@ -65,7 +72,8 @@ function StaticMediaType(const AExtension: string): string;
 implementation
 
 uses
-  Winapi.Windows, System.IOUtils, System.StrUtils, FireDAC.Stan.Error, FireDAC.Stan.Intf,
+  Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash, System.NetEncoding,
+  FireDAC.Stan.Error, FireDAC.Stan.Intf,
   RhemAliceFood.Api.HttpSys,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
@@ -98,8 +106,170 @@ begin
   else Result := 'application/octet-stream';
 end;
 
-constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);
+function HtmlEscape(const AText: string): string;
 begin
+  Result := AText.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;')
+    .Replace('"', '&quot;').Replace('''', '&#39;');
+end;
+
+function FileSha256Fingerprint(const APath: string): string;
+var
+  Hex: string;
+  I: Integer;
+begin
+  Result := '';
+  if not TFile.Exists(APath) then
+    Exit;
+  Hex := UpperCase(THashSHA2.GetHashStringFromFile(APath));
+  for I := 1 to Length(Hex) do
+  begin
+    if (I > 1) and Odd(I) then
+      Result := Result + ':';
+    Result := Result + Hex[I];
+  end;
+end;
+
+function SetupHost(const APolicy: TApiPolicy; const ARequestHost: string): string;
+var
+  Host: string;
+  Separator: Integer;
+begin
+  if APolicy.ServerIp <> '' then
+    Exit(APolicy.ServerIp);
+  Host := ARequestHost;
+  Separator := Host.LastIndexOf(':');
+  if (Separator >= 0) and not Host.EndsWith(']') then
+    Host := Host.Substring(0, Separator);
+  if (Host = '') or (Host = '127.0.0.1') or (Host = '::1') then
+    Host := APolicy.PublicHost;
+  if Host = '' then
+    Host := 'localhost';
+  Result := Host;
+end;
+
+function DeviceSetupPage(const APolicy: TApiPolicy; const AHost: string): string;
+var
+  Name, HttpsUrl, SetupUrl, Fingerprint, CaDownloads, CaBlock, HttpsNote: string;
+begin
+  Name := HtmlEscape(APolicy.EstablishmentName);
+  if Name = '' then
+    Name := 'RhemAlice-Food';
+  HttpsUrl := Format('https://%s:%d/tablet/menu', [AHost, APolicy.HttpsPort]);
+  SetupUrl := Format('http://%s:%d/setup', [AHost, APolicy.Port]);
+  Fingerprint := FileSha256Fingerprint(APolicy.CaCertificateFile);
+  if Fingerprint <> '' then
+  begin
+    CaBlock := '<section class="card"><h2>Certificado desta instalação</h2>' +
+      '<p>Impressão digital SHA-256 da autoridade certificadora (CA):</p>' +
+      '<code class="fingerprint">' + HtmlEscape(Fingerprint) + '</code>' +
+      '<p class="muted">Confira esta impressão com a tela final do Setup ou com o aplicativo Desktop ' +
+      '(Rede e tablets) antes de confiar na CA.</p>' +
+      '<div class="actions"><a class="button" href="/rhemalice-food-ca.crt">Baixar certificado .crt</a>' +
+      '<a class="button secondary" href="' + MobileConfigPath + '">Baixar perfil iOS (.mobileconfig)</a></div>' +
+      '</section>';
+    CaDownloads := '';
+  end
+  else
+  begin
+    CaBlock := '<section class="card"><h2>Certificado desta instalação</h2>' +
+      '<p>Esta instalação usa um certificado de domínio já confiável; não há CA local para instalar.</p></section>';
+    CaDownloads := '';
+  end;
+  if APolicy.HttpsPort = 0 then
+    HttpsNote := '<p class="warn">HTTPS está desligado neste servidor. Ative pelo Setup antes de usar os tablets.</p>'
+  else
+    HttpsNote := '<p>Depois de instalar e confiar na CA, abra <a href="' + HtmlEscape(HttpsUrl) + '">' +
+      HtmlEscape(HttpsUrl) + '</a>. O cadeado deve aparecer sem avisos.</p>';
+  Result :=
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + Name + ' - configuração dos dispositivos</title><style>' +
+    ':root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0f766e;' +
+    '--border:#e5e7eb;--warn:#92400e;--warnbg:#fef3c7}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#111a2b;--text:#e5e7eb;--muted:#9ca3af;' +
+    '--border:#1f2a3d;--primary:#2dd4bf;--warn:#fde68a;--warnbg:#3f2d0a}}' +
+    'body{margin:0;font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}' +
+    'main{max-width:840px;margin:0 auto;padding:24px 16px 48px}' +
+    'header{display:flex;align-items:center;gap:12px;margin-bottom:20px}' +
+    '.logo{width:48px;height:48px;border-radius:12px;background:var(--primary);color:#04121a;display:grid;' +
+    'place-items:center;font-weight:800;font-size:22px}' +
+    'h1{font-size:24px;margin:0}h2{font-size:19px;margin:0 0 10px}' +
+    '.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin:14px 0}' +
+    '.muted{color:var(--muted)}.warn{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px}' +
+    '.fingerprint{display:block;word-break:break-all;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;' +
+    'font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}' +
+    '.button{display:inline-block;background:var(--primary);color:#04121a;text-decoration:none;font-weight:700;' +
+    'padding:12px 16px;border-radius:10px}.button.secondary{background:transparent;color:var(--primary);' +
+    'border:1px solid var(--primary)}ol,ul{padding-left:22px}li{margin:6px 0}' +
+    'code{font-size:14px}footer{margin-top:24px;color:var(--muted);font-size:14px}' +
+    '</style></head><body><main><header><div class="logo">R</div><div><h1>' + Name + '</h1>' +
+    '<div class="muted">Configuração dos dispositivos</div></div></header>' +
+    '<section class="card"><h2>Endereço do sistema</h2><p><strong>' + HtmlEscape(HttpsUrl) + '</strong></p>' +
+    HttpsNote + '<p>Configuração desta página: <code>' + HtmlEscape(SetupUrl) + '</code></p>' +
+    '<p><a class="button" href="' + HtmlEscape(HttpsUrl) + '">Abrir o sistema por HTTPS</a></p></section>' +
+    CaBlock + CaDownloads +
+    '<section class="card"><h2>Android</h2><ol>' +
+    '<li>Baixe o certificado .crt nesta página.</li>' +
+    '<li>Abra Configurações &gt; Segurança &gt; Criptografia e credenciais &gt; Instalar certificado &gt; ' +
+    'Certificado CA e escolha o arquivo baixado.</li>' +
+    '<li>Abra o endereço HTTPS no Chrome e confira que não há aviso de certificado.</li>' +
+    '<li>No menu do Chrome, use "Adicionar à tela inicial" para instalar o aplicativo.</li>' +
+    '<li>Para quiosque, ative a fixação de tela nas configurações do Android.</li></ol></section>' +
+    '<section class="card"><h2>iPhone e iPad</h2><ol>' +
+    '<li>Baixe o perfil .mobileconfig nesta página e permita o download.</li>' +
+    '<li>Ajustes &gt; Geral &gt; VPN e Gerenciamento de Dispositivo &gt; instale o perfil.</li>' +
+    '<li>Ajustes &gt; Geral &gt; Sobre &gt; Ajustes de Confiança de Certificados &gt; habilite a confiança total na CA.</li>' +
+    '<li>Abra o endereço HTTPS no Safari.</li><li>Compartilhar &gt; Adicionar à Tela de Início.</li>' +
+    '<li>Para quiosque, use Acesso Guiado nos ajustes de Acessibilidade.</li></ol>' +
+    '<p class="muted">O perfil contém somente o certificado público da CA; não é um perfil MDM.</p></section>' +
+    '<section class="card"><h2>Windows</h2><ol>' +
+    '<li>Baixe o certificado .crt e abra-o.</li>' +
+    '<li>Instalar certificado &gt; Computador local &gt; Colocar todos os certificados no repositório seguinte &gt; ' +
+    'Autoridades de Certificação Raiz Confiáveis.</li>' +
+    '<li>Confirme a impressão digital SHA-256 mostrada nesta página.</li>' +
+    '<li>Abra o endereço HTTPS no navegador e confira o cadeado.</li></ol></section>' +
+    '<footer>Esta página é servida por HTTP apenas para instalar a CA e configurar os dispositivos. ' +
+    'Ela não autentica, não mostra dados comerciais e não permite operações administrativas. ' +
+    'A página HTTP não tem autenticação criptográfica: confira a impressão digital da CA com o Setup ou o Desktop.</footer>' +
+    '</main></body></html>';
+end;
+
+function MobileConfig(const APolicy: TApiPolicy; const AHost: string): string;
+var
+  Name, Fingerprint, Payload, Organization, Identifier: string;
+begin
+  Name := APolicy.EstablishmentName;
+  if Name = '' then
+    Name := 'RhemAlice-Food';
+  Organization := HtmlEscape(Name);
+  Identifier := APolicy.InstallationId;
+  if Identifier = '' then
+    Identifier := 'rhemalice-food';
+  Fingerprint := FileSha256Fingerprint(APolicy.CaCertificateFile);
+  Payload := TNetEncoding.Base64.EncodeBytesToString(TFile.ReadAllBytes(APolicy.CaCertificateFile));
+  Result := '<?xml version="1.0" encoding="UTF-8"?>' + sLineBreak +
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' +
+    sLineBreak + '<plist version="1.0"><dict>' + sLineBreak +
+    '<key>PayloadContent</key><array><dict>' + sLineBreak +
+    '<key>PayloadCertificateFileName</key><string>rhemalice-food-ca.crt</string>' + sLineBreak +
+    '<key>PayloadContent</key><data>' + Payload + '</data>' + sLineBreak +
+    '<key>PayloadDescription</key><string>Autoridade certificadora local do ' + Organization + '</string>' + sLineBreak +
+    '<key>PayloadDisplayName</key><string>' + Organization + ' - CA local</string>' + sLineBreak +
+    '<key>PayloadIdentifier</key><string>br.rhemalice.food.ca.' + HtmlEscape(Identifier) + '</string>' + sLineBreak +
+    '<key>PayloadType</key><string>com.apple.security.root</string>' + sLineBreak +
+    '<key>PayloadUUID</key><string>' + LowerCase(TGUID.NewGuid.ToString) + '</string>' + sLineBreak +
+    '<key>PayloadVersion</key><integer>1</integer></dict></array>' + sLineBreak +
+    '<key>PayloadDisplayName</key><string>' + Organization + ' - confiança HTTPS</string>' + sLineBreak +
+    '<key>PayloadDescription</key><string>Instale e confie nesta CA para acessar ' + HtmlEscape(AHost) +
+    ' por HTTPS na rede local. Impressão digital SHA-256: ' + HtmlEscape(Fingerprint) + '</string>' + sLineBreak +
+    '<key>PayloadIdentifier</key><string>br.rhemalice.food.setup.' + HtmlEscape(Identifier) + '</string>' + sLineBreak +
+    '<key>PayloadOrganization</key><string>' + Organization + '</string>' + sLineBreak +
+    '<key>PayloadType</key><string>Configuration</string>' + sLineBreak +
+    '<key>PayloadUUID</key><string>' + LowerCase(TGUID.NewGuid.ToString) + '</string>' + sLineBreak +
+    '<key>PayloadVersion</key><integer>1</integer>' + sLineBreak + '</dict></plist>';
+end;
+
+constructor TApiPipeline.Create(const APolicy: TApiPolicy; const ALog: IServerLog; const AScope: TScopeRegistrar);begin
   inherited Create;
   FPolicy := APolicy;
   FLog := ALog;
@@ -422,6 +592,30 @@ begin
     Res.AddHeader('X-Content-Type-Options', 'nosniff');
     Res.AddHeader('Content-Disposition', 'attachment; filename="rhemalice-food-ca.crt"');
     Res.SendFile(FPolicy.CaCertificateFile, StaticMediaType('.crt'));
+    Exit;
+  end;
+  if SameText(Path, DeviceSetupPath) or SameText(Path, DeviceSetupPath + '/') then
+  begin
+    // Página HTTP local de configuração (Fase 9.8): só certificado, endereços e instruções.
+    // Não autentica, não acessa dados comerciais e não executa operações.
+    Res.AddHeader('Cache-Control', 'no-store');
+    Res.AddHeader('X-Content-Type-Options', 'nosniff');
+    Res.AddHeader('X-Robots-Tag', 'noindex, nofollow');
+    Res.AddHeader('Content-Security-Policy',
+      'default-src ''none''; style-src ''unsafe-inline''; img-src data:; base-uri ''none''; form-action ''none''');
+    Res.ContentType('text/html; charset=utf-8');
+    Res.Status(200).Send(DeviceSetupPage(FPolicy, SetupHost(FPolicy, Header(Req, 'Host'))));
+    Exit;
+  end;
+  if SameText(Path, MobileConfigPath) then
+  begin
+    if (FPolicy.CaCertificateFile = '') or not TFile.Exists(FPolicy.CaCertificateFile) then
+      raise EApiNotFound.Create('not_found');
+    Res.AddHeader('Cache-Control', 'no-store');
+    Res.AddHeader('X-Content-Type-Options', 'nosniff');
+    Res.AddHeader('Content-Disposition', 'attachment; filename="rhemalice-food-ca.mobileconfig"');
+    Res.ContentType(MobileConfigMediaType);
+    Res.Status(200).Send(MobileConfig(FPolicy, SetupHost(FPolicy, Header(Req, 'Host'))));
     Exit;
   end;
   if FPolicy.WebRoot = '' then
