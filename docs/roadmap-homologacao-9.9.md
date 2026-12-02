@@ -74,11 +74,15 @@ Data: 02/12/2026. Base consultada: main, VERSION 0.9.14. Este documento é o pla
 - Para registro referenciado, retornar conflito 409 com motivo compreensível e oferecer inativação, sem executá-la automaticamente. Não excluir terminal com atendimento ativo; preservar histórico e revogar credencial de terminal elegível na mesma transação. Proteger usuários essenciais e último administrador.
 - Reutilizar CRUD, API e arquitetura existentes, sem acesso direto ao banco pelo Desktop. Auditar exclusões, minimizar dados pessoais e preservar isolamento por empresa/filial e concorrência.
 - Aceite: excluir registro ativo ou inativo sem dependências; cancelar confirmação; impedir exclusão de registro referenciado, de outra empresa/filial ou sem permissão; verificar concorrência, histórico intacto e atualização do grid. Testes direcionados por recurso.
-- Na fase 9.9.2 preparar menu de terminais para essa ação, sem habilitar exclusão antes do suporte seguro no servidor. A fase 9.9.7 pode ser antecipada mediante autorização.
+- Na fase 9.9.2 preparar menu de terminais para essa ação, sem habilitar exclusão antes do suporte seguro no servidor. Integrar a exclusão nesta mesma entrega, na ordem técnica apropriada.
 
-## Entrega e controle de escopo
+## Entrega integrada e controle de escopo
 
-Executar uma subfase por vez, registrar resultado e commit específico. Iniciar por 9.9.1, depois 9.9.2; não implementar todas em uma única sessão. Para mudanças de schema, migrations novas e compatíveis, backup e validação sobre cópia; nunca alterar migrations aplicadas ou banco real sem autorização. Usar testes direcionados e build oficial dos componentes alterados; publicar Setup/artefatos/manifesto após validação da entrega solicitada, preservando versão anterior e dados. Não executar regressão Full, benchmarks, subagentes ou refatorações alheias sem autorização. Informar testes realmente executados, limitações e URL da versão publicada. Homologação física permanece com responsável/cliente.
+Implementar todas as subfases 9.9.1 a 9.9.7 em uma única missão contínua. A numeração organiza dependências técnicas, não constitui pontos de parada ou aprovação. Não aguardar homologação intermediária. Resolver dependências na ordem apropriada, incluindo segurança do PIN antes de liberar o novo fluxo de atendimento. Manter checklist de progresso e commits coerentes, sem publicar versões intermediárias.
+
+Decisões operacionais para esta entrega: PIN revogável sem expiração diária obrigatória; CPF desconhecido permite continuar sem identificação, sem criar cadastro fictício; terminais legados preservam pareamento, histórico e comandas, exigindo autorização válida para novas operações. Registrar limitações e decisões, sem ampliar escopo para CRM ou outras funcionalidades futuras.
+
+Executar testes direcionados durante o desenvolvimento e validação integrada dos fluxos afetados ao final. Migrations novas e compatíveis, backup e validação sobre cópia; nunca alterar migrations aplicadas ou banco real sem autorização. Realizar um único build oficial de distribuição ao final, gerar Setup, publicar artefatos e manifesto somente após validação, preservando versão anterior e dados. Não executar regressão Full, benchmarks, subagentes ou refatorações alheias sem autorização. Corrigir falhas relacionadas à missão antes da entrega; não declarar sucesso fictício. Se houver bloqueio real, continuar tarefas independentes e relatar o impedimento. Homologação física final permanece com responsável/cliente.
 
 ## Decisões pendentes
 
