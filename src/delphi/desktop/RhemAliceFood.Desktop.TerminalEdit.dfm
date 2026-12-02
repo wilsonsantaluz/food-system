@@ -60,7 +60,7 @@ object TerminalEditForm: TTerminalEditForm
     end
     object CheckTerminalActive: TCheckBox
       Left = 20
-      Top = 190
+      Top = 178
       Width = 480
       Height = 24
       Caption = 'Terminal ativo'
@@ -68,11 +68,11 @@ object TerminalEditForm: TTerminalEditForm
     end
     object LabelHint: TLabel
       Left = 20
-      Top = 220
+      Top = 208
       Width = 480
-      Height = 44
+      Height = 30
       AutoSize = False
-      Caption = 'Em branco: o nome '#233' sugerido pelo aparelho no pareamento.'
+      Caption = 'Nome em branco: o servidor sugere no pareamento.'
       WordWrap = True
     end
     object FooterCard: TRhemCard
