@@ -73,7 +73,7 @@ type
   end;
 
 const
-  AppVersion = '0.1.0';
+  AppVersion = '0.9.20';
 
 implementation
 
