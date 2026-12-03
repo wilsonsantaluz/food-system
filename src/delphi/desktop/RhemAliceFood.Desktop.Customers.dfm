@@ -253,11 +253,16 @@ object CustomersFrame: TCustomersFrame
         Width = 1032
         Height = 48
         Align = alBottom
-        Padding.Left = 0
-        Padding.Top = 0
-        Padding.Right = 0
-        Padding.Bottom = 0
-        Variant = cvTransparent
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 8
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Padding.Left = 4
+        Padding.Top = 4
+        Padding.Right = 4
+        Padding.Bottom = 4
+        Variant = cvSubtle
         TabOrder = 10
         object ButtonSave: TRhemButton
           Left = 900
@@ -770,11 +775,16 @@ object CustomersFrame: TCustomersFrame
             Width = 554
             Height = 40
             Align = alTop
-            Padding.Left = 0
+            AlignWithMargins = True
+            Margins.Left = 0
+            Margins.Top = 8
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 4
             Padding.Top = 4
-            Padding.Right = 0
+            Padding.Right = 4
             Padding.Bottom = 4
-            Variant = cvTransparent
+            Variant = cvSubtle
             TabOrder = 3
             object ButtonAddressNew: TRhemButton
               Left = 0

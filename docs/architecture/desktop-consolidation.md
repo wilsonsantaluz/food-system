@@ -38,6 +38,9 @@ Normas aplicadas: `docs/standards/desktop-crud-lifecycle.md`, `desktop-design-sy
 - **Catálogo:** mantido o editor lateral; editor oculto até Novo/Editar em todas as abas.
 - **Menu lateral:** grupos reorganizados em **Operação**, **Catálogo** e **Gestão**;
   itens sem sobreposição; Clientes no grupo Gestão.
+- **Barras de ações:** todos os rodapés de formulário e grupos de ações passaram a usar
+  `TRhemCard` com `Variant = cvSubtle`, margem superior e padding interno. Nenhum botão fica
+  solto sobre campos, grids ou mensagens (Clientes e parâmetros fiscais foram os casos apontados).
 
 ## Testes e evidências
 

@@ -9,6 +9,9 @@ Agrupar campos por finalidade em cards; usar rótulos claros, alinhamento consis
 ## Dimensionamento
 Reutilizar espaçamentos, alturas, fontes e margens medidos nos DFM aprovados. Usar Align, Anchors, Constraints e margens conforme o padrão existente. Evitar coordenadas absolutas frágeis, sobreposição e espaços mortos. Preservar comportamento High DPI; permitir rolagem da área de conteúdo quando necessário, mantendo ações acessíveis.
 
+## Barras de ações
+Botões nunca ficam soltos sobre o conteúdo. Toda ação de rodapé ou de formulário pertence a um contêiner `TRhemCard` (por exemplo, `Variant = cvSubtle`) com `Align = alBottom`, `AlignWithMargins = True`, margem superior de separação e `Padding` interno. Barras inline (endereços, itens auxiliares) usam o mesmo contêiner; não usar `cvTransparent` sem superfície para agrupar ações. O rodapé reserva espaço e não encobre campos, grids nem mensagens.
+
 ## Estados
 Carregamento, lista vazia, falha de rede, validação e falta de permissão devem ter apresentação coerente. Não substituir a tela inteira por MessageBox para erros recuperáveis. A política de mensagens deve seguir o componente de diálogo existente.
 

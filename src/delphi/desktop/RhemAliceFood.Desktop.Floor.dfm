@@ -295,11 +295,16 @@ object FloorFrame: TFloorFrame
               Width = 300
               Height = 40
               Align = alBottom
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 8
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 4
+              Padding.Top = 4
+              Padding.Right = 4
+              Padding.Bottom = 4
+              Variant = cvSubtle
               TabOrder = 90
               object ButtonRoomSave: TRhemButton
                 Tag = 0
@@ -576,11 +581,16 @@ object FloorFrame: TFloorFrame
               Width = 300
               Height = 40
               Align = alBottom
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 8
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 4
+              Padding.Top = 4
+              Padding.Right = 4
+              Padding.Bottom = 4
+              Variant = cvSubtle
               TabOrder = 90
               object ButtonTableSave: TRhemButton
                 Tag = 1
@@ -1183,11 +1193,16 @@ object FloorFrame: TFloorFrame
               Width = 300
               Height = 40
               Align = alBottom
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 8
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 4
+              Padding.Top = 4
+              Padding.Right = 4
+              Padding.Bottom = 4
+              Variant = cvSubtle
               TabOrder = 90
               object ButtonTerminalSave: TRhemButton
                 Tag = 3
@@ -1413,11 +1428,16 @@ object FloorFrame: TFloorFrame
                 Width = 238
                 Height = 68
                 Align = alRight
-                Padding.Left = 0
-                Padding.Top = 16
-                Padding.Right = 0
-                Padding.Bottom = 16
-                Variant = cvTransparent
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 8
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Padding.Left = 4
+                Padding.Top = 4
+                Padding.Right = 4
+                Padding.Bottom = 4
+                Variant = cvSubtle
                 TabOrder = 0
                 object ButtonTerminalCode: TRhemButton
                   Tag = 3

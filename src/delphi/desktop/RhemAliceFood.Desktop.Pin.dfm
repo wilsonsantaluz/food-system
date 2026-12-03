@@ -115,11 +115,16 @@ object PinDisplayForm: TPinDisplayForm
         Width = 408
         Height = 40
         Align = alBottom
-        Padding.Left = 0
-        Padding.Top = 0
-        Padding.Right = 0
-        Padding.Bottom = 0
-        Variant = cvTransparent
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 8
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Padding.Left = 4
+        Padding.Top = 4
+        Padding.Right = 4
+        Padding.Bottom = 4
+        Variant = cvSubtle
         TabOrder = 3
         object ButtonClose: TRhemButton
           Left = 288
