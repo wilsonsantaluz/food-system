@@ -59,3 +59,15 @@ Não execute o perfil Full durante correções pequenas; reserve-o para o fecham
   sendo a referência para a validação completa.
 - **Durante o desenvolvimento:** priorize o **Fast direcionado** (`--modules`/`--suite`); use
   Regression ao tocar módulos compartilhados.
+
+## Guardrails visuais obrigatórios — Desktop Rhema
+
+Para qualquer alteração de interface Desktop, ler e cumprir:
+
+- `docs/standards/desktop-design-system.md`
+- `docs/standards/desktop-layout-rules.md`
+- `docs/standards/desktop-modal-rules.md`
+- `docs/standards/desktop-visual-validation.md`
+- `docs/standards/desktop-component-catalog.md`
+
+Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes de editar, identificar frame-base, cards Rhema, DFM de referência e tokens reais. Toda tela, inclusive modal, deve manter a composição Rhema. Proibido entregar controles soltos em TForm. Não inventar componentes nem copiar telas visualmente inadequadas. Compilar e executar o gate visual; se não for possível, declarar pendência. Estas regras prevalecem sobre convenções anteriores de UI incompatíveis. O catálogo deve ser preenchido com evidências do código antes de criar novas telas.
