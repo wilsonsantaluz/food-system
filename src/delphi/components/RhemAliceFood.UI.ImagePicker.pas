@@ -11,7 +11,7 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Types, Winapi.Windows, Winapi.Messages, Winapi.ShellAPI,
-  Vcl.Controls, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls;
+  Vcl.Controls, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.Dialog;
 
 type
   EImagePrepare = class(Exception);
@@ -399,7 +399,7 @@ begin
   if Change.Contains(P) or (not HasImage and Preview.Contains(P)) then Choose
   else if Remove.Contains(P) and HasImage then
   begin
-    if MessageDlg('Remover a imagem do produto?', mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+    if TRhemDialog.Confirm('Remover imagem', 'Remover a imagem do produto?', rdkWarning, 'Remover', 'Cancelar') then
       if Assigned(FOnRemove) then FOnRemove(Self);
   end;
 end;
@@ -443,7 +443,7 @@ begin
   else if (Key = VK_DELETE) and HasImage and Assigned(FOnRemove) then
   begin
     Key := 0;
-    if MessageDlg('Remover a imagem do produto?', mtConfirmation, [mbYes, mbNo], 0) = mrYes then FOnRemove(Self);
+    if TRhemDialog.Confirm('Remover imagem', 'Remover a imagem do produto?', rdkWarning, 'Remover', 'Cancelar') then FOnRemove(Self);
   end;
 end;
 
@@ -507,7 +507,7 @@ end;
 procedure TRhemImagePicker.ReportError(const AMessage: string);
 begin
   if Assigned(FOnValidationError) then FOnValidationError(Self, AMessage)
-  else MessageDlg(AMessage, mtWarning, [mbOK], 0);
+  else TRhemDialog.Warning('Imagem', AMessage);
 end;
 
 procedure TRhemImagePicker.LoadFromBytes(const ABytes: TBytes; const AInfo: string);

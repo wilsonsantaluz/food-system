@@ -23,7 +23,7 @@ uses
   System.Classes, System.SysUtils, System.Types, System.JSON, System.Generics.Collections,
   Winapi.Windows, Winapi.Messages, Vcl.Controls, Vcl.Graphics, Vcl.Menus, Vcl.Forms, Vcl.StdCtrls,
   VirtualTrees.Types, VirtualTrees.BaseTree, VirtualTrees.Header, VirtualTrees.DrawTree,
-  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls;
+  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.Dialog;
 
 const
   // Automação de testes: wParam 0 = linhas exibidas, 1 = total filtrado, 2 = estado.
@@ -1823,8 +1823,8 @@ var Popup: TRhemFilterPopup; P: TPoint;
 begin
   if FDataMode = dmServer then
   begin
-    MessageDlg('Com muitos registros a pesquisa e a situação são processadas pela API. ' +
-      'Use a pesquisa para refinar a lista.', mtInformation, [mbOK], 0);
+    TRhemDialog.Info('Pesquisa no servidor',
+      'Com muitos registros, a pesquisa e a situação são processadas pela API. Use a pesquisa para refinar a lista.');
     Exit;
   end;
   Popup := TRhemFilterPopup.CreatePopup(Self);

@@ -645,3 +645,11 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
 - Menu e popup passaram a Segoe UI 9 negrito, alinhados ao cabeçalho do `TRhemDataGrid`;
   estados normal/selecionado/hot/desabilitado e `Screen.MenuFont` atualizados.
 - `styles/Glow.vsf` regenerado (`menu=Segoe UI 9 style=1`) e 0.9.24 publicada com SHA-256 conferido.
+
+## Release 0.9.25 publicada — diálogos Rhema reutilizáveis (2026-12-03)
+
+- `TRhemDialog` substitui MessageDlg/InputQuery/ShowMessage no Desktop e nos componentes visuais.
+- Modal único com card, ícone semântico, título, mensagem, barra de ações e entrada opcional
+  (até quatro campos); variantes info/sucesso/aviso/erro/pergunta.
+- Capturas reais no tema escuro em `build/evidence/desktop-dialog/`; DUnitX 125/125 e 48/48.
+- 0.9.25 publicada e SHA-256 conferido com o manifesto.

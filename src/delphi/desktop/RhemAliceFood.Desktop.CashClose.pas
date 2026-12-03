@@ -43,7 +43,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Vcl.Dialogs;
+  Vcl.Dialogs, RhemAliceFood.UI.Dialog;
 
 class function TCashCloseForm.Execute(const AMethods: TStringList): string;
 var
@@ -140,8 +140,9 @@ var
   Row: TJSONObject;
   Cents: Int64;
 begin
-  if MessageDlg('Fechar o caixa com os valores informados? Depois de fechado não é possível alterar.',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+  if not TRhemDialog.Confirm('Fechar caixa',
+    'Fechar o caixa com os valores informados? Depois de fechado não é possível alterar.',
+    rdkWarning, 'Fechar caixa', 'Cancelar') then
     Exit;
   Body := TJSONObject.Create;
   try

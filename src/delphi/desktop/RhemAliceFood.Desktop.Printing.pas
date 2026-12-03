@@ -191,7 +191,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils, System.NetEncoding, Vcl.Dialogs, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.Theme,
+  System.IOUtils, System.NetEncoding, Vcl.Dialogs, RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.Theme,
   RhemAliceFood.Desktop.Danfe;
 
 const
@@ -907,7 +907,8 @@ var Reason: string; Body: TJSONObject;
 begin
   if GridNfce.FocusedRow = nil then Exit;
   Reason := '';
-  if not InputQuery('Cancelar NFC-e', 'Justificativa (mínimo 15 caracteres):', Reason) then Exit;
+  if not TRhemDialog.AskText('Cancelar NFC-e', 'Justificativa (mínimo 15 caracteres):', '',
+    Reason, False, 'Cancelar NFC-e', 'Justificativa') then Exit;
   Body := TJSONObject.Create.AddPair('reason', Trim(Reason));
   try
     NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/cancel', Body.ToJSON,
@@ -924,13 +925,15 @@ end;
 
 procedure TPrintingFrame.ButtonNfceInvalidateClick(Sender: TObject);
 var
-  Values: array[0..3] of string;
+  Values, Defaults: TArray<string>;
   Series, First, Last: Integer;
   Body: TJSONObject;
 begin
-  Values[0] := '1'; Values[1] := ''; Values[2] := ''; Values[3] := '';
-  if not InputQuery('Inutilizar números da NFC-e',
-    ['Série', 'Número inicial', 'Número final', 'Justificativa (mínimo 15 caracteres)'], Values) then Exit;
+  Defaults := ['1', '', '', ''];
+  if not TRhemDialog.AskFields('Inutilizar números da NFC-e',
+    'Informe série, número inicial, número final e justificativa (mínimo 15 caracteres).',
+    ['Série', 'Número inicial', 'Número final', 'Justificativa (mínimo 15 caracteres)'],
+    Defaults, Values, 'Inutilizar') then Exit;
   if not TryStrToInt(Trim(Values[0]), Series) or not TryStrToInt(Trim(Values[1]), First) then
   begin
     ShowStatus('Informe série e número inicial.');

@@ -8,6 +8,7 @@ uses
   Vcl.Forms,
   RhemAliceFood.UI.Theme in 'components\RhemAliceFood.UI.Theme.pas',
   RhemAliceFood.UI.Controls in 'components\RhemAliceFood.UI.Controls.pas',
+  RhemAliceFood.UI.Dialog in 'components\RhemAliceFood.UI.Dialog.pas' {RhemDialogForm},
   RhemAliceFood.UI.ImagePicker in 'components\RhemAliceFood.UI.ImagePicker.pas',
   RhemAliceFood.UI.DataGrid in 'components\RhemAliceFood.UI.DataGrid.pas',
   RhemAliceFood.Desktop.Theme in 'desktop\RhemAliceFood.Desktop.Theme.pas',

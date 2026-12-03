@@ -157,7 +157,7 @@ implementation
 
 uses
   System.StrUtils, System.NetEncoding, System.UITypes, System.DateUtils,
-  Vcl.Dialogs, Vcl.CheckLst;
+  Vcl.Dialogs, Vcl.CheckLst, RhemAliceFood.UI.Dialog;
 
 function CaptureEditorState(const AControls: array of TControl): string;
 var Control: TControl; Values: TJSONArray; I: Integer; CheckList: TCheckListBox;
@@ -745,8 +745,9 @@ begin
   if GridOf(ASender) = nil then Exit;
   Rows := GridOf(ASender).SelectedRows;
   if Length(Rows) = 0 then Exit;
-  if MessageDlg(Format('Inativar %d registro(s)? Eles deixam de aparecer nas operações, mas o histórico é mantido.',
-    [Length(Rows)]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Inativar registros',
+    Format('%d registro(s) deixarão de aparecer nas operações, mas o histórico é mantido.',
+      [Length(Rows)]), rdkWarning, 'Inativar', 'Cancelar') then Exit;
   Controller(ASender).SetActive(Rows, False);
 end;
 
@@ -767,8 +768,10 @@ begin
   if Row.GetValue('name') <> nil then Name := Row.GetValue('name').Value
   else if Row.GetValue('description') <> nil then Name := Row.GetValue('description').Value
   else if Row.GetValue('identification') <> nil then Name := Row.GetValue('identification').Value;
-  if MessageDlg('Excluir definitivamente "' + Name + '"? Esta ação não pode ser desfeita. ' +
-    'Registros com histórico são protegidos; nesse caso use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Excluir registro',
+    'Excluir definitivamente "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Esta ação não pode ser desfeita. Registros com histórico são protegidos; use Inativar.',
+    rdkError, 'Excluir', 'Cancelar') then Exit;
   Controller(ASender).Delete(Row);
 end;
 

@@ -69,7 +69,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Vcl.Dialogs, RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.EscPos;
+  Vcl.Dialogs, RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.EscPos;
 
 const
   KindLabels: array[0..3, 0..1] of string = (('supply', 'Suprimento'), ('withdrawal', 'Sangria'),
@@ -308,8 +308,8 @@ begin
   if Printer = '' then
   begin
     // Sem impressora configurada: mostra o texto (prévia) e orienta a configurar.
-    ShowMessage(SummaryText + sLineBreak + 'Configure a impressora do caixa em "Configurar estação" (tela de ' +
-      'acesso) ou na tela Impressão.');
+    TRhemDialog.Info('Impressora do caixa', SummaryText + sLineBreak +
+      'Configure a impressora em "Configurar estação" (tela de acesso) ou na tela Impressão.');
     Exit;
   end;
   try

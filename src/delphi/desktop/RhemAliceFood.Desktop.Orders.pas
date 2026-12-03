@@ -89,7 +89,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, Vcl.Dialogs, RhemAliceFood.Desktop.NewOrder, RhemAliceFood.Desktop.ItemPicker,
+  Winapi.Windows, Vcl.Dialogs, RhemAliceFood.Desktop.NewOrder, RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.UI.Dialog,
   RhemAliceFood.Desktop.Payment;
 
 const
@@ -611,11 +611,12 @@ begin
   Reason := '';
   if JsonText(Row, 'status') = 'sent' then
   begin
-    if not InputQuery('Cancelar item', 'Motivo (item já enviado à produção):', Reason) then
+    if not TRhemDialog.AskText('Cancelar item', 'Motivo (item já enviado à produção):', '',
+      Reason, False, 'Cancelar item', 'Motivo') then
       Exit;
   end
-  else if MessageDlg('Cancelar o item "' + JsonText(Row, 'description') + '"?', mtConfirmation,
-    [mbYes, mbNo], 0) <> mrYes then
+  else if not TRhemDialog.Confirm('Cancelar item',
+    'Cancelar o item "' + JsonText(Row, 'description') + '"?', rdkWarning, 'Cancelar item', 'Voltar') then
     Exit;
   Body := TJSONObject.Create;
   try
@@ -682,7 +683,8 @@ begin
   if FOrder = nil then
     Exit;
   Reason := '';
-  if not InputQuery('Cancelar pedido', 'Motivo do cancelamento:', Reason) then
+  if not TRhemDialog.AskText('Cancelar pedido', 'Motivo do cancelamento:', '', Reason,
+    False, 'Cancelar pedido', 'Motivo') then
     Exit;
   Body := TJSONObject.Create;
   try

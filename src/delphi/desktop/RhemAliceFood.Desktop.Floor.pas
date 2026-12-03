@@ -201,7 +201,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs,
+  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.UI.Dialog,
   RhemAliceFood.Desktop.Network, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Pairing,
   RhemAliceFood.Desktop.Icons;
 
@@ -737,8 +737,9 @@ var Rows: TArray<TJSONObject>;
 begin
   Rows := GridAt(TComponent(Sender).Tag).SelectedRows;
   if Length(Rows) = 0 then Exit;
-  if MessageDlg(Format('Inativar %d registro(s)? Eles deixam de aparecer nas operações, mas o histórico é mantido.',
-    [Length(Rows)]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Inativar registros',
+    Format('%d registro(s) deixarão de aparecer nas operações, mas o histórico é mantido.',
+      [Length(Rows)]), rdkWarning, 'Inativar', 'Cancelar') then Exit;
   Controller(Sender).SetActive(Rows, False);
 end;
 
@@ -757,8 +758,10 @@ begin
   if Row = nil then Exit;
   Name := JsonText(Row, 'name');
   if Name = '' then Name := JsonText(Row, 'identification');
-  if MessageDlg('Excluir definitivamente "' + Name + '"? Esta ação não pode ser desfeita. ' +
-    'Registros com histórico são protegidos; nesse caso use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Excluir registro',
+    'Excluir definitivamente "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Esta ação não pode ser desfeita. Registros com histórico são protegidos; use Inativar.',
+    rdkError, 'Excluir', 'Cancelar') then Exit;
   Controller(Sender).Delete(Row);
 end;
 
@@ -856,9 +859,10 @@ begin
   Id := JsonText(ARow, 'id');
   Name := JsonText(ARow, 'name');
   Version := JsonInt(ARow, 'version');
-  if MessageDlg('Excluir definitivamente o terminal "' + Name + '"?' + sLineBreak + sLineBreak +
-    'Esta ação não pode ser desfeita. Terminais com histórico de atendimento, comandas ou chamados ' +
-    'são protegidos e devem ser apenas inativados.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Excluir terminal',
+    'Excluir definitivamente o terminal "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Terminais com histórico de atendimento, comandas ou chamados são protegidos: use Inativar.',
+    rdkError, 'Excluir', 'Cancelar') then Exit;
   Token := FSession.Token; Client := FSession.Client;
   Path := TerminalPath + '/' + Id;
   FActionRunner.Run(
@@ -945,9 +949,10 @@ begin
   if TerminalRow = nil then Exit;
   Id := JsonText(TerminalRow, 'id');
   if (FSession = nil) or (FSession.Token = '') or (Id = '') then Exit;
-  if MessageDlg('Revogar a credencial deste terminal? O tablet volta ' + #224 + ' tela de pareamento na pr' + #243 +
+  if not TRhemDialog.Confirm('Revogar credencial',
+    'Revogar a credencial deste terminal? O tablet volta ' + #224 + ' tela de pareamento na pr' + #243 +
     'xima comunica' + #231 + #227 + 'o e precisar' + #225 + ' de um novo c' + #243 + 'digo.',
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+    rdkWarning, 'Revogar', 'Cancelar') then Exit;
   Path := EstablishmentPath('table-terminals/' + Id + '/revoke');
   Token := FSession.Token; Client := FSession.Client;
   FActionRunner.Run(

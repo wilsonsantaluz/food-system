@@ -211,7 +211,7 @@ implementation
 
 uses
   System.UITypes, System.DateUtils, Winapi.Windows, Vcl.Graphics, Vcl.Themes, Vcl.Dialogs,
-  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun,
+  RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.FirstRun, RhemAliceFood.UI.Dialog,
   RhemAliceFood.Desktop.ServiceRequests, System.Generics.Collections, Winapi.MMSystem;
 
 const
@@ -315,8 +315,8 @@ begin
   ApplyPalette;
   if Notice <> '' then StatusBarMain.Panels[1].Text := Notice;
   if FThemeManager.Warnings.Count > 0 then
-    MessageDlg('Alguns estilos não foram carregados:' + sLineBreak + FThemeManager.Warnings.Text,
-      mtWarning, [mbOK], 0);
+    TRhemDialog.Warning('Estilos não carregados',
+      'Alguns estilos não foram carregados:' + sLineBreak + FThemeManager.Warnings.Text);
   TimerApiMonitor.Enabled := True;
   CheckApi;
 end;
@@ -374,7 +374,7 @@ procedure TMainForm.NavLogoutClick(Sender: TObject);
 var Token: string; Client: TApiClient;
 begin
   if (FSession = nil) or (FSession.Token = '') then Exit;
-  if MessageDlg('Encerrar a sessão?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Encerrar sessão', 'Encerrar a sessão?', rdkQuestion, 'Encerrar', 'Cancelar') then Exit;
   Token := FSession.Token; Client := FSession.Client;
   FSession.SignedOut;
   // Revoga na API em segundo plano; o token local é descartado imediatamente.

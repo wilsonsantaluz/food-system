@@ -40,6 +40,7 @@ requires
 contains
   RhemAliceFood.UI.Theme in '..\RhemAliceFood.UI.Theme.pas',
   RhemAliceFood.UI.Controls in '..\RhemAliceFood.UI.Controls.pas',
+  RhemAliceFood.UI.Dialog in '..\RhemAliceFood.UI.Dialog.pas' {RhemDialogForm},
   RhemAliceFood.UI.ImagePicker in '..\RhemAliceFood.UI.ImagePicker.pas',
   RhemAliceFood.UI.DataGrid in '..\RhemAliceFood.UI.DataGrid.pas';
 

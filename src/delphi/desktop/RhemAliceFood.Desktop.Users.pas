@@ -161,7 +161,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils, System.UITypes, RhemAliceFood.Desktop.Pin;
+  System.StrUtils, System.UITypes, RhemAliceFood.Desktop.Pin, RhemAliceFood.UI.Dialog;
 
 function PermissionCaption(const ACode: string): string;
 const
@@ -541,7 +541,7 @@ begin
   begin
     ShowStatus('Selecione o vínculo a remover.'); Exit;
   end;
-  if MessageDlg('Remover o vínculo selecionado?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Remover vínculo', 'Remover o vínculo selecionado?', rdkWarning, 'Remover', 'Cancelar') then Exit;
   BindingId := JsonText(GridBindings.FocusedRow, 'id'); UserId := FUsers.CurrentId;
   Token := FSession.Token; Client := FSession.Client;
   FBindingRunner.Run(
@@ -559,7 +559,7 @@ var Password, Body, Token, UserId: string; Client: TApiClient; Json: TJSONObject
 begin
   if FUsers.IsNew then Exit;
   Password := '';
-  if not InputQuery('Redefinir senha', #31'Nova senha (mínimo 6 caracteres):', Password) then Exit;
+  if not TRhemDialog.AskText('Redefinir senha', 'Nova senha (mínimo 6 caracteres):', '', Password, True, 'Redefinir', 'Nova senha') then Exit;
   if Length(Password) < 6 then begin ShowStatus('A senha deve ter pelo menos 6 caracteres.'); Exit; end;
   Json := TJSONObject.Create.AddPair('password', Password);
   try Body := Json.ToJSON; finally Json.Free; end;
@@ -588,9 +588,9 @@ var
   Client: TApiClient;
 begin
   if FUsers.IsNew or (FSession = nil) then Exit;
-  if FSelectedUserHasPin and
-    (MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Gerar um novo invalida o atual. Continuar?',
-      mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
+  if FSelectedUserHasPin and not TRhemDialog.Confirm('Gerar novo PIN',
+    'Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Gerar um novo invalida o atual. Continuar?',
+    rdkWarning, 'Gerar novo', 'Cancelar') then Exit;
   UserId := FUsers.CurrentId;
   UserName := EditUserName.Text;
   Token := FSession.Token;
@@ -622,8 +622,8 @@ var
 begin
   if FUsers.IsNew or (FSession = nil) then Exit;
   Pin := '';
-  if not InputQuery('Redefinir PIN de atendimento',
-    'Novo PIN de 6 d'#237'gitos (n'#227'o '#233' a senha de login):', Pin) then Exit;
+  if not TRhemDialog.AskText('Redefinir PIN de atendimento',
+    'Novo PIN de 6 d'#237'gitos (n'#227'o '#233' a senha de login):', '', Pin, True, 'Redefinir', 'Novo PIN') then Exit;
   Pin := OnlyDigits(Pin);
   if Length(Pin) <> 6 then
   begin
@@ -660,9 +660,10 @@ var
   Client: TApiClient;
 begin
   if FUsers.IsNew or (FSession = nil) then Exit;
-  if MessageDlg('Revogar o PIN de atendimento deste funcion' + #225 + 'rio? Ele n'#227'o poder' + #225 +
-    ' iniciar novos atendimentos no tablet at'#233' receber outro PIN.', mtConfirmation,
-    [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Revogar PIN',
+    'Revogar o PIN de atendimento deste funcion' + #225 + 'rio? Ele n'#227'o poder' + #225 +
+    ' iniciar novos atendimentos no tablet at'#233' receber outro PIN.',
+    rdkWarning, 'Revogar', 'Cancelar') then Exit;
   UserId := FUsers.CurrentId;
   Token := FSession.Token;
   Client := FSession.Client;
@@ -749,10 +750,10 @@ begin
   if (Row = nil) or (FSession = nil) then Exit;
   Id := JsonText(Row, 'id');
   Name := JsonText(Row, 'display_name');
-  if MessageDlg('Excluir definitivamente o usu' + #225 + 'rio "' + Name + '"?' + sLineBreak + sLineBreak +
-    'A a' + #231 + #227 + 'o n' + #227 + 'o pode ser desfeita. Usu' + #225 + 'rios com hist' + #243 + 'ria e o ' +
-    #250 + 'ltimo administrador s' + #227 + 'o protegidos; nesse caso use Inativar.', mtWarning,
-    [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Excluir usu' + #225 + 'rio',
+    'Excluir definitivamente o usu' + #225 + 'rio "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Usu' + #225 + 'rios com hist' + #243 + 'ria e o ' + #250 + 'ltimo administrador s' + #227 +
+    'o protegidos: use Inativar.', rdkError, 'Excluir', 'Cancelar') then Exit;
   Token := FSession.Token;
   Client := FSession.Client;
   FBindingRunner.Run(

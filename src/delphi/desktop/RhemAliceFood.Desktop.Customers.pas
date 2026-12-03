@@ -122,7 +122,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.Math, System.NetEncoding, System.UITypes, Vcl.Dialogs;
+  System.Math, System.NetEncoding, System.UITypes, Vcl.Dialogs, RhemAliceFood.UI.Dialog;
 
 var
   BrFormat: TFormatSettings;
@@ -494,9 +494,10 @@ begin
     Exit;
   end;
   Name := JsonText(Row, 'name');
-  if MessageDlg('Excluir definitivamente o cliente "' + Name + '"?' + sLineBreak + sLineBreak +
-    'A a'#231#227'o n'#227'o pode ser desfeita. Clientes com fiado, comandas, endere'#231'os ou hist'#243'rico ' +
-    's'#227'o protegidos: use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Excluir cliente',
+    'Excluir definitivamente o cliente "' + Name + '"?' + sLineBreak + sLineBreak +
+    'Clientes com fiado, comandas, endere'#231'os ou hist'#243'rico s'#227'o protegidos: use Inativar.',
+    rdkError, 'Excluir', 'Cancelar') then Exit;
   FController.Delete(Row);
 end;
 
@@ -603,7 +604,7 @@ begin
     ShowStatus('Selecione o endere'#231'o a remover.');
     Exit;
   end;
-  if MessageDlg('Remover o endere'#231'o selecionado?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if not TRhemDialog.Confirm('Remover endere'#231'o', 'Remover o endere'#231'o selecionado?', rdkWarning, 'Remover', 'Cancelar') then Exit;
   if Row = nil then
   begin
     Id := FAddressId;
