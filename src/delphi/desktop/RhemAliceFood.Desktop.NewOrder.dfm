@@ -295,7 +295,7 @@ object NewOrderForm: TNewOrderForm
         AlignWithMargins = True
         Margins.Left = 8
         Margins.Top = 6
-        Margins.Right = 8
+        Margins.Right = 12
         Margins.Bottom = 6
         Kind = bkGhost
         IconName = 'x'

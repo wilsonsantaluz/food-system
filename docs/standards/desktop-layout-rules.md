@@ -12,7 +12,13 @@ Reutilizar espaçamentos, alturas, fontes e margens medidos nos DFM aprovados. U
 ## Barras de ações
 Botões nunca ficam soltos sobre o conteúdo. Toda ação de rodapé ou de formulário pertence a um contêiner `TRhemCard` (por exemplo, `Variant = cvSubtle`) com `Align = alBottom`, `AlignWithMargins = True`, margem superior de separação e `Padding` interno. Barras inline (endereços, itens auxiliares) usam o mesmo contêiner; não usar `cvTransparent` sem superfície para agrupar ações. O rodapé reserva espaço e não encobre campos, grids nem mensagens.
 
+Os pares Salvar/Cancelar mantêm separação horizontal mínima de 12 pixels lógicos
+(96 DPI), definida no DFM por `AlignWithMargins` e pela margem do botão voltada
+ao outro botão. A escala do VCL ajusta essa distância ao DPI do Windows; não
+compensar o espaçamento com posições fixas em Pascal.
+
 ## Estados
+
 Carregamento, lista vazia, falha de rede, validação e falta de permissão devem ter apresentação coerente. Não substituir a tela inteira por MessageBox para erros recuperáveis. A política de mensagens deve seguir o componente de diálogo existente.
 
 ## Restrições

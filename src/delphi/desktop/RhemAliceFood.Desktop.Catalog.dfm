@@ -466,7 +466,7 @@ object CatalogFrame: TCatalogFrame
                 AlignWithMargins = True
                 Margins.Left = 0
                 Margins.Top = 0
-                Margins.Right = 8
+                Margins.Right = 12
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'x'
@@ -831,7 +831,7 @@ object CatalogFrame: TCatalogFrame
                 AlignWithMargins = True
                 Margins.Left = 0
                 Margins.Top = 0
-                Margins.Right = 8
+                Margins.Right = 12
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'x'
@@ -1185,7 +1185,7 @@ object CatalogFrame: TCatalogFrame
                 AlignWithMargins = True
                 Margins.Left = 0
                 Margins.Top = 0
-                Margins.Right = 8
+                Margins.Right = 12
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'x'
@@ -1530,7 +1530,7 @@ object CatalogFrame: TCatalogFrame
                 AlignWithMargins = True
                 Margins.Left = 0
                 Margins.Top = 0
-                Margins.Right = 8
+                Margins.Right = 12
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'x'

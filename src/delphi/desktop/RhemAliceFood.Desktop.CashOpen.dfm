@@ -121,7 +121,7 @@ object CashOpenForm: TCashOpenForm
         AlignWithMargins = True
         Margins.Left = 8
         Margins.Top = 4
-        Margins.Right = 8
+        Margins.Right = 12
         Margins.Bottom = 4
         Kind = bkGhost
         IconName = 'x'
