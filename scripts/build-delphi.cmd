@@ -129,6 +129,9 @@ for %%S in (Glow WindowsModern WindowsModernDark) do (
   )
 )
 
+rem Estilos do produto versionados em styles\ sobrescrevem o Redist (fontes/cores Rhema).
+if exist "%PROJECT_ROOT%\styles\*.vsf" copy /Y "%PROJECT_ROOT%\styles\*.vsf" "%OUTPUT_DIR%\styles\" >nul
+
 pushd "%PROJECT_ROOT%\tests\delphi"
 "%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed

@@ -631,3 +631,11 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
   curto no editor. Menus de ambientes/mesas receberam ícones.
 - Validação pela interface: edição persistida e código gerado (`SVN-V5J`); DUnitX 125/125 e 40/40.
 - 0.9.22 gerada, publicada e confirmada pelo `latest.json` público.
+
+## Release 0.9.23 publicada — Glow.vsf alinhado ao Rhema (2026-12-03)
+
+- `styles/Glow.vsf` versionado com Segoe UI 9, face #1F2937 e texto #F3F4F6; o build sobrescreve
+  o VSF do Redist com esse arquivo.
+- `StyleSource` normaliza estilo da fonte, cor do objeto raiz dos menus e texto normal/ativo/desabilitado.
+- Verificação: `menu=Segoe UI 9 style=0`, `popup=Segoe UI 9`, `btnface=#1F2937`; captura em
+  `build/evidence/desktop-style/01-menu-glow.png`. 0.9.23 publicada e conferida pelo manifesto.

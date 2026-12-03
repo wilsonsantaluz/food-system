@@ -19,6 +19,7 @@ procedure NormalizeFont(const AFont: TFont);
 begin
   AFont.Name := TRhemMetrics.FontName;
   AFont.Size := TRhemMetrics.FontSize;
+  AFont.Style := [];
   AFont.Quality := fqClearType;
 end;
 
@@ -84,6 +85,10 @@ var Root, Item: TSeStyleObject; I: Integer; Fill: TColor;
 begin
   Root := ASource.GetObjectByName(AName);
   if Root = nil then raise EInvalidOpException.Create('Menu ausente no VSF: ' + AName);
+  // A cor do objeto raiz pinta o fundo do menu; sem isto o VSF mantém a face
+  // acinzentada/azulada original mesmo quando as cores do sistema foram trocadas.
+  Root.Color := ATokens.Surface;
+  Root.Font.Color := ATokens.Text;
   for I := 0 to Root.Count - 1 do
   begin
     Item := Root.Objects[I];
@@ -101,6 +106,13 @@ begin
       Item.Masked := False;
       TSeBitmapObject(Item).MaskedAngles := False;
       TSeBitmapObject(Item).MaskedBorder := False;
+      // Texto dos itens: mesma fonte/antialias e cor dos componentes Rhema.
+      Item.Font.Color := ATokens.Text;
+      if Item is TSeActiveObject then
+      begin
+        TSeActiveObject(Item).ActiveFont.Color := ATokens.Text;
+        TSeActiveObject(Item).DisabledFont.Color := ATokens.TextDisabled;
+      end;
     end;
   end;
 end;
@@ -117,6 +129,7 @@ begin
   ASource.SysColors[clMenuText] := Tokens.Text;
   ASource.SysColors[clMenuHighlight] := Tokens.SurfaceHover;
   ASource.SysColors[clBtnFace] := Tokens.Surface;
+  ASource.SysColors[clBtnText] := Tokens.Text;
   ASource.SysColors[clWindow] := Tokens.InputBackground;
   ASource.SysColors[clWindowText] := Tokens.Text;
   ASource.SysColors[clHighlight] := Tokens.Selection;

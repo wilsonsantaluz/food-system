@@ -8,6 +8,12 @@ Toda nova tela, inclusive modal, deve reproduzir a linguagem visual dos componen
 2. Localize no código os componentes Rhema reais, o frame-base, ThemeManager e os DFM de uma tela de consulta, de edição embutida e, quando necessário, de um modal operacional aprovado. Identifique classes, propriedades e composição efetivamente disponíveis.
 3. Use essas referências como fonte de verdade. Não invente classes, propriedades, fontes, cores ou raios. Se não houver referência aprovada para modal, proponha uma composição usando os mesmos componentes do frame e solicite aprovação visual antes de replicar.
 
+## Estilos VCL do produto
+O `Glow.vsf` aprovado é versionado em `styles/Glow.vsf` e sobrescreve o arquivo do Redist no
+`build-delphi.cmd`. Ele usa as fontes e cores dos tokens Rhema (Segoe UI 9; face escura #1F2937;
+texto #F3F4F6). Alterações de fonte/cor de controles temáticos devem ser feitas no VSF versionado
+e/ou em `RhemAliceFood.Desktop.StyleSource.pas`, nunca ajustando cada formulário.
+
 ## Obrigatório
 - Preservar a estrutura inicial do frame-base, inclusive quando hospedado em modal. Usar o mecanismo existente de herança/composição quando compatível.
 - Usar cards Rhema para agrupar conteúdo, com superfícies, margens internas e cantos definidos pelo padrão existente.
