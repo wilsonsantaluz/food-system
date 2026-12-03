@@ -1,0 +1,20 @@
+# Composição e layout Desktop (normativo)
+
+## Consultas
+Estrutura lógica: frame-base > cabeçalho da página > card Rhema principal > toolbar de consulta > grid > rodapé/paginação, conforme referências reais. O grid ocupa a área útil restante. Não manter editor permanente ao lado ou abaixo do grid em nenhum CRUD administrativo. O editor abre sob demanda dentro da área de trabalho, conforme desktop-crud-lifecycle.md.
+
+## Formulários
+Agrupar campos por finalidade em cards; usar rótulos claros, alinhamento consistente, largura proporcional ao conteúdo e ordem de tabulação lógica. Não empilhar todos os campos em uma coluna por conveniência. Não criar um card para cada campo. Usar seções ou abas apenas quando necessárias.
+
+## Dimensionamento
+Reutilizar espaçamentos, alturas, fontes e margens medidos nos DFM aprovados. Usar Align, Anchors, Constraints e margens conforme o padrão existente. Evitar coordenadas absolutas frágeis, sobreposição e espaços mortos. Preservar comportamento High DPI; permitir rolagem da área de conteúdo quando necessário, mantendo ações acessíveis.
+
+## Estados
+Carregamento, lista vazia, falha de rede, validação e falta de permissão devem ter apresentação coerente. Não substituir a tela inteira por MessageBox para erros recuperáveis. A política de mensagens deve seguir o componente de diálogo existente.
+
+## Restrições
+Não criar uma segunda biblioteca visual, não alterar componentes globais para acomodar uma tela, não substituir controles Rhema por controles genéricos apenas para facilitar implementação. Se um componente não atender ao requisito, documentar a lacuna antes de propor extensão reutilizável.
+
+## Ciclo de edição obrigatório
+
+Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrativo não é modal: consulta com grid maximizado, editor embutido oculto até Novo/Editar, Cancelar e Salvar bem-sucedido restauram a consulta. Esta norma prevalece sobre qualquer instrução anterior incompatível. Modais somente para operações pontuais.

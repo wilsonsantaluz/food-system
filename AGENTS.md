@@ -17,8 +17,8 @@
 - Keep VCL forms free of business rules and database access. Access persistence
   through application services and repository interfaces.
 - Design every VCL form and screen in the Delphi designer (`.pas` + `.dfm`): one
-  `TFrame` unit per screen, standard VCL controls only, layout via Align/Anchors,
-  events wired in the `.dfm`. Do not build screen structure in code nor create
+  `TFrame` unit per screen, reuse existing Rhema components and standard VCL controls where appropriate,
+  layout via Align/Anchors, operational events bound by the screen controller. Do not build screen structure in code nor create
   custom-painted controls; the project must stay maintainable by beginner Delphi
   programmers (ADR-0007).
 - Icons: add/change drawings in `scripts/icons.py` and run `scripts\generate-icons.cmd`;
@@ -66,4 +66,20 @@
 Before implementing or changing UI, consult `docs/ui-mockups/README.md`, `index.html`, the relevant HTML mock and `design-tokens.css`. Preserve existing VCL Styles and React architecture. Mockups are illustrative, not executable business requirements. Compare actual screenshots in both themes and document deviations; phase-3 implementation and security contracts take precedence.
 
 ## Delphi visual designer convention
-Use paired `.pas` and text `.dfm` resources (`{$R *.dfm}`) for static VCL forms and frames, including login, setup, shell and CRUD screens. Keep controls, layout, anchors, alignment, tab order and event bindings editable in the IDE designer. Keep behavior in Pascal and business logic in application services. Dynamic controls are permitted for data-driven collections (tables, products, charts) with documented justification. Preserve ThemeManager and DPI support; avoid constructor-built static layouts. Consult `docs/ui-mockups/login.html` for login; no hardcoded credentials or simulated authentication in production. Validate opening forms in the IDE when possible and report limitations.
+Use paired `.pas` and text `.dfm` resources (`{$R *.dfm}`) for static VCL forms and frames, including login, setup, shell and CRUD screens. Keep controls, layout, anchors, alignment, tab order editable in the IDE designer. Bind operational events in the screen controller; keep Views presentation-only and business logic in application services. Dynamic controls are permitted for data-driven collections (tables, products, charts) with documented justification. Preserve ThemeManager and DPI support; avoid constructor-built static layouts. Consult `docs/ui-mockups/login.html` for login; no hardcoded credentials or simulated authentication in production. Validate opening forms in the IDE when possible and report limitations.
+
+## Guardrails visuais obrigatórios — Desktop Rhema
+
+Para qualquer alteração de interface Desktop, ler e cumprir:
+
+- `docs/standards/desktop-design-system.md`
+- `docs/standards/desktop-layout-rules.md`
+- `docs/standards/desktop-modal-rules.md`
+- `docs/standards/desktop-visual-validation.md`
+- `docs/standards/desktop-component-catalog.md`
+
+Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes de editar, identificar frame-base, cards Rhema, DFM de referência e tokens reais. Toda tela, inclusive modal, deve manter a composição Rhema. Proibido entregar controles soltos em TForm. Não inventar componentes nem copiar telas visualmente inadequadas. Compilar e executar o gate visual; se não for possível, declarar pendência. Estas regras prevalecem sobre convenções anteriores de UI incompatíveis. O catálogo deve ser preenchido com evidências do código antes de criar novas telas.
+
+## Ciclo de edição obrigatório
+
+Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrativo não é modal: consulta com grid maximizado, editor embutido oculto até Novo/Editar, Cancelar e Salvar bem-sucedido restauram a consulta. Esta norma prevalece sobre qualquer instrução anterior incompatível. Modais somente para operações pontuais.
