@@ -608,3 +608,10 @@ contratos da API.
   perfil, vínculo e PIN pela interface real; capturas em `build/evidence/desktop-consolidation/`.
 - Pendente: capturas no tema claro, resolução reduzida/High DPI, fluxo visual no tablet e
   aprovação visual do responsável antes de release.
+
+## Release 0.9.20 publicada (2026-12-03)
+
+Consolidação dos CRUDs, Clientes, usuários/PIN, navegação e barras de ações do Desktop.
+Artefatos assinados gerados em `build\releases\` e publicados no servidor de releases;
+`latest.json` público confirmado na versão 0.9.20 com SHA-256 do pacote e do Setup conferidos.
+Notas em [`release-0.9.20.md`](../release-0.9.20.md).
