@@ -14,7 +14,7 @@ const
   // Sem caracteres ambíguos (0/O, 1/I/L): o funcionário digita o código no tablet.
   PairingCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   // Fase 9.7: código curto impresso da mesa e PIN individual do funcionário.
-  TableCodeLength = 6;
+  TableCodeMaxLength = 20;
   PinLength = 6;
   PairingCodeSeconds = 600;        // validade do código
   PairingMaxFailures = 10;         // falhas por IP na janela antes do bloqueio
@@ -145,12 +145,14 @@ end;
 
 class function TTerminalRules.NormalizeTableCode(const AInput: string): string;
 begin
-  Result := NormalizeShortCode(AInput, TableCodeLength);
+  // O código da mesa é o identificador do cadastro: não é gerado e não muda.
+  Result := UpperCase(Trim(AInput));
+  if (Result = '') or (Length(Result) > TableCodeMaxLength) then Result := '';
 end;
 
 class function TTerminalRules.FormatTableCode(const ACode: string): string;
 begin
-  Result := Copy(ACode, 1, 3) + '-' + Copy(ACode, 4, MaxInt);
+  Result := ACode;
 end;
 
 class function TTerminalRules.ValidPin(const APin: string): Boolean;

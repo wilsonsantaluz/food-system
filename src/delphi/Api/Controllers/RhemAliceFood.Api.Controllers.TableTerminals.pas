@@ -9,7 +9,7 @@
 //   PUT  /v1/establishments/{e}/table-terminals/{id}         If-Match {name, table_id, active}
 //   POST .../table-terminals/{id}/pairing-code               código de uso único (10 min)
 //   POST .../table-terminals/{id}/revoke                     revoga a credencial do aparelho
-//   POST /v1/establishments/{e}/tables/{id}/access-code      código curto impresso da mesa (Fase 9.7)
+//   POST /v1/establishments/{e}/tables/{id}/access-code      consulta o código da mesa (identification)
 //
 // Tablet (cookie HttpOnly rf_terminal, Path=/v1/tablet; sem token, sem ids do cliente):
 //   POST /v1/tablet/session            {pin, table_code}  o garçom inicia/assume o atendimento (9.7)
@@ -491,7 +491,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   Code := Service(Req).GenerateTableCode(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['table_id'], Context.RequestId, Context.RemoteIp);
-  // O código só aparece nesta resposta (no banco fica o hash); imprima e afixe na mesa.
+  // O código é o identificador já cadastrado da mesa; a rota permanece por compatibilidade.
   Body := TJSONObject.Create;
   Body.AddPair('code', Code.Code);
   Body.AddPair('code_display', TTerminalRules.FormatTableCode(Code.Code));

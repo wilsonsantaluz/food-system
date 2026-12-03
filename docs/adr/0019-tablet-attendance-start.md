@@ -16,8 +16,9 @@ quando a conta terminar.
 ## Decisão
 
 - O terminal é cadastrado para a filial, sem associação operacional permanente a uma mesa.
-- O início exige identidade do funcionário por PIN individual e código curto digitado da mesa;
-  QR/câmera não fazem parte deste fluxo.
+- O início exige identidade do funcionário por PIN individual e o **identificador da mesa já
+  cadastrado** (o mesmo exibido em Salão e mesas › Mesas); não há código aleatório nem QR/câmera.
+  O identificador é definido no cadastro e não muda.
 - A abertura e a continuidade da comanda são decisões do servidor, transacionais, auditadas e
   vinculadas ao funcionário. O cliente não escolhe IDs nem abre/libera a mesa diretamente.
 - Uma comanda já aberta pode ser assumida/continuada pelo funcionário autenticado; a associação do
@@ -30,9 +31,9 @@ quando a conta terminar.
 
 - O modelo de terminal fixo por mesa precisa de migração compatível e passa a representar um
   dispositivo da filial; a mesa pertence à sessão temporária de atendimento.
-- PIN e código da mesa são credenciais: devem ser configurados/revogados por superfícies
-  administrativas, armazenados de forma segura, protegidos contra tentativa repetida e nunca
-  registrados em logs.
+- O PIN individual continua sendo a credencial secreta. O identificador da mesa é dado operacional
+  do cadastro, não segredo; a proteção contra tentativa repetida permanece no início do atendimento.
+  A identificação deve ser única por estabelecimento para não haver ambiguidade no tablet.
 - API, aplicação Delphi, Desktop, PWA, testes e documentação mudam em conjunto; telas continuam
   sem regras de negócio ou acesso direto à persistência.
 - A implementação é a Fase 9.7 e segue o plano/critério de aceite em

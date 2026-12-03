@@ -26,7 +26,7 @@ type
     // Fase 9.5: chamados da mesa.
     [Test] procedure ServiceRequestTransitions;
     // Fase 9.7: PIN do garçom e código curto da mesa.
-    [Test] procedure GeneratesShortTableCodes;
+    [Test] procedure UsesTableIdentificationAsCode;
     [Test] procedure ValidatesEmployeePins;
     // Fase 9.6: implantação (endereço dos tablets e pendências).
     [Test] procedure DeploymentTabletAddresses;
@@ -206,23 +206,14 @@ begin
   Assert.AreEqual('', TTerminalRules.RequestTransition('pending', 'close'));
 end;
 
-procedure TTerminalRuleTests.GeneratesShortTableCodes;
-var
-  Code: string;
-  C: Char;
+procedure TTerminalRuleTests.UsesTableIdentificationAsCode;
 begin
-  Code := TTerminalRules.CodeFromRandomLength('00011e1f20f7f8ffaabb', TableCodeLength);
-  Assert.AreEqual(TableCodeLength, Length(Code));
-  for C in Code do
-    Assert.IsTrue(Pos(C, PairingCodeAlphabet) > 0, Code);
-  Assert.AreEqual('ABC-DEF', TTerminalRules.FormatTableCode('ABCDEF'));
-  Assert.AreEqual('ABCDEF', TTerminalRules.NormalizeTableCode('abc-def'));
-  Assert.AreEqual('ABCDEF', TTerminalRules.NormalizeTableCode(' ABC DEF '));
-  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDE'));   // curto
-  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDEFG')); // longo
-  Assert.AreEqual('', TTerminalRules.NormalizeTableCode('ABCDE0'));  // 0 fora do alfabeto
-  Assert.WillRaise(procedure begin TTerminalRules.CodeFromRandomLength('ffff', TableCodeLength) end,
-    EArgumentException);
+  // O código da mesa é a identificação cadastrada; não há geração aleatória.
+  Assert.AreEqual('M1', TTerminalRules.FormatTableCode('M1'));
+  Assert.AreEqual('M1', TTerminalRules.NormalizeTableCode(' m1 '));
+  Assert.AreEqual('MESA-01', TTerminalRules.NormalizeTableCode('mesa-01'));
+  Assert.AreEqual('', TTerminalRules.NormalizeTableCode(''));
+  Assert.AreEqual('', TTerminalRules.NormalizeTableCode(StringOfChar('A', 21)));
 end;
 
 procedure TTerminalRuleTests.ValidatesEmployeePins;

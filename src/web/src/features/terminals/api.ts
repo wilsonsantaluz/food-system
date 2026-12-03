@@ -57,10 +57,9 @@ export function formatPairingInput(text: string): string {
   return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
-/** Código curto da mesa (Fase 9.7): 6 caracteres sem ambíguos, exibidos como 'ABC-DEF'. */
+/** Código da mesa: a identificação definida no cadastro, sem geração nem hífen. */
 export function formatTableCodeInput(text: string): string {
-  const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-  return clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean;
+  return text.toUpperCase().slice(0, 20);
 }
 
 /**

@@ -723,11 +723,10 @@ begin
       raise ERecordNotFound.Create('not_found');
     if not TableActive then
       raise ETerminalConflict.Create('table_inactive');
-    Result.Code := TTerminalRules.CodeFromRandomLength(FTokens.NewToken, TableCodeLength);
+    // O código é o identificador já cadastrado da mesa; não há geração nem alteração.
+    Result.Code := Result.TableIdentification;
     Result.TableId := TableId;
     Result.CreatedAt := UtcNowText;
-    FRepository.SaveTableCode(TableId, SecretHash(Result.Code), Result.CreatedAt);
-    FRecords.Audit('tables.access_code', TableId, Context);
     FWork.Commit;
   except
     on E: Exception do
@@ -786,7 +785,7 @@ var
 begin
   ACreated := False;
   Result := Default(TAttendanceSession);
-  // Formato antes da transação: PIN de 6 dígitos e código da mesa de 6 caracteres.
+  // Formato antes da transação: PIN de 6 dígitos e o identificador da mesa.
   if not TTerminalRules.ValidPin(APin) then
     raise EDomainValidation.Create('invalid_field:pin');
   Code := TTerminalRules.NormalizeTableCode(ATableCode);
@@ -816,7 +815,7 @@ begin
     // O terminal fica travado: dois toques simultâneos não abrem duas sessões/comandas.
     if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
       raise ETerminalDenied.Create('invalid_terminal');
-    TableFound := FRepository.FindTableByCode(Identity_.EstablishmentId, SecretHash(Code), TableId,
+    TableFound := FRepository.FindTableByCode(Identity_.EstablishmentId, Code, TableId,
       TableIdentification, RoomName, TableActive);
     // HMAC (Fase 9.9) primeiro; o lookup SHA-256 legado continua aceito e é migrado na mesma
     // transação após a verificação Argon2id, sem invalidar PINs silenciosamente.

@@ -653,3 +653,13 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
   (até quatro campos); variantes info/sucesso/aviso/erro/pergunta.
 - Capturas reais no tema escuro em `build/evidence/desktop-dialog/`; DUnitX 125/125 e 48/48.
 - 0.9.25 publicada e SHA-256 conferido com o manifesto.
+
+## Release 0.9.26 publicada — código da mesa é a identificação do cadastro (2026-12-03)
+
+- Removida a geração aleatória/hash do código da mesa. O tablet autentica a mesa pelo
+  `identification` cadastrado (normalizado em maiúsculas), estável até ser editado no cadastro.
+- Desktop mostra o código a partir da identificação, sem botão de geração; PWA aceita o código
+  livre (até 20 caracteres). A rota legada `access-code` devolve a identificação atual.
+- Duplicidade de identificação na filial é detectada como ambígua e recusada até correção.
+- Testes: `test-tablet-session-api.py` 9/9; Vitest 77/77; DUnitX 125/125 e 48/48.
+- 0.9.26 publicada e SHA-256 conferido.

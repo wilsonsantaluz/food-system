@@ -29,7 +29,7 @@ function startMessage(code: string): string {
 }
 
 /**
- * Fase 9.7: o garçom identifica-se com o PIN individual e informa o código curto impresso da mesa.
+ * Fase 9.7: o garçom identifica-se com o PIN individual e informa o código da mesa definido no cadastro.
  * O servidor decide se abre a comanda ou continua a que já está aberta; o consumidor só usa a
  * tela depois disso. Nada de PIN, código ou sessão fica no armazenamento do tablet.
  */
@@ -38,10 +38,10 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
   const [code, setCode] = useState("");
   const pinId = useId();
   const codeId = useId();
-  const complete = pin.length === 6 && code.replace("-", "").length === 6;
+  const complete = pin.length === 6 && code.trim().length > 0;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (complete && !start.pending) start.submit(pin, code);
+    if (complete && !start.pending) start.submit(pin, code.trim());
   }
   return <Box component="main" sx={{
     minHeight: "100dvh", display: "grid", placeItems: "center", p: { xs: 2, md: 4 }, bgcolor: "background.default",
@@ -52,7 +52,7 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
           <BadgeIcon color="primary" sx={{ fontSize: 72 }} aria-hidden />
           <Typography variant="h1">Iniciar atendimento</Typography>
           <Typography color="text.secondary" sx={{ fontSize: 18 }}>
-            Garçom: informe seu PIN e o código impresso da mesa. O consumidor usa o tablet depois disso.
+            Garçom: informe seu PIN e o código da mesa. O consumidor usa o tablet depois disso.
           </Typography>
           <Box component="form" onSubmit={submit} noValidate sx={{ width: "100%", maxWidth: 460 }}>
             <Stack spacing={2}>
@@ -65,10 +65,10 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
                 } }} />
               <TextField id={codeId} label="Código da mesa" value={code} autoComplete="off" disabled={start.pending}
                 onChange={event => setCode(formatTableCodeInput(event.target.value))}
-                placeholder="ABC-DEF" error={start.error !== ""}
+                placeholder="M1" error={start.error !== ""}
                 slotProps={{ htmlInput: {
-                  maxLength: 7, autoCapitalize: "characters", spellCheck: false, inputMode: "text",
-                  style: { fontSize: 32, letterSpacing: 6, textAlign: "center", fontWeight: 700 },
+                  maxLength: 20, autoCapitalize: "characters", spellCheck: false, inputMode: "text",
+                  style: { fontSize: 28, letterSpacing: 2, textAlign: "center", fontWeight: 700 },
                 } }} />
               {start.error && <Alert severity="error" role="alert">{startMessage(start.error)}</Alert>}
               <Button type="submit" variant="contained" size="large" disabled={!complete || start.pending || !online}
@@ -79,7 +79,7 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
             </Stack>
           </Box>
           <Typography color="text.secondary" sx={{ fontSize: 15 }}>
-            O código da mesa é gerado no sistema administrativo (Salão e mesas › Mesas). Esqueceu o PIN? Procure o gerente.
+            O código da mesa é a identificação definida no cadastro (Salão e mesas › Mesas) e não muda. Esqueceu o PIN? Procure o gerente.
           </Typography>
           <Chip color={online ? "success" : "warning"} label={online ? "Conectado à rede" : "Sem conexão"} />
         </Stack>

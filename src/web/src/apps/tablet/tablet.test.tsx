@@ -55,12 +55,12 @@ describe("terminal identity client", () => {
         : json(200, { session: null, required: true }));
     const api = createTerminalApi(fetchFn);
     await expect(api.session()).resolves.toEqual({ session: null, required: true });
-    await expect(api.startSession("123456", "ABC-DEF")).resolves.toEqual(session);
+    await expect(api.startSession("123456", "M1")).resolves.toEqual(session);
     const [url, init] = fetchFn.mock.calls[1];
     expect(url).toBe(sessionPath);
     expect(init?.credentials).toBe("same-origin");
     expect(JSON.stringify(init?.headers)).toContain("X-RhemAlice-Terminal");
-    expect(JSON.parse(String(init?.body))).toEqual({ pin: "123456", table_code: "ABC-DEF" });
+    expect(JSON.parse(String(init?.body))).toEqual({ pin: "123456", table_code: "M1" });
   });
 });
 

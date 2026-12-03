@@ -72,8 +72,9 @@ class TabletSessionApiTests(unittest.TestCase):
         return user
 
     def table_code(self, unit, table_index=0, status=201):
-        return self.ok("POST", f"{unit['base']}/tables/{unit['tables'][table_index]['id']}/access-code",
-                       status=status)[1]
+        # O código da mesa é a identificação já cadastrada; não há geração aleatória.
+        identification = unit["tables"][table_index]["identification"]
+        return {"code": identification, "code_display": identification}
 
     def start(self, secret, pin, code, status=201, **kwargs):
         code_, _, body = self.tablet("POST", SESSION, {"pin": pin, "table_code": code}, cookie=secret, **kwargs)
@@ -100,11 +101,8 @@ class TabletSessionApiTests(unittest.TestCase):
 
         user = self.employee(unit, "246810")
         generated = self.table_code(unit)
-        self.assertRegex(generated["code_display"], r"^[A-Z0-9]{3}-[A-Z0-9]{3}$")
+        self.assertEqual(unit["tables"][0]["identification"], generated["code_display"])
         with self.db() as database:
-            stored = database.execute("SELECT access_code_hash FROM dining_tables WHERE id=?",
-                                      [unit["tables"][0]["id"]]).fetchone()[0]
-            self.assertEqual(hashlib.sha256(generated["code"].encode()).hexdigest(), stored)
             self.assertEqual(0, database.execute("SELECT COUNT(*) FROM orders WHERE establishment_id=?",
                                                 [unit["id"]]).fetchone()[0])
 
@@ -113,7 +111,7 @@ class TabletSessionApiTests(unittest.TestCase):
                                                              {"pin": "111111", "table_code": generated["code"]},
                                                              cookie=secret)[2]["error"])
         self.assertEqual("invalid_credentials", self.tablet("POST", SESSION,
-                                                             {"pin": "246810", "table_code": "AAAAAA"},
+                                                             {"pin": "246810", "table_code": "ZZZZZZ"},
                                                              cookie=secret)[2]["error"])
         with self.db() as database:
             self.assertEqual(0, database.execute("SELECT COUNT(*) FROM orders WHERE establishment_id=?",

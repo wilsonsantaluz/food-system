@@ -708,7 +708,7 @@ object FloorFrame: TFloorFrame
                 Top = 0
                 Width = 140
                 Height = 17
-                Caption = 'C'#243'digo da mesa'
+                Caption = 'C'#243'digo da mesa (igual '#224' identifica'#231#227'o)'
                 Font.Charset = DEFAULT_CHARSET
                 Font.Color = clWindowText
                 Font.Height = -12
@@ -719,27 +719,15 @@ object FloorFrame: TFloorFrame
               object LabelTableCode: TLabel
                 Left = 0
                 Top = 22
-                Width = 140
+                Width = 300
                 Height = 28
                 Caption = #8212
                 Font.Charset = DEFAULT_CHARSET
                 Font.Color = clWindowText
-                Font.Height = -20
+                Font.Height = -16
                 Font.Name = 'Segoe UI'
                 Font.Style = [fsBold]
                 ParentFont = False
-              end
-              object ButtonTableCode: TRhemButton
-                Left = 148
-                Top = 0
-                Width = 152
-                Height = 40
-                Kind = bkSecondary
-                IconName = 'key'
-                Caption = 'Gerar c'#243'digo'
-                Hint = 'Gera um novo c'#243'digo curto para o gar'#231'om informar no tablet'
-                TabOrder = 0
-                OnClick = ButtonTableCodeClick
               end
             end
             object TableNumbersRow: TRhemCard
@@ -1621,13 +1609,6 @@ object FloorFrame: TFloorFrame
       Caption = 'Editar mesa'
       ImageName = 'edit'
       OnClick = MenuEditClick
-    end
-    object MenuTableCode: TMenuItem
-      Tag = 1
-      Caption = 'Gerar c'#243'digo da mesa'
-      ImageName = 'key'
-      Hint = 'Gera o c'#243'digo curto que o gar'#231'om informa no tablet'
-      OnClick = MenuTableCodeClick
     end
     object MenuTableDeactivate: TMenuItem
       Tag = 1

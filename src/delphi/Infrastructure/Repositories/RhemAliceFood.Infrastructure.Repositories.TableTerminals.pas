@@ -64,7 +64,7 @@ type
     procedure SaveCustomerSkipped(const ASessionId, ANow: string);
     function HasHistory(const ATerminalId: string): Boolean;
     procedure PurgeTerminal(const ATerminalId, ANow: string);
-    function FindTableByCode(const AEstablishmentId, AHash: string;
+    function FindTableByCode(const AEstablishmentId, ACode: string;
       out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
     function TableDetails(const AEstablishmentId, ATableId: string;
       out AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
@@ -869,7 +869,7 @@ begin
   FConnection.ExecSQL('DELETE FROM table_terminals WHERE id = :t', [ATerminalId]);
 end;
 
-function TTableTerminalRepository.FindTableByCode(const AEstablishmentId, AHash: string;
+function TTableTerminalRepository.FindTableByCode(const AEstablishmentId, ACode: string;
   out ATableId, AIdentification, ARoomName: string; out AActive: Boolean): Boolean;
 var
   Q: TFDQuery;
@@ -880,10 +880,10 @@ begin
   AActive := False;
   Q := NewQuery('SELECT d.id, d.identification, r.name AS room_name, d.active, r.active AS room_active ' +
     'FROM dining_tables d JOIN rooms r ON r.id = d.room_id ' +
-    'WHERE d.establishment_id = :e AND d.access_code_hash = :h');
+    'WHERE d.establishment_id = :e AND UPPER(TRIM(d.identification)) = :code');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
-    Q.ParamByName('h').AsString := AHash;
+    Q.ParamByName('code').AsString := ACode;
     Q.Open;
     Result := not Q.Eof;
     if Result then
@@ -892,6 +892,14 @@ begin
       AIdentification := Q.FieldByName('identification').AsString;
       ARoomName := Q.FieldByName('room_name').AsString;
       AActive := (Q.FieldByName('active').AsInteger = 1) and (Q.FieldByName('room_active').AsInteger = 1);
+      // O identificador passou a ser o código; duplicidade na filial é ambígua e deve ser corrigida
+      // no cadastro. Não revela a existência de mais de uma mesa ao tablet.
+      Q.Next;
+      if not Q.Eof then
+      begin
+        ATableId := ''; AIdentification := ''; ARoomName := ''; AActive := False;
+        Result := False;
+      end;
     end;
   finally
     Q.Free;
