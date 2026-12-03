@@ -588,3 +588,23 @@ validação do responsável).
   cenário real do início pelo garçom); captura da aba Terminais no Desktop.
 - Pendências: validação e commit; 022 **não** aplicada no banco real; tablet Android real e
   homologação no restaurante; cálculo/distribuição de gorjetas fora de escopo.
+
+## Consolidação funcional e visual do Desktop (2026-12-02)
+
+Detalhes, checklist e pendências em
+[`desktop-consolidation.md`](desktop-consolidation.md). Sem alteração de backend, migrações ou
+contratos da API.
+
+- `TGridCrudController` padronizado: consulta com editor oculto; Novo/Editar/duplo clique abrem a
+  edição; seleção simples não abre; Cancelar restaura a consulta; Salvar só fecha após confirmação.
+- Clientes virou tela independente no grupo **Gestão**, com grid maximizado, editor embutido e
+  endereços; o botão dentro do Catálogo foi removido.
+- Usuários/perfis reorganizados em área própria, com seção de PIN (situação, gerar, redefinir,
+  revogar) e modal de exibição única.
+- Menu lateral reorganizado em **Operação**, **Catálogo** e **Gestão**, sem sobreposição.
+- Editores de Mesas, Itens de cardápio e Estabelecimentos corrigidos para não cortar campos nem
+  o rodapé; métricas/abas são ocultadas durante a edição.
+- Testes: compilação Delphi concluída; DUnitX 125/125 e 40/40; homologação de clientes, usuários,
+  perfil, vínculo e PIN pela interface real; capturas em `build/evidence/desktop-consolidation/`.
+- Pendente: capturas no tema claro, resolução reduzida/High DPI, fluxo visual no tablet e
+  aprovação visual do responsável antes de release.

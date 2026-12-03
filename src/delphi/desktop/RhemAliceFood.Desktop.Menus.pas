@@ -166,6 +166,7 @@ type
     FNames: TDictionary<string, string>;
     function EstablishmentPath(const ARoute: string): string;
     procedure ShowStatus(AText: string);
+    procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
     procedure ApplyMenuCounts;
   public
@@ -366,6 +367,9 @@ begin
   FScreen.Add(2, FPrices, 'Novo preço', ComboPriceProduct);
 
   // Aba 3: prévia (consulta, não é cadastro)
+  FMenus.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FItems.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FPrices.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.AddView(3, procedure begin ButtonPreviewClick(nil); end);
 end;
 
@@ -385,6 +389,12 @@ end;
 procedure TMenusFrame.ShowStatus(AText: string);
 begin
   LabelMessage.Caption := AText;
+end;
+
+procedure TMenusFrame.BrowseChrome(const AEditing: Boolean);
+begin
+  MetricsRow.Visible := not AEditing;
+  TabsMain.Visible := not AEditing;
 end;
 
 procedure TMenusFrame.AttachSession(ASession: TDesktopSession);

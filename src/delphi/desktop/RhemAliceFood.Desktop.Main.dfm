@@ -117,7 +117,7 @@ object MainForm: TMainForm
       Margins.Left = 20
       Margins.Top = 12
       Margins.Right = 8
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Align = alTop
       AutoSize = False
       Layout = tlCenter
@@ -126,9 +126,9 @@ object MainForm: TMainForm
     object NavDashboard: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 0
       Left = 10
       Top = 106
@@ -186,9 +186,9 @@ object MainForm: TMainForm
     object NavFloor: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 1
       Left = 10
       Top = 150
@@ -246,9 +246,9 @@ object MainForm: TMainForm
     object NavOrders: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 7
       Left = 10
       Top = 193
@@ -306,9 +306,9 @@ object MainForm: TMainForm
     object NavCash: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 6
       Left = 10
       Top = 192
@@ -366,9 +366,9 @@ object MainForm: TMainForm
     object NavPrinting: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 8
       Left = 10
       Top = 193
@@ -428,7 +428,7 @@ object MainForm: TMainForm
       Top = 194
       Width = 180
       Height = 28
-      Caption = 'GEST'#195'O'
+      Caption = 'OPERA'#199#195'O'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
       Font.Height = -11
@@ -440,7 +440,30 @@ object MainForm: TMainForm
       Margins.Left = 20
       Margins.Top = 12
       Margins.Right = 8
-      Margins.Bottom = 2
+      Margins.Bottom = 0
+      Align = alTop
+      AutoSize = False
+      Layout = tlCenter
+      Font.Color = $008B7464
+    end
+    object LabelGroupCatalog: TLabel
+      Left = 20
+      Top = 236
+      Width = 180
+      Height = 28
+      Caption = 'CAT'#193'LOGO'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -11
+      Font.Name = 'Segoe UI'
+      Font.Style = [fsBold]
+      ParentFont = False
+      StyleElements = []
+      AlignWithMargins = True
+      Margins.Left = 20
+      Margins.Top = 12
+      Margins.Right = 8
+      Margins.Bottom = 0
       Align = alTop
       AutoSize = False
       Layout = tlCenter
@@ -449,9 +472,9 @@ object MainForm: TMainForm
     object NavCatalog: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 2
       Left = 10
       Top = 236
@@ -509,9 +532,9 @@ object MainForm: TMainForm
     object NavMenus: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 3
       Left = 10
       Top = 280
@@ -566,12 +589,71 @@ object MainForm: TMainForm
         OnMouseEnter = NavigationItemEnter
       end
     end
+    object NavCustomers: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 0
+      Margins.Right = 10
+      Margins.Bottom = 0
+      Tag = 9
+      Left = 10
+      Top = 320
+      Width = 212
+      Height = 36
+      Cursor = crHandPoint
+      Hint = 'Clientes'
+      Align = alTop
+      Caption = 'Clientes'
+      Color = $002D2316
+      StyleElements = []
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavCustomers: TVirtualImage
+        Left = 12
+        Top = 8
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = 5
+        ImageName = 'users'
+        Tag = 9
+        Hint = 'Clientes'
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavCustomers: TLabel
+        Left = 44
+        Top = 9
+        Width = 160
+        Height = 19
+        Caption = 'Clientes'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Tag = 9
+        Cursor = crHandPoint
+        Font.Color = $00E1D5CB
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
     object LabelGroup2: TLabel
       Left = 20
       Top = 324
       Width = 180
       Height = 28
-      Caption = 'SISTEMA'
+      Caption = 'GEST'#195'O'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
       Font.Height = -11
@@ -583,7 +665,7 @@ object MainForm: TMainForm
       Margins.Left = 20
       Margins.Top = 12
       Margins.Right = 8
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Align = alTop
       AutoSize = False
       Layout = tlCenter
@@ -592,9 +674,9 @@ object MainForm: TMainForm
     object NavOrganization: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 4
       Left = 10
       Top = 366
@@ -652,9 +734,9 @@ object MainForm: TMainForm
     object NavUsers: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Tag = 5
       Left = 10
       Top = 410
@@ -712,7 +794,7 @@ object MainForm: TMainForm
     object NavLogout: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
       Margins.Bottom = 6
       Left = 10
@@ -767,9 +849,9 @@ object MainForm: TMainForm
     object NavCollapse: TPanel
       AlignWithMargins = True
       Margins.Left = 10
-      Margins.Top = 2
+      Margins.Top = 0
       Margins.Right = 10
-      Margins.Bottom = 2
+      Margins.Bottom = 0
       Left = 10
       Top = 656
       Width = 212
@@ -1205,6 +1287,15 @@ object MainForm: TMainForm
         Height = 673
         Align = alClient
         TabOrder = 8
+        Visible = False
+      end
+      inline CustomersFrame: TCustomersFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 9
         Visible = False
       end
     end

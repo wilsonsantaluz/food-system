@@ -18,7 +18,8 @@ uses
   Vcl.VirtualImageList, Vcl.Buttons, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.SessionClient,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Dashboard,
   RhemAliceFood.Desktop.Organization, RhemAliceFood.Desktop.Users, RhemAliceFood.Desktop.Catalog,
-  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor, RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders,
+  RhemAliceFood.Desktop.Customers, RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor,
+  RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders,
   RhemAliceFood.Desktop.Printing, RhemAliceFood.UI.Controls;
 
 type
@@ -58,12 +59,16 @@ type
     VirtualImageNavCash: TVirtualImage;
     LabelNavCash: TLabel;
     LabelGroup1: TLabel;
+    LabelGroupCatalog: TLabel;
     NavCatalog: TPanel;
     VirtualImageNavCatalog: TVirtualImage;
     LabelNavCatalog: TLabel;
     NavMenus: TPanel;
     VirtualImageNavMenus: TVirtualImage;
     LabelNavMenus: TLabel;
+    NavCustomers: TPanel;
+    VirtualImageNavCustomers: TVirtualImage;
+    LabelNavCustomers: TLabel;
     LabelGroup2: TLabel;
     NavOrganization: TPanel;
     VirtualImageNavOrganization: TVirtualImage;
@@ -107,6 +112,7 @@ type
     CashFrame: TCashFrame;
     OrdersFrame: TOrdersFrame;
     PrintingFrame: TPrintingFrame;
+    CustomersFrame: TCustomersFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
     LabelNotificationCount: TLabel;
@@ -148,8 +154,8 @@ type
     FBlinkOn: Boolean;
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
-    FPages: array[0..8] of TFrame;
-    FNavItems: array[0..8] of TPanel;
+    FPages: array[0..9] of TFrame;
+    FNavItems: array[0..9] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -188,6 +194,7 @@ type
     property Organization: TOrganizationFrame read OrganizationFrame;
     property Users: TUsersFrame read UsersFrame;
     property Catalog: TCatalogFrame read CatalogFrame;
+    property Customers: TCustomersFrame read CustomersFrame;
     property Menus: TMenusFrame read MenusFrame;
     property Floor: TFloorFrame read FloorFrame;
     property Cash: TCashFrame read CashFrame;
@@ -209,11 +216,11 @@ uses
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
-  PageTitles: array[0..8] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão');
+  PageTitles: array[0..9] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..8] of string = ('Principal', 'Principal', 'Gestão', 'Gestão', 'Sistema', 'Sistema',
-    'Principal', 'Principal', 'Gestão');
+  PageGroups: array[0..9] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
+    'Operação', 'Operação', 'Operação', 'Gestão');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -252,6 +259,7 @@ begin
   FPages[6] := CashFrame; FNavItems[6] := NavCash;
   FPages[7] := OrdersFrame; FNavItems[7] := NavOrders;
   FPages[8] := PrintingFrame; FNavItems[8] := NavPrinting;
+  FPages[9] := CustomersFrame; FNavItems[9] := NavCustomers;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
   DashboardFrame.OnTable := DashboardTable;
@@ -276,7 +284,7 @@ begin
   FreeAndNil(FKnownRequests);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
-  FreeAndNil(PrintingFrame);
+  FreeAndNil(PrintingFrame); FreeAndNil(CustomersFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -456,10 +464,12 @@ begin
   else PanelSidebar.Width := FExpandedWidth;
   LabelBrandName.Visible := not FCollapsed; LabelBrandTag.Visible := not FCollapsed;
   LabelGroup0.Visible := not FCollapsed;
-  LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
-  LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
+  LabelGroup1.Visible := not FCollapsed and (NavCash.Visible or NavOrders.Visible or NavPrinting.Visible);
+  LabelGroupCatalog.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
+  LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
   // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
-  for Item in [NavDashboard, NavFloor, NavOrders, NavCash, NavPrinting, NavCatalog, NavMenus, NavOrganization, NavUsers, NavLogout, NavCollapse] do
+  for Item in [NavDashboard, NavFloor, NavOrders, NavCash, NavPrinting, NavCatalog, NavMenus, NavCustomers,
+    NavOrganization, NavUsers, NavLogout, NavCollapse] do
     for I := 0 to Item.ControlCount - 1 do
       if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
   if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';
@@ -504,11 +514,13 @@ begin
   NavPrinting.Visible := Has('print_jobs.read') or Has('production_sectors.read');
   NavCatalog.Visible := Has('catalog.read');
   NavMenus.Visible := Has('menus.read') or Has('prices.read');
+  NavCustomers.Visible := Has('customers.read');
   NavOrganization.Visible := Has('companies.read') or Has('groups.read') or Has('establishments.read');
   NavUsers.Visible := Has('users.read') or Has('roles.read');
   LabelGroup0.Visible := not FCollapsed;
-  LabelGroup1.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
-  LabelGroup2.Visible := not FCollapsed and (NavOrganization.Visible or NavUsers.Visible);
+  LabelGroup1.Visible := not FCollapsed and (NavCash.Visible or NavOrders.Visible or NavPrinting.Visible);
+  LabelGroupCatalog.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
+  LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
   DashboardFrame.SetShortcuts(Has('catalog.write'), Has('floor.write'), Has('menus.write'), Has('users.write'),
     Has('orders.read'), Has('cash.operate'));
 end;
@@ -808,6 +820,7 @@ begin
   end;
   ApplyPalette;
 end;
+
 
 // Fase 9.5: o sino é a central de chamados das mesas (tablets). Consulta a cada 5 s
 // (TimerRequests, no .dfm) só com sessão, filial e permissão service_requests.read; mostra quantos

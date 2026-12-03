@@ -918,6 +918,54 @@ object OrganizationFrame: TOrganizationFrame
             Description = 'Selecione um registro na lista ou clique em Novo.'
             Enabled = False
             TabOrder = 1
+            object EstablishmentEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 90
+              object ButtonEstablishmentSave: TRhemButton
+                Tag = 2
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonEstablishmentCancel: TRhemButton
+                Tag = 2
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 8
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
             object FieldEstablishmentName: TRhemFormField
               Left = 0
               Top = 0
@@ -1014,54 +1062,6 @@ object OrganizationFrame: TOrganizationFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 3
-            end
-            object EstablishmentEditorActions: TRhemCard
-              Left = 20
-              Top = 400
-              Width = 300
-              Height = 40
-              Align = alBottom
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
-              TabOrder = 90
-              object ButtonEstablishmentSave: TRhemButton
-                Tag = 2
-                Left = 180
-                Top = 0
-                Width = 120
-                Height = 40
-                Align = alRight
-                Kind = bkPrimary
-                IconName = 'save'
-                Caption = 'Salvar'
-                Enabled = False
-                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
-                TabOrder = 1
-                OnClick = ButtonSaveClick
-              end
-              object ButtonEstablishmentCancel: TRhemButton
-                Tag = 2
-                Left = 56
-                Top = 0
-                Width = 116
-                Height = 40
-                Align = alRight
-                AlignWithMargins = True
-                Margins.Left = 0
-                Margins.Top = 0
-                Margins.Right = 8
-                Margins.Bottom = 0
-                Kind = bkGhost
-                IconName = 'x'
-                Caption = 'Cancelar'
-                Enabled = False
-                Hint = 'Descartar as altera'#231#245'es do editor'
-                TabOrder = 0
-                OnClick = ButtonCancelClick
-              end
             end
           end
           object EstablishmentList: TRhemCard

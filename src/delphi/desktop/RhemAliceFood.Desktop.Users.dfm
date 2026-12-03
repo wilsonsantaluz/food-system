@@ -206,16 +206,11 @@ object UsersFrame: TUsersFrame
           Variant = cvPage
           TabOrder = 0
           object UserEditor: TRhemCard
-            Left = 732
-            Top = 16
-            Width = 620
+            Left = 0
+            Top = 0
+            Width = 1072
             Height = 454
-            Align = alRight
-            AlignWithMargins = True
-            Margins.Left = 16
-            Margins.Top = 0
-            Margins.Right = 0
-            Margins.Bottom = 0
+            Align = alClient
             Padding.Left = 20
             Padding.Top = 20
             Padding.Right = 20
@@ -228,7 +223,7 @@ object UsersFrame: TUsersFrame
             object UserBindingsColumn: TRhemCard
               Left = 0
               Top = 64
-              Width = 280
+              Width = 360
               Height = 330
               Align = alRight
               AlignWithMargins = True
@@ -245,7 +240,7 @@ object UsersFrame: TUsersFrame
               object LabelBindings: TLabel
                 Left = 0
                 Top = 0
-                Width = 260
+                Width = 340
                 Height = 24
                 Align = alTop
                 AutoSize = False
@@ -260,7 +255,7 @@ object UsersFrame: TUsersFrame
               object FieldBindingRole: TRhemFormField
                 Left = 0
                 Top = 24
-                Width = 300
+                Width = 340
                 Height = 58
                 Align = alTop
                 AlignWithMargins = True
@@ -273,7 +268,7 @@ object UsersFrame: TUsersFrame
                 object ComboBindingRole: TComboBox
                   Left = 0
                   Top = 27
-                  Width = 300
+                  Width = 340
                   Height = 25
                   Style = csDropDownList
                   Font.Charset = DEFAULT_CHARSET
@@ -288,7 +283,7 @@ object UsersFrame: TUsersFrame
               object FieldBindingEstablishment: TRhemFormField
                 Left = 0
                 Top = 94
-                Width = 300
+                Width = 340
                 Height = 78
                 Align = alTop
                 AlignWithMargins = True
@@ -302,7 +297,7 @@ object UsersFrame: TUsersFrame
                 object ComboBindingEstablishment: TComboBox
                   Left = 0
                   Top = 27
-                  Width = 300
+                  Width = 340
                   Height = 25
                   Style = csDropDownList
                   Font.Charset = DEFAULT_CHARSET
@@ -317,7 +312,7 @@ object UsersFrame: TUsersFrame
               object BindingButtons: TRhemCard
                 Left = 0
                 Top = 184
-                Width = 270
+                Width = 340
                 Height = 34
                 Align = alTop
                 AlignWithMargins = True
@@ -365,7 +360,7 @@ object UsersFrame: TUsersFrame
               object GridBindings: TRhemDataGrid
                 Left = 0
                 Top = 226
-                Width = 270
+                Width = 340
                 Height = 110
                 Align = alClient
                 Header.AutoSizeIndex = 0
@@ -392,12 +387,119 @@ object UsersFrame: TUsersFrame
                   end>
               end
             end
+            object UserPinCard: TRhemCard
+              Left = 0
+              Top = 64
+              Width = 300
+              Height = 330
+              Align = alClient
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 12
+              Title = 'PIN de atendimento'
+              Description = 'C'#243'digo de 6 d'#237'gitos para o tablet.'
+              Variant = cvSubtle
+              TabOrder = 2
+              object LabelPinStatus: TLabel
+                Left = 16
+                Top = 0
+                Width = 300
+                Height = 64
+                Align = alTop
+                AutoSize = False
+                Caption = 'Selecione ou salve um usu'#225'rio para gerenciar o PIN.'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                WordWrap = True
+              end
+              object LabelPinHint: TLabel
+                Left = 16
+                Top = 64
+                Width = 300
+                Height = 52
+                Align = alTop
+                AutoSize = False
+                Caption = 'O PIN aparece uma '#250'nica vez, na gera'#231#227'o. No tablet, o gar'#231'om informa o PIN e o c'#243'digo da mesa.'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -11
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                WordWrap = True
+              end
+              object ButtonPinGenerate: TRhemButton
+                Left = 16
+                Top = 114
+                Width = 300
+                Height = 36
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 12
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Kind = bkPrimary
+                IconName = 'key'
+                Caption = 'Gerar PIN'
+                Hint = 'Gera um novo PIN aleat'#243'rio e mostra o valor uma '#250'nica vez'
+                ShowHint = True
+                Enabled = False
+                OnClick = ButtonPinGenerateClick
+              end
+              object ButtonPinSet: TRhemButton
+                Left = 16
+                Top = 162
+                Width = 300
+                Height = 36
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 8
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'shield'
+                Caption = 'Redefinir PIN'
+                Hint = 'Define um PIN de 6 d'#237'gitos informado pelo administrador'
+                ShowHint = True
+                Enabled = False
+                OnClick = ButtonPinSetClick
+              end
+              object ButtonPinRevoke: TRhemButton
+                Left = 16
+                Top = 206
+                Width = 300
+                Height = 36
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 8
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Kind = bkDangerGhost
+                IconName = 'x'
+                Caption = 'Revogar PIN'
+                Hint = 'Impede novos atendimentos no tablet at'#233' gerar outro PIN'
+                ShowHint = True
+                Enabled = False
+                OnClick = ButtonPinRevokeClick
+              end
+            end
             object UserLeftColumn: TRhemCard
               Left = 0
               Top = 64
-              Width = 260
+              Width = 340
               Height = 330
-              Align = alClient
+              Align = alLeft
+              AlignWithMargins = True
+              Margins.Top = 0
+              Margins.Right = 16
+              Margins.Bottom = 0
               Padding.Left = 0
               Padding.Top = 0
               Padding.Right = 0
@@ -516,25 +618,6 @@ object UsersFrame: TUsersFrame
                 Enabled = False
                 TabOrder = 4
                 OnClick = ButtonUserResetPasswordClick
-              end
-              object ButtonUserPin: TRhemButton
-                Left = 0
-                Top = 330
-                Width = 180
-                Height = 36
-                Align = alTop
-                AlignWithMargins = True
-                Margins.Left = 0
-                Margins.Top = 4
-                Margins.Right = 80
-                Margins.Bottom = 0
-                IconName = 'key'
-                Caption = 'PIN do gar'#231'om'
-                Hint = 'PIN individual de 6 d'#237'gitos usado para iniciar o atendimento no tablet'
-                ShowHint = True
-                Enabled = False
-                TabOrder = 5
-                OnClick = ButtonUserPinClick
               end
             end
             object UserEditorActions: TRhemCard
@@ -787,16 +870,11 @@ object UsersFrame: TUsersFrame
           Variant = cvPage
           TabOrder = 0
           object RoleEditor: TRhemCard
-            Left = 732
-            Top = 16
-            Width = 620
+            Left = 0
+            Top = 0
+            Width = 1072
             Height = 454
-            Align = alRight
-            AlignWithMargins = True
-            Margins.Left = 16
-            Margins.Top = 0
-            Margins.Right = 0
-            Margins.Bottom = 0
+            Align = alClient
             Padding.Left = 20
             Padding.Top = 20
             Padding.Right = 20
@@ -809,7 +887,7 @@ object UsersFrame: TUsersFrame
             object RolePermissionsColumn: TRhemCard
               Left = 0
               Top = 64
-              Width = 300
+              Width = 420
               Height = 330
               Align = alRight
               AlignWithMargins = True
@@ -826,7 +904,7 @@ object UsersFrame: TUsersFrame
               object LabelPermissions: TLabel
                 Left = 0
                 Top = 0
-                Width = 260
+                Width = 400
                 Height = 24
                 Align = alTop
                 AutoSize = False
@@ -841,7 +919,7 @@ object UsersFrame: TUsersFrame
               object CheckListRolePermissions: TCheckListBox
                 Left = 0
                 Top = 24
-                Width = 280
+                Width = 400
                 Height = 300
                 Align = alClient
                 BorderStyle = bsNone
@@ -858,9 +936,13 @@ object UsersFrame: TUsersFrame
             object RoleLeftColumn: TRhemCard
               Left = 0
               Top = 64
-              Width = 260
+              Width = 380
               Height = 330
-              Align = alClient
+              Align = alLeft
+              AlignWithMargins = True
+              Margins.Top = 0
+              Margins.Right = 16
+              Margins.Bottom = 0
               Padding.Left = 0
               Padding.Top = 0
               Padding.Right = 0

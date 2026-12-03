@@ -168,6 +168,7 @@ type
     function GridAt(const AIndex: Integer): TRhemDataGrid;
     function EstablishmentPath(const ARoute: string): string;
     procedure ShowStatus(AText: string);
+    procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
     procedure ShowMetrics(const ARooms, ATables: TJSONArray);
     procedure ClearMap;
@@ -349,6 +350,8 @@ begin
       Result := TJSONObject.Create.AddPair('name', JsonText(ARow, 'name'))
         .AddPair('active', TJSONBool.Create(JsonBool(ARow, 'active')));
     end;
+  FRooms.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FTables.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   BuildMenuIcons;
   // Editor/ painel de código legados não participam mais da tela.
   TerminalEditor.Visible := False;
@@ -436,6 +439,12 @@ end;
 procedure TFloorFrame.ShowStatus(AText: string);
 begin
   LabelMessage.Caption := AText;
+end;
+
+procedure TFloorFrame.BrowseChrome(const AEditing: Boolean);
+begin
+  MetricsRow.Visible := not AEditing;
+  TabsMain.Visible := not AEditing;
 end;
 
 procedure TFloorFrame.AttachSession(ASession: TDesktopSession);

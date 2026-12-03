@@ -146,17 +146,17 @@ begin
     Assert.AreEqual(0, Form.PageIndex);
     Form.NavigationItemClick(Form.LabelNavCatalog); Assert.AreEqual(2, Form.PageIndex);
     Assert.IsTrue(Form.Catalog.Visible); Assert.IsFalse(Form.Dashboard.Visible);
-    Assert.AreEqual('Gestão  /  Catálogo', Form.LabelPageTitle.Caption); // trilha: grupo / página
+    Assert.AreEqual('Catálogo  /  Catálogo', Form.LabelPageTitle.Caption); // trilha: grupo / página
     Form.ShowPage(1); Assert.IsTrue(Form.Floor.Visible);
     // Caixa (página 6): trilha, botões ligados no .dfm e tela fechada antes do login.
     Form.ShowPage(6); Assert.IsTrue(Form.Cash.Visible);
-    Assert.AreEqual('Principal  /  Caixa', Form.LabelPageTitle.Caption);
+    Assert.AreEqual('Operação  /  Caixa', Form.LabelPageTitle.Caption);
     Assert.IsTrue(Assigned(Form.Cash.ButtonOpen.OnClick) and Assigned(Form.Cash.ButtonClose.OnClick) and
       Assigned(Form.Cash.ButtonNewMovement.OnClick));
     Assert.IsTrue(Form.Cash.OpenCard.Visible); Assert.IsFalse(Form.Cash.SessionBody.Visible);
     // Pedidos (página 7): abas de pedidos e ações ligadas no .dfm; sem pedido, o corpo some.
     Form.ShowPage(7); Assert.IsTrue(Form.Orders.Visible);
-    Assert.AreEqual('Principal  /  Pedidos', Form.LabelPageTitle.Caption);
+    Assert.AreEqual('Operação  /  Pedidos', Form.LabelPageTitle.Caption);
     Assert.IsTrue(Assigned(Form.Orders.TabsOrders.OnChange) and Assigned(Form.Orders.ButtonPay.OnClick) and
       Assigned(Form.Orders.ButtonAddItem.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
     Assert.IsFalse(Form.Orders.OrderBody.Visible);

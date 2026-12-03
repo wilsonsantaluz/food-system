@@ -1,75 +1,119 @@
 ﻿unit RhemAliceFood.Desktop.Customers;
 
-// Fase 9.9: cadastro administrativo de clientes (empresa) em modal. Reutiliza os recursos
-// declarativos /customers e /customer-addresses: CPF/CNPJ é normalizado para dígitos, validado
-// pelo servidor e único na empresa; clientes sem CPF e a conta-corrente/fiado são preservados.
-// O Desktop não acessa o banco.
+// Tela "Clientes" (Gestão): cadastro administrativo da empresa, compartilhado pelas filiais.
+// Consulta com grid maximizado; o editor embutido só aparece em Novo/Editar e ocupa a área da
+// consulta (desktop-crud-lifecycle.md). Usa os recursos declarativos /customers e
+// /customer-addresses: CPF/CNPJ é normalizado para dígitos, validado e único na empresa.
+// Valores monetários aparecem em reais e trafegam em centavos. O Desktop não acessa o banco.
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.JSON, System.NetEncoding, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud, RhemAliceFood.UI.Theme,
-  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
+  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
+  RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
-  TCustomersForm = class(TForm)
+  TCustomersFrame = class(TFrame, IDesktopPage)
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
+    ButtonHeaderNew: TRhemButton;
+    ListArea: TRhemCard;
     Toolbar: TRhemCard;
     SearchCustomer: TRhemSearchBox;
     StatusCustomer: TRhemTabBar;
-    ButtonNew: TRhemButton;
-    ButtonDelete: TRhemButton;
     ButtonRefresh: TRhemButton;
+    ButtonDelete: TRhemButton;
+    FooterBar: TRhemCard;
+    LabelMessage: TLabel;
+    PagerCustomer: TRhemPagination;
     GridCustomer: TRhemDataGrid;
     Editor: TRhemCard;
+    EditorColumns: TRhemCard;
+    PersonalColumn: TRhemCard;
+    PersonalCard: TRhemCard;
     FieldName: TRhemFormField;
     EditName: TEdit;
     FieldDocument: TRhemFormField;
     EditDocument: TEdit;
+    CheckActive: TCheckBox;
+    DocumentRow: TRhemCard;
+    PhoneRow: TRhemCard;
     FieldPhone: TRhemFormField;
     EditPhone: TEdit;
     FieldPhone2: TRhemFormField;
     EditPhone2: TEdit;
+    FieldEmail: TRhemFormField;
+    EditEmail: TEdit;
+    CreditRow: TRhemCard;
     FieldCredit: TRhemFormField;
     EditCredit: TEdit;
-    CheckActive: TCheckBox;
     AddressCard: TRhemCard;
-    GridAddress: TRhemDataGrid;
-    ButtonAddressAdd: TRhemButton;
+    AddressRow1: TRhemCard;
+    FieldZip: TRhemFormField;
+    EditZip: TEdit;
+    FieldStreet: TRhemFormField;
+    EditStreet: TEdit;
+    FieldNumber: TRhemFormField;
+    EditNumber: TEdit;
+    AddressRow2: TRhemCard;
+    FieldComplement: TRhemFormField;
+    EditComplement: TEdit;
+    FieldDistrict: TRhemFormField;
+    EditDistrict: TEdit;
+    FieldCity: TRhemFormField;
+    EditCity: TEdit;
+    FieldState: TRhemFormField;
+    ComboState: TComboBox;
+    AddressRow3: TRhemCard;
+    FieldReference: TRhemFormField;
+    EditReference: TEdit;
+    CheckPrimary: TCheckBox;
+    AddressActions: TRhemCard;
+    ButtonAddressNew: TRhemButton;
+    ButtonAddressSave: TRhemButton;
     ButtonAddressRemove: TRhemButton;
+    LabelAddressMessage: TLabel;
+    GridAddress: TRhemDataGrid;
     EditorActions: TRhemCard;
     ButtonSave: TRhemButton;
     ButtonCancel: TRhemButton;
-    LabelMessage: TLabel;
-    procedure FormShow(Sender: TObject);
-    procedure ButtonNewClick(Sender: TObject);
-    procedure ButtonDeleteClick(Sender: TObject);
+    LabelEditorMessage: TLabel;
+    procedure ButtonHeaderNewClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
+    procedure ButtonDeleteClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
-    procedure SearchChange(Sender: TObject);
-    procedure StatusChange(Sender: TObject);
     procedure GridRowActivate(Sender: TObject; ARow: TJSONObject);
-    procedure ButtonAddressAddClick(Sender: TObject);
+    procedure ButtonAddressNewClick(Sender: TObject);
+    procedure ButtonAddressSaveClick(Sender: TObject);
     procedure ButtonAddressRemoveClick(Sender: TObject);
+    procedure AddressSelectionChanged(Sender: TObject);
+    procedure EditDocumentExit(Sender: TObject);
+    procedure EditPhoneExit(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FRunner: TApiRunner;
+    FScreen: TCrudScreen;
+    FController: TGridCrudController;
+    FAddressRunner: TApiRunner;
     FId: string;
     FVersion: Integer;
-    // Campos sem editor nesta tela, preservados no PUT (o recurso substitui todos os campos).
-    FEmail, FNote: string;
-    procedure Load;
-    procedure LoadRow(const ARow: TJSONObject);
+    FNote: string;
+    FAddressId: string;
+    FAddressVersion: Integer;
+    FAddressCustomerId: string;
+    procedure ShowStatus(const AText: string);
     procedure ClearEditor;
-    function BasePath: string;
+    procedure LoadRow(const ARow: TJSONObject);
+    procedure LoadAddresses(const ASelectId: string = '');
+    procedure ClearAddress;
     function BuildBody: TJSONObject;
-    procedure LoadAddresses;
+    function BuildAddressBody: TJSONObject;
+    function BasePath: string;
   public
     constructor Create(AOwner: TComponent); override;
-    class procedure Execute(const ASession: TDesktopSession);
+    procedure AttachSession(ASession: TDesktopSession);
+    procedure SessionChanged;
   end;
 
 implementation
@@ -77,138 +121,250 @@ implementation
 {$R *.dfm}
 
 uses
-  Vcl.Dialogs, Vcl.ExtCtrls;
+  System.Math, System.NetEncoding, System.UITypes, Vcl.Dialogs;
 
-constructor TCustomersForm.Create(AOwner: TComponent);
+var
+  BrFormat: TFormatSettings;
+  StateList: array[0..26] of string = ('AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO',
+    'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC',
+    'SE', 'SP', 'TO');
+
+function OnlyDigits(const AText: string): string;
+var C: Char;
+begin
+  Result := '';
+  for C in AText do
+    if CharInSet(C, ['0'..'9']) then Result := Result + C;
+end;
+
+function FormatDocument(const ADigits: string): string;
+begin
+  Result := ADigits;
+  if Length(ADigits) = 11 then
+    Result := Copy(ADigits, 1, 3) + '.' + Copy(ADigits, 4, 3) + '.' + Copy(ADigits, 7, 3) + '-' +
+      Copy(ADigits, 10, 2)
+  else if Length(ADigits) = 14 then
+    Result := Copy(ADigits, 1, 2) + '.' + Copy(ADigits, 3, 3) + '.' + Copy(ADigits, 6, 3) + '/' +
+      Copy(ADigits, 9, 4) + '-' + Copy(ADigits, 13, 2);
+end;
+
+function FormatPhone(const ADigits: string): string;
+begin
+  Result := ADigits;
+  if Length(ADigits) = 10 then
+    Result := '(' + Copy(ADigits, 1, 2) + ') ' + Copy(ADigits, 3, 4) + '-' + Copy(ADigits, 7, 4)
+  else if Length(ADigits) = 11 then
+    Result := '(' + Copy(ADigits, 1, 2) + ') ' + Copy(ADigits, 3, 5) + '-' + Copy(ADigits, 7, 4);
+end;
+
+function ReaisText(const ACents: Int64): string;
+begin
+  Result := FormatFloat('#,##0.00', ACents / 100, BrFormat);
+end;
+
+// Campos opcionais de texto/dígitos vão como null quando vazios: o contrato declarativo recusa
+// string vazia, mas aceita null para "não informado".
+procedure AddOptionalText(const AObject: TJSONObject; const AName, AValue: string);
+begin
+  if Trim(AValue) = '' then AObject.AddPair(AName, TJSONNull.Create)
+  else AObject.AddPair(AName, Trim(AValue));
+end;
+
+function ParseReais(const AText: string; out ACents: Int64): Boolean;
+var
+  S: string;
+  Value: Double;
+  DotPos, I: Integer;
+begin
+  ACents := 0;
+  S := StringReplace(Trim(AText), 'R$', '', [rfReplaceAll, rfIgnoreCase]);
+  S := StringReplace(S, ' ', '', [rfReplaceAll]);
+  if Pos(',', S) > 0 then
+    S := StringReplace(S, '.', '', [rfReplaceAll])
+  else
+  begin
+    // "1.000" (milhar sem centavos) não deve virar R$ 1,00.
+    DotPos := LastDelimiter('.', S);
+    if (DotPos > 0) and (Length(S) - DotPos = 3) then
+      for I := Length(S) downto 1 do
+        if S[I] = '.' then Delete(S, I, 1);
+  end;
+  S := StringReplace(S, ',', '.', [rfReplaceAll]);
+  Result := TryStrToFloat(S, Value, TFormatSettings.Invariant) and (Value >= 0);
+  if Result then ACents := Round(Value * 100);
+end;
+
+constructor TCustomersFrame.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
+  FAddressRunner := TApiRunner.Create(Self);
+  FScreen := TCrudScreen.Create(Self);
+  FScreen.HeaderNew := ButtonHeaderNew;
+  FScreen.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FController := TGridCrudController.Create(Self);
+  FController.Grid := GridCustomer;
+  FController.Editor := Editor;
+  FController.EditorCard := Editor;
+  FController.SaveButton := ButtonSave;
+  FController.CancelButton := ButtonCancel;
+  FController.NewButton := ButtonHeaderNew;
+  FController.NewTitle := 'Novo cliente';
+  FController.EditTitle := 'Editar cliente';
+  FController.ServerSort := False;
+  FController.ReplaceList := True;
+  FController.OnPath := function: string
+    begin
+      if (FSession = nil) or (FSession.CompanyId = '') then Result := ''
+      else Result := '/v1/companies/' + FSession.CompanyId + '/customers';
+    end;
+  FController.OnClear := procedure begin ClearEditor; end;
+  FController.OnLoad := procedure(ARow: TJSONObject) begin LoadRow(ARow); end;
+  FController.OnBuild := BuildBody;
+  FController.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FScreen.Add(0, FController, 'Novo cliente', EditName);
+
+  ComboState.Items.Clear;
+  for var State in StateList do ComboState.Items.Add(State);
+
+  BrFormat := TFormatSettings.Create('pt_BR');
+  BrFormat.ThousandSeparator := '.';
+  BrFormat.DecimalSeparator := ',';
 end;
 
-class procedure TCustomersForm.Execute(const ASession: TDesktopSession);
-var
-  Form: TCustomersForm;
+function TCustomersFrame.BasePath: string;
 begin
-  if (ASession = nil) or (ASession.Token = '') then Exit;
-  Form := TCustomersForm.Create(nil);
-  try
-    Form.FSession := ASession;
-    Form.ShowModal;
-  finally
-    Form.Free;
-  end;
-end;
-
-function TCustomersForm.BasePath: string;
-begin
+  if (FSession = nil) or (FSession.CompanyId = '') then Exit('');
   Result := '/v1/companies/' + FSession.CompanyId;
 end;
 
-procedure TCustomersForm.FormShow(Sender: TObject);
+procedure TCustomersFrame.AttachSession(ASession: TDesktopSession);
 begin
-  if FSession <> nil then
-    Load;
+  FSession := ASession;
+  FController.Session := ASession;
 end;
 
-procedure TCustomersForm.ClearEditor;
+procedure TCustomersFrame.SessionChanged;
+begin
+  if (FSession = nil) or (FSession.Token = '') then
+  begin
+    FController.Clear;
+    ShowStatus('Entre no sistema para consultar os clientes.');
+    Exit;
+  end;
+  FController.Refresh;
+end;
+
+procedure TCustomersFrame.ShowStatus(const AText: string);
+begin
+  LabelMessage.Caption := AText;
+  LabelEditorMessage.Caption := AText;
+end;
+
+procedure TCustomersFrame.ClearEditor;
 begin
   FId := '';
   FVersion := 0;
+  FNote := '';
   EditName.Clear;
   EditDocument.Clear;
   EditPhone.Clear;
   EditPhone2.Clear;
+  EditEmail.Clear;
   EditCredit.Clear;
-  FEmail := '';
-  FNote := '';
   CheckActive.Checked := True;
-  GridAddress.ClearRows;
-  Editor.Title := 'Novo cliente';
-  Editor.Description := 'CPF/CNPJ é opcional; clientes sem documento continuam válidos.';
   FieldName.ErrorText := '';
   FieldDocument.ErrorText := '';
+  FieldCredit.ErrorText := '';
+  AddressCard.Enabled := False;
+  ClearAddress;
+  GridAddress.ClearRows;
+  LabelAddressMessage.Caption := 'Salve o cliente antes de incluir endere'#231'os.';
 end;
 
-procedure TCustomersForm.Load;
-var
-  Token, Path: string;
-  Client: TApiClient;
-begin
-  if (FSession = nil) or (FSession.Token = '') then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := BasePath + '/customers?page_size=100';
-  if Trim(SearchCustomer.Text) <> '' then
-    Path := Path + '&q=' + TNetEncoding.URL.Encode(Trim(SearchCustomer.Text));
-  case StatusCustomer.TabIndex of
-    1: Path := Path + '&active=true';
-    2: Path := Path + '&active=false';
-  end;
-  GridCustomer.ShowLoading;
-  LabelMessage.Caption := 'Consultando clientes...';
-  if not FRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        GridCustomer.ShowError(AError);
-        LabelMessage.Caption := AError;
-        Exit;
-      end;
-      GridCustomer.SetRows(TJSONObject(AResult).GetValue('data') as TJSONArray);
-      LabelMessage.Caption := Format('%d cliente(s).', [GridCustomer.Model.TotalCount]);
-      if GridCustomer.FocusedRow <> nil then LoadRow(GridCustomer.FocusedRow)
-      else ClearEditor;
-    end) then
-    LabelMessage.Caption := 'Aguarde a operação em andamento.';
-end;
-
-procedure TCustomersForm.LoadRow(const ARow: TJSONObject);
+procedure TCustomersFrame.LoadRow(const ARow: TJSONObject);
 begin
   if ARow = nil then Exit;
   FId := JsonText(ARow, 'id');
   FVersion := JsonInt(ARow, 'version');
   EditName.Text := JsonText(ARow, 'name');
-  EditDocument.Text := JsonText(ARow, 'document');
-  EditPhone.Text := JsonText(ARow, 'phone');
-  EditPhone2.Text := JsonText(ARow, 'phone2');
-  FEmail := JsonText(ARow, 'email');
+  EditDocument.Text := FormatDocument(JsonText(ARow, 'document'));
+  EditPhone.Text := FormatPhone(JsonText(ARow, 'phone'));
+  EditPhone2.Text := FormatPhone(JsonText(ARow, 'phone2'));
+  EditEmail.Text := JsonText(ARow, 'email');
   FNote := JsonText(ARow, 'note');
-  EditCredit.Text := JsonInt(ARow, 'credit_limit_cents').ToString;
+  EditCredit.Text := ReaisText(JsonInt(ARow, 'credit_limit_cents'));
   CheckActive.Checked := JsonBool(ARow, 'active');
-  Editor.Title := 'Dados do cliente';
-  Editor.Description := 'Alterações valem para o fiado e futuras compras.';
+  FieldName.ErrorText := '';
+  FieldDocument.ErrorText := '';
+  FieldCredit.ErrorText := '';
+  AddressCard.Enabled := True;
+  ClearAddress;
   LoadAddresses;
 end;
 
-procedure TCustomersForm.LoadAddresses;
+procedure TCustomersFrame.LoadAddresses(const ASelectId: string);
 var
-  Token, Path: string;
+  Token, Path, RequestedId: string;
   Client: TApiClient;
+  Selected: string;
 begin
-  if (FId = '') or (FSession = nil) then Exit;
+  if (FId = '') or (FSession = nil) or (FSession.Token = '') then Exit;
   Token := FSession.Token;
   Client := FSession.Client;
-  Path := BasePath + '/customer-addresses?page_size=100&customer_id=' + FId;
-  GridAddress.ShowLoading;
-  FRunner.Run(
+  RequestedId := FId;
+  Selected := ASelectId;
+  if (Selected = '') and (GridAddress.FocusedRow <> nil) then
+    Selected := JsonText(GridAddress.FocusedRow, 'id');
+  Path := BasePath + '/customer-addresses?page_size=100&customer_id=' + RequestedId;
+  GridAddress.ShowLoading('Carregando endere'#231'os...');
+  FAddressCustomerId := RequestedId;
+  FAddressRunner.Run(
     function: TJSONValue begin Result := Client.Get(Token, Path); end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      if AError <> '' then GridAddress.ShowError(AError)
-      else GridAddress.SetRows(TJSONObject(AResult).GetValue('data') as TJSONArray);
+      if (RequestedId <> FId) or (RequestedId <> FAddressCustomerId) then Exit;
+      if AError <> '' then
+      begin
+        GridAddress.ShowError(AError);
+        LabelAddressMessage.Caption := AError;
+        Exit;
+      end;
+      GridAddress.SetRows(TJSONObject(AResult).GetValue('data') as TJSONArray);
+      if Selected <> '' then GridAddress.SelectById(Selected);
+      LabelAddressMessage.Caption := Format('%d endere'#231'o(s).',
+        [GridAddress.Model.TotalCount]);
     end);
 end;
 
-function TCustomersForm.BuildBody: TJSONObject;
+procedure TCustomersFrame.ClearAddress;
+begin
+  FAddressId := '';
+  FAddressVersion := 0;
+  EditZip.Clear;
+  EditStreet.Clear;
+  EditNumber.Clear;
+  EditComplement.Clear;
+  EditDistrict.Clear;
+  EditCity.Clear;
+  ComboState.ItemIndex := -1;
+  EditReference.Clear;
+  CheckPrimary.Checked := False;
+  FieldStreet.ErrorText := '';
+  FieldCity.ErrorText := '';
+  FieldState.ErrorText := '';
+  LabelAddressMessage.Caption := 'Selecione um endere'#231'o ou clique em Novo endere'#231'o.';
+end;
 
-  function DigitsOnly(const AText: string): string;
-  var C: Char;
+function TCustomersFrame.BuildBody: TJSONObject;
+
+  function CheckedCredit: Int64;
   begin
-    Result := '';
-    for C in AText do
-      if CharInSet(C, ['0'..'9']) then Result := Result + C;
+    if Trim(EditCredit.Text) = '' then Exit(0);
+    if not ParseReais(EditCredit.Text, Result) then
+    begin
+      FieldCredit.ErrorText := 'Valor em reais inv'#225'lido.';
+      raise EInputError.Create('Limite de fiado inv'#225'lido. Informe o valor em reais, por exemplo 250,00.');
+    end;
   end;
 
 var
@@ -217,29 +373,27 @@ var
 begin
   FieldName.ErrorText := '';
   FieldDocument.ErrorText := '';
+  FieldCredit.ErrorText := '';
   if Trim(EditName.Text) = '' then
   begin
     FieldName.ErrorText := 'Informe o nome do cliente.';
     raise EInputError.Create('Informe o nome do cliente.');
   end;
-  Document := DigitsOnly(EditDocument.Text);
+  Document := OnlyDigits(EditDocument.Text);
   if (Document <> '') and not (Length(Document) in [11, 14]) then
   begin
-    FieldDocument.ErrorText := 'CPF (11) ou CNPJ (14) com dígitos.';
-    raise EInputError.Create('CPF/CNPJ inválido.');
+    FieldDocument.ErrorText := 'CPF (11 d'#237'gitos) ou CNPJ (14 d'#237'gitos).';
+    raise EInputError.Create('CPF/CNPJ inv'#225'lido.');
   end;
-  Credit := 0;
-  if Trim(EditCredit.Text) <> '' then
-    if not TryStrToInt64(Trim(EditCredit.Text), Credit) or (Credit < 0) then
-      raise EInputError.Create('Limite de fiado inválido (centavos).');
+  Credit := CheckedCredit;
   Result := TJSONObject.Create;
   try
     Result.AddPair('name', Trim(EditName.Text));
-    Result.AddPair('document', Document);
-    Result.AddPair('phone', DigitsOnly(EditPhone.Text));
-    Result.AddPair('phone2', DigitsOnly(EditPhone2.Text));
-    Result.AddPair('email', FEmail);
-    Result.AddPair('note', FNote);
+    AddOptionalText(Result, 'document', Document);
+    AddOptionalText(Result, 'phone', OnlyDigits(EditPhone.Text));
+    AddOptionalText(Result, 'phone2', OnlyDigits(EditPhone2.Text));
+    AddOptionalText(Result, 'email', EditEmail.Text);
+    AddOptionalText(Result, 'note', FNote);
     Result.AddPair('credit_limit_cents', TJSONNumber.Create(Credit));
     Result.AddPair('active', TJSONBool.Create(CheckActive.Checked or (FId = '')));
   except
@@ -248,201 +402,239 @@ begin
   end;
 end;
 
-procedure TCustomersForm.ButtonSaveClick(Sender: TObject);
+function TCustomersFrame.BuildAddressBody: TJSONObject;
 var
-  Body: TJSONObject;
-  Json, ItemPath, Id: string;
-  Version: Integer;
-  Token: string;
-  Client: TApiClient;
+  Street, City, State, Zip: string;
 begin
+  Street := Trim(EditStreet.Text);
+  City := Trim(EditCity.Text);
+  State := '';
+  if ComboState.ItemIndex >= 0 then State := ComboState.Items[ComboState.ItemIndex];
+  Zip := OnlyDigits(EditZip.Text);
+  FieldStreet.ErrorText := '';
+  FieldCity.ErrorText := '';
+  FieldState.ErrorText := '';
+  if Street = '' then
+  begin
+    FieldStreet.ErrorText := 'Informe a rua/avenida.';
+    raise EInputError.Create('Informe a rua/avenida do endere'#231'o.');
+  end;
+  if City = '' then
+  begin
+    FieldCity.ErrorText := 'Informe a cidade.';
+    raise EInputError.Create('Informe a cidade do endere'#231'o.');
+  end;
+  if State = '' then
+  begin
+    FieldState.ErrorText := 'Selecione a UF.';
+    raise EInputError.Create('Selecione a UF do endere'#231'o.');
+  end;
+  if (Zip <> '') and (Length(Zip) <> 8) then
+  begin
+    FieldZip.ErrorText := 'CEP com 8 d'#237'gitos.';
+    raise EInputError.Create('CEP inv'#225'lido.');
+  end;
+  Result := TJSONObject.Create;
   try
-    Body := BuildBody;
+    Result.AddPair('customer_id', FId);
+    AddOptionalText(Result, 'zip_code', Zip);
+    Result.AddPair('street', Street);
+    AddOptionalText(Result, 'number', EditNumber.Text);
+    AddOptionalText(Result, 'complement', EditComplement.Text);
+    AddOptionalText(Result, 'district', EditDistrict.Text);
+    Result.AddPair('city', City);
+    Result.AddPair('state', State);
+    AddOptionalText(Result, 'reference', EditReference.Text);
+    Result.AddPair('is_primary', TJSONBool.Create(CheckPrimary.Checked));
   except
-    on E: EInputError do
-    begin
-      LabelMessage.Caption := E.Message;
-      Exit;
-    end;
+    Result.Free;
+    raise;
   end;
-  try
-    Json := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Id := FId;
-  Version := FVersion;
-  ItemPath := BasePath + '/customers';
-  Token := FSession.Token;
-  Client := FSession.Client;
-  if not FRunner.Run(
-    function: TJSONValue
-    begin
-      if Id = '' then Result := Client.Post(Token, ItemPath, Json)
-      else Result := Client.Put(Token, ItemPath + '/' + Id, Json, Version);
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        if Pos('duplicate', AError) > 0 then
-          LabelMessage.Caption := 'CPF/CNPJ já cadastrado nesta empresa. Consulte o cliente existente.'
-        else
-          LabelMessage.Caption := 'Não foi salvo: ' + AError;
-        Exit;
-      end;
-      LabelMessage.Caption := 'Cliente salvo.';
-      Load;
-    end) then
-    LabelMessage.Caption := 'Aguarde a operação em andamento.';
 end;
 
-procedure TCustomersForm.ButtonCancelClick(Sender: TObject);
+procedure TCustomersFrame.ButtonHeaderNewClick(Sender: TObject);
 begin
-  if GridCustomer.FocusedRow <> nil then LoadRow(GridCustomer.FocusedRow)
-  else ClearEditor;
+  FScreen.NewRecord;
 end;
 
-procedure TCustomersForm.ButtonNewClick(Sender: TObject);
+procedure TCustomersFrame.ButtonSaveClick(Sender: TObject);
 begin
-  GridCustomer.ClearSelection;
-  ClearEditor;
-  if EditName.CanFocus then EditName.SetFocus;
+  FScreen.Save(Sender);
 end;
 
-procedure TCustomersForm.ButtonDeleteClick(Sender: TObject);
+procedure TCustomersFrame.ButtonCancelClick(Sender: TObject);
+begin
+  FScreen.Cancel(Sender);
+end;
+
+procedure TCustomersFrame.ButtonRefreshClick(Sender: TObject);
+begin
+  FController.Refresh;
+end;
+
+procedure TCustomersFrame.ButtonDeleteClick(Sender: TObject);
 var
   Row: TJSONObject;
-  Token, Id: string;
-  Version: Integer;
-  Client: TApiClient;
+  Name: string;
 begin
   Row := GridCustomer.FocusedRow;
-  if (Row = nil) or (FId = '') then Exit;
-  Id := FId;
-  Version := FVersion;
-  if MessageDlg('Excluir definitivamente o cliente "' + JsonText(Row, 'name') + '"?' + sLineBreak + sLineBreak +
-    'A ação não pode ser desfeita. Clientes com fiado, comandas, endereços ou histórico são protegidos: ' +
-    'use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  FRunner.Run(
-    function: TJSONValue
-    begin
-      Client.DeleteWithVersion(Token, BasePath + '/customers/' + Id, Version);
-      Result := nil;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-        LabelMessage.Caption := 'Cliente não excluído: ' + AError + '. Use Inativar para preservar o histórico.'
-      else
-      begin
-        LabelMessage.Caption := 'Cliente excluído.';
-        Load;
-      end;
-    end);
-end;
-
-procedure TCustomersForm.ButtonRefreshClick(Sender: TObject);
-begin
-  Load;
-end;
-
-procedure TCustomersForm.SearchChange(Sender: TObject);
-begin
-  Load;
-end;
-
-procedure TCustomersForm.StatusChange(Sender: TObject);
-begin
-  Load;
-end;
-
-procedure TCustomersForm.GridRowActivate(Sender: TObject; ARow: TJSONObject);
-begin
-  LoadRow(ARow);
-  if EditName.CanFocus then EditName.SetFocus;
-end;
-
-procedure TCustomersForm.ButtonAddressAddClick(Sender: TObject);
-var
-  Street, City, State, Zip, Number: string;
-  Body: TJSONObject;
-  Json, Token: string;
-  Client: TApiClient;
-  Id: string;
-begin
-  if FId = '' then
+  if Row = nil then
   begin
-    LabelMessage.Caption := 'Salve o cliente antes de incluir endereços.';
+    ShowStatus('Selecione o cliente a excluir.');
     Exit;
   end;
-  Street := '';
-  City := '';
-  State := '';
-  Zip := '';
-  Number := '';
-  if not InputQuery('Novo endereço', 'Rua/avenida:', Street) or (Trim(Street) = '') then Exit;
-  if not InputQuery('Novo endereço', 'Número (opcional):', Number) then Exit;
-  if not InputQuery('Novo endereço', 'Cidade:', City) or (Trim(City) = '') then Exit;
-  if not InputQuery('Novo endereço', 'UF (ex.: SP):', State) or (Length(Trim(State)) <> 2) then Exit;
-  if not InputQuery('Novo endereço', 'CEP (8 dígitos, opcional):', Zip) then Exit;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('customer_id', FId);
-    Body.AddPair('street', Trim(Street));
-    Body.AddPair('number', Trim(Number));
-    Body.AddPair('city', Trim(City));
-    Body.AddPair('state', UpperCase(Trim(State)));
-    Body.AddPair('zip_code', StringReplace(Zip, '-', '', [rfReplaceAll]));
-    Json := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Id := FId;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, BasePath + '/customer-addresses', Json); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then LabelMessage.Caption := 'Endereço não incluído: ' + AError
-      else
-      begin
-        LabelMessage.Caption := 'Endereço incluído.';
-        LoadAddresses;
-      end;
-    end);
+  Name := JsonText(Row, 'name');
+  if MessageDlg('Excluir definitivamente o cliente "' + Name + '"?' + sLineBreak + sLineBreak +
+    'A a'#231#227'o n'#227'o pode ser desfeita. Clientes com fiado, comandas, endere'#231'os ou hist'#243'rico ' +
+    's'#227'o protegidos: use Inativar.', mtWarning, [mbYes, mbNo], 0) <> mrYes then Exit;
+  FController.Delete(Row);
 end;
 
-procedure TCustomersForm.ButtonAddressRemoveClick(Sender: TObject);
+procedure TCustomersFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject);
+begin
+  FScreen.Edit(Sender);
+end;
+
+procedure TCustomersFrame.AddressSelectionChanged(Sender: TObject);
 var
   Row: TJSONObject;
-  Token: string;
-  Client: TApiClient;
+  State: string;
 begin
   Row := GridAddress.FocusedRow;
   if Row = nil then Exit;
-  if MessageDlg('Remover o endereço selecionado?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  FAddressId := JsonText(Row, 'id');
+  FAddressVersion := JsonInt(Row, 'version');
+  EditZip.Text := JsonText(Row, 'zip_code');
+  EditStreet.Text := JsonText(Row, 'street');
+  EditNumber.Text := JsonText(Row, 'number');
+  EditComplement.Text := JsonText(Row, 'complement');
+  EditDistrict.Text := JsonText(Row, 'district');
+  EditCity.Text := JsonText(Row, 'city');
+  State := JsonText(Row, 'state');
+  ComboState.ItemIndex := ComboState.Items.IndexOf(State);
+  EditReference.Text := JsonText(Row, 'reference');
+  CheckPrimary.Checked := JsonBool(Row, 'is_primary');
+  FieldStreet.ErrorText := '';
+  FieldCity.ErrorText := '';
+  FieldState.ErrorText := '';
+  LabelAddressMessage.Caption := 'Endere'#231'o selecionado para edi'#231#227'o.';
+end;
+
+procedure TCustomersFrame.ButtonAddressNewClick(Sender: TObject);
+begin
+  if FId = '' then
+  begin
+    ShowStatus('Salve o cliente antes de incluir endere'#231'os.');
+    Exit;
+  end;
+  ClearAddress;
+  if EditStreet.CanFocus then EditStreet.SetFocus;
+  LabelAddressMessage.Caption := 'Novo endere'#231'o: preencha os campos e clique em Salvar endere'#231'o.';
+end;
+
+procedure TCustomersFrame.ButtonAddressSaveClick(Sender: TObject);
+var
+  Body: TJSONObject;
+  Json, Token, Path: string;
+  Id: string;
+  Version: Integer;
+  Client: TApiClient;
+begin
+  if FId = '' then
+  begin
+    ShowStatus('Salve o cliente antes de incluir endere'#231'os.');
+    Exit;
+  end;
+  try
+    Body := BuildAddressBody;
+  except
+    on E: EInputError do
+    begin
+      ShowStatus(E.Message);
+      Exit;
+    end;
+  end;
+  try Json := Body.ToJSON; finally Body.Free; end;
+  Id := FAddressId;
+  Version := FAddressVersion;
+  Path := BasePath + '/customer-addresses';
   Token := FSession.Token;
   Client := FSession.Client;
-  FRunner.Run(
+  if not FAddressRunner.Run(
     function: TJSONValue
     begin
-      Client.DeleteWithVersion(Token, BasePath + '/customer-addresses/' + JsonText(Row, 'id'),
-        JsonInt(Row, 'version'));
+      if Id = '' then Result := Client.Post(Token, Path, Json)
+      else Result := Client.Put(Token, Path + '/' + Id, Json, Version);
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then
+      begin
+        ShowStatus('Endere'#231'o n'#227'o salvo: ' + AError);
+        Exit;
+      end;
+      ShowStatus('Endere'#231'o salvo.');
+      ClearAddress;
+      LoadAddresses(JsonText(TJSONObject(AResult), 'id'));
+    end) then
+    ShowStatus('Aguarde a opera'#231#227'o em andamento.');
+end;
+
+procedure TCustomersFrame.ButtonAddressRemoveClick(Sender: TObject);
+var
+  Row: TJSONObject;
+  Id, Token: string;
+  Version: Integer;
+  Client: TApiClient;
+begin
+  Row := GridAddress.FocusedRow;
+  if (Row = nil) and (FAddressId = '') then
+  begin
+    ShowStatus('Selecione o endere'#231'o a remover.');
+    Exit;
+  end;
+  if MessageDlg('Remover o endere'#231'o selecionado?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  if Row = nil then
+  begin
+    Id := FAddressId;
+    Version := FAddressVersion;
+  end
+  else
+  begin
+    Id := JsonText(Row, 'id');
+    Version := JsonInt(Row, 'version');
+  end;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  FAddressRunner.Run(
+    function: TJSONValue
+    begin
+      Client.DeleteWithVersion(Token, BasePath + '/customer-addresses/' + Id, Version);
       Result := nil;
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      if AError <> '' then LabelMessage.Caption := 'Endereço não removido: ' + AError
+      if AError <> '' then ShowStatus('Endere'#231'o n'#227'o removido: ' + AError)
       else
       begin
-        LabelMessage.Caption := 'Endereço removido.';
+        ShowStatus('Endere'#231'o removido.');
+        ClearAddress;
         LoadAddresses;
       end;
     end);
+end;
+
+procedure TCustomersFrame.EditDocumentExit(Sender: TObject);
+begin
+  EditDocument.Text := FormatDocument(OnlyDigits(EditDocument.Text));
+end;
+
+procedure TCustomersFrame.EditPhoneExit(Sender: TObject);
+var
+  Edit: TEdit;
+begin
+  Edit := Sender as TEdit;
+  Edit.Text := FormatPhone(OnlyDigits(Edit.Text));
 end;
 
 end.

@@ -570,191 +570,6 @@ object FloorFrame: TFloorFrame
             Description = 'Selecione um registro na lista ou clique em Novo.'
             Enabled = False
             TabOrder = 1
-            object FieldTableRoom: TRhemFormField
-              Left = 20
-              Top = 64
-              Width = 300
-              Height = 58
-              Align = alTop
-              AlignWithMargins = True
-              Margins.Left = 0
-              Margins.Top = 0
-              Margins.Right = 0
-              Margins.Bottom = 12
-              Caption = 'Ambiente'
-              Required = True
-              TabOrder = 0
-              object ComboTableRoom: TComboBox
-                Left = 0
-                Top = 27
-                Width = 300
-                Height = 25
-                Style = csDropDownList
-                Font.Charset = DEFAULT_CHARSET
-                Font.Color = clWindowText
-                Font.Height = -12
-                Font.Name = 'Segoe UI'
-                Font.Style = []
-                ParentFont = False
-                TabOrder = 0
-              end
-            end
-            object FieldTableIdentification: TRhemFormField
-              Left = 20
-              Top = 134
-              Width = 300
-              Height = 58
-              Align = alTop
-              AlignWithMargins = True
-              Margins.Left = 0
-              Margins.Top = 0
-              Margins.Right = 0
-              Margins.Bottom = 12
-              Caption = 'Identifica'#231#227'o'
-              Required = True
-              TabOrder = 1
-              object EditTableIdentification: TEdit
-                Left = 12
-                Top = 31
-                Width = 276
-                Height = 21
-                MaxLength = 20
-                TabOrder = 0
-                TextHint = 'M01'
-              end
-            end
-            object TableCodeCard: TRhemCard
-              Left = 20
-              Top = 204
-              Width = 300
-              Height = 62
-              Align = alTop
-              AlignWithMargins = True
-              Margins.Left = 0
-              Margins.Top = 0
-              Margins.Right = 0
-              Margins.Bottom = 12
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
-              TabOrder = 2
-              object LabelTableCodeCaption: TLabel
-                Left = 0
-                Top = 0
-                Width = 300
-                Height = 17
-                Caption = 'C'#243'digo da mesa para o gar'#231'om'
-                Font.Charset = DEFAULT_CHARSET
-                Font.Color = clWindowText
-                Font.Height = -12
-                Font.Name = 'Segoe UI'
-                Font.Style = []
-                ParentFont = False
-              end
-              object LabelTableCode: TLabel
-                Left = 0
-                Top = 22
-                Width = 140
-                Height = 28
-                Caption = #8212
-                Font.Charset = DEFAULT_CHARSET
-                Font.Color = clWindowText
-                Font.Height = -20
-                Font.Name = 'Segoe UI'
-                Font.Style = [fsBold]
-                ParentFont = False
-              end
-              object ButtonTableCode: TRhemButton
-                Left = 148
-                Top = 0
-                Width = 152
-                Height = 40
-                Kind = bkSecondary
-                IconName = 'key'
-                Caption = 'Gerar c'#243'digo'
-                Hint = 'Gera um novo c'#243'digo curto para o gar'#231'om informar no tablet'
-                TabOrder = 0
-                OnClick = ButtonTableCodeClick
-              end
-            end
-            object TableNumbersRow: TRhemCard
-              Left = 20
-              Top = 300
-              Width = 300
-              Height = 78
-              Align = alTop
-              AlignWithMargins = True
-              Margins.Left = 0
-              Margins.Top = 0
-              Margins.Right = 0
-              Margins.Bottom = 12
-              Padding.Left = 0
-              Padding.Top = 0
-              Padding.Right = 0
-              Padding.Bottom = 0
-              Variant = cvTransparent
-              TabOrder = 2
-              object FieldTableCapacity: TRhemFormField
-                Left = 0
-                Top = 0
-                Width = 140
-                Height = 78
-                Align = alLeft
-                Caption = 'Lugares'
-                Description = 'Opcional (1 a 999).'
-                TabOrder = 0
-                object EditTableCapacity: TEdit
-                  Left = 12
-                  Top = 31
-                  Width = 116
-                  Height = 21
-                  MaxLength = 3
-                  NumbersOnly = True
-                  TabOrder = 0
-                end
-              end
-              object FieldTablePosition: TRhemFormField
-                Left = 152
-                Top = 0
-                Width = 148
-                Height = 78
-                Align = alClient
-                AlignWithMargins = True
-                Margins.Left = 12
-                Margins.Top = 0
-                Margins.Right = 0
-                Margins.Bottom = 0
-                Caption = 'Ordem'
-                Description = 'Exibi'#231#227'o.'
-                TabOrder = 1
-                object EditTablePosition: TEdit
-                  Left = 12
-                  Top = 31
-                  Width = 124
-                  Height = 21
-                  MaxLength = 4
-                  NumbersOnly = True
-                  TabOrder = 0
-                end
-              end
-            end
-            object CheckTableActive: TCheckBox
-              Left = 20
-              Top = 384
-              Width = 300
-              Height = 24
-              Align = alTop
-              Caption = 'Mesa ativa'
-              Font.Charset = DEFAULT_CHARSET
-              Font.Color = clWindowText
-              Font.Height = -12
-              Font.Name = 'Segoe UI'
-              Font.Style = []
-              ParentFont = False
-              TabOrder = 4
-            end
             object TableEditorActions: TRhemCard
               Left = 20
               Top = 400
@@ -802,6 +617,189 @@ object FloorFrame: TFloorFrame
                 TabOrder = 0
                 OnClick = ButtonCancelClick
               end
+            end
+            object FieldTableRoom: TRhemFormField
+              Left = 20
+              Top = 64
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Ambiente'
+              Required = True
+              TabOrder = 0
+              object ComboTableRoom: TComboBox
+                Left = 0
+                Top = 27
+                Width = 300
+                Height = 25
+                Style = csDropDownList
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 0
+              end
+            end
+            object FieldTableIdentification: TRhemFormField
+              Left = 20
+              Top = 134
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Identifica'#231#227'o'
+              Required = True
+              TabOrder = 1
+              object EditTableIdentification: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 20
+                TabOrder = 0
+                TextHint = 'M01'
+              end
+            end
+            object TableCodeCard: TRhemCard
+              Left = 20
+              Top = 204
+              Width = 300
+              Height = 62
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 2
+              object LabelTableCodeCaption: TLabel
+                Left = 0
+                Top = 0
+                Width = 140
+                Height = 17
+                Caption = 'C'#243'digo da mesa'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+              end
+              object LabelTableCode: TLabel
+                Left = 0
+                Top = 22
+                Width = 140
+                Height = 28
+                Caption = #8212
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -20
+                Font.Name = 'Segoe UI'
+                Font.Style = [fsBold]
+                ParentFont = False
+              end
+              object ButtonTableCode: TRhemButton
+                Left = 148
+                Top = 0
+                Width = 152
+                Height = 40
+                Kind = bkSecondary
+                IconName = 'key'
+                Caption = 'Gerar c'#243'digo'
+                Hint = 'Gera um novo c'#243'digo curto para o gar'#231'om informar no tablet'
+                TabOrder = 0
+                OnClick = ButtonTableCodeClick
+              end
+            end
+            object TableNumbersRow: TRhemCard
+              Left = 20
+              Top = 300
+              Width = 300
+              Height = 78
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 2
+              object FieldTableCapacity: TRhemFormField
+                Left = 0
+                Top = 0
+                Width = 140
+                Height = 58
+                Align = alLeft
+                Caption = 'Lugares'
+                TabOrder = 0
+                object EditTableCapacity: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 116
+                  Height = 21
+                  MaxLength = 3
+                  NumbersOnly = True
+                  TabOrder = 0
+                end
+              end
+              object FieldTablePosition: TRhemFormField
+                Left = 152
+                Top = 0
+                Width = 148
+                Height = 58
+                Align = alClient
+                AlignWithMargins = True
+                Margins.Left = 12
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Caption = 'Ordem'
+                TabOrder = 1
+                object EditTablePosition: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 124
+                  Height = 21
+                  MaxLength = 4
+                  NumbersOnly = True
+                  TabOrder = 0
+                end
+              end
+            end
+            object CheckTableActive: TCheckBox
+              Left = 20
+              Top = 384
+              Width = 300
+              Height = 24
+              Align = alTop
+              Caption = 'Mesa ativa'
+              Font.Charset = DEFAULT_CHARSET
+              Font.Color = clWindowText
+              Font.Height = -12
+              Font.Name = 'Segoe UI'
+              Font.Style = []
+              ParentFont = False
+              TabOrder = 4
             end
           end
           object TableList: TRhemCard

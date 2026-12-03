@@ -51,7 +51,12 @@ type
     EditUserPassword: TEdit;
     CheckUserActive: TCheckBox;
     ButtonUserResetPassword: TRhemButton;
-    ButtonUserPin: TRhemButton;
+    UserPinCard: TRhemCard;
+    LabelPinStatus: TLabel;
+    LabelPinHint: TLabel;
+    ButtonPinGenerate: TRhemButton;
+    ButtonPinSet: TRhemButton;
+    ButtonPinRevoke: TRhemButton;
     UserEditorActions: TRhemCard;
     ButtonUserSave: TRhemButton;
     ButtonUserCancel: TRhemButton;
@@ -118,7 +123,9 @@ type
     procedure GridBindingsText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
     procedure TabsMainChange(Sender: TObject);
     procedure ButtonUserResetPasswordClick(Sender: TObject);
-    procedure ButtonUserPinClick(Sender: TObject);
+    procedure ButtonPinGenerateClick(Sender: TObject);
+    procedure ButtonPinSetClick(Sender: TObject);
+    procedure ButtonPinRevokeClick(Sender: TObject);
     procedure ButtonBindingAddClick(Sender: TObject);
     procedure ButtonBindingRemoveClick(Sender: TObject);
   private
@@ -129,10 +136,13 @@ type
     FUsers, FRoles: TGridCrudController;
     FPermissionCodes: TStringList;
     FNames: TDictionary<string, string>;
+    FSelectedUserHasPin: Boolean;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
     procedure LoadBindings(const AUserId: string);
     procedure UpdateUserMetrics;
+    procedure UpdatePinStatus(const AHasPin: Boolean);
+    procedure BrowseChrome(const AEditing: Boolean);
     function ScopeCode: string;
   public
     constructor Create(AOwner: TComponent); override;
@@ -150,7 +160,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils, System.UITypes;
+  System.StrUtils, System.UITypes, RhemAliceFood.Desktop.Pin;
 
 function PermissionCaption(const ACode: string): string;
 const
@@ -185,7 +195,7 @@ begin
   Result.SaveButton := ASave; Result.CancelButton := ACancel;
   Result.NewTitle := ANewTitle; Result.EditTitle := AEditTitle;
   Result.ServerSort := False; // a API de acesso não ordena por parâmetro: páginas ordenadas localmente
-  Result.EditorAutoHide := True;
+  Result.ReplaceList := True; // o editor ocupa a área da consulta, sem espremer campos
 end;
 
 constructor TUsersFrame.Create(AOwner: TComponent);
@@ -208,7 +218,7 @@ begin
       EditUserName.Clear; EditUserPassword.Clear; FieldUserPassword.Enabled := True;
       CheckUserActive.Checked := True; CheckUserActive.Enabled := False;
       ButtonUserResetPassword.Enabled := False;
-      ButtonUserPin.Enabled := False; ButtonUserPin.Caption := 'Definir PIN do gar' + #231 + 'om';
+      UpdatePinStatus(False);
       UserBindingsColumn.Enabled := False; GridBindings.ClearRows;
       FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
     end;
@@ -220,9 +230,7 @@ begin
       CheckUserActive.Checked := JsonBool(ARow, 'active'); CheckUserActive.Enabled := True;
       ButtonUserResetPassword.Enabled := True;
       // Fase 9.7: PIN individual do garçom (o hash nunca volta; só a existência).
-      ButtonUserPin.Enabled := True;
-      if JsonBool(ARow, 'has_pin') then ButtonUserPin.Caption := 'PIN do gar' + #231 + 'om (definido)'
-      else ButtonUserPin.Caption := 'Definir PIN do gar' + #231 + 'om';
+      UpdatePinStatus(JsonBool(ARow, 'has_pin'));
       UserBindingsColumn.Enabled := True;
       FieldUserLogin.ErrorText := ''; FieldUserName.ErrorText := ''; FieldUserPassword.ErrorText := '';
       LoadBindings(JsonText(ARow, 'id'));
@@ -255,6 +263,7 @@ begin
         .AddPair('active', TJSONBool.Create(CheckUserActive.Checked));
     end;
   FUsers.OnRowsLoaded := procedure begin UpdateUserMetrics; end;
+  FUsers.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.Add(0, FUsers, 'Novo usuário', EditUserLogin);
 
   // Aba 1: perfis
@@ -331,6 +340,7 @@ begin
       GridRole.Rebuild;
       MetricRoles.Title := IntToStr(GridRole.Model.TotalCount);
     end;
+  FRoles.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.Add(1, FRoles, 'Novo perfil', EditRoleName);
 end;
 
@@ -373,6 +383,34 @@ begin
   for Row in GridUser.Model.Rows do if JsonBool(Row, 'active') then Inc(Active);
   MetricUsers.Title := IntToStr(GridUser.Model.TotalCount);
   MetricActiveUsers.Title := IntToStr(Active);
+end;
+
+procedure TUsersFrame.UpdatePinStatus(const AHasPin: Boolean);
+begin
+  FSelectedUserHasPin := AHasPin;
+  if (FUsers = nil) or FUsers.IsNew then
+  begin
+    LabelPinStatus.Caption := 'Salve o usu' + #225 + 'rio antes de definir o PIN de atendimento.';
+    ButtonPinGenerate.Enabled := False;
+    ButtonPinSet.Enabled := False;
+    ButtonPinRevoke.Enabled := False;
+    Exit;
+  end;
+  if AHasPin then
+    LabelPinStatus.Caption := 'PIN definido. O valor n' + #227 + 'o pode ser consultado: gere outro ou revogue.'
+  else
+    LabelPinStatus.Caption := 'Sem PIN. O gar' + #231 + 'om n' + #227 + 'o inicia o atendimento no tablet.';
+  ButtonPinGenerate.Enabled := True;
+  ButtonPinSet.Enabled := True;
+  ButtonPinRevoke.Enabled := AHasPin;
+end;
+
+procedure TUsersFrame.BrowseChrome(const AEditing: Boolean);
+begin
+  // Em edição a área de trabalho inteira pertence ao formulário; indicadores e abas de consulta
+  // voltam ao salvar/cancelar. Evita campos e ações cortados em resoluções menores.
+  MetricsRow.Visible := not AEditing;
+  TabsMain.Visible := not AEditing;
 end;
 
 procedure TUsersFrame.LoadLookups;
@@ -520,45 +558,27 @@ begin
     end);
 end;
 
-procedure TUsersFrame.ButtonUserPinClick(Sender: TObject);
+function OnlyDigits(const AText: string): string;
+var C: Char;
+begin
+  Result := '';
+  for C in AText do
+    if CharInSet(C, ['0'..'9']) then Result := Result + C;
+end;
+
+procedure TUsersFrame.ButtonPinGenerateClick(Sender: TObject);
 var
-  Token, UserId: string;
+  Token, UserId, UserName: string;
   Client: TApiClient;
-  Row: TJSONObject;
 begin
   if FUsers.IsNew or (FSession = nil) then Exit;
+  if FSelectedUserHasPin and
+    (MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Gerar um novo invalida o atual. Continuar?',
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes) then Exit;
   UserId := FUsers.CurrentId;
+  UserName := EditUserName.Text;
   Token := FSession.Token;
   Client := FSession.Client;
-  Row := GridUser.FocusedRow;
-  // PIN é gerado pelo servidor com CSPRNG e aparece uma única vez; o administrador não digita.
-  if (Row <> nil) and JsonBool(Row, 'has_pin') then
-    case MessageDlg('Este funcion' + #225 + 'rio j' + #225 + ' tem PIN. Gerar um novo (o atual deixa de valer)? ' +
-      '(No = revogar o PIN atual.)', mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
-      mrYes: ;
-      mrNo:
-        begin
-          if MessageDlg('Revogar o PIN deste funcion' + #225 + 'rio?',
-            mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
-          FBindingRunner.Run(
-            function: TJSONValue
-            begin
-              Client.Delete(Token, '/v1/users/' + UserId + '/pin');
-              Result := nil;
-            end,
-            procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-            begin
-              if AError <> '' then ShowStatus('PIN n' + #227 + 'o revogado: ' + AError)
-              else
-              begin
-                ShowStatus('PIN revogado.');
-                FUsers.Refresh(UserId);
-              end;
-            end);
-          Exit;
-        end;
-    else Exit;
-    end;
   FBindingRunner.Run(
     function: TJSONValue
     begin
@@ -569,10 +589,80 @@ begin
       if AError <> '' then ShowStatus('PIN n' + #227 + 'o gerado: ' + AError)
       else
       begin
-        // Exibido uma vez; não vai para log nem para listagem.
-        ShowMessage('PIN do gar' + #231 + 'om: ' + JsonText(TJSONObject(AResult), 'pin') + sLineBreak + sLineBreak +
-          'Anote e entregue ao funcion' + #225 + 'rio. Este PIN n' + #227 + 'o ser' + #225 + ' mostrado novamente.');
+        // O servidor devolve o PIN em claro uma única vez; não vai para log nem para a listagem.
+        TPinDisplayForm.ShowPin(UserName, JsonText(TJSONObject(AResult), 'pin'));
         ShowStatus('PIN gerado. O funcion' + #225 + 'rio j' + #225 + ' pode iniciar o atendimento no tablet.');
+        UpdatePinStatus(True);
+        FUsers.Refresh(UserId);
+      end;
+    end);
+end;
+
+procedure TUsersFrame.ButtonPinSetClick(Sender: TObject);
+var
+  Pin, Body, Token, UserId: string;
+  Client: TApiClient;
+  Json: TJSONObject;
+begin
+  if FUsers.IsNew or (FSession = nil) then Exit;
+  Pin := '';
+  if not InputQuery('Redefinir PIN de atendimento',
+    'Novo PIN de 6 d'#237'gitos (n'#227'o '#233' a senha de login):', Pin) then Exit;
+  Pin := OnlyDigits(Pin);
+  if Length(Pin) <> 6 then
+  begin
+    ShowStatus('O PIN deve ter exatamente 6 d'#237'gitos.');
+    Exit;
+  end;
+  Json := TJSONObject.Create.AddPair('pin', Pin);
+  try Body := Json.ToJSON; finally Json.Free; end;
+  Pin := '';
+  UserId := FUsers.CurrentId;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  FBindingRunner.Run(
+    function: TJSONValue
+    begin
+      Client.PutNoContent(Token, '/v1/users/' + UserId + '/pin', Body);
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowStatus('PIN n' + #227 + 'o redefinido: ' + AError)
+      else
+      begin
+        ShowStatus('PIN de atendimento redefinido. O PIN anterior deixou de valer.');
+        UpdatePinStatus(True);
+        FUsers.Refresh(UserId);
+      end;
+    end);
+end;
+
+procedure TUsersFrame.ButtonPinRevokeClick(Sender: TObject);
+var
+  Token, UserId: string;
+  Client: TApiClient;
+begin
+  if FUsers.IsNew or (FSession = nil) then Exit;
+  if MessageDlg('Revogar o PIN de atendimento deste funcion' + #225 + 'rio? Ele n'#227'o poder' + #225 +
+    ' iniciar novos atendimentos no tablet at'#233' receber outro PIN.', mtConfirmation,
+    [mbYes, mbNo], 0) <> mrYes then Exit;
+  UserId := FUsers.CurrentId;
+  Token := FSession.Token;
+  Client := FSession.Client;
+  FBindingRunner.Run(
+    function: TJSONValue
+    begin
+      Client.Delete(Token, '/v1/users/' + UserId + '/pin');
+      Result := nil;
+    end,
+    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+    begin
+      if AError <> '' then ShowStatus('PIN n' + #227 + 'o revogado: ' + AError)
+      else
+      begin
+        ShowStatus('PIN revogado. O funcion' + #225 + 'rio n' + #227 + 'o inicia novos atendimentos sem um novo PIN.');
+        UpdatePinStatus(False);
         FUsers.Refresh(UserId);
       end;
     end);

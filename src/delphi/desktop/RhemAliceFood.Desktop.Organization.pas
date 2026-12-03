@@ -194,6 +194,7 @@ type
     procedure SetFiscalEnabled(const AReadable: Boolean);
     function FiscalPath: string;
     procedure ShowStatus(AText: string);
+    procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
     procedure InjectCount(const AGrid: TRhemDataGrid; const AField: string; const ACounts: TDictionary<string, Integer>);
   public
@@ -355,6 +356,9 @@ begin
       else Result.AddPair('active', TJSONBool.Create(CheckEstablishmentActive.Checked));
     end;
   FEstablishments.OnSaved := procedure begin LoadLookups; end;
+  FGroups.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FCompanies.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FEstablishments.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.Add(2, FEstablishments, 'Novo estabelecimento', EditEstablishmentName);
 
   // Aba 3: parâmetros fiscais (NFC-e) da filial selecionada no cabeçalho
@@ -448,6 +452,12 @@ end;
 procedure TOrganizationFrame.ShowStatus(AText: string);
 begin
   LabelMessage.Caption := AText;
+end;
+
+procedure TOrganizationFrame.BrowseChrome(const AEditing: Boolean);
+begin
+  MetricsRow.Visible := not AEditing;
+  TabsMain.Visible := not AEditing;
 end;
 
 procedure TOrganizationFrame.AttachSession(ASession: TDesktopSession);

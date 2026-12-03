@@ -27,20 +27,22 @@ type
   private
     FRunner, FWriteRunner: TApiRunner;
     FGrid: TRhemDataGrid;
+    FEditor: TWinControl;
     FCurrentId: string;
     FCurrentVersion: Integer;
     FLoadingRow: Boolean;
+    FEditing: Boolean;
     FPendingSelect: string;
     procedure GridSelectionChanged(Sender: TObject);
     procedure GridQueryChanged(Sender: TObject);
     procedure SetGrid(const Value: TRhemDataGrid);
+    procedure SetEditor(const Value: TWinControl);
     procedure SetEditing(const AEnabled: Boolean);
     procedure ShowMessageText(const AText: string);
     function ListQuery: string;
     procedure LoadRow(const ARow: TJSONObject);
   public
     Session: TDesktopSession;
-    Editor: TWinControl;
     EditorCard: TRhemCard;
     NewTitle, EditTitle: string;
     SaveButton, CancelButton, NewButton: TControl;
@@ -48,6 +50,9 @@ type
     ServerSort: Boolean;
     // Editor grande (por exemplo, produto com imagem): visível só durante a edição.
     EditorAutoHide: Boolean;
+    // True quando o editor substitui a consulta (telas com formulário largo, como Clientes e
+    // Usuários) em vez de dividir a área com o grid. O grid conserva filtros e seleção.
+    ReplaceList: Boolean;
     OnPath: TFunc<string>;
     OnClear: TProc;
     OnLoad: TProc<TJSONObject>;
@@ -56,11 +61,17 @@ type
     OnBuildActive: TFunc<TJSONObject, TJSONObject>;
     OnSaved: TProc;
     OnStatus: TProc<string>;
+    // A tela pode ocultar elementos de consulta (indicadores/abas) enquanto o editor está aberto.
+    OnEditingChanged: TProc<Boolean>;
     // Após carregar a lista (por exemplo, para indicadores ou colunas calculadas).
     OnRowsLoaded: TProc;
+    // Editor embutido na área de trabalho. Fica oculto na consulta e só aparece em Novo/Editar.
+    property Editor: TWinControl read FEditor write SetEditor;
     constructor Create(AOwner: TComponent); override;
     procedure Refresh(const ASelectId: string = '');
     procedure NewRecord;
+    // Abre o editor com o registro selecionado (Editar ou duplo clique autorizado).
+    procedure EditRecord;
     procedure Save;
     procedure Cancel;
     procedure Clear;
@@ -91,6 +102,7 @@ type
     var
       FSections: TArray<TSection>;
     function SectionAt(const AIndex: Integer): TSection;
+    function ActiveIndex: Integer;
   public
     Tabs: TRhemTabBar;
     HeaderNew: TRhemButton;
@@ -157,6 +169,15 @@ begin
   FGrid.OnQueryChanged := GridQueryChanged;
 end;
 
+procedure TGridCrudController.SetEditor(const Value: TWinControl);
+begin
+  FEditor := Value;
+  if FEditor = nil then Exit;
+  // Todo cadastro abre em consulta: o editor não reserva espaço nem aparece antes de Novo/Editar.
+  FEditor.Visible := False;
+  FEditor.Enabled := False;
+end;
+
 function TGridCrudController.IsNew: Boolean;
 begin
   Result := FCurrentId = '';
@@ -174,16 +195,27 @@ end;
 
 procedure TGridCrudController.SetEditing(const AEnabled: Boolean);
 begin
-  if Editor <> nil then Editor.Enabled := AEnabled;
-  if (Editor <> nil) and EditorAutoHide then Editor.Visible := AEnabled;
+  FEditing := AEnabled;
+  if Editor <> nil then
+  begin
+    Editor.Enabled := AEnabled;
+    Editor.Visible := AEnabled;
+  end;
+  // Em telas de formulário largo o editor ocupa a área da consulta; o grid (com filtros,
+  // ordenação, página e seleção) permanece carregado e volta intacto ao cancelar/salvar.
+  if ReplaceList and (FGrid <> nil) and (FGrid.Parent is TWinControl) then
+    TWinControl(FGrid.Parent).Visible := not AEnabled;
   if SaveButton <> nil then SaveButton.Enabled := AEnabled;
   if CancelButton <> nil then CancelButton.Enabled := AEnabled;
-  if NewButton <> nil then NewButton.Enabled := (Session <> nil) and (Session.Token <> '');
-  if EditorCard = nil then Exit;
-  if AEnabled and IsNew then EditorCard.Title := NewTitle else EditorCard.Title := EditTitle;
-  if not AEnabled then EditorCard.Description := 'Selecione um registro na lista ou clique em Novo.'
-  else if IsNew then EditorCard.Description := 'Preencha os campos e clique em Salvar.'
-  else EditorCard.Description := 'Altere os campos e clique em Salvar.';
+  if NewButton <> nil then NewButton.Enabled := (not AEnabled) and (Session <> nil) and (Session.Token <> '');
+  if EditorCard <> nil then
+  begin
+    if AEnabled and IsNew then EditorCard.Title := NewTitle else EditorCard.Title := EditTitle;
+    if not AEnabled then EditorCard.Description := 'Selecione um registro na lista ou clique em Novo.'
+    else if IsNew then EditorCard.Description := 'Preencha os campos e clique em Salvar.'
+    else EditorCard.Description := 'Altere os campos e clique em Salvar.';
+  end;
+  if Assigned(OnEditingChanged) then OnEditingChanged(AEnabled);
 end;
 
 procedure TGridCrudController.Clear;
@@ -267,17 +299,16 @@ begin
       FPendingSelect := '';
       FLoadingRow := True;
       try
-        if (SelectId = '') or not FGrid.SelectById(SelectId) then FGrid.ClearSelection;
+        // Em consulta, restaurar a seleção não abre o editor. Durante a edição, manter o
+        // registro atual selecionado sem recarregar os campos digitados.
+        if FEditing and (FCurrentId <> '') then
+          FGrid.SelectById(FCurrentId)
+        else if (SelectId = '') or not FGrid.SelectById(SelectId) then
+          FGrid.ClearSelection;
       finally
         FLoadingRow := False;
       end;
-      if FGrid.FocusedRow <> nil then LoadRow(FGrid.FocusedRow)
-      else if not (IsNew and (Editor <> nil) and Editor.Enabled) then
-      begin
-        FCurrentId := ''; FCurrentVersion := 0;
-        if Assigned(OnClear) then OnClear();
-        SetEditing(False);
-      end;
+      if not FEditing then SetEditing(False);
       // A contagem fica na paginação do grid; o rodapé informa só o modo e o horário.
       if FGrid.DataMode = dmServer then
         ShowMessageText(Format('Lista atualizada às %s. %d registros: pesquisa, situação, ordenação e páginas consultam a API.',
@@ -298,15 +329,26 @@ begin
   FCurrentId := JsonText(ARow, 'id');
   FCurrentVersion := JsonInt(ARow, 'version');
   if Assigned(OnLoad) then OnLoad(ARow);
-  SetEditing(True);
 end;
 
 procedure TGridCrudController.GridSelectionChanged(Sender: TObject);
 begin
-  // Notificação já consolidada pelo grid; o registro em edição não é recarregado à toa.
-  if FLoadingRow or (FGrid.FocusedRow = nil) then Exit;
-  if (JsonText(FGrid.FocusedRow, 'id') = FCurrentId) and (Editor <> nil) and Editor.Enabled then Exit;
+  // Seleção simples não abre o editor nem substitui os dados em edição.
+  // A edição começa em Novo, Editar no menu do grid ou duplo clique (OnRowActivate).
+  if FLoadingRow or not FEditing then Exit;
+end;
+
+procedure TGridCrudController.EditRecord;
+begin
+  if (FGrid = nil) or (FGrid.FocusedRow = nil) then
+  begin
+    ShowMessageText('Selecione um registro na lista para editar.');
+    Exit;
+  end;
+  if (Session = nil) or (Session.Token = '') then Exit;
   LoadRow(FGrid.FocusedRow);
+  SetEditing(True);
+  ShowMessageText('Editando o registro selecionado.');
 end;
 
 procedure TGridCrudController.NewRecord;
@@ -327,22 +369,12 @@ end;
 
 procedure TGridCrudController.Cancel;
 begin
-  if EditorAutoHide then
-  begin
-    // Fecha o editor lateral: limpa a seleção e devolve a largura ao grid.
-    FCurrentId := '';
-    FLoadingRow := True;
-    try FGrid.ClearSelection; FGrid.FocusedNode := nil; finally FLoadingRow := False; end;
-    if Assigned(OnClear) then OnClear();
-    SetEditing(False);
-  end
-  else if FGrid.FocusedRow <> nil then LoadRow(FGrid.FocusedRow)
-  else
-  begin
-    FCurrentId := '';
-    if Assigned(OnClear) then OnClear();
-    SetEditing(False);
-  end;
+  // Cancela descarta o que foi digitado, fecha o editor e devolve a consulta com filtros,
+  // ordenação, página e seleção preservados.
+  FCurrentId := ''; FCurrentVersion := 0;
+  if Assigned(OnClear) then OnClear();
+  SetEditing(False);
+  ShowMessageText('Edição cancelada. A consulta permanece como estava.');
 end;
 
 procedure TGridCrudController.Save;
@@ -377,6 +409,8 @@ begin
       end;
       SavedId := JsonText(TJSONObject(AResult), 'id');
       FCurrentId := SavedId;
+      // A consulta só é restaurada depois da confirmação da API.
+      SetEditing(False);
       ShowMessageText('Registro salvo com sucesso.');
       if Assigned(OnSaved) then OnSaved();
       Refresh(SavedId);
@@ -522,6 +556,12 @@ begin
   else Result := Default(TSection);
 end;
 
+function TCrudScreen.ActiveIndex: Integer;
+begin
+  // Telas de cadastro único (por exemplo, Clientes) não usam barra de abas.
+  if Tabs <> nil then Result := Tabs.TabIndex else Result := 0;
+end;
+
 function TCrudScreen.Controller(const ASender: TObject): TGridCrudController;
 begin
   Result := SectionAt(TComponent(ASender).Tag).Controller; // Tag do .dfm = índice da aba
@@ -529,7 +569,7 @@ end;
 
 function TCrudScreen.ActiveController: TGridCrudController;
 begin
-  Result := SectionAt(Tabs.TabIndex).Controller;
+  Result := SectionAt(ActiveIndex).Controller;
 end;
 
 function TCrudScreen.GridOf(const ASender: TObject): TRhemDataGrid;
@@ -540,7 +580,7 @@ end;
 procedure TCrudScreen.TabChanged;
 var Section: TSection;
 begin
-  Section := SectionAt(Tabs.TabIndex);
+  Section := SectionAt(ActiveIndex);
   if HeaderNew <> nil then
   begin
     // O botão "Novo" do cabeçalho acompanha a aba ativa (oculto em abas sem cadastro).
@@ -554,7 +594,7 @@ end;
 procedure TCrudScreen.NewRecord;
 var Section: TSection;
 begin
-  Section := SectionAt(Tabs.TabIndex);
+  Section := SectionAt(ActiveIndex);
   if Section.Controller = nil then Exit;
   Section.Controller.NewRecord;
   if (Section.FirstEdit <> nil) and Section.FirstEdit.CanFocus then Section.FirstEdit.SetFocus;
@@ -562,7 +602,7 @@ end;
 
 procedure TCrudScreen.StartNew(const AIndex: Integer);
 begin
-  Tabs.TabIndex := AIndex;
+  if Tabs <> nil then Tabs.TabIndex := AIndex;
   NewRecord;
 end;
 
@@ -601,6 +641,9 @@ procedure TCrudScreen.Edit(const ASender: TObject);
 var Section: TSection;
 begin
   Section := SectionAt(TComponent(ASender).Tag);
+  if Section.Controller = nil then Exit;
+  Section.Controller.EditRecord;
+  if Section.Controller.Grid.FocusedRow = nil then Exit;
   if (Section.FirstEdit <> nil) and Section.FirstEdit.CanFocus then Section.FirstEdit.SetFocus;
 end;
 
