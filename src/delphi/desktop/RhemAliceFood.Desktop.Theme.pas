@@ -122,6 +122,8 @@ begin
   TRhemTheme.Invalidate;
   ApplyProcessFont(Application.DefaultFont);
   ApplyProcessFont(Screen.MenuFont);
+  // Menus com o mesmo destaque do cabeçalho do TRhemDataGrid; os ícones ficam mais legíveis.
+  Screen.MenuFont.Style := [fsBold];
   ApplyProcessFont(Screen.HintFont);
   ApplyProcessFont(Screen.MessageFont);
   if APersist then

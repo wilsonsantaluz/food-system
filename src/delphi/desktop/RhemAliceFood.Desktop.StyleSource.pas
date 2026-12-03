@@ -89,6 +89,7 @@ begin
   // acinzentada/azulada original mesmo quando as cores do sistema foram trocadas.
   Root.Color := ATokens.Surface;
   Root.Font.Color := ATokens.Text;
+  Root.Font.Style := [fsBold];
   for I := 0 to Root.Count - 1 do
   begin
     Item := Root.Objects[I];
@@ -108,10 +109,13 @@ begin
       TSeBitmapObject(Item).MaskedBorder := False;
       // Texto dos itens: mesma fonte/antialias e cor dos componentes Rhema.
       Item.Font.Color := ATokens.Text;
+      Item.Font.Style := [fsBold];
       if Item is TSeActiveObject then
       begin
         TSeActiveObject(Item).ActiveFont.Color := ATokens.Text;
+        TSeActiveObject(Item).ActiveFont.Style := [fsBold];
         TSeActiveObject(Item).DisabledFont.Color := ATokens.TextDisabled;
+        TSeActiveObject(Item).DisabledFont.Style := [fsBold];
       end;
     end;
   end;
@@ -144,6 +148,15 @@ begin
   ASource.Fonts[ktfPopupMenuItemTextHot].Color := Tokens.Text;
   ASource.Fonts[ktfPopupMenuItemTextSelected].Color := Tokens.Text;
   ASource.Fonts[ktfPopupMenuItemTextDisabled].Color := Tokens.TextDisabled;
+  // Mesmo destaque do cabeçalho do TRhemDataGrid: Segoe UI 9 em negrito.
+  ASource.Fonts[ktfMenuItemTextNormal].Style := [fsBold];
+  ASource.Fonts[ktfMenuItemTextSelected].Style := [fsBold];
+  ASource.Fonts[ktfMenuItemTextHot].Style := [fsBold];
+  ASource.Fonts[ktfMenuItemTextDisabled].Style := [fsBold];
+  ASource.Fonts[ktfPopupMenuItemTextNormal].Style := [fsBold];
+  ASource.Fonts[ktfPopupMenuItemTextSelected].Style := [fsBold];
+  ASource.Fonts[ktfPopupMenuItemTextHot].Style := [fsBold];
+  ASource.Fonts[ktfPopupMenuItemTextDisabled].Style := [fsBold];
   NormalizeMenu(ASource, 'MenuBar', Tokens);
   NormalizeMenu(ASource, 'PopupMenu', Tokens);
 end;

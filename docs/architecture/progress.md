@@ -639,3 +639,9 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
 - `StyleSource` normaliza estilo da fonte, cor do objeto raiz dos menus e texto normal/ativo/desabilitado.
 - Verificação: `menu=Segoe UI 9 style=0`, `popup=Segoe UI 9`, `btnface=#1F2937`; captura em
   `build/evidence/desktop-style/01-menu-glow.png`. 0.9.23 publicada e conferida pelo manifesto.
+
+## Release 0.9.24 publicada — menu em negrito (2026-12-03)
+
+- Menu e popup passaram a Segoe UI 9 negrito, alinhados ao cabeçalho do `TRhemDataGrid`;
+  estados normal/selecionado/hot/desabilitado e `Screen.MenuFont` atualizados.
+- `styles/Glow.vsf` regenerado (`menu=Segoe UI 9 style=1`) e 0.9.24 publicada com SHA-256 conferido.
