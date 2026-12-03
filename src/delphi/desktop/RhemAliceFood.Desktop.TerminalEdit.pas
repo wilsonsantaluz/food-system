@@ -1,8 +1,8 @@
 ﻿unit RhemAliceFood.Desktop.TerminalEdit;
 
 // Fase 9.9: cadastro/edição de terminal em modal. O Desktop não acessa o banco: monta o JSON e
-// chama a API (POST/PUT com ETag). Nome é um apelido opcional; em branco o servidor sugere
-// "Tablet XXXX" e atualiza com os metadados do aparelho no pareamento. Nenhuma mesa é escolhida:
+// chama a API (POST/PUT com ETag). O nome obrigatório é definido no gerenciamento e preservado
+// no pareamento. Nenhuma mesa é escolhida:
 // a mesa efetiva vem sempre da sessão iniciada pelo garçom no tablet.
 
 interface
@@ -15,6 +15,7 @@ type
   TTerminalEditForm = class(TForm)
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
+    DetailsCard: TRhemCard;
     FieldTerminalName: TRhemFormField;
     EditTerminalName: TEdit;
     CheckTerminalActive: TCheckBox;
@@ -66,10 +67,10 @@ begin
     begin
       Form.FId := JsonText(ARow, 'id');
       Form.FVersion := JsonInt(ARow, 'version');
-      Form.EditTerminalName.Text := JsonText(ARow, 'nickname');
+      Form.EditTerminalName.Text := JsonText(ARow, 'name');
       Form.CheckTerminalActive.Checked := JsonBool(ARow, 'active');
       Form.HeaderCard.Title := 'Dados do terminal';
-      Form.HeaderCard.Description := 'Apelido opcional. A mesa é definida pelo atendimento iniciado no tablet.';
+      Form.HeaderCard.Description := 'Edite o nome e a situação do aparelho nesta filial.';
     end
     else
     begin
@@ -86,6 +87,10 @@ end;
 
 procedure TTerminalEditForm.FormShow(Sender: TObject);
 begin
+  LabelHint.StyleElements := [];
+  LabelHint.Font.Color := TRhemTheme.Tokens.TextMuted;
+  LabelError.StyleElements := [];
+  LabelError.Font.Color := TRhemTheme.Tokens.Danger;
   if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
 end;
 
@@ -107,6 +112,12 @@ var
 begin
   FieldTerminalName.ErrorText := '';
   LabelError.Caption := '';
+  if Trim(EditTerminalName.Text) = '' then
+  begin
+    FieldTerminalName.ErrorText := 'Informe o nome do terminal.';
+    if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
+    Exit;
+  end;
   if Length(Trim(EditTerminalName.Text)) > 60 then
   begin
     FieldTerminalName.ErrorText := 'Máximo de 60 caracteres.';

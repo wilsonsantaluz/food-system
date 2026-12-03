@@ -134,3 +134,17 @@ Fonte: decisao explicita do responsavel nesta conversa; detalhamento e plano em
   distribuicao ou pagamento de gorjetas. A taxa de servico configurada permanece independente.
 - A opcao aprovada de identificacao da mesa e codigo impresso digitado manualmente; QR/camera nao
   fazem parte da Fase 9.7.
+
+## Identificacao administrativa do terminal (2026-12-02)
+
+Fonte: solicitacao explicita do responsavel ao revisar o modal de terminais.
+
+- O nome do terminal e obrigatorio (1 a 60 caracteres apos remover espacos nas pontas),
+  definido e alterado somente no gerenciamento por usuario autorizado.
+- O pareamento pode registrar plataforma/modelo do dispositivo, mas nunca substituir
+  o nome administrativo, inclusive em registros legados marcados como nome automatico.
+- Ativar/inativar preserva o nome salvo. A edicao carrega o campo `name` do registro.
+- Exclusao definitiva continua restrita a terminais sem atendimento ou historico
+  de negocio; credenciais e codigos de pareamento nao impedem, sozinhos, essa exclusao.
+- Essa decisao substitui a sugestao de nome/apelido opcional introduzida na Fase 9.9.
+  Nao muda a regra de que o terminal pertence a filial e a mesa vem do atendimento.

@@ -18,6 +18,15 @@ pareamento e o cadastro de clientes.
   editor fixo, null-safety do diagnóstico/QR, ícones do menu, remoção do autoatendimento sem
   garçom e encoding UTF-8 dos textos.
 
+## Exclusão de terminal na instalação existente
+
+A instalação desta máquina estava na **0.9.15** (`version.txt`), anterior às rotas de exclusão da
+fase 9.9. O Desktop novo enviava `DELETE /v1/establishments/{e}/table-terminals/{id}`, mas o
+servidor antigo respondia `404 not_found` — daí a mensagem “Terminal não encontrado. Atualize a
+lista”. Não é falha do cadastro nem do banco: o servidor precisa ser atualizado. A 0.9.19 inclui
+o servidor com a rota, a transação de exclusão e as migrações; o Setup atualiza os binários
+preservando banco, configuração e certificados.
+
 ## Validação
 
 - Compilação Delphi completa: OK.

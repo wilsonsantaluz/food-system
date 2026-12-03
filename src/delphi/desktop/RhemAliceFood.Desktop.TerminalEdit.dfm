@@ -4,81 +4,128 @@ object TerminalEditForm: TTerminalEditForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Terminal'
-  ClientHeight = 380
-  ClientWidth = 520
+  ClientHeight = 390
+  ClientWidth = 560
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
-  Font.Height = -13
+  Font.Height = -12
   Font.Name = 'Segoe UI'
   Font.Style = []
   KeyPreview = True
   Position = poMainFormCenter
   OnKeyDown = FormKeyDown
   OnShow = FormShow
-  TextHeight = 17
+  TextHeight = 15
   object PageBody: TRhemCard
     Left = 0
     Top = 0
-    Width = 520
-    Height = 380
+    Width = 560
+    Height = 390
     Align = alClient
     Padding.Left = 20
-    Padding.Top = 14
+    Padding.Top = 16
     Padding.Right = 20
-    Padding.Bottom = 14
+    Padding.Bottom = 16
     Variant = cvPage
+    TabOrder = 0
     object HeaderCard: TRhemCard
       Left = 20
-      Top = 14
-      Width = 480
+      Top = 16
+      Width = 520
       Height = 56
       Align = alTop
       Padding.Left = 0
       Padding.Top = 0
       Padding.Right = 0
-      Padding.Bottom = 6
+      Padding.Bottom = 8
       Title = 'Novo terminal'
-      Description = 'Apelido opcional; a mesa '#233' definida no atendimento.'
+      Description = 'Identifique o aparelho usado nesta filial.'
       Variant = cvTransparent
-    end
-    object FieldTerminalName: TRhemFormField
-      Left = 20
-      Top = 120
-      Width = 480
-      Height = 58
-      Caption = 'Apelido do terminal (opcional)'
-      object EditTerminalName: TEdit
-        Left = 12
-        Top = 31
-        Width = 456
-        Height = 25
-        MaxLength = 60
-        TabOrder = 0
-        TextHint = 'Ex.: Tablet do sal'#227'o'
-      end
-    end
-    object CheckTerminalActive: TCheckBox
-      Left = 20
-      Top = 178
-      Width = 480
-      Height = 24
-      Caption = 'Terminal ativo'
       TabOrder = 0
     end
-    object LabelHint: TLabel
+    object DetailsCard: TRhemCard
       Left = 20
-      Top = 208
-      Width = 480
-      Height = 30
-      AutoSize = False
-      Caption = 'Nome em branco: o servidor sugere no pareamento.'
-      WordWrap = True
+      Top = 84
+      Width = 520
+      Height = 184
+      Align = alTop
+      AlignWithMargins = True
+      Margins.Left = 0
+      Margins.Top = 12
+      Margins.Right = 0
+      Margins.Bottom = 0
+      Padding.Left = 16
+      Padding.Top = 16
+      Padding.Right = 16
+      Padding.Bottom = 16
+      Variant = cvCard
+      TabOrder = 1
+      object FieldTerminalName: TRhemFormField
+        Left = 16
+        Top = 16
+        Width = 488
+        Height = 58
+        Align = alTop
+        Caption = 'Nome do terminal'
+        Required = True
+        TabOrder = 0
+        object EditTerminalName: TEdit
+          Left = 12
+          Top = 31
+          Width = 464
+          Height = 21
+          MaxLength = 60
+          TabOrder = 0
+          TextHint = 'Ex.: Tablet do sal'#227'o'
+        end
+      end
+      object CheckTerminalActive: TCheckBox
+        Left = 16
+        Top = 90
+        Width = 488
+        Height = 24
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 16
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Caption = 'Terminal ativo'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 1
+      end
+      object LabelHint: TLabel
+        Left = 16
+        Top = 122
+        Width = 488
+        Height = 32
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 8
+        Margins.Right = 0
+        Margins.Bottom = 0
+        AutoSize = False
+        Caption = 'O nome '#233' definido no gerenciamento e n'#227'o muda no pareamento.'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        WordWrap = True
+      end
     end
     object FooterCard: TRhemCard
       Left = 20
-      Top = 326
-      Width = 480
+      Top = 334
+      Width = 520
       Height = 40
       Align = alBottom
       Padding.Left = 0
@@ -86,8 +133,9 @@ object TerminalEditForm: TTerminalEditForm
       Padding.Right = 0
       Padding.Bottom = 0
       Variant = cvTransparent
+      TabOrder = 2
       object ButtonSave: TRhemButton
-        Left = 340
+        Left = 380
         Top = 0
         Width = 140
         Height = 40
@@ -99,7 +147,7 @@ object TerminalEditForm: TTerminalEditForm
         OnClick = ButtonSaveClick
       end
       object ButtonCancel: TRhemButton
-        Left = 200
+        Left = 240
         Top = 0
         Width = 132
         Height = 40
@@ -119,12 +167,18 @@ object TerminalEditForm: TTerminalEditForm
     object LabelError: TLabel
       Left = 20
       Top = 286
-      Width = 480
-      Height = 24
+      Width = 520
+      Height = 48
       Align = alBottom
       AutoSize = False
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
       Layout = tlCenter
-      WordWrap = False
+      WordWrap = True
     end
   end
 end

@@ -42,8 +42,8 @@ uses
 type
   TTableTerminal = record
     Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomId, RoomName, Name: string;
-    // Fase 9.9: apelido administrativo opcional e metadados mínimos do pareamento. Name é o nome
-    // exibido; AutoName indica que ele foi sugerido pelo servidor/aparelho (pode ser atualizado).
+    // Nome administrativo obrigatório. Campos legados de sugestão são preservados para leitura;
+    // pareamento só atualiza metadados do aparelho, nunca a identificação administrativa.
     Nickname, DevicePlatform, DeviceModel: string;
     Active, TableActive, AutoName: Boolean;
     LastSeenAt, PairedAt, CodeExpiresAt, CreatedAt, UpdatedAt: string;
@@ -190,8 +190,7 @@ type
       out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
     procedure SavePinHmac(const AUserId, AHmac, ANow: string; const AEpoch: Int64);
     // Metadados do pareamento: só preenche o nome quando ele ainda é automático e não há apelido.
-    procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
-    function NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
+    procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel: string);
     // CPF do tablet: cliente ativo da empresa, sem expor o cadastro à consulta.
     function FindCustomerByDocument(const ACompanyId, ADocument: string;
       out AContact: TCustomerContact): Boolean;
@@ -471,20 +470,10 @@ end;
 
 procedure TTableTerminalService.ValidateFields(const AContext: TAccessContext; const AName: string);
 begin
-  // Nome/apelido é opcional: em branco o servidor sugere "Tablet XXXX" e atualiza no pareamento.
+  if Trim(AName) = '' then
+    raise EDomainValidation.Create('required_field:name');
   if Length(Trim(AName)) > 60 then
     raise EDomainValidation.Create('invalid_field:name');
-end;
-
-function SuggestedName(const AId, APlatform, AModel: string): string;
-var
-  Candidate: string;
-begin
-  Candidate := Trim(AModel);
-  if Candidate = '' then Candidate := Trim(APlatform);
-  if Candidate = '' then Candidate := 'Tablet ' + UpperCase(Copy(AId, 1, 4));
-  if Length(Candidate) > 60 then Candidate := Copy(Candidate, 1, 60);
-  Result := Candidate;
 end;
 
 function TTableTerminalService.List(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
@@ -597,8 +586,8 @@ begin
     // A mesa não faz parte do cadastro (Fase 9.9): vem sempre da sessão iniciada pelo garçom.
     Terminal.TableId := '';
     Terminal.Nickname := Trim(AName);
-    Terminal.AutoName := Terminal.Nickname = '';
-    Terminal.Name := SuggestedName(Terminal.Id, '', Terminal.Nickname);
+    Terminal.AutoName := False;
+    Terminal.Name := Terminal.Nickname;
     Terminal.Active := AActive;
     Terminal.Version := 1;
     Terminal.UpdatedAt := UtcNowText;
@@ -635,11 +624,8 @@ begin
     if Terminal.Active and not AActive then
       Reason := 'inactivated';
     Terminal.Nickname := Trim(AName);
-    Terminal.AutoName := Terminal.Nickname = '';
-    if Terminal.AutoName then
-      Terminal.Name := SuggestedName(Terminal.Id, Terminal.DevicePlatform, Terminal.DeviceModel)
-    else
-      Terminal.Name := Terminal.Nickname;
+    Terminal.AutoName := False;
+    Terminal.Name := Terminal.Nickname;
     Terminal.Active := AActive;
     Terminal.Version := Terminal.Version + 1;
     Terminal.UpdatedAt := UtcNowText;
@@ -961,7 +947,7 @@ end;
 function TTableTerminalService.Pair(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
   out ASecret: string): TTerminalIdentity;
 var
-  Code, Now, Rejection, Blocker, CleanPlatform, CleanModel, Candidate: string;
+  Code, Now, Rejection, Blocker, CleanPlatform, CleanModel: string;
   Unix: Int64;
   Attempt: TLoginAttempt;
   Row: TPairingCodeRow;
@@ -1027,17 +1013,10 @@ begin
     ASecret := FTokens.NewToken;
     FRepository.InsertCredential(NewId, Row.TerminalId, SecretHash(ASecret), Now);
     FRepository.Touch(Row.TerminalId, Now);
-    // Metadados mínimos do aparelho (não são credenciais). O nome sugerido só substitui um nome
-    // automático: apelido explícito do administrador nunca é sobrescrito.
+    // O pareamento não altera o nome escolhido no gerenciamento, inclusive em cadastros legados.
     CleanPlatform := Sanitized(APlatform, 40);
     CleanModel := Sanitized(AModel, 80);
-    Candidate := Trim(CleanModel);
-    if Candidate = '' then Candidate := Trim(CleanPlatform);
-    if Candidate = '' then Candidate := 'Tablet ' + UpperCase(Copy(Row.TerminalId, 1, 4));
-    Candidate := Copy(Candidate, 1, 60);
-    if FRepository.NameTaken(Result.CompanyId, Candidate, Row.TerminalId) then
-      Candidate := Copy(Candidate, 1, 55) + ' ' + UpperCase(Copy(Row.TerminalId, 1, 4));
-    FRepository.SaveDeviceMetadata(Row.TerminalId, CleanPlatform, CleanModel, Candidate);
+    FRepository.SaveDeviceMetadata(Row.TerminalId, CleanPlatform, CleanModel);
     FRepository.ClearAttempt(PairingKey, AOrigin);
     if not FRepository.Identify(SecretHash(ASecret), Result) then
       raise EPairingRejected.Create('terminal_inactive');

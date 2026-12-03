@@ -58,8 +58,7 @@ type
     function FindEmployeePin(const ACompanyId, AEstablishmentId, AHmac, ALegacyLookup: string;
       out AUserId, AName, AHash: string; out ALegacyMatch: Boolean): Boolean;
     procedure SavePinHmac(const AUserId, AHmac, ANow: string; const AEpoch: Int64);
-    procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
-    function NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
+    procedure SaveDeviceMetadata(const ATerminalId, APlatform, AModel: string);
     function FindCustomerByDocument(const ACompanyId, ADocument: string;
       out AContact: TCustomerContact): Boolean;
     procedure SaveCustomerSkipped(const ASessionId, ANow: string);
@@ -809,18 +808,11 @@ begin
     'version = version + 1, updated_at = :epoch WHERE id = :id', [AHmac, ANow, AEpoch, AUserId]);
 end;
 
-procedure TTableTerminalRepository.SaveDeviceMetadata(const ATerminalId, APlatform, AModel, AName: string);
+procedure TTableTerminalRepository.SaveDeviceMetadata(const ATerminalId, APlatform, AModel: string);
 begin
-  // Só um nome automático é atualizado; apelido explícito (auto_name = 0) permanece.
   FConnection.ExecSQL('UPDATE table_terminals SET device_platform = NULLIF(:platform, ''''), ' +
-    'device_model = NULLIF(:model, ''''), name = CASE WHEN auto_name = 1 THEN :name ELSE name END, ' +
-    'updated_at = utc_now() WHERE id = :id', [APlatform, AModel, AName, ATerminalId]);
-end;
-
-function TTableTerminalRepository.NameTaken(const AEstablishmentId, AName, ATerminalId: string): Boolean;
-begin
-  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM table_terminals WHERE establishment_id = :e ' +
-    'AND id <> :id AND LOWER(name) = LOWER(:name)', [AEstablishmentId, ATerminalId, AName]) > 0;
+    'device_model = NULLIF(:model, ''''), updated_at = utc_now() WHERE id = :id',
+    [APlatform, AModel, ATerminalId]);
 end;
 
 function TTableTerminalRepository.FindCustomerByDocument(const ACompanyId, ADocument: string;

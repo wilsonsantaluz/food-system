@@ -162,15 +162,15 @@ class TerminalsApiTests(unittest.TestCase):
         unit = self.fixture()[0]
         headers, terminal = self.ok("POST", unit["terminals"], {"name": "Tablet mesa 1"}, status=201)
         self.assertEqual('"1"', headers["ETag"])
-        # Fase 9.9: o cadastro não tem mesa nem nome obrigatório; dois terminais livres coexistem.
+        # O cadastro não tem mesa fixa; o nome é obrigatório e definido no gerenciamento.
         self.assertEqual(("unpaired", "", ""), (terminal["status"], terminal["table_identification"],
                                                  terminal["room_name"]))
         other = self.ok("POST", unit["terminals"], {"name": "Outro"}, status=201)[1]
         self.assertEqual("", other["table_id"])
-        auto = self.ok("POST", unit["terminals"], {"active": True}, status=201)[1]
-        self.assertTrue(auto["auto_name"])
-        self.assertTrue(auto["name"].startswith("Tablet "))
-        free = auto
+        for body in ({"active": True}, {"name": ""}, {"name": "   "}):
+            self.assertEqual('required_field:name', self.ok('POST', unit['terminals'], body, status=422)[1]['error'])
+        free = self.ok("POST", unit["terminals"], {"name": "Tablet livre"}, status=201)[1]
+        self.assertFalse(free['auto_name'])
         self.assertEqual(("", True, "unpaired"), (free["table_id"], free["table_active"], free["status"]))
         listed = self.ok("GET", unit["terminals"] + "?q=mesa%201")[1]
         self.assertEqual([terminal["id"]], [t["id"] for t in listed["data"]])
@@ -234,6 +234,42 @@ class TerminalsApiTests(unittest.TestCase):
         new = self.code(unit, terminal)["code"]
         self.assertEqual("pairing_code_invalid", self.pair(old, status=422)[2]["error"])
         self.pair(new)
+
+    def test_fixed_name_activation_and_permanent_delete(self):
+        unit = self.fixture()[0]
+        terminal = self.ok('POST', unit['terminals'], {'name': 'Tablet gerenciado', 'active': False}, 201)[1]
+        path = unit['terminals'] + '/' + terminal['id']
+        terminal = self.ok('PUT', path, {'name': terminal['name'], 'active': True},
+                           headers={'If-Match': '"' + str(terminal['version']) + '"'})[1]
+        self.assertTrue(terminal['active'])
+        self.assertEqual('Tablet gerenciado', terminal['name'])
+        # Legacy auto_name flags must not let device metadata replace the administrative name.
+        with self.db() as database:
+            database.execute('UPDATE table_terminals SET auto_name=1 WHERE id=?', [terminal['id']])
+        code = self.code(unit, terminal)['code']
+        status, headers, _ = self.tablet('POST', '/v1/tablet/pairing',
+                                       {'code': code, 'platform': 'Android', 'model': 'Nome do aparelho'})
+        self.assertEqual(201, status)
+        secret = headers['Set-Cookie'].split(';', 1)[0].split('=', 1)[1]
+        terminal = self.ok('GET', path)[1]
+        self.assertEqual('Tablet gerenciado', terminal['name'])
+        self.assertEqual('Nome do aparelho', terminal['device_model'])
+        self.ok('PUT', path, {'name': ' ', 'active': True}, status=422,
+                headers={'If-Match': '"' + str(terminal['version']) + '"'})
+        self.ok('DELETE', path, status=204, headers={'If-Match': '"' + str(terminal['version']) + '"'})
+        self.ok('GET', path, status=404)
+        self.identity(secret, status=401)
+
+        protected = self.terminal(unit, name='Terminal com histórico')
+        protected_path = unit['terminals'] + '/' + protected['id']
+        with self.db() as database:
+            database.execute('INSERT INTO service_requests '
+                '(id,company_id,establishment_id,table_id,terminal_id,kind,status,created_at) '
+                'VALUES (?,?,?,?,?,?,?,?)', [str(uuid.uuid4()), unit['company']['id'], unit['id'],
+                unit['tables'][0]['id'], protected['id'], 'help', 'resolved', '2026-12-02T10:00:00Z'])
+        self.assertEqual('record_in_use', self.ok('DELETE', protected_path, status=409,
+            headers={'If-Match': '"' + str(protected['version']) + '"'})[1]['error'])
+        self.ok('GET', protected_path)
 
     def test_invalid_expired_and_concurrent_codes(self):
         unit = self.fixture()[0]

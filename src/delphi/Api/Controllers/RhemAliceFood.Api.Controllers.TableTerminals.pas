@@ -369,7 +369,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    // Fase 9.9: nome/apelido opcional (vazio = sugerido no pareamento); a mesa saiu do cadastro.
+    // Nome obrigatório validado pelo serviço; a mesa não faz parte do cadastro do terminal.
     // table_id é aceito apenas por compatibilidade e ignorado: a mesa vem da sessão.
     RequireOnlyFields(Body, ['name', 'table_id', 'active']);
     Terminal := Service(Req).Add(BearerToken(Req), Req.Params['establishment_id'],

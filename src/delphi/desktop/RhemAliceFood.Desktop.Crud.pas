@@ -52,6 +52,8 @@ type
     OnClear: TProc;
     OnLoad: TProc<TJSONObject>;
     OnBuild: TFunc<TJSONObject>;
+    // Modais sem editor fixo serializam a linha original ao ativar/inativar.
+    OnBuildActive: TFunc<TJSONObject, TJSONObject>;
     OnSaved: TProc;
     OnStatus: TProc<string>;
     // Após carregar a lista (por exemplo, para indicadores ou colunas calculadas).
@@ -400,8 +402,9 @@ begin
         FCurrentId := JsonText(Row, 'id');
         FCurrentVersion := JsonInt(Row, 'version');
         if Assigned(OnLoad) then OnLoad(Row);
-        // Telas sem editor fixo (terminais) só precisam da situação no PUT.
-        if Assigned(OnBuild) then Body := OnBuild()
+        // Cada tela preserva os campos exigidos por seu contrato de atualização.
+        if Assigned(OnBuildActive) then Body := OnBuildActive(Row)
+        else if Assigned(OnBuild) then Body := OnBuild()
         else Body := TJSONObject.Create.AddPair('active', TJSONBool.Create(JsonBool(Row, 'active')));
         try
           Body.RemovePair('active').Free;

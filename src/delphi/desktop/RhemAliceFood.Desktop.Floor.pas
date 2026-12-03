@@ -11,7 +11,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Winapi.Messages,
-  Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels,
+  Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.VirtualImageList,
   RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
@@ -122,7 +122,7 @@ type
     PagerTerminal: TRhemPagination;
     GridTerminal: TRhemDataGrid;
     PopupTerminalActions: TPopupMenu;
-    MenuImages: TImageList;
+    MenuImages: TVirtualImageList;
     MenuTerminalEdit: TMenuItem;
     MenuTerminalCode: TMenuItem;
     MenuTerminalRevoke: TMenuItem;
@@ -199,7 +199,8 @@ implementation
 
 uses
   Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs,
-  RhemAliceFood.Desktop.Network, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Pairing;
+  RhemAliceFood.Desktop.Network, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Pairing,
+  RhemAliceFood.Desktop.Icons;
 
 // Instante UTC da API ('AAAA-MM-DDThh:mm:ssZ') no horário local.
 function LocalText(const AUtc, AFormat: string): string;
@@ -342,6 +343,12 @@ begin
   FTerminals.OnPath := function: string begin Result := EstablishmentPath('table-terminals'); end;
   FTerminals.OnClear := procedure begin UpdateTerminalActions(nil); end;
   FTerminals.OnLoad := procedure(ARow: TJSONObject) begin UpdateTerminalActions(ARow); end;
+  FTerminals.OnBuildActive :=
+    function(ARow: TJSONObject): TJSONObject
+    begin
+      Result := TJSONObject.Create.AddPair('name', JsonText(ARow, 'name'))
+        .AddPair('active', TJSONBool.Create(JsonBool(ARow, 'active')));
+    end;
   BuildMenuIcons;
   // Editor/ painel de código legados não participam mais da tela.
   TerminalEditor.Visible := False;
@@ -373,37 +380,9 @@ begin
 end;
 
 procedure TFloorFrame.BuildMenuIcons;
-var
-  Bmp: TBitmap;
-
-  procedure AddIcon(const AItem: TMenuItem; const AName: string);
-  begin
-    Bmp.Canvas.Brush.Color := clFuchsia;
-    Bmp.Canvas.FillRect(Rect(0, 0, Bmp.Width, Bmp.Height));
-    TRhemIcons.Draw(Bmp.Canvas, AName, Rect(0, 0, Bmp.Width, Bmp.Height), Bmp.Width,
-      TRhemTheme.Tokens.Text);
-    AItem.ImageIndex := MenuImages.Add(Bmp, nil);
-  end;
-
 begin
-  if MenuImages = nil then Exit;
-  MenuImages.Clear;
-  MenuImages.Width := 16;
-  MenuImages.Height := 16;
-  Bmp := TBitmap.Create;
-  try
-    Bmp.SetSize(16, 16);
-    Bmp.TransparentColor := clFuchsia;
-    AddIcon(MenuTerminalEdit, 'edit');
-    AddIcon(MenuTerminalCode, 'key');
-    AddIcon(MenuTerminalRevoke, 'ban');
-    AddIcon(MenuTerminalActivate, 'check');
-    AddIcon(MenuTerminalDeactivate, 'ban');
-    AddIcon(MenuTerminalDelete, 'trash');
-  finally
-    Bmp.Free;
-  end;
-  PopupTerminalActions.Images := MenuImages;
+  if (MenuImages = nil) or (IconsModule = nil) then Exit;
+  MenuImages.ImageCollection := IconsModule.ForSurface(TRhemTheme.Tokens.Dark);
 end;
 
 procedure TFloorFrame.UpdateTerminalActions(const ARow: TJSONObject);

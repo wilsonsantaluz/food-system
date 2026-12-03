@@ -1605,30 +1605,35 @@ object FloorFrame: TFloorFrame
       OnClick = MenuDeleteClick
     end
   end
-  object MenuImages: TImageList
+  object MenuImages: TVirtualImageList
     Left = 1120
     Top = 152
     Width = 16
     Height = 16
+    AutoFill = True
   end
   object PopupTerminalActions: TPopupMenu
     Left = 1000
     Top = 152
+    Images = MenuImages
     object MenuTerminalEdit: TMenuItem
       Tag = 3
       Caption = 'Editar terminal'
-      Hint = 'Editar apelido e situa'#231#227'o do terminal'
+      ImageName = 'edit'
+      Hint = 'Editar nome e situa'#231#227'o do terminal'
       OnClick = MenuEditClick
     end
     object MenuTerminalCode: TMenuItem
       Tag = 3
       Caption = 'Parear / gerar c'#243'digo'
+      ImageName = 'key'
       Hint = 'Gerar c'#243'digo de uso '#250'nico para vincular o aparelho'
       OnClick = ButtonTerminalCodeClick
     end
     object MenuTerminalRevoke: TMenuItem
       Tag = 3
       Caption = 'Revogar credencial'
+      ImageName = 'ban'
       Hint = 'Desvincular o aparelho; o tablet volta ao pareamento'
       OnClick = ButtonTerminalRevokeClick
     end
@@ -1636,18 +1641,21 @@ object FloorFrame: TFloorFrame
       Tag = 3
       Caption = 'Inativar selecionados'
       Hint = 'Desativar os terminais selecionados sem apagar o hist'#243'rico'
+      ImageName = 'ban'
       OnClick = MenuDeactivateClick
     end
     object MenuTerminalActivate: TMenuItem
       Tag = 3
       Caption = 'Ativar selecionados'
       Hint = 'Reativar os terminais selecionados'
+      ImageName = 'check'
       OnClick = MenuActivateClick
     end
     object MenuTerminalDelete: TMenuItem
       Tag = 3
       Caption = 'Excluir definitivamente...'
       Hint = 'Excluir somente terminais sem atendimento ou hist'#243'rico'
+      ImageName = 'trash'
       OnClick = MenuTerminalDeleteClick
     end
   end
