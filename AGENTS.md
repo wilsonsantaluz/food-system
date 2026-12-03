@@ -79,3 +79,7 @@ Para qualquer alteração de interface Desktop, ler e cumprir:
 - `docs/standards/desktop-component-catalog.md`
 
 Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes de editar, identificar frame-base, cards Rhema, DFM de referência e tokens reais. Toda tela, inclusive modal, deve manter a composição Rhema. Proibido entregar controles soltos em TForm. Não inventar componentes nem copiar telas visualmente inadequadas. Compilar e executar o gate visual; se não for possível, declarar pendência. Estas regras prevalecem sobre convenções anteriores de UI incompatíveis. O catálogo deve ser preenchido com evidências do código antes de criar novas telas.
+
+## Ciclo de edição obrigatório
+
+Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrativo não é modal: consulta com grid maximizado, editor embutido oculto até Novo/Editar, Cancelar e Salvar bem-sucedido restauram a consulta. Esta norma prevalece sobre qualquer instrução anterior incompatível. Modais somente para operações pontuais.
