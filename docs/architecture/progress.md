@@ -663,3 +663,13 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
 - Duplicidade de identificação na filial é detectada como ambígua e recusada até correção.
 - Testes: `test-tablet-session-api.py` 9/9; Vitest 77/77; DUnitX 125/125 e 48/48.
 - 0.9.26 publicada e SHA-256 conferido.
+
+## Release 0.9.27 publicada — grid bloqueado na edição e estado persistente (2026-12-03)
+
+- Enquanto um cadastro está em Novo/Editar, o grid, a barra de consulta e a paginação ficam
+  desabilitados; o grid também é esmaecido.
+- O estado de edição pertence ao frame/controller e permanece ao navegar pelo menu lateral:
+  voltar à tela mantém editor e campos até Salvar/Cancelar. Validado pela interface real em
+  `build/evidence/desktop-state/`.
+- Cancelar reativa o grid e preserva filtros/seleção.
+- DUnitX 125/125 e 48/48; 0.9.27 publicada e SHA-256 conferido.

@@ -265,6 +265,14 @@ begin
   // ordenação, página e seleção) permanece carregado e volta intacto ao cancelar/salvar.
   if ReplaceList and (FGrid <> nil) and (FGrid.Parent is TWinControl) then
     TWinControl(FGrid.Parent).Visible := not AEnabled;
+  // Fora do modo de substituição, o grid continua visível ao lado do editor. Ele fica
+  // desabilitado (com a barra de consulta e a paginação) para não sugerir que outra linha
+  // está sendo editada ou permitir trocar filtros durante a edição.
+  if (FGrid <> nil) and not ReplaceList then
+  begin
+    if FGrid.Parent is TWinControl then TWinControl(FGrid.Parent).Enabled := not AEnabled;
+    FGrid.Enabled := not AEnabled;
+  end;
   UpdateActions;
   if NewButton <> nil then NewButton.Enabled := (not AEnabled) and (Session <> nil) and (Session.Token <> '');
   if EditorCard <> nil then
