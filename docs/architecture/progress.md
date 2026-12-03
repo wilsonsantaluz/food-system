@@ -615,3 +615,10 @@ Consolidação dos CRUDs, Clientes, usuários/PIN, navegação e barras de açõ
 Artefatos assinados gerados em `build\releases\` e publicados no servidor de releases;
 `latest.json` público confirmado na versão 0.9.20 com SHA-256 do pacote e do Setup conferidos.
 Notas em [`release-0.9.20.md`](../release-0.9.20.md).
+
+## Release 0.9.21 publicada — pacote sem fontes (2026-12-03)
+
+A 0.9.20 levou `.dfm` do Desktop e `.drc` da galeria no ZIP. `publish-release.ps1` passou a
+excluir fontes e artefatos de compilação; `test-release.py` verifica o pacote. A 0.9.21 foi
+gerada, publicada e o `latest.json` público confirma a versão e o SHA-256 do pacote.
+Notas em [`release-0.9.21.md`](../release-0.9.21.md).

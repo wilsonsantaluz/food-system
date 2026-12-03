@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(os.environ.get("RHEMALICE_FOOD_BUILD_DIR") or ROOT / "build/delphi")
@@ -76,6 +77,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual("RhemAliceFood.Setup-9.8.7.exe", manifest["setup"]["file"])
         self.assertEqual(64, len(manifest["package"]["sha256"]))
         self.assertTrue((self.output / "latest.json.sig").read_text().strip())
+
+    def test_package_has_no_source_or_compiler_files(self):
+        package = self.output / "rhemalice-food-9.8.7.zip"
+        with zipfile.ZipFile(package) as archive:
+            unwanted = [name for name in archive.namelist()
+                        if name.lower().endswith((".pas", ".dfm", ".dpr", ".dproj", ".dpk",
+                                                  ".inc", ".drc", ".dcu", ".dcp", ".dcpil"))]
+        self.assertEqual([], unwanted)
 
     def test_existing_release_is_not_overwritten(self):
         manifest = (self.output / 'latest.json').read_bytes()
