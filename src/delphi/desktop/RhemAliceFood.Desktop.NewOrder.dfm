@@ -297,7 +297,7 @@ object NewOrderForm: TNewOrderForm
         Margins.Top = 6
         Margins.Right = 12
         Margins.Bottom = 6
-        Kind = bkGhost
+        Kind = bkSecondary
         IconName = 'x'
         Caption = 'Cancelar'
         ModalResult = 2

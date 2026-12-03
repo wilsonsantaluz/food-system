@@ -6,6 +6,7 @@ uses
   System.SysUtils, Vcl.Forms,
   DUnitX.TestFramework, DUnitX.Loggers.Console,
   RhemAliceFood.SessionClient.Tests in 'RhemAliceFood.SessionClient.Tests.pas',
+  RhemAliceFood.CrudActions.Tests in 'RhemAliceFood.CrudActions.Tests.pas',
   RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',
   RhemAliceFood.Components.Tests in 'RhemAliceFood.Components.Tests.pas',
   RhemAliceFood.UI.Theme in '..\..\src\delphi\components\RhemAliceFood.UI.Theme.pas',

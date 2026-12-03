@@ -529,6 +529,7 @@ object UsersFrame: TUsersFrame
                   MaxLength = 60
                   TabOrder = 0
                   TextHint = 'nome.sobrenome'
+                  OnChange = EditorChanged
                 end
               end
               object FieldUserName: TRhemFormField
@@ -553,6 +554,7 @@ object UsersFrame: TUsersFrame
                   MaxLength = 120
                   TabOrder = 0
                   TextHint = 'Ana Souza'
+                  OnChange = EditorChanged
                 end
               end
               object FieldUserPassword: TRhemFormField
@@ -578,6 +580,7 @@ object UsersFrame: TUsersFrame
                   PasswordChar = '*'
                   TabOrder = 0
                   TextHint = 'm'#237'nimo 6 caracteres'
+                  OnChange = EditorChanged
                 end
               end
               object CheckUserActive: TCheckBox
@@ -599,6 +602,7 @@ object UsersFrame: TUsersFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 3
+                OnClick = EditorChanged
               end
               object ButtonUserResetPassword: TRhemButton
                 Left = 0
@@ -664,7 +668,7 @@ object UsersFrame: TUsersFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -936,6 +940,7 @@ object UsersFrame: TUsersFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnClickCheck = EditorChanged
               end
             end
             object RoleLeftColumn: TRhemCard
@@ -976,6 +981,7 @@ object UsersFrame: TUsersFrame
                   MaxLength = 80
                   TabOrder = 0
                   TextHint = 'Gerente de loja'
+                  OnChange = EditorChanged
                 end
               end
               object FieldRoleScope: TRhemFormField
@@ -1010,6 +1016,7 @@ object UsersFrame: TUsersFrame
                       'Instala'#231#227'o'
                       'Empresa'
                       'Estabelecimento')
+                  OnChange = EditorChanged
                 end
               end
               object FieldRoleCompany: TRhemFormField
@@ -1038,6 +1045,7 @@ object UsersFrame: TUsersFrame
                   Font.Style = []
                   ParentFont = False
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
               object CheckRoleActive: TCheckBox
@@ -1059,6 +1067,7 @@ object UsersFrame: TUsersFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 3
+                OnClick = EditorChanged
               end
             end
             object RoleEditorActions: TRhemCard
@@ -1105,7 +1114,7 @@ object UsersFrame: TUsersFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False

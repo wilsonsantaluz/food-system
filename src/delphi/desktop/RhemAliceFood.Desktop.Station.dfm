@@ -62,6 +62,7 @@ object StationForm: TStationForm
         Height = 21
         MaxLength = 200
         TextHint = 'ex.: 192.168.0.10 ou servidor-pdv:8090'
+        OnChange = EditorChanged
       end
     end
     object ButtonTest: TRhemButton
@@ -98,6 +99,7 @@ object StationForm: TStationForm
         Width = 300
         Height = 25
         Style = csDropDownList
+        OnChange = EditorChanged
       end
     end
     object FooterCard: TRhemCard
@@ -137,7 +139,7 @@ object StationForm: TStationForm
         Margins.Top = 0
         Margins.Right = 12
         Margins.Bottom = 0
-        Kind = bkGhost
+        Kind = bkSecondary
         IconName = 'x'
         Caption = 'Cancelar'
         ModalResult = 2

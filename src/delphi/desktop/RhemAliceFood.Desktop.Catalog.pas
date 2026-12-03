@@ -160,6 +160,7 @@ type
     procedure PickerProductImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
     procedure PickerProductRemove(Sender: TObject);
     procedure PickerProductValidationError(Sender: TObject; const AMessage: string);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -227,6 +228,7 @@ begin
   // Aba 0: produtos (editor com imagem, visível durante a edição)
   FProducts := NewController(Self, GridProduct, ProductEditor, ButtonProductSave, ButtonProductCancel,
     'Novo produto', 'Dados do produto');
+  FProducts.OnEditorState := function: string begin Result := (CaptureEditorState([EditProductCode, EditProductDescription, CheckProductActive]) + #0 + FLookups.SelectedId(ComboProductCategory) + #0 + FLookups.SelectedId(ComboProductUnit)); end;
   FProducts.EditorAutoHide := True;
   FProducts.OnPath := function: string begin Result := CompanyPath('products'); end;
   FProducts.OnClear := procedure
@@ -280,6 +282,7 @@ begin
   // Aba 1: categorias
   FCategories := NewController(Self, GridCategory, CategoryEditor, ButtonCategorySave, ButtonCategoryCancel,
     'Nova categoria', 'Dados da categoria');
+  FCategories.OnEditorState := function: string begin Result := CaptureEditorState([EditCategoryName, EditCategoryPosition, CheckCategoryActive]); end;
   FCategories.OnPath := function: string begin Result := CompanyPath('categories'); end;
   FCategories.OnClear := procedure
     begin
@@ -313,6 +316,7 @@ begin
   // Aba 2: unidades de medida
   FUnits := NewController(Self, GridUnit, UnitEditor, ButtonUnitSave, ButtonUnitCancel,
     'Nova unidade', 'Dados da unidade');
+  FUnits.OnEditorState := function: string begin Result := CaptureEditorState([EditUnitCode, EditUnitDescription, CheckUnitActive]); end;
   FUnits.OnPath := function: string begin Result := CompanyPath('units'); end;
   FUnits.OnClear := procedure
     begin
@@ -344,6 +348,7 @@ begin
   // Aba 3: disponibilidade do produto no estabelecimento selecionado
   FAvailability := NewController(Self, GridAvailability, AvailabilityEditor, ButtonAvailabilitySave,
     ButtonAvailabilityCancel, 'Nova disponibilidade', 'Disponibilidade no estabelecimento');
+  FAvailability.OnEditorState := function: string begin Result := (CaptureEditorState([CheckAvailabilityActive, CheckAvailabilityAvailable]) + #0 + FLookups.SelectedId(ComboAvailabilityProduct)); end;
   FAvailability.OnPath := function: string begin Result := EstablishmentPath('product-availability'); end;
   FAvailability.OnClear := procedure
     begin
@@ -782,5 +787,14 @@ procedure TCatalogFrame.StartNewProduct;
 begin
   FScreen.StartNew(0);
 end;
+
+procedure TCatalogFrame.EditorChanged(Sender: TObject);
+begin
+  if FProducts <> nil then FProducts.UpdateActions;
+  if FCategories <> nil then FCategories.UpdateActions;
+  if FUnits <> nil then FUnits.UpdateActions;
+  if FAvailability <> nil then FAvailability.UpdateActions;
+end;
+
 
 end.

@@ -248,6 +248,7 @@ object FloorFrame: TFloorFrame
                 MaxLength = 80
                 TabOrder = 0
                 TextHint = 'Sal'#227'o, Varanda, Mezanino'
+                OnChange = EditorChanged
               end
             end
             object FieldRoomPosition: TRhemFormField
@@ -272,6 +273,7 @@ object FloorFrame: TFloorFrame
                 MaxLength = 4
                 NumbersOnly = True
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckRoomActive: TCheckBox
@@ -288,6 +290,7 @@ object FloorFrame: TFloorFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object RoomEditorActions: TRhemCard
               Left = 20
@@ -333,7 +336,7 @@ object FloorFrame: TFloorFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -619,7 +622,7 @@ object FloorFrame: TFloorFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -655,6 +658,7 @@ object FloorFrame: TFloorFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object FieldTableIdentification: TRhemFormField
@@ -679,6 +683,7 @@ object FloorFrame: TFloorFrame
                 MaxLength = 20
                 TabOrder = 0
                 TextHint = 'M01'
+                OnChange = EditorChanged
               end
             end
             object TableCodeCard: TRhemCard
@@ -770,6 +775,7 @@ object FloorFrame: TFloorFrame
                   MaxLength = 3
                   NumbersOnly = True
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
               object FieldTablePosition: TRhemFormField
@@ -793,6 +799,7 @@ object FloorFrame: TFloorFrame
                   MaxLength = 4
                   NumbersOnly = True
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
             end
@@ -810,6 +817,7 @@ object FloorFrame: TFloorFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 4
+              OnClick = EditorChanged
             end
           end
           object TableList: TRhemCard
@@ -1231,7 +1239,7 @@ object FloorFrame: TFloorFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False

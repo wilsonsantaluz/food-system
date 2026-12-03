@@ -147,6 +147,7 @@ type
     procedure ButtonNfcePrintClick(Sender: TObject);
     procedure GridNfceSelectionChanged(Sender: TObject);
     procedure TimerNfceTimer(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -247,6 +248,7 @@ begin
   // Aba 1: setores de produção.
   FSectors := NewController(Self, GridSector, SectorEditor, ButtonSectorSave, ButtonSectorCancel,
     'Novo setor', 'Dados do setor');
+  FSectors.OnEditorState := function: string begin Result := CaptureEditorState([CheckSectorActive, ComboSectorColumns, ComboSectorPrinter, EditSectorHost, EditSectorName, EditSectorPort]); end;
   FSectors.OnPath := function: string begin Result := EstablishmentPath('production-sectors'); end;
   FSectors.OnClear := procedure
     begin
@@ -297,6 +299,7 @@ begin
   // Aba 2: categoria -> setor.
   FLinks := NewController(Self, GridLink, LinkEditor, ButtonLinkSave, ButtonLinkCancel,
     'Nova categoria no setor', 'Destino da categoria');
+  FLinks.OnEditorState := function: string begin Result := (CaptureEditorState([CheckLinkActive]) + #0 + FLookups.SelectedId(ComboLinkCategory) + #0 + FLookups.SelectedId(ComboLinkSector)); end;
   FLinks.OnPath := function: string begin Result := EstablishmentPath('sector-categories'); end;
   FLinks.OnClear := procedure
     begin
@@ -1015,5 +1018,12 @@ begin
     else AText := 'Só prévia';
   end;
 end;
+
+procedure TPrintingFrame.EditorChanged(Sender: TObject);
+begin
+  if FSectors <> nil then FSectors.UpdateActions;
+  if FLinks <> nil then FLinks.UpdateActions;
+end;
+
 
 end.

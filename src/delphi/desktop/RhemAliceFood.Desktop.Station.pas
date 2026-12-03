@@ -30,8 +30,10 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ButtonTestClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FServerChanged: Boolean;
+    FOriginalState: string;
     function TypedUrl: string;
   public
     // True quando o servidor mudou (quem chama reinicia o Desktop).
@@ -47,7 +49,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.EscPos;
+  System.IOUtils, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.EscPos,
+  RhemAliceFood.Desktop.Crud;
 
 const
   NoPrinter = '(nenhuma: só prévia)';
@@ -113,7 +116,16 @@ end;
 
 procedure TStationForm.FormShow(Sender: TObject);
 begin
-  EditServer.SetFocus;
+  FOriginalState := CaptureEditorState([EditServer, ComboPrinter]);
+  EditorChanged(nil);
+  if EditServer.CanFocus then EditServer.SetFocus;
+end;
+
+procedure TStationForm.EditorChanged(Sender: TObject);
+begin
+  if ButtonSave = nil then Exit;
+  ButtonSave.Enabled := CaptureEditorState([EditServer, ComboPrinter]) <> FOriginalState;
+  ButtonCancel.Enabled := True;
 end;
 
 procedure TStationForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -162,6 +174,8 @@ procedure TStationForm.ButtonSaveClick(Sender: TObject);
 var
   Url: string;
 begin
+  EditorChanged(nil);
+  if not ButtonSave.Enabled then Exit;
   Url := TypedUrl;
   FServerChanged := Url <> StationServerUrl;
   SaveStationServerUrl(Url);

@@ -16,6 +16,8 @@ Os pares Salvar/Cancelar mantêm separação horizontal mínima de 12 pixels ló
 (96 DPI), definida no DFM por `AlignWithMargins` e pela margem do botão voltada
 ao outro botão. A escala do VCL ajusta essa distância ao DPI do Windows; não
 compensar o espaçamento com posições fixas em Pascal.
+Cancelar usa `Kind = bkSecondary` para delimitar sua área com contorno, inclusive
+sem hover. A habilitação de Salvar/Cancelar segue o RF-10 e o ciclo de vida dos CRUDs.
 
 ## Estados
 

@@ -151,6 +151,7 @@ type
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
     procedure MenuTerminalDeleteClick(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
@@ -242,6 +243,7 @@ begin
 
   // Aba 0: ambientes
   FRooms := TGridCrudController.Create(Self);
+  FRooms.OnEditorState := function: string begin Result := CaptureEditorState([EditRoomName, EditRoomPosition, CheckRoomActive]); end;
   FRooms.Grid := GridRoom; FRooms.Editor := RoomEditor; FRooms.EditorCard := RoomEditor;
   FRooms.NewButton := ButtonHeaderNew; FRooms.SaveButton := ButtonRoomSave; FRooms.CancelButton := ButtonRoomCancel;
   FRooms.NewTitle := 'Novo ambiente'; FRooms.EditTitle := 'Dados do ambiente';
@@ -280,6 +282,7 @@ begin
 
   // Aba 1: mesas
   FTables := TGridCrudController.Create(Self);
+  FTables.OnEditorState := function: string begin Result := (CaptureEditorState([EditTableCapacity, EditTableIdentification, EditTablePosition, CheckTableActive]) + #0 + FLookups.SelectedId(ComboTableRoom)); end;
   FTables.Grid := GridTable; FTables.Editor := TableEditor; FTables.EditorCard := TableEditor;
   FTables.NewButton := ButtonHeaderNew; FTables.SaveButton := ButtonTableSave; FTables.CancelButton := ButtonTableCancel;
   FTables.NewTitle := 'Nova mesa'; FTables.EditTitle := 'Dados da mesa';
@@ -965,5 +968,12 @@ begin
   TabsMain.TabIndex := 1;
   FTables.NewRecord;
 end;
+
+procedure TFloorFrame.EditorChanged(Sender: TObject);
+begin
+  if FRooms <> nil then FRooms.UpdateActions;
+  if FTables <> nil then FTables.UpdateActions;
+end;
+
 
 end.

@@ -123,7 +123,7 @@ object CashOpenForm: TCashOpenForm
         Margins.Top = 4
         Margins.Right = 12
         Margins.Bottom = 4
-        Kind = bkGhost
+        Kind = bkSecondary
         IconName = 'x'
         Caption = 'Cancelar'
         ModalResult = 2

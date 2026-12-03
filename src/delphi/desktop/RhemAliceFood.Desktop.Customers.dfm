@@ -290,7 +290,7 @@ object CustomersFrame: TCustomersFrame
           Margins.Top = 0
           Margins.Right = 12
           Margins.Bottom = 0
-          Kind = bkGhost
+          Kind = bkSecondary
           IconName = 'x'
           Caption = 'Cancelar'
           Enabled = False
@@ -381,6 +381,7 @@ object CustomersFrame: TCustomersFrame
                 MaxLength = 160
                 TabOrder = 0
                 TextHint = 'Nome do cliente'
+                OnChange = EditorChanged
               end
             end
             object DocumentRow: TRhemCard
@@ -419,6 +420,7 @@ object CustomersFrame: TCustomersFrame
                   TabOrder = 0
                   TextHint = 'Somente n'#250'meros'
                   OnExit = EditDocumentExit
+                  OnChange = EditorChanged
                 end
               end
               object FieldEmail: TRhemFormField
@@ -436,6 +438,7 @@ object CustomersFrame: TCustomersFrame
                   Height = 25
                   MaxLength = 120
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
             end
@@ -477,6 +480,7 @@ object CustomersFrame: TCustomersFrame
                   MaxLength = 16
                   TabOrder = 0
                   OnExit = EditPhoneExit
+                  OnChange = EditorChanged
                 end
               end
               object FieldPhone2: TRhemFormField
@@ -495,6 +499,7 @@ object CustomersFrame: TCustomersFrame
                   MaxLength = 16
                   TabOrder = 0
                   OnExit = EditPhoneExit
+                  OnChange = EditorChanged
                 end
               end
             end
@@ -525,6 +530,7 @@ object CustomersFrame: TCustomersFrame
                 Margins.Left = 8
                 Caption = 'Cliente ativo'
                 TabOrder = 1
+                OnClick = EditorChanged
               end
               object FieldCredit: TRhemFormField
                 Left = 0
@@ -541,6 +547,7 @@ object CustomersFrame: TCustomersFrame
                   Height = 25
                   TabOrder = 0
                   TextHint = '0,00'
+                  OnChange = EditorChanged
                 end
               end
             end

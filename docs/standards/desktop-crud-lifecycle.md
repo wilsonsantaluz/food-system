@@ -33,8 +33,7 @@ não simulam alteração dos campos do cadastro.
 Cancelar fecha a edição mesmo sem mudanças. Fechar durante uma requisição já
 enviada não significa desfazer a gravação no servidor: o controller deve tratar
 a conclusão sem reabrir o editor, sobrescrever uma nova edição ou acessar uma
-view destruída. O tratamento técnico desse caso ainda precisa ser implementado
-e validado. Não introduzir uma nova confirmação de descarte por este requisito.
+view destruída. Não introduzir uma nova confirmação de descarte por este requisito.
 
 ### Critérios de aceite
 
@@ -52,7 +51,7 @@ e validado. Não introduzir uma nova confirmação de descarte por este requisit
 7. Confirmar visualmente estados habilitado/desabilitado, foco, hover, teclado
    e separação dos botões nos temas claro/escuro e na escala do cliente.
 
-### Lacunas verificadas na implementação em 2026-12-03
+### Lacunas verificadas antes da implementação em 2026-12-03
 
 `TGridCrudController.SetEditing` atribui o mesmo `AEnabled` a Salvar e Cancelar.
 `EditRecord` carrega o registro e chama `SetEditing(True)`; `NewRecord` também
@@ -63,7 +62,30 @@ fecha o editor; a resposta de gravação em andamento precisa ser revisada para
 respeitar uma edição posterior. Esta análise não comprova conformidade dos
 demais diálogos independentes, que devem ser inventariados na implementação.
 
-**Situação:** especificado e aprovado; implementação e testes de aceite pendentes.
+### Implementação do RF-10
+
+O controller captura `OnEditorState` ao abrir Novo/Editar e compara esse estado
+nos eventos de alteração ligados no DFM. Cada tela declara apenas os campos
+persistidos pelo seu Salvar, sem executar `OnBuild` para detectar mudanças.
+Campos numéricos, valores monetários e referências usam seus valores normalizados;
+PIN, imagem, endereço e geração de código com gravação independente não alteram
+o estado do cadastro principal. A senha inicial do usuário só é limpa após
+sucesso, permitindo nova tentativa após falha.
+
+Salvar verifica alterações e bloqueio de gravação também no controller, além da
+habilitação visual. Cancelar permanece disponível com o editor aberto. Cada
+abertura/fechamento invalida a identificação da edição anterior: sua resposta
+nunca fecha uma edição posterior. Sucesso antigo atualiza a consulta quando
+seguro, ou agenda a atualização para depois do fechamento da edição atual;
+falhas continuam sendo informadas.
+
+Terminal e Estação possuem o mesmo comportamento nos seus diálogos existentes.
+As operações de pedidos/caixa não foram convertidas em cadastros. O contorno
+secundário de Cancelar delimita sua área, com 12 pixels lógicos de separação.
+
+**Situação:** implementado, com testes automatizados e validação real de mesas e
+terminal. Evidências, comandos e limitações em
+[desktop-editor-actions-validation.md](../architecture/desktop-editor-actions-validation.md).
 
 ## Composição
 Frame-base e cards Rhema obrigatórios; margens entre toolbar, grid e editor; rótulos visíveis, campos alinhados, sem sobreposição ou recorte. Conteúdo rolável quando necessário, rodapé de ações sempre acessível. Valores monetários em reais na UI, centavos apenas no contrato interno. Não expor detalhes técnicos ao operador.

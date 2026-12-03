@@ -12,6 +12,9 @@ como RF-10 em `docs/requirements.md` e detalhado no ciclo de vida dos CRUDs.
 
 ## Ajuste e evidência anteriores
 
+A implementação posterior do contorno e do estado funcional está documentada em
+[desktop-editor-actions-validation.md](desktop-editor-actions-validation.md).
+
 Os 23 botões Cancelar dos editores e diálogos foram ajustados de 8 para 12 pixels
 lógicos de margem em direção à ação principal. A alteração está nos DFM e mantém
 o alinhamento e a escala do VCL, sem compensações de posição em Pascal.

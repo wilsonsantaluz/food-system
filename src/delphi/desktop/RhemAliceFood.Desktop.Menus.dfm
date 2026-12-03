@@ -248,6 +248,7 @@ object MenusFrame: TMenusFrame
                 MaxLength = 80
                 TabOrder = 0
                 TextHint = 'Card'#225'pio do sal'#227'o'
+                OnChange = EditorChanged
               end
             end
             object FieldMenuChannel: TRhemFormField
@@ -280,6 +281,7 @@ object MenusFrame: TMenusFrame
                 Items.Strings = (
                     'Sal'#227'o'
                     'Delivery')
+                OnChange = EditorChanged
               end
             end
             object CheckMenuActive: TCheckBox
@@ -301,6 +303,7 @@ object MenusFrame: TMenusFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object MenuEditorActions: TRhemCard
               Left = 20
@@ -346,7 +349,7 @@ object MenusFrame: TMenusFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -631,7 +634,7 @@ object MenusFrame: TMenusFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -667,6 +670,7 @@ object MenusFrame: TMenusFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object FieldItemProduct: TRhemFormField
@@ -696,6 +700,7 @@ object MenusFrame: TMenusFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object FieldItemPosition: TRhemFormField
@@ -719,6 +724,7 @@ object MenusFrame: TMenusFrame
                 MaxLength = 4
                 NumbersOnly = True
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckItemAvailable: TCheckBox
@@ -740,6 +746,7 @@ object MenusFrame: TMenusFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 3
+              OnClick = EditorChanged
             end
             object CheckItemActive: TCheckBox
               Left = 0
@@ -760,6 +767,7 @@ object MenusFrame: TMenusFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 4
+              OnClick = EditorChanged
             end
           end
           object ItemList: TRhemCard
@@ -1062,6 +1070,7 @@ object MenusFrame: TMenusFrame
                     Font.Style = []
                     ParentFont = False
                     TabOrder = 0
+                    OnChange = EditorChanged
                   end
                 end
                 object FieldPriceFromTime: TRhemFormField
@@ -1092,6 +1101,7 @@ object MenusFrame: TMenusFrame
                     Font.Style = []
                     ParentFont = False
                     TabOrder = 0
+                    OnChange = EditorChanged
                   end
                 end
               end
@@ -1156,6 +1166,7 @@ object MenusFrame: TMenusFrame
                     Font.Style = []
                     ParentFont = False
                     TabOrder = 0
+                    OnChange = EditorChanged
                   end
                 end
                 object FieldPriceUntilTime: TRhemFormField
@@ -1186,6 +1197,7 @@ object MenusFrame: TMenusFrame
                     Font.Style = []
                     ParentFont = False
                     TabOrder = 0
+                    OnChange = EditorChanged
                   end
                 end
               end
@@ -1229,6 +1241,7 @@ object MenusFrame: TMenusFrame
                   Font.Style = []
                   ParentFont = False
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
               object PriceValueRow: TRhemCard
@@ -1272,6 +1285,7 @@ object MenusFrame: TMenusFrame
                     Items.Strings = (
                         'Sal'#227'o'
                         'Delivery')
+                    OnChange = EditorChanged
                   end
                 end
                 object FieldPriceAmount: TRhemFormField
@@ -1296,6 +1310,7 @@ object MenusFrame: TMenusFrame
                     MaxLength = 14
                     TabOrder = 0
                     TextHint = '12,50'
+                    OnChange = EditorChanged
                   end
                 end
               end
@@ -1318,6 +1333,7 @@ object MenusFrame: TMenusFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 2
+                OnClick = EditorChanged
               end
             end
             object PriceEditorActions: TRhemCard
@@ -1364,7 +1380,7 @@ object MenusFrame: TMenusFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False

@@ -9,7 +9,7 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Api, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls;
 
 type
   TTerminalEditForm = class(TForm)
@@ -27,11 +27,13 @@ type
     procedure FormShow(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FPath, FId: string;
     FVersion: Integer;
     FRunner: TApiRunner;
+    FOriginalState: string;
   public
     constructor Create(AOwner: TComponent); override;
     class function Execute(const ASession: TDesktopSession; const APath: string;
@@ -87,11 +89,21 @@ end;
 
 procedure TTerminalEditForm.FormShow(Sender: TObject);
 begin
+  FOriginalState := CaptureEditorState([EditTerminalName, CheckTerminalActive]);
+  EditorChanged(nil);
   LabelHint.StyleElements := [];
   LabelHint.Font.Color := TRhemTheme.Tokens.TextMuted;
   LabelError.StyleElements := [];
   LabelError.Font.Color := TRhemTheme.Tokens.Danger;
   if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
+end;
+
+procedure TTerminalEditForm.EditorChanged(Sender: TObject);
+begin
+  if FRunner = nil then Exit;
+  ButtonSave.Enabled := (CaptureEditorState([EditTerminalName, CheckTerminalActive]) <> FOriginalState)
+    and not FRunner.Busy;
+  ButtonCancel.Enabled := True;
 end;
 
 procedure TTerminalEditForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -110,6 +122,9 @@ var
   Version: Integer;
   Client: TApiClient;
 begin
+  if (FRunner = nil) or FRunner.Busy then Exit;
+  EditorChanged(nil);
+  if not ButtonSave.Enabled then Exit;
   FieldTerminalName.ErrorText := '';
   LabelError.Caption := '';
   if Trim(EditTerminalName.Text) = '' then
@@ -145,7 +160,8 @@ begin
     end,
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     begin
-      ButtonSave.Enabled := True;
+      if ModalResult <> mrNone then Exit;
+      EditorChanged(nil);
       if AError <> '' then
       begin
         LabelError.Caption := 'Não foi salvo: ' + AError;
@@ -153,11 +169,11 @@ begin
       end;
       ModalResult := mrOk;
     end) then
-    ButtonSave.Enabled := True;
+    EditorChanged(nil);
   except
     on E: Exception do
     begin
-      ButtonSave.Enabled := True;
+      EditorChanged(nil);
       LabelError.Caption := 'Falha ao iniciar a chamada: ' + E.Message;
     end;
   end;

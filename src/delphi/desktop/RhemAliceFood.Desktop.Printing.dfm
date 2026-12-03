@@ -452,6 +452,7 @@ object PrintingFrame: TPrintingFrame
                 MaxLength = 60
                 TabOrder = 0
                 TextHint = 'Cozinha, Bar, Pizzaria...'
+                OnChange = EditorChanged
               end
             end
             object FieldSectorPrinter: TRhemFormField
@@ -475,6 +476,7 @@ object PrintingFrame: TPrintingFrame
                 Anchors = [akLeft, akTop, akRight]
                 Style = csDropDown
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object SectorNetworkRow: TRhemCard
@@ -511,6 +513,7 @@ object PrintingFrame: TPrintingFrame
                   MaxLength = 120
                   TabOrder = 0
                   TextHint = '192.168.0.50'
+                  OnChange = EditorChanged
                 end
               end
               object FieldSectorPort: TRhemFormField
@@ -535,6 +538,7 @@ object PrintingFrame: TPrintingFrame
                   MaxLength = 5
                   TabOrder = 0
                   TextHint = '9100'
+                  OnChange = EditorChanged
                 end
               end
             end
@@ -576,6 +580,7 @@ object PrintingFrame: TPrintingFrame
   '32'
   '42'
   '48')
+                  OnChange = EditorChanged
                 end
               end
               object CheckSectorActive: TCheckBox
@@ -591,6 +596,7 @@ object PrintingFrame: TPrintingFrame
                 Margins.Bottom = 4
                 Caption = 'Setor ativo'
                 TabOrder = 1
+                OnClick = EditorChanged
               end
             end
             object SectorEditorActions: TRhemCard
@@ -641,7 +647,7 @@ object PrintingFrame: TPrintingFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -838,6 +844,7 @@ object PrintingFrame: TPrintingFrame
                 Anchors = [akLeft, akTop, akRight]
                 Style = csDropDownList
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object FieldLinkSector: TRhemFormField
@@ -862,6 +869,7 @@ object PrintingFrame: TPrintingFrame
                 Anchors = [akLeft, akTop, akRight]
                 Style = csDropDownList
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckLinkActive: TCheckBox
@@ -877,6 +885,7 @@ object PrintingFrame: TPrintingFrame
               Margins.Bottom = 8
               Caption = 'V'#237'nculo ativo'
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object LinkEditorActions: TRhemCard
               Left = 0
@@ -926,7 +935,7 @@ object PrintingFrame: TPrintingFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False

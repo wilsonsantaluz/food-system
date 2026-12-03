@@ -91,6 +91,7 @@ type
     procedure AddressSelectionChanged(Sender: TObject);
     procedure EditDocumentExit(Sender: TObject);
     procedure EditPhoneExit(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -202,6 +203,15 @@ begin
   FScreen.HeaderNew := ButtonHeaderNew;
   FScreen.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
   FController := TGridCrudController.Create(Self);
+  FController.OnEditorState := function: string
+    var Cents: Int64; Credit: string;
+    begin
+      if Trim(EditCredit.Text) = '' then Credit := '0'
+      else if ParseReais(EditCredit.Text, Cents) then Credit := IntToStr(Cents)
+      else Credit := Trim(EditCredit.Text);
+      Result := CaptureEditorState([CheckActive, EditEmail, EditName]) + #0 + Credit + #0 +
+        OnlyDigits(EditDocument.Text) + #0 + OnlyDigits(EditPhone.Text) + #0 + OnlyDigits(EditPhone2.Text);
+    end;
   FController.Grid := GridCustomer;
   FController.Editor := Editor;
   FController.EditorCard := Editor;
@@ -636,5 +646,11 @@ begin
   Edit := Sender as TEdit;
   Edit.Text := FormatPhone(OnlyDigits(Edit.Text));
 end;
+
+procedure TCustomersFrame.EditorChanged(Sender: TObject);
+begin
+  if FController <> nil then FController.UpdateActions;
+end;
+
 
 end.

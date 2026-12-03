@@ -78,6 +78,7 @@ object TerminalEditForm: TTerminalEditForm
           MaxLength = 60
           TabOrder = 0
           TextHint = 'Ex.: Tablet do sal'#227'o'
+          OnChange = EditorChanged
         end
       end
       object CheckTerminalActive: TCheckBox
@@ -99,6 +100,7 @@ object TerminalEditForm: TTerminalEditForm
         Font.Style = []
         ParentFont = False
         TabOrder = 1
+        OnClick = EditorChanged
       end
       object LabelHint: TLabel
         Left = 16
@@ -157,7 +159,7 @@ object TerminalEditForm: TTerminalEditForm
         Margins.Top = 0
         Margins.Right = 12
         Margins.Bottom = 0
-        Kind = bkGhost
+        Kind = bkSecondary
         IconName = 'x'
         Caption = 'Cancelar'
         ModalResult = 2

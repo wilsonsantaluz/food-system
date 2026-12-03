@@ -157,6 +157,7 @@ type
     procedure CheckPriceHasEndClick(Sender: TObject);
     procedure ButtonPreviewClick(Sender: TObject);
     procedure ButtonPreviewExportClick(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -250,6 +251,7 @@ begin
 
   // Aba 0: cardápios
   FMenus := NewController(Self, GridMenu, MenuEditor, ButtonMenuSave, ButtonMenuCancel, 'Novo cardápio', 'Dados do cardápio');
+  FMenus.OnEditorState := function: string begin Result := CaptureEditorState([CheckMenuActive, ComboMenuChannel, EditMenuName]); end;
   FMenus.OnPath := function: string begin Result := EstablishmentPath('menus'); end;
   FMenus.OnClear := procedure
     begin
@@ -282,6 +284,7 @@ begin
 
   // Aba 1: itens do cardápio
   FItems := NewController(Self, GridItem, ItemEditor, ButtonItemSave, ButtonItemCancel, 'Novo item', 'Item do cardápio');
+  FItems.OnEditorState := function: string begin Result := (CaptureEditorState([CheckItemActive, CheckItemAvailable, EditItemPosition]) + #0 + FLookups.SelectedId(ComboItemMenu) + #0 + FLookups.SelectedId(ComboItemProduct)); end;
   FItems.OnPath := function: string begin Result := EstablishmentPath('menu-items'); end;
   FItems.OnClear := procedure
     begin
@@ -317,6 +320,15 @@ begin
 
   // Aba 2: preços com vigência (editor em duas colunas, visível durante a edição)
   FPrices := NewController(Self, GridPrice, PriceEditor, ButtonPriceSave, ButtonPriceCancel, 'Novo preço', 'Preço com vigência');
+  FPrices.OnEditorState := function: string
+    var Cents: Int64; Amount: string;
+    begin
+      if ParseCents(EditPriceAmount.Text, Cents) then Amount := IntToStr(Cents)
+      else Amount := Trim(EditPriceAmount.Text);
+      Result := (CaptureEditorState([CheckPriceActive, CheckPriceHasEnd, ComboPriceChannel, DateTimePriceFromDate, DateTimePriceFromTime]) + #0 + FLookups.SelectedId(ComboPriceProduct)) + #0 + Amount;
+      if CheckPriceHasEnd.Checked then
+        Result := Result + CaptureEditorState([DateTimePriceUntilDate, DateTimePriceUntilTime]);
+    end;
   FPrices.EditorAutoHide := True;
   FPrices.OnPath := function: string begin Result := EstablishmentPath('prices'); end;
   FPrices.OnClear := procedure
@@ -523,6 +535,7 @@ procedure TMenusFrame.CheckPriceHasEndClick(Sender: TObject);
 begin
   FieldPriceUntilDate.Enabled := CheckPriceHasEnd.Checked;
   FieldPriceUntilTime.Enabled := CheckPriceHasEnd.Checked;
+  EditorChanged(Sender);
 end;
 
 procedure TMenusFrame.ButtonPreviewClick(Sender: TObject);
@@ -622,5 +635,13 @@ procedure TMenusFrame.StartNewMenu;
 begin
   FScreen.StartNew(0);
 end;
+
+procedure TMenusFrame.EditorChanged(Sender: TObject);
+begin
+  if FMenus <> nil then FMenus.UpdateActions;
+  if FItems <> nil then FItems.UpdateActions;
+  if FPrices <> nil then FPrices.UpdateActions;
+end;
+
 
 end.

@@ -128,6 +128,7 @@ type
     procedure ButtonPinRevokeClick(Sender: TObject);
     procedure ButtonBindingAddClick(Sender: TObject);
     procedure ButtonBindingRemoveClick(Sender: TObject);
+    procedure EditorChanged(Sender: TObject);
   private
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
@@ -211,6 +212,11 @@ begin
 
   // Aba 0: usuários
   FUsers := NewController(Self, GridUser, UserEditor, ButtonUserSave, ButtonUserCancel, 'Novo usuário', 'Dados do usuário');
+  FUsers.OnEditorState := function: string
+    begin
+      if FUsers.IsNew then Result := CaptureEditorState([EditUserLogin, EditUserName, EditUserPassword])
+      else Result := CaptureEditorState([EditUserName, CheckUserActive]);
+    end;
   FUsers.OnPath := function: string begin Result := '/v1/users'; end;
   FUsers.OnClear := procedure
     begin
@@ -257,17 +263,27 @@ begin
         end;
         Result := TJSONObject.Create.AddPair('login', Trim(EditUserLogin.Text))
           .AddPair('display_name', Trim(EditUserName.Text)).AddPair('password', EditUserPassword.Text);
-        EditUserPassword.Clear; // a senha não permanece na tela
       end
       else Result := TJSONObject.Create.AddPair('display_name', Trim(EditUserName.Text))
         .AddPair('active', TJSONBool.Create(CheckUserActive.Checked));
     end;
   FUsers.OnRowsLoaded := procedure begin UpdateUserMetrics; end;
+  FUsers.OnSaved := procedure begin EditUserPassword.Clear; end;
   FUsers.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.Add(0, FUsers, 'Novo usuário', EditUserLogin);
 
   // Aba 1: perfis
   FRoles := NewController(Self, GridRole, RoleEditor, ButtonRoleSave, ButtonRoleCancel, 'Novo perfil', 'Dados do perfil');
+  FRoles.OnEditorState := function: string
+    begin
+      Result := CaptureEditorState([EditRoleName, CheckListRolePermissions]);
+      if FRoles.IsNew then
+      begin
+        Result := Result + CaptureEditorState([ComboRoleScope]);
+        if ScopeCode <> 'installation' then Result := Result + ('' + #0 + FLookups.SelectedId(ComboRoleCompany));
+      end
+      else Result := Result + CaptureEditorState([CheckRoleActive]);
+    end;
   FRoles.OnPath := function: string begin Result := '/v1/roles'; end;
   FRoles.OnClear := procedure
     var I: Integer;
@@ -766,5 +782,12 @@ procedure TUsersFrame.StartNewUser;
 begin
   FScreen.StartNew(0);
 end;
+
+procedure TUsersFrame.EditorChanged(Sender: TObject);
+begin
+  if FUsers <> nil then FUsers.UpdateActions;
+  if FRoles <> nil then FRoles.UpdateActions;
+end;
+
 
 end.

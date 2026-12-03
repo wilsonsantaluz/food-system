@@ -145,7 +145,7 @@ object CashMovementForm: TCashMovementForm
         Margins.Top = 0
         Margins.Right = 12
         Margins.Bottom = 0
-        Kind = bkGhost
+        Kind = bkSecondary
         IconName = 'x'
         Caption = 'Cancelar'
         ModalResult = 2

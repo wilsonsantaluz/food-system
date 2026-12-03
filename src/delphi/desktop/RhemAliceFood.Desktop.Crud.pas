@@ -32,6 +32,9 @@ type
     FCurrentVersion: Integer;
     FLoadingRow: Boolean;
     FEditing: Boolean;
+    FOriginalState: string;
+    FEditGeneration: Integer;
+    FRefreshAfterEdit: Boolean;
     FPendingSelect: string;
     procedure GridSelectionChanged(Sender: TObject);
     procedure GridQueryChanged(Sender: TObject);
@@ -57,6 +60,8 @@ type
     OnClear: TProc;
     OnLoad: TProc<TJSONObject>;
     OnBuild: TFunc<TJSONObject>;
+    // Estado dos campos persistidos por este Salvar, sem validação ou efeitos colaterais.
+    OnEditorState: TFunc<string>;
     // Modais sem editor fixo serializam a linha original ao ativar/inativar.
     OnBuildActive: TFunc<TJSONObject, TJSONObject>;
     OnSaved: TProc;
@@ -73,6 +78,8 @@ type
     // Abre o editor com o registro selecionado (Editar ou duplo clique autorizado).
     procedure EditRecord;
     procedure Save;
+    procedure UpdateActions;
+    function HasChanges: Boolean;
     procedure Cancel;
     procedure Clear;
     // Ativa/inativa os registros pela API (mesmo PUT da edição, com controle de versão).
@@ -84,7 +91,6 @@ type
     property Grid: TRhemDataGrid read FGrid write SetGrid;
     property CurrentId: string read FCurrentId;
   end;
-
 
   // Comportamento comum de uma tela de cadastros com abas (TRhemTabBar) e um botão "Novo"
   // no cabeçalho. Cada aba de cadastro registra seu controlador; abas sem cadastro (mapa,
@@ -144,10 +150,61 @@ type
     function NameOf(const ACombo: TComboBox; const AId: string): string;
   end;
 
+// Somente valores editáveis; não inclui foco, tema, validação ou seleção do grid.
+function CaptureEditorState(const AControls: array of TControl): string;
+
 implementation
 
 uses
-  System.StrUtils, System.NetEncoding, System.UITypes, Vcl.Dialogs;
+  System.StrUtils, System.NetEncoding, System.UITypes, System.DateUtils,
+  Vcl.Dialogs, Vcl.CheckLst;
+
+function CaptureEditorState(const AControls: array of TControl): string;
+var Control: TControl; Values: TJSONArray; I: Integer; CheckList: TCheckListBox;
+  Number: Int64; Selected: TStringList; Item: string;
+begin
+  Values := TJSONArray.Create;
+  try
+    for Control in AControls do
+    begin
+      if Control is TCheckListBox then
+      begin
+        CheckList := TCheckListBox(Control);
+        Selected := TStringList.Create;
+        try
+          Selected.Sorted := True;
+          for I := 0 to CheckList.Count - 1 do
+            if CheckList.Checked[I] then Selected.Add(CheckList.Items[I]);
+          // Carregar opções desmarcadas ou reordenar a lista não altera permissões.
+          for Item in Selected do Values.Add(Item);
+        finally
+          Selected.Free;
+        end;
+      end
+      else if Control is TCheckBox then Values.Add(IntToStr(Ord(TCheckBox(Control).State)))
+      else if Control is TComboBox then Values.Add(Trim(TComboBox(Control).Text))
+      else if Control is TDateTimePicker then
+      begin
+        if TDateTimePicker(Control).Kind = dtkDate then
+          Values.Add(DateToISO8601(DateOf(TDateTimePicker(Control).Date), False))
+        else Values.Add(FloatToStr(TimeOf(TDateTimePicker(Control).Time), TFormatSettings.Invariant));
+      end
+      else if Control is TCustomEdit then
+      begin
+        // Senhas são significativas inclusive nos espaços das extremidades.
+        if (Control is TEdit) and (TEdit(Control).PasswordChar <> #0) then
+          Values.Add(TEdit(Control).Text)
+        else if (Control is TEdit) and TEdit(Control).NumbersOnly and
+          TryStrToInt64(Trim(TEdit(Control).Text), Number) then Values.Add(IntToStr(Number))
+        else Values.Add(Trim(TEdit(Control).Text));
+      end
+      else raise EArgumentException.Create('Campo sem suporte no estado do editor: ' + Control.Name);
+    end;
+    Result := Values.ToJSON;
+  finally
+    Values.Free;
+  end;
+end;
 
 { TGridCrudController }
 
@@ -195,7 +252,10 @@ end;
 
 procedure TGridCrudController.SetEditing(const AEnabled: Boolean);
 begin
+  Inc(FEditGeneration);
   FEditing := AEnabled;
+  FOriginalState := '';
+  if AEnabled and Assigned(OnEditorState) then FOriginalState := OnEditorState();
   if Editor <> nil then
   begin
     Editor.Enabled := AEnabled;
@@ -205,8 +265,7 @@ begin
   // ordenação, página e seleção) permanece carregado e volta intacto ao cancelar/salvar.
   if ReplaceList and (FGrid <> nil) and (FGrid.Parent is TWinControl) then
     TWinControl(FGrid.Parent).Visible := not AEnabled;
-  if SaveButton <> nil then SaveButton.Enabled := AEnabled;
-  if CancelButton <> nil then CancelButton.Enabled := AEnabled;
+  UpdateActions;
   if NewButton <> nil then NewButton.Enabled := (not AEnabled) and (Session <> nil) and (Session.Token <> '');
   if EditorCard <> nil then
   begin
@@ -218,8 +277,21 @@ begin
   if Assigned(OnEditingChanged) then OnEditingChanged(AEnabled);
 end;
 
+function TGridCrudController.HasChanges: Boolean;
+begin
+  Result := FEditing and Assigned(OnEditorState);
+  if Result then Result := OnEditorState() <> FOriginalState;
+end;
+
+procedure TGridCrudController.UpdateActions;
+begin
+  if SaveButton <> nil then SaveButton.Enabled := HasChanges and not FWriteRunner.Busy;
+  if CancelButton <> nil then CancelButton.Enabled := FEditing;
+end;
+
 procedure TGridCrudController.Clear;
 begin
+  FRefreshAfterEdit := False;
   FGrid.ClearRows;
   FCurrentId := ''; FCurrentVersion := 0;
   if Assigned(OnClear) then OnClear();
@@ -375,12 +447,19 @@ begin
   if Assigned(OnClear) then OnClear();
   SetEditing(False);
   ShowMessageText('Edição cancelada. A consulta permanece como estava.');
+  if FRefreshAfterEdit then
+  begin
+    FRefreshAfterEdit := False;
+    Refresh;
+  end;
 end;
 
 procedure TGridCrudController.Save;
-var Body: TJSONObject; Json, Path, Token, Id: string; Version: Integer; Client: TApiClient;
+var Body: TJSONObject; Json, Path, Token, Id: string; Version, Generation: Integer; Client: TApiClient;
 begin
   if (Session = nil) or (Session.Token = '') then Exit;
+  UpdateActions;
+  if not HasChanges or FWriteRunner.Busy then Exit;
   try
     Body := OnBuild();
   except
@@ -393,6 +472,7 @@ begin
   try Json := Body.ToJSON; finally Body.Free; end;
   Path := OnPath(); Token := Session.Token; Client := Session.Client;
   Id := FCurrentId; Version := FCurrentVersion;
+  Generation := FEditGeneration;
   if not FWriteRunner.Run(
     function: TJSONValue
     begin
@@ -402,6 +482,16 @@ begin
     procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
     var SavedId: string;
     begin
+      // Cancelar pode fechar e abrir outra edição enquanto a API termina o envio anterior.
+      if Generation <> FEditGeneration then
+      begin
+        UpdateActions;
+        if AError <> '' then ShowMessageText('Não foi salvo: ' + AError)
+        else if FEditing then FRefreshAfterEdit := True
+        else Refresh(JsonText(TJSONObject(AResult), 'id'));
+        Exit;
+      end;
+      UpdateActions;
       if AError <> '' then
       begin
         ShowMessageText('Não foi salvo: ' + AError);
@@ -409,6 +499,7 @@ begin
       end;
       SavedId := JsonText(TJSONObject(AResult), 'id');
       FCurrentId := SavedId;
+      FRefreshAfterEdit := False;
       // A consulta só é restaurada depois da confirmação da API.
       SetEditing(False);
       ShowMessageText('Registro salvo com sucesso.');
@@ -416,6 +507,7 @@ begin
       Refresh(SavedId);
     end) then
     ShowMessageText('Aguarde a operação em andamento.');
+  UpdateActions;
 end;
 
 procedure TGridCrudController.SetActive(const ARows: TArray<TJSONObject>; const AActive: Boolean);

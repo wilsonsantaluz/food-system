@@ -176,6 +176,7 @@ type
     procedure PickerCompanyLogoImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
     procedure PickerCompanyLogoRemove(Sender: TObject);
     procedure PickerCompanyLogoValidationError(Sender: TObject; const AMessage: string);
+    procedure EditorChanged(Sender: TObject);
   private
     FLogoRunner: TApiRunner;
     FSession: TDesktopSession;
@@ -235,6 +236,7 @@ begin
 
   // Aba 0: grupos econômicos
   FGroups := NewController(Self, GridGroup, GroupEditor, ButtonGroupSave, ButtonGroupCancel, 'Novo grupo', 'Dados do grupo');
+  FGroups.OnEditorState := function: string begin Result := CaptureEditorState([CheckGroupActive, EditGroupName]); end;
   FGroups.OnPath := function: string begin Result := '/v1/economic-groups'; end;
   FGroups.OnClear := procedure
     begin
@@ -265,6 +267,11 @@ begin
   // Aba 1: empresas
   FCompanies := NewController(Self, GridCompany, CompanyEditor, ButtonCompanySave, ButtonCompanyCancel,
     'Nova empresa', 'Dados da empresa');
+  FCompanies.OnEditorState := function: string
+    begin
+      if FCompanies.IsNew then Result := (CaptureEditorState([EditCompanyName]) + #0 + FLookups.SelectedId(ComboCompanyGroup))
+      else Result := CaptureEditorState([EditCompanyName, CheckCompanyActive]);
+    end;
   FCompanies.OnPath := function: string begin Result := '/v1/companies'; end;
   FCompanies.OnClear := procedure
     begin
@@ -315,6 +322,7 @@ begin
   // Aba 2: estabelecimentos (filiais)
   FEstablishments := NewController(Self, GridEstablishment, EstablishmentEditor, ButtonEstablishmentSave,
     ButtonEstablishmentCancel, 'Novo estabelecimento', 'Dados do estabelecimento');
+  FEstablishments.OnEditorState := function: string begin Result := (CaptureEditorState([CheckEstablishmentActive, EditEstablishmentCnpj, EditEstablishmentName]) + #0 + FLookups.SelectedId(ComboEstablishmentCompany)); end;
   FEstablishments.OnPath := function: string begin Result := '/v1/establishments'; end;
   FEstablishments.OnClear := procedure
     begin
@@ -804,5 +812,13 @@ procedure TOrganizationFrame.GridRowActivate(Sender: TObject; ARow: TJSONObject)
 begin
   FScreen.Edit(Sender);
 end;
+
+procedure TOrganizationFrame.EditorChanged(Sender: TObject);
+begin
+  if FGroups <> nil then FGroups.UpdateActions;
+  if FCompanies <> nil then FCompanies.UpdateActions;
+  if FEstablishments <> nil then FEstablishments.UpdateActions;
+end;
+
 
 end.

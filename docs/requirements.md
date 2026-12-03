@@ -53,7 +53,10 @@ Aplica-se aos editores de cadastro do Desktop que oferecem essas ações.
 
 Detalhes e critérios de aceite em
 [desktop-crud-lifecycle.md](standards/desktop-crud-lifecycle.md).
-**Situação:** requisito aprovado; implementação e homologação ainda pendentes.
+**Situação:** implementado nos 17 editores administrativos do controller comum
+e nos diálogos Terminal/Estação. Testes e limites da validação em
+[desktop-editor-actions-validation.md](architecture/desktop-editor-actions-validation.md).
+O aceite visual do responsável e a validação em outros DPI permanecem pendentes.
 
 ## Requisitos nao funcionais conhecidos
 

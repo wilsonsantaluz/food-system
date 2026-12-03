@@ -306,6 +306,7 @@ object CatalogFrame: TCatalogFrame
                   MaxLength = 120
                   TabOrder = 0
                   TextHint = 'Picanha na brasa'
+                  OnChange = EditorChanged
                 end
               end
               object ProductCodeRow: TRhemCard
@@ -342,6 +343,7 @@ object CatalogFrame: TCatalogFrame
                     MaxLength = 30
                     TabOrder = 0
                     TextHint = 'PRD-00032'
+                    OnChange = EditorChanged
                   end
                 end
                 object FieldProductUnit: TRhemFormField
@@ -371,6 +373,7 @@ object CatalogFrame: TCatalogFrame
                     Font.Style = []
                     ParentFont = False
                     TabOrder = 0
+                    OnChange = EditorChanged
                   end
                 end
               end
@@ -401,6 +404,7 @@ object CatalogFrame: TCatalogFrame
                   Font.Style = []
                   ParentFont = False
                   TabOrder = 0
+                  OnChange = EditorChanged
                 end
               end
               object CheckProductActive: TCheckBox
@@ -422,6 +426,7 @@ object CatalogFrame: TCatalogFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 3
+                OnClick = EditorChanged
               end
             end
             object ProductEditorActions: TRhemCard
@@ -468,7 +473,7 @@ object CatalogFrame: TCatalogFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -743,6 +748,7 @@ object CatalogFrame: TCatalogFrame
                 MaxLength = 80
                 TabOrder = 0
                 TextHint = 'Bebidas, Sobremesas...'
+                OnChange = EditorChanged
               end
             end
             object FieldCategoryPosition: TRhemFormField
@@ -767,6 +773,7 @@ object CatalogFrame: TCatalogFrame
                 MaxLength = 4
                 NumbersOnly = True
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckCategoryActive: TCheckBox
@@ -788,6 +795,7 @@ object CatalogFrame: TCatalogFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object CategoryEditorActions: TRhemCard
               Left = 20
@@ -833,7 +841,7 @@ object CatalogFrame: TCatalogFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -1097,6 +1105,7 @@ object CatalogFrame: TCatalogFrame
                 MaxLength = 10
                 TabOrder = 0
                 TextHint = 'UN, KG, POR'
+                OnChange = EditorChanged
               end
             end
             object FieldUnitDescription: TRhemFormField
@@ -1121,6 +1130,7 @@ object CatalogFrame: TCatalogFrame
                 MaxLength = 60
                 TabOrder = 0
                 TextHint = 'Unidade, Quilograma...'
+                OnChange = EditorChanged
               end
             end
             object CheckUnitActive: TCheckBox
@@ -1142,6 +1152,7 @@ object CatalogFrame: TCatalogFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object UnitEditorActions: TRhemCard
               Left = 20
@@ -1187,7 +1198,7 @@ object CatalogFrame: TCatalogFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -1446,6 +1457,7 @@ object CatalogFrame: TCatalogFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckAvailabilityAvailable: TCheckBox
@@ -1467,6 +1479,7 @@ object CatalogFrame: TCatalogFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 1
+              OnClick = EditorChanged
             end
             object CheckAvailabilityActive: TCheckBox
               Left = 0
@@ -1487,6 +1500,7 @@ object CatalogFrame: TCatalogFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object AvailabilityEditorActions: TRhemCard
               Left = 20
@@ -1532,7 +1546,7 @@ object CatalogFrame: TCatalogFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False

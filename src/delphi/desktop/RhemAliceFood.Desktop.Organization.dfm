@@ -248,6 +248,7 @@ object OrganizationFrame: TOrganizationFrame
                 MaxLength = 120
                 TabOrder = 0
                 TextHint = 'Grupo Sabor Brasil'
+                OnChange = EditorChanged
               end
             end
             object CheckGroupActive: TCheckBox
@@ -269,6 +270,7 @@ object OrganizationFrame: TOrganizationFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 1
+              OnClick = EditorChanged
             end
             object GroupEditorActions: TRhemCard
               Left = 20
@@ -314,7 +316,7 @@ object OrganizationFrame: TOrganizationFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -570,6 +572,7 @@ object OrganizationFrame: TOrganizationFrame
                 MaxLength = 120
                 TabOrder = 0
                 TextHint = 'Restaurante Sabor da Casa'
+                OnChange = EditorChanged
               end
             end
             object FieldCompanyGroup: TRhemFormField
@@ -600,6 +603,7 @@ object OrganizationFrame: TOrganizationFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object CheckCompanyActive: TCheckBox
@@ -621,6 +625,7 @@ object OrganizationFrame: TOrganizationFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 2
+              OnClick = EditorChanged
             end
             object FieldCompanyLogo: TRhemFormField
               Left = 320
@@ -687,7 +692,7 @@ object OrganizationFrame: TOrganizationFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -972,7 +977,7 @@ object OrganizationFrame: TOrganizationFrame
                 Margins.Top = 0
                 Margins.Right = 12
                 Margins.Bottom = 0
-                Kind = bkGhost
+                Kind = bkSecondary
                 IconName = 'x'
                 Caption = 'Cancelar'
                 Enabled = False
@@ -1003,6 +1008,7 @@ object OrganizationFrame: TOrganizationFrame
                 MaxLength = 120
                 TabOrder = 0
                 TextHint = 'Unidade Centro'
+                OnChange = EditorChanged
               end
             end
             object FieldEstablishmentCompany: TRhemFormField
@@ -1032,6 +1038,7 @@ object OrganizationFrame: TOrganizationFrame
                 Font.Style = []
                 ParentFont = False
                 TabOrder = 0
+                OnChange = EditorChanged
               end
             end
             object FieldEstablishmentCnpj: TRhemFormField
@@ -1056,6 +1063,7 @@ object OrganizationFrame: TOrganizationFrame
                 MaxLength = 18
                 TabOrder = 0
                 TextHint = '00.000.000/0000-00'
+                OnChange = EditorChanged
               end
             end
             object CheckEstablishmentActive: TCheckBox
@@ -1077,6 +1085,7 @@ object OrganizationFrame: TOrganizationFrame
               Font.Style = []
               ParentFont = False
               TabOrder = 3
+              OnClick = EditorChanged
             end
           end
           object EstablishmentList: TRhemCard
