@@ -14,6 +14,7 @@ uses
   RhemAliceFood.UI.ImagePicker in '..\..\src\delphi\components\RhemAliceFood.UI.ImagePicker.pas',
   RhemAliceFood.UI.DataGrid in '..\..\src\delphi\components\RhemAliceFood.UI.DataGrid.pas',
   RhemAliceFood.Desktop.Theme in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Theme.pas',
+  RhemAliceFood.Desktop.StyleSource in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.StyleSource.pas',
   RhemAliceFood.Desktop.Http in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Http.pas',
   RhemAliceFood.Desktop.SessionClient in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.SessionClient.pas',
   RhemAliceFood.Desktop.Palette in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Palette.pas',

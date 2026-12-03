@@ -26,7 +26,8 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.UITypes, Winapi.Windows,
-  Vcl.Themes, Vcl.Styles, RhemAliceFood.UI.Theme;
+  Vcl.Themes, Vcl.Styles, Vcl.Forms, Vcl.Graphics, RhemAliceFood.UI.Theme,
+  RhemAliceFood.Desktop.StyleSource;
 
 constructor TThemeManager.Create(const APreferenceFile: string);
 begin
@@ -77,7 +78,11 @@ begin
       Found := False;
       for Existing in TStyleManager.StyleNames do
         if SameText(Existing, Info.Name) then Found := True;
-      if not Found then TStyleManager.LoadFromFile(FileName);
+      if not Found then
+      begin
+        if TRhemTheme.IsProductStyle(Info.Name) then LoadProductStyle(FileName)
+        else TStyleManager.LoadFromFile(FileName);
+      end;
       // Resolve the real style name from metadata, never from an assumed name.
       // Glow is the approved default; WindowsModern is the fallback when Glow is absent.
       if SameText(ExtractFileName(FileName), 'Glow.vsf') then
@@ -98,11 +103,27 @@ begin
 end;
 
 procedure TThemeManager.Apply(const AStyleName: string; const APersist: Boolean);
+
+  procedure ApplyProcessFont(const AFont: TFont);
+  begin
+    // O hook de menus usa Screen.MenuFont; o VSF fornece suas cores/estados.
+    // Base de 96 DPI: o próprio VCL escala a fonte para o monitor do menu.
+    AFont.PixelsPerInch := 96;
+    AFont.Name := TRhemMetrics.FontName;
+    AFont.Size := TRhemMetrics.FontSize;
+    AFont.Style := [];
+    AFont.Quality := fqClearType;
+  end;
+
 begin
   if not TStyleManager.TrySetStyle(AStyleName, False) then
     raise EArgumentException.Create('Estilo indisponível: ' + AStyleName);
   // Os componentes RhemAlice-Food recalculam os tokens para o novo estilo.
   TRhemTheme.Invalidate;
+  ApplyProcessFont(Application.DefaultFont);
+  ApplyProcessFont(Screen.MenuFont);
+  ApplyProcessFont(Screen.HintFont);
+  ApplyProcessFont(Screen.MessageFont);
   if APersist then
   begin
     TDirectory.CreateDirectory(ExtractFileDir(FPreferenceFile));

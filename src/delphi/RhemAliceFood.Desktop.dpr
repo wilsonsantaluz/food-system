@@ -11,6 +11,7 @@ uses
   RhemAliceFood.UI.ImagePicker in 'components\RhemAliceFood.UI.ImagePicker.pas',
   RhemAliceFood.UI.DataGrid in 'components\RhemAliceFood.UI.DataGrid.pas',
   RhemAliceFood.Desktop.Theme in 'desktop\RhemAliceFood.Desktop.Theme.pas',
+  RhemAliceFood.Desktop.StyleSource in 'desktop\RhemAliceFood.Desktop.StyleSource.pas',
   RhemAliceFood.Desktop.Http in 'desktop\RhemAliceFood.Desktop.Http.pas',
   RhemAliceFood.Desktop.SessionClient in 'desktop\RhemAliceFood.Desktop.SessionClient.pas',
   RhemAliceFood.Desktop.Palette in 'desktop\RhemAliceFood.Desktop.Palette.pas',

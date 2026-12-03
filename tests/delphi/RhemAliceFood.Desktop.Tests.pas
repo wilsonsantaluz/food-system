@@ -28,6 +28,8 @@ type
     [Test] procedure MissingStyleFallsBackToNative;
     [Test] procedure InvalidStyleFileIsReported;
     [Test] procedure InstalledStylesCanSwitchAtRuntime;
+    [Test] procedure ProductStyleFontsAndMenuSurfacesMatchTokens;
+    [Test] procedure ProcessMenuFontMatchesRhemaAcrossThemes;
     [Test] procedure PreferenceWriteFailureIsSurfaced;
     [Test] procedure ShellNavigatesAndCollapses;
     [Test] procedure LoginFormStartsEmpty;
@@ -53,8 +55,9 @@ type
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
-  System.JSON, System.DateUtils, Vcl.ComCtrls, Vcl.Graphics,
+  System.SysUtils, System.Classes, System.Types, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
+  System.JSON, System.DateUtils, Vcl.ComCtrls, Vcl.Graphics, Vcl.StyleAPI, Vcl.Styles,
+  RhemAliceFood.Desktop.StyleSource, RhemAliceFood.UI.Theme,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
   RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
@@ -123,6 +126,78 @@ begin
     Inc(Count);
   end;
   Assert.IsTrue(Count >= 1);
+end;
+
+procedure TDesktopTests.ProductStyleFontsAndMenuSurfacesMatchTokens;
+var FileName: string; Source: TSeStyleSource; Stream: TMemoryStream;
+  Style: TCustomStyleServices; Font: TSeStyleFont; Tokens: TRhemTokens;
+  Bitmap: TBitmap; DPI: Integer;
+
+  procedure CheckObjectFonts(O: TSeStyleObject);
+  var I: Integer;
+  begin
+    Assert.AreEqual(TRhemMetrics.FontName, O.Font.Name, O.Name);
+    Assert.AreEqual(TRhemMetrics.FontSize, O.Font.Size, O.Name);
+    for I := 0 to O.Count - 1 do CheckObjectFonts(O.Objects[I]);
+  end;
+
+begin
+  for FileName in TDirectory.GetFiles(TPath.Combine(ExtractFilePath(ParamStr(0)), 'styles'), '*.vsf') do
+  begin
+    Source := TSeStyleSource.Create(nil);
+    Stream := TMemoryStream.Create;
+    try
+      Source.LoadFromFile(FileName);
+      if not TRhemTheme.IsProductStyle(Source.Name) then Continue;
+      Tokens := TRhemTheme.ProductTokens(RhemLuminance(Source.SysColors[clWindow]) < 0.5);
+      CustomizeProductStyle(Source);
+      for Font := Low(TSeStyleFont) to High(TSeStyleFont) do
+      begin
+        Assert.AreEqual(TRhemMetrics.FontName, Source.Fonts[Font].Name, Source.Name);
+        Assert.AreEqual(TRhemMetrics.FontSize, Source.Fonts[Font].Size, Source.Name);
+      end;
+      for var I := 0 to Source.Count - 1 do CheckObjectFonts(Source.Objects[I]);
+      Assert.AreEqual(Integer(Tokens.Surface), Integer(Source.SysColors[clMenu]));
+      Source.SaveToStream(Stream); Stream.Position := 0;
+      Style := TCustomStyle.LoadFromStream(Stream);
+      Assert.IsNotNull(Style, 'Adapted VSF must reload');
+      try
+        Assert.AreEqual(Integer(Tokens.TextDisabled), Integer(Style.GetStyleFontColor(sfPopupMenuItemTextDisabled)));
+        Bitmap := TBitmap.Create;
+        try
+          Bitmap.SetSize(180, 90);
+          for DPI in [96, 144, 192] do
+          begin
+            Bitmap.Canvas.Brush.Color := clFuchsia;
+            Bitmap.Canvas.FillRect(Rect(0, 0, 180, 90));
+            Style.DrawElement(Bitmap.Canvas.Handle, Style.GetElementDetails(tmPopupBackground),
+              Rect(0, 0, 180, 90), nil, DPI);
+            Assert.AreEqual(Integer(Tokens.Surface), Integer(Bitmap.Canvas.Pixels[90, 45]), Source.Name);
+            Style.DrawElement(Bitmap.Canvas.Handle, Style.GetElementDetails(tmPopupItemHot),
+              Rect(5, 5, 175, 85), nil, DPI);
+            Assert.AreEqual(Integer(Tokens.SurfaceHover), Integer(Bitmap.Canvas.Pixels[90, 45]), Source.Name);
+          end;
+        finally Bitmap.Free; end;
+      finally Style.Free; end;
+    finally Stream.Free; Source.Free; end;
+  end;
+end;
+
+procedure TDesktopTests.ProcessMenuFontMatchesRhemaAcrossThemes;
+var Name: string;
+begin
+  FThemes.LoadInstalledStyles(TPath.Combine(ExtractFilePath(ParamStr(0)), 'styles'));
+  Assert.AreEqual(0, FThemes.Warnings.Count, FThemes.Warnings.Text);
+  for Name in FThemes.AvailableStyles do
+  begin
+    FThemes.Apply(Name, False);
+    Assert.AreEqual(TRhemMetrics.FontName, Screen.MenuFont.Name);
+    Assert.AreEqual(TRhemMetrics.FontSize, Screen.MenuFont.Size);
+    Assert.AreEqual(96, Screen.MenuFont.PixelsPerInch);
+    Assert.AreEqual(TRhemMetrics.FontName, Screen.HintFont.Name);
+    Assert.AreEqual(TRhemMetrics.FontName, Screen.MessageFont.Name);
+    Assert.AreEqual(TRhemMetrics.FontName, Application.DefaultFont.Name);
+  end;
 end;
 
 procedure TDesktopTests.PreferenceWriteFailureIsSurfaced;

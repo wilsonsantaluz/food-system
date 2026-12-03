@@ -416,6 +416,7 @@ begin
   ParentColor := False;
   StyleElements := [];
   Font.Name := TRhemMetrics.FontName;
+  Font.Size := TRhemMetrics.FontSize;
 end;
 
 procedure TRhemCustomControl.CreateParams(var Params: TCreateParams);
