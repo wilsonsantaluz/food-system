@@ -137,6 +137,7 @@ type
     procedure ButtonColumnsClick(Sender: TObject);
     procedure ButtonFilterClick(Sender: TObject);
     procedure MenuEditClick(Sender: TObject);
+    procedure MenuTableCodeClick(Sender: TObject);
     procedure MenuDeactivateClick(Sender: TObject);
     procedure MenuActivateClick(Sender: TObject);
     procedure MenuDeleteClick(Sender: TObject);
@@ -696,16 +697,36 @@ begin
 end;
 
 procedure TFloorFrame.MenuEditClick(Sender: TObject);
+var
+  Controller: TGridCrudController;
 begin
   if TComponent(Sender).Tag = 3 then
   begin
     EditTerminal(TerminalRow);
     Exit;
   end;
+  Controller := ControllerAt(TComponent(Sender).Tag);
+  if Controller = nil then Exit;
+  // O controller só carrega o registro no editor ao entrar em edição; a seleção simples
+  // não abre mais o formulário.
+  Controller.EditRecord;
   case TComponent(Sender).Tag of
     0: if EditRoomName.CanFocus then EditRoomName.SetFocus;
   else if EditTableIdentification.CanFocus then EditTableIdentification.SetFocus;
   end;
+end;
+
+procedure TFloorFrame.MenuTableCodeClick(Sender: TObject);
+begin
+  // Ação moderna do grid: abre a mesa selecionada e gera o código no editor, onde ele pode
+  // ser lido e impresso pelo atendente.
+  if GridTable.FocusedRow = nil then
+  begin
+    ShowStatus('Selecione uma mesa para gerar o c' + #243 + 'digo.');
+    Exit;
+  end;
+  FTables.EditRecord;
+  ButtonTableCodeClick(nil);
 end;
 
 procedure TFloorFrame.MenuDeactivateClick(Sender: TObject);

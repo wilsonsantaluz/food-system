@@ -622,3 +622,12 @@ A 0.9.20 levou `.dfm` do Desktop e `.drc` da galeria no ZIP. `publish-release.ps
 excluir fontes e artefatos de compilação; `test-release.py` verifica o pacote. A 0.9.21 foi
 gerada, publicada e o `latest.json` público confirma a versão e o SHA-256 do pacote.
 Notas em [`release-0.9.21.md`](../release-0.9.21.md).
+
+## Release 0.9.22 publicada — edição de mesas e código pelo grid (2026-12-03)
+
+- Editar mesa (menu de contexto e duplo clique) passou a chamar `EditRecord`; antes apenas focava
+  o campo e não carregava o registro no editor.
+- Ação de linha **Gerar código da mesa** adicionada ao grid, abrindo a mesa e gerando o código
+  curto no editor. Menus de ambientes/mesas receberam ícones.
+- Validação pela interface: edição persistida e código gerado (`SVN-V5J`); DUnitX 125/125 e 40/40.
+- 0.9.22 gerada, publicada e confirmada pelo `latest.json` público.

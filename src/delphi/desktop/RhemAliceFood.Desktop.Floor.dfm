@@ -1578,48 +1578,65 @@ object FloorFrame: TFloorFrame
   object PopupRoomActions: TPopupMenu
     Left = 1000
     Top = 24
+    Images = MenuImages
     object MenuRoomEdit: TMenuItem
       Tag = 0
       Caption = 'Editar ambiente'
+      ImageName = 'edit'
       OnClick = MenuEditClick
     end
     object MenuRoomDeactivate: TMenuItem
       Tag = 0
       Caption = 'Inativar selecionados'
+      ImageName = 'ban'
       OnClick = MenuDeactivateClick
     end
     object MenuRoomActivate: TMenuItem
       Tag = 0
       Caption = 'Ativar selecionados'
+      ImageName = 'check'
       OnClick = MenuActivateClick
     end
     object MenuRoomDelete: TMenuItem
       Tag = 0
       Caption = 'Excluir definitivamente...'
+      ImageName = 'trash'
       OnClick = MenuDeleteClick
     end
   end
   object PopupTableActions: TPopupMenu
     Left = 1000
     Top = 88
+    Images = MenuImages
     object MenuTableEdit: TMenuItem
       Tag = 1
       Caption = 'Editar mesa'
+      ImageName = 'edit'
       OnClick = MenuEditClick
+    end
+    object MenuTableCode: TMenuItem
+      Tag = 1
+      Caption = 'Gerar c'#243'digo da mesa'
+      ImageName = 'key'
+      Hint = 'Gera o c'#243'digo curto que o gar'#231'om informa no tablet'
+      OnClick = MenuTableCodeClick
     end
     object MenuTableDeactivate: TMenuItem
       Tag = 1
       Caption = 'Inativar selecionados'
+      ImageName = 'ban'
       OnClick = MenuDeactivateClick
     end
     object MenuTableActivate: TMenuItem
       Tag = 1
       Caption = 'Ativar selecionados'
+      ImageName = 'check'
       OnClick = MenuActivateClick
     end
     object MenuTableDelete: TMenuItem
       Tag = 1
       Caption = 'Excluir definitivamente...'
+      ImageName = 'trash'
       OnClick = MenuDeleteClick
     end
   end
