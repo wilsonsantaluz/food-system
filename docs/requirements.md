@@ -35,6 +35,26 @@ somente nos pontos expressamente definidos; implementacao e contrato nao sao sin
 
 Vendas, cozinha, caixa, financeiro, fiscal e sincronizacao permanecem fora do escopo.
 
+### RF-10 — Estado das ações de edição no Desktop (aprovado em 2026-12-03)
+
+Origem: solicitação expressa do responsável ao testar os botões Salvar/Cancelar.
+Aplica-se aos editores de cadastro do Desktop que oferecem essas ações.
+
+- **Salvar:** habilitado somente quando existem dados novos ou alterações
+  pendentes de gravação. Abrir um registro existente não constitui alteração.
+  Restaurar os valores originais deve desabilitar Salvar novamente. Carregar
+  dados, selecionar uma linha ou alternar o tema não torna o registro alterado.
+- **Cancelar:** permanece habilitado enquanto o editor estiver aberto, inclusive
+  sem alterações, pois também fecha a edição e retorna à consulta. Não depende
+  do estado de Salvar e não grava dados.
+- A existência de alterações não dispensa as validações dos campos, permissões
+  e resposta da API. Falha de gravação preserva os dados pendentes para correção
+  e nova tentativa; impedir envios duplicados durante a gravação.
+
+Detalhes e critérios de aceite em
+[desktop-crud-lifecycle.md](standards/desktop-crud-lifecycle.md).
+**Situação:** requisito aprovado; implementação e homologação ainda pendentes.
+
 ## Requisitos nao funcionais conhecidos
 
 - **RNF-01 — Arquitetura:** monolito modular com separacao entre dominio,
