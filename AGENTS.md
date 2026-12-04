@@ -86,3 +86,6 @@ Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrat
 
 ## Guardrails Web operacionais
 Antes de alterar PDV, salão, tablet, KDS, painel ou rastreio, ler `docs/standards/web-operational-design-rules.md` e abrir `docs/ui-mockups/operational-web.html`. Aplicar os tokens e gate visual ali definidos; preservar contratos e VCL. A referência operacional prevalece sobre a paleta web provisória anterior, sem alterar regras de negócio.
+
+## Identidade Web vigente — Sage Hospitality
+A referência aprovada em `docs/standards/sage-hospitality.md` e `docs/ui-mockups/sage-login.html` prevalece sobre paletas, mockups e gates visuais Web anteriores. Não modificar DFMs nesta reformulação. Validação visual manual pelo proprietário; não executar automação visual ou regressão completa para esta tarefa.
