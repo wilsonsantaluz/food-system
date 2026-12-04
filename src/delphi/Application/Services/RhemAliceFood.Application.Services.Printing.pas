@@ -88,6 +88,10 @@ type
     function Reprint(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TPrintJob;
     // Impressão manual do pedido: production, bill ou receipt.
     function PrintOrder(const AToken, AEstablishmentId, AOrderId, AKind, ARequestId, AOrigin: string): TArray<TPrintJob>;
+    // Fase G: comprovante não fiscal de acompanhamento (balcão/retirada), com QR e link do pedido.
+    // O token já foi emitido pelo serviço do painel; nada aqui toca XML, NFC-e ou dados fiscais.
+    function TrackingReceipt(const AToken, AEstablishmentId, AOrderId, ABaseUrl, ATrackingToken,
+      ARequestId, AOrigin: string): TPrintJob;
   end;
 
   IPrintServiceFactory = interface
@@ -516,6 +520,62 @@ begin
     FRecords.Audit('print_jobs.' + TPrintRules.KindText(Kind), Order.Id, Context);
     for I := 0 to High(Result) do
       Result[I] := LoadJob(Context, Result[I].Id);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TPrintService.TrackingReceipt(const AToken, AEstablishmentId, AOrderId, ABaseUrl, ATrackingToken,
+  ARequestId, AOrigin: string): TPrintJob;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+  Job: TPrintJob;
+  Base, Url, Code, Company: string;
+begin
+  Context := Start(AToken, AEstablishmentId, 'print_jobs.write', ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AOrderId)) or
+      not FOrders.Find(Context.Scope.EstablishmentId, LowerCase(AOrderId), True, Order) then
+      raise ERecordNotFound.Create('not_found');
+    if (Order.Channel <> 'counter') and (Order.Channel <> 'pickup') then
+      raise EOrderConflict.Create('tracking_not_supported');
+    if Order.Status = osCancelled then
+      raise EOrderConflict.Create('order_cancelled');
+    if (ATrackingToken = '') or (Length(ATrackingToken) > 128) then
+      raise EDomainValidation.Create('invalid_field:tracking_token');
+    Base := Trim(ABaseUrl);
+    while Base.EndsWith('/') do Base := Base.Substring(0, Base.Length - 1);
+    if (Length(Base) > 220) or (Length(Base) < 8) or
+      (not (Base.StartsWith('http://', True) or Base.StartsWith('https://', True))) or
+      (Pos(' ', Base) > 0) or (Pos(#9, Base) > 0) then
+      raise EDomainValidation.Create('invalid_field:base_url');
+    Url := Base + '/rastreio#t=' + ATrackingToken;
+    if Order.CallNumber <> '' then Code := Order.CallNumber
+    else Code := IntToStr(Order.Number);
+    Company := FRepository.CompanyName(Order.CompanyId);
+    Job := NewJob(Order, 'tracking', 'manual', Context.Identity.UserId, False);
+    Job.Columns := 48;
+    Job.Content :=
+      'COMPROVANTE NAO FISCAL' + sLineBreak +
+      'ACOMPANHAMENTO DO PEDIDO' + sLineBreak +
+      StringOfChar('-', Job.Columns) + sLineBreak +
+      Company + sLineBreak +
+      'Pedido: ' + Code + sLineBreak +
+      'Acompanhe pelo QR abaixo ou pelo link:' + sLineBreak +
+      Url + sLineBreak +
+      '[[QR:' + Url + ']]' + sLineBreak +
+      'Use a camera do celular na rede do restaurante.' + sLineBreak +
+      'Este comprovante nao e documento fiscal.' + sLineBreak +
+      'Nao substitui a NFC-e.' + sLineBreak;
+    FRepository.InsertJob(Job);
+    FRecords.Audit('print_jobs.tracking', Order.Id, Context);
+    Result := LoadJob(Context, Job.Id);
     FWork.Commit;
   except
     on E: Exception do

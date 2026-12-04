@@ -30,16 +30,47 @@ implementation
 uses
   Winapi.Windows, Winapi.WinSpool, System.Net.Socket, Vcl.Printers;
 
+// QR Code modelo 2 em ESC/POS (GS ( k): modelo, módulo, correção M, dados e impressão.
+function QrCommands(const AText: string): TBytes;
+var
+  Data: TBytes;
+  Length_: Integer;
+begin
+  Data := TEncoding.UTF8.GetBytes(AText);
+  Length_ := System.Length(Data) + 3;
+  Result := TBytes.Create($1D, $28, $6B, 4, 0, $31, $41, $32, 0) +
+    TBytes.Create($1D, $28, $6B, 3, 0, $31, $43, 6) +
+    TBytes.Create($1D, $28, $6B, 3, 0, $31, $45, 49) +
+    TBytes.Create($1D, $28, $6B, Length_ and $FF, Length_ shr 8, $31, $50, $30) +
+    Data + TBytes.Create($1D, $28, $6B, 3, 0, $31, $51, $30, 10);
+end;
+
 class function TEscPos.Encode(const AText: string; const ACut: Boolean): TBytes;
 var
   Encoding: TEncoding;
   Body: TBytes;
-  Text: string;
+  Text, Line, Url: string;
+  Lines: TArray<string>;
+  I: Integer;
 begin
   Text := AText.Replace(#13#10, #10).Replace(#13, #10);
   Encoding := TEncoding.GetEncoding(850);
   try
-    Body := Encoding.GetBytes(Text);
+    Lines := Text.Split([#10]);
+    Body := nil;
+    for I := 0 to High(Lines) do
+    begin
+      Line := Lines[I];
+      // Linha-marcador do servidor: o papel recebe o QR real, não o texto do marcador.
+      if Line.StartsWith('[[QR:') and Line.EndsWith(']]') then
+      begin
+        Url := Line.Substring(5, Line.Length - 7);
+        if Url <> '' then Body := Body + QrCommands(Url);
+      end
+      else
+        Body := Body + Encoding.GetBytes(Line);
+      if I < High(Lines) then Body := Body + TBytes.Create(10);
+    end;
   finally
     Encoding.Free;
   end;

@@ -28,6 +28,10 @@ export type TrackingSnapshot = {
   message: string; updated_at: string; delivered_at: string | null; events: PublicTrackingEvent[];
 };
 export type IssuedTracking = { token: string; expires_at: string; path: string };
+export type PrintedTracking = {
+  job: { id: string; kind: string; status: string; content: string; order_number: number };
+  tracking: IssuedTracking;
+};
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const requireId = (id: string) => idPattern.test(id) ? id : (() => { throw new ApiError(400, "invalid_identifier"); })();
@@ -76,6 +80,11 @@ export function createPublicPanelApi(fetchFn: FetchLike, baseUrl = "") {
     revokeTracking: (token: string, est: string, orderId: string) =>
       request<void>("DELETE", `/v1/establishments/${requireId(est)}/orders/${requireId(orderId)}/tracking-token`,
         undefined, 204, { Authorization: `Bearer ${token}` }),
+    /** Comprovante não fiscal (balcão/retirada): emite novo token e enfileira o papel com QR. */
+    printTrackingReceipt: (token: string, est: string, orderId: string, baseUrl: string) =>
+      request<PrintedTracking>("POST",
+        `/v1/establishments/${requireId(est)}/orders/${requireId(orderId)}/tracking-receipt`,
+        { base_url: baseUrl }, 201, { Authorization: `Bearer ${token}` }),
   };
 }
 

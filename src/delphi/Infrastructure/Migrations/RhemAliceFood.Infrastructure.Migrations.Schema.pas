@@ -646,6 +646,15 @@ begin
     'CREATE INDEX ix_tracking_tokens_order ON order_tracking_tokens (order_id, revoked_at)'];
 end;
 
+function Migration027: TArray<string>;
+begin
+  Result := [
+    // Fase G: comprovante não fiscal de acompanhamento na mesma fila (sem tocar no XML/NFC-e).
+    'ALTER TABLE print_jobs DROP CONSTRAINT ck_print_jobs_kind',
+    'ALTER TABLE print_jobs ADD CONSTRAINT ck_print_jobs_kind CHECK (kind IN ' +
+      '(''production'',''bill'',''receipt'',''fiscal'',''tracking''))'];
+end;
+
 function Migration023: TArray<string>;
 begin
   Result := [
@@ -1130,7 +1139,8 @@ begin
     TMigration.New(23, '023_phase_9_9_pin_hmac_and_mobile_terminals', Migration023),
     TMigration.New(24, '024_production', Migration024),
     TMigration.New(25, '025_production_commercial_pending', Migration025),
-    TMigration.New(26, '026_public_panel_and_tracking', Migration026)];
+    TMigration.New(26, '026_public_panel_and_tracking', Migration026),
+    TMigration.New(27, '027_tracking_receipt', Migration027)];
 end;
 
 end.

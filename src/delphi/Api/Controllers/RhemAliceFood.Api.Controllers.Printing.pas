@@ -6,6 +6,7 @@
 //   POST /v1/establishments/{e}/print-jobs/{id}/result    {status: printed|failed, error?}
 //   POST /v1/establishments/{e}/print-jobs/{id}/reprint   cópia marcada REIMPRESSÃO
 //   POST /v1/establishments/{e}/orders/{id}/print         {kind: production|bill|receipt}
+//   POST /v1/establishments/{e}/orders/{id}/tracking-receipt {base_url}  comprovante não fiscal
 // O cadastro de setores e o destino das categorias são recursos declarativos da filial
 // (production-sectors e sector-categories).
 
@@ -22,6 +23,7 @@ type
     procedure ReportJob(Req: THorseRequest; Res: THorseResponse);
     procedure ReprintJob(Req: THorseRequest; Res: THorseResponse);
     procedure PrintOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure TrackingReceipt(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -29,8 +31,9 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
+  System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Application.Services.PublicPanel,
+  RhemAliceFood.Api.Common, RhemAliceFood.Api.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/print-jobs';
@@ -38,6 +41,11 @@ const
 function Service(const ARequest: THorseRequest): TPrintService;
 begin
   Result := TApiScope.Resolve<TPrintService>(ARequest);
+end;
+
+function PanelService(const ARequest: THorseRequest): TPublicPanelService;
+begin
+  Result := TApiScope.Resolve<TPublicPanelService>(ARequest);
 end;
 
 function OptionalText(const ABody: TJSONObject; const AName: string): string;
@@ -102,6 +110,7 @@ begin
   THorse.Post(Base + '/:job_id/result', ReportJob);
   THorse.Post(Base + '/:job_id/reprint', ReprintJob);
   THorse.Post('/v1/establishments/:establishment_id/orders/:order_id/print', PrintOrder);
+  THorse.Post('/v1/establishments/:establishment_id/orders/:order_id/tracking-receipt', TrackingReceipt);
 end;
 
 procedure TPrintingController.ListJobs(Req: THorseRequest; Res: THorseResponse);
@@ -172,6 +181,37 @@ begin
     Body.Free;
   end;
   WriteJson(Res, 201, JobsJson(Jobs));
+end;
+
+procedure TPrintingController.TrackingReceipt(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  BaseUrl, Token, ExpiresAt: string;
+  Job: TPrintJob;
+  Result_, Tracking: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['base_url']);
+    BaseUrl := TextField(Body, 'base_url');
+  finally
+    Body.Free;
+  end;
+  Token := PanelService(Req).IssueTracking(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['order_id'], Context.RequestId, Context.RemoteIp,
+    FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)), ExpiresAt);
+  Job := Service(Req).TrackingReceipt(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['order_id'], BaseUrl, Token, Context.RequestId, Context.RemoteIp);
+  Result_ := TJSONObject.Create;
+  Result_.AddPair('job', JobJson(Job));
+  Tracking := TJSONObject.Create;
+  Tracking.AddPair('token', Token);
+  Tracking.AddPair('expires_at', ExpiresAt);
+  Tracking.AddPair('path', '/rastreio#t=' + Token);
+  Result_.AddPair('tracking', Tracking);
+  WriteJson(Res, 201, Result_);
 end;
 
 end.

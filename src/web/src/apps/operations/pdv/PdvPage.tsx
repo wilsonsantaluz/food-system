@@ -51,7 +51,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const [mobileView, setMobileView] = useState<"catalog" | "order">("catalog");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ severity: "success" | "warning" | "error" | "info"; text: string } | null>(null);
-  const [tracking, setTracking] = useState<{ url: string; code: string } | null>(null);
+  const [tracking, setTracking] = useState<{ url: string; code: string; orderId: string } | null>(null);
 
   const menu = useQuery({
     queryKey: ["pdv-menu", establishmentId, menuChannel],
@@ -177,7 +177,8 @@ export function PdvPage({ module, theme, onToggleTheme }: {
     setBusy(true); setNotice(null);
     try {
       const issued = await publicApi.issueTracking(token, establishmentId, order.id);
-      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: order.number.toString() });
+      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: order.number.toString(),
+        orderId: order.id });
     } catch (error) { failure(error, "Não foi possível gerar o link de rastreio."); }
     finally { setBusy(false); }
   }
@@ -280,7 +281,14 @@ export function PdvPage({ module, theme, onToggleTheme }: {
       onUpdate={paymentUpdated} onOpenCash={() => { setPaymentOpen(false); setCashClose(false); setCashOpen(true); }} />}
     {order && <SplitDialog open={splitOpen} order={order} api={ordersApi} token={token}
       establishmentId={establishmentId} onClose={() => setSplitOpen(false)} />}
-    {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)} />}
+    {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)}
+      onPrint={token ? async () => {
+        const printed = await publicApi.printTrackingReceipt(token, establishmentId, tracking.orderId,
+          window.location.origin);
+        const url = new URL(printed.tracking.path, window.location.origin).toString();
+        setTracking(current => current ? { ...current, url } : current);
+        return { url };
+      } : undefined} />}
   </OperationsShell>;
 }
 

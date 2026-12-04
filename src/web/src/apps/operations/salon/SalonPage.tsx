@@ -88,7 +88,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   const [regularizeItem, setRegularizeItem] = useState<ProductionItem | null>(null);
   const [regularizeDecision, setRegularizeDecision] = useState<"cancel" | "keep_charge">("cancel");
   const [regularizeReason, setRegularizeReason] = useState("");
-  const [tracking, setTracking] = useState<{ url: string; code: string } | null>(null);
+  const [tracking, setTracking] = useState<{ url: string; code: string; orderId: string } | null>(null);
   const [itemsFilter, setItemsFilter] = useState("");
   const [typesFilter, setTypesFilter] = useState("");
   const [busy, setBusy] = useState(false);
@@ -267,7 +267,8 @@ export function SalonPage({ module, theme, onToggleTheme }: {
     setBusy(true);
     try {
       const issued = await publicApi.issueTracking(token, establishmentId, selectedOrder.id);
-      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: selectedOrder.number.toString() });
+      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: selectedOrder.number.toString(),
+        orderId: selectedOrder.id });
     } catch (error) { failure(error, "Não foi possível gerar o link de rastreio."); }
     finally { setBusy(false); }
   }
@@ -459,7 +460,14 @@ export function SalonPage({ module, theme, onToggleTheme }: {
 
       {deliveryItem && <DeliveryDialog item={deliveryItem} quantity={deliveryQuantity} busy={busy}
         onChange={setDeliveryQuantity} onClose={() => setDeliveryItem(null)} onConfirm={() => void deliver()} />}
-      {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)} />}
+      {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)}
+        onPrint={token ? async () => {
+          const printed = await publicApi.printTrackingReceipt(token, establishmentId, tracking.orderId,
+            window.location.origin);
+          const url = new URL(printed.tracking.path, window.location.origin).toString();
+          setTracking(current => current ? { ...current, url } : current);
+          return { url };
+        } : undefined} />}
       {regularizeItem && <RegularizeDialog item={regularizeItem} decision={regularizeDecision}
         reason={regularizeReason} busy={busy} onDecision={setRegularizeDecision} onReason={setRegularizeReason}
         onClose={() => setRegularizeItem(null)} onConfirm={() => void resolveCommercial()} />}
