@@ -848,6 +848,63 @@
         OnMouseEnter = NavigationItemEnter
       end
     end
+    object NavBackup: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 0
+      Margins.Right = 10
+      Margins.Bottom = 0
+      Tag = 10
+      Left = 10
+      Top = 0
+      Width = 212
+      Height = 36
+      Cursor = crHandPoint
+      Hint = 'Backup'
+      Align = alTop
+      Caption = 'Backup'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 40
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavBackup: TVirtualImage
+        Left = 12
+        Top = 8
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'save'
+        Hint = 'Backup'
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavBackup: TLabel
+        Left = 44
+        Top = 9
+        Width = 160
+        Height = 19
+        Caption = 'Backup'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = $00E1D5CB
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Cursor = crHandPoint
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
     object NavLogout: TPanel
       AlignWithMargins = True
       Margins.Left = 10
@@ -1353,6 +1410,15 @@
         Height = 673
         Align = alClient
         TabOrder = 9
+        Visible = False
+      end
+      inline BackupFrame: TBackupFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 10
         Visible = False
       end
     end

@@ -286,6 +286,10 @@
         <DCCReference Include="desktop\RhemAliceFood.Desktop.AccessCenter.pas">
             <Form>AccessCenterForm</Form>
         </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.Backup.pas">
+            <Form>BackupFrame</Form>
+            <DesignClass>TFrame</DesignClass>
+        </DCCReference>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

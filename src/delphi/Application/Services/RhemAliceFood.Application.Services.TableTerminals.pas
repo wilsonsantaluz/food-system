@@ -255,6 +255,8 @@ type
       const ARequestId, AOrigin: string; out ATotal: Int64): TArray<TTableTerminal>;
     // Fase 9.6: o diagnóstico de implantação (rede, HTTPS, endereço dos tablets) exige terminals.read.
     procedure AuthorizeDeployment(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
+    // Backup/restauração: administração da instalação (users.write).
+    procedure AuthorizeBackup(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
     function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
     // Fase 9.9: o cadastro não escolhe mesa; o nome é um apelido opcional (vazio = sugerido).
     function Add(const AToken, AEstablishmentId, AName: string; const AActive: Boolean;
@@ -556,6 +558,20 @@ end;
 procedure TTableTerminalService.AuthorizeDeployment(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
 begin
   Start(AToken, AEstablishmentId, 'terminals.read', ARequestId, AOrigin);
+  try
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TTableTerminalService.AuthorizeBackup(const AToken, AEstablishmentId, ARequestId, AOrigin: string);
+begin
+  Start(AToken, AEstablishmentId, 'users.write', ARequestId, AOrigin);
   try
     FWork.Commit;
   except

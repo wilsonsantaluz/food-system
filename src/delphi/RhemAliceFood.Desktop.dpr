@@ -51,7 +51,8 @@ uses
   RhemAliceFood.Desktop.Danfe in 'desktop\RhemAliceFood.Desktop.Danfe.pas',
   RhemAliceFood.Desktop.Printing in 'desktop\RhemAliceFood.Desktop.Printing.pas' {PrintingFrame: TFrame},
   RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm},
-  RhemAliceFood.Desktop.AccessCenter in 'desktop\RhemAliceFood.Desktop.AccessCenter.pas' {AccessCenterForm};
+  RhemAliceFood.Desktop.AccessCenter in 'desktop\RhemAliceFood.Desktop.AccessCenter.pas' {AccessCenterForm},
+  RhemAliceFood.Desktop.Backup in 'desktop\RhemAliceFood.Desktop.Backup.pas' {BackupFrame: TFrame};
 
 {$R 'RhemAliceFood.Desktop.res'}
 

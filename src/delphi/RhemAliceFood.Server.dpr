@@ -106,6 +106,8 @@ uses
   RhemAliceFood.Api.Controllers.Sessions in 'Api\Controllers\RhemAliceFood.Api.Controllers.Sessions.pas',
   RhemAliceFood.Api.Controllers.Setup in 'Api\Controllers\RhemAliceFood.Api.Controllers.Setup.pas',
   RhemAliceFood.Api.Controllers.Deployment in 'Api\Controllers\RhemAliceFood.Api.Controllers.Deployment.pas',
+  RhemAliceFood.Api.Controllers.Backup in 'Api\Controllers\RhemAliceFood.Api.Controllers.Backup.pas',
+  RhemAliceFood.Infrastructure.Backup.LocalBackup in 'Infrastructure\Backup\RhemAliceFood.Infrastructure.Backup.LocalBackup.pas',
   RhemAliceFood.Api.Server in 'Api\RhemAliceFood.Api.Server.pas',
   RhemAliceFood.Bootstrap.Settings in 'Bootstrap\RhemAliceFood.Bootstrap.Settings.pas',
   RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas',

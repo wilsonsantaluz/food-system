@@ -84,6 +84,7 @@ uses
   RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Infrastructure.Repositories.TableTerminals,
   RhemAliceFood.Api.Controllers.TableTerminals, RhemAliceFood.Api.Controllers.Deployment,
+  RhemAliceFood.Api.Controllers.Backup, RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -682,6 +683,12 @@ begin
   DeploymentSettings.CaCertificateFile := ASettings.CaCertificateFile;
   DeploymentSettings.LoopbackOnly := ASettings.IsLoopbackOnly;
   DeploymentSettings.TabletAllowHttp := ASettings.TabletAllowHttp;
+  // Backup local: configuração/histórico no diretório de dados e gbak do runtime.
+  BackupContext.DataDirectory := ASettings.DataDirectory;
+  BackupContext.DatabasePath := Config.DatabasePath;
+  BackupContext.ConfigFile := ASettings.ConfigFile;
+  BackupContext.FirebirdDirectory := ExtractFileDir(FirebirdClientLibrary);
+  TLocalBackup.StartScheduler;
 
   Policy.Port := ASettings.Port;
   Policy.HttpsPort := ASettings.HttpsPort;
@@ -782,7 +789,8 @@ begin
     TPublicPanelController.Create,
     TFiscalDocumentsController.Create,
     TTableTerminalsController.Create,
-    TDeploymentController.Create]);
+    TDeploymentController.Create,
+    TBackupController.Create]);
 end;
 
 end.
