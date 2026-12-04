@@ -9,16 +9,32 @@ export type Palette = {
   accent: string; success: string; warning: string; danger: string; border: string;
 };
 
+// Identidade operacional aprovada em 2026-12-04. Substitui a paleta provisória
+// verde-azulada do laboratório; o Desktop VCL não é afetado.
 export const palettes: Record<Theme, Palette> = {
   light: {
-    background: "#f5f7fa", surface: "#ffffff", surfaceSecondary: "#edf2f5",
-    text: "#172337", textSecondary: "#526176", primary: "#0f766e", onPrimary: "#ffffff",
-    accent: "#c2410c", success: "#218451", warning: "#92540e", danger: "#c43d45", border: "#dce3ea",
+    background: "#faf7f2", surface: "#ffffff", surfaceSecondary: "#f5f1ea",
+    text: "#292524", textSecondary: "#57534e", primary: "#b91c1c", onPrimary: "#ffffff",
+    accent: "#44403c", success: "#15803d", warning: "#b45309", danger: "#be123c", border: "#e7e5e4",
   },
   dark: {
-    background: "#111827", surface: "#1f2937", surfaceSecondary: "#293548",
-    text: "#f3f4f6", textSecondary: "#a7b2c4", primary: "#2dd4bf", onPrimary: "#062925",
-    accent: "#fb923c", success: "#4ade80", warning: "#fbbf24", danger: "#fb7185", border: "#3b475a",
+    background: "#171412", surface: "#292524", surfaceSecondary: "#3a3532",
+    text: "#fafaf9", textSecondary: "#d6d3d1", primary: "#f87171", onPrimary: "#171412",
+    accent: "#a8a29e", success: "#4ade80", warning: "#fbbf24", danger: "#fb7185", border: "#57534e",
+  },
+};
+
+/** Estados operacionais; sempre acompanhados de texto e ícone, nunca só cor. */
+export type OperationalState = "waiting" | "preparing" | "ready" | "delivered" | "cancelled" | "closing";
+
+export const operationalStates: Record<Theme, Record<OperationalState, string>> = {
+  light: {
+    waiting: "#64748b", preparing: "#b45309", ready: "#15803d",
+    delivered: "#1d4ed8", cancelled: "#be123c", closing: "#7c3aed",
+  },
+  dark: {
+    waiting: "#94a3b8", preparing: "#fbbf24", ready: "#4ade80",
+    delivered: "#60a5fa", cancelled: "#fb7185", closing: "#c4b5fd",
   },
 };
 

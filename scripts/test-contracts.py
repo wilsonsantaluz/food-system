@@ -40,6 +40,29 @@ class ContractTests(unittest.TestCase):
                 if method in METHODS:
                     self.assertIn(operation["x-implementation-status"], {"implemented", "planned"}, (method, path))
 
+    def test_operational_operations_are_documented(self):
+        implemented = {(method, path) for path, item in SPEC["paths"].items()
+                       for method, operation in item.items()
+                       if method in METHODS and operation["x-implementation-status"] == "implemented"}
+        required = {
+            ("get", "/v1/establishments/{establishment_id}/orders"),
+            ("post", "/v1/establishments/{establishment_id}/orders"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/payments"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/close"),
+            ("get", "/v1/establishments/{establishment_id}/cash-sessions/current"),
+            ("post", "/v1/establishments/{establishment_id}/cash-sessions"),
+            ("get", "/v1/establishments/{establishment_id}/service-requests"),
+            ("get", "/v1/establishments/{establishment_id}/print-jobs"),
+            ("get", "/v1/establishments/{establishment_id}/fiscal-settings"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/nfce"),
+        }
+        self.assertTrue(required <= implemented, sorted(required - implemented))
+        payment = SPEC["paths"]["/v1/establishments/{establishment_id}/orders/{order_id}/payments"]["post"]
+        self.assertIn("idempotency_key", payment["x-idempotency"])
+        close = SPEC["paths"]["/v1/establishments/{establishment_id}/orders/{order_id}/close"]["post"]
+        self.assertEqual("orders.close", close["x-permission"])
+        self.assertTrue(any(parameter["name"] == "If-Match" for parameter in close["parameters"]))
+
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():
             if path == "/health" or path.startswith("/v1/sessions"):

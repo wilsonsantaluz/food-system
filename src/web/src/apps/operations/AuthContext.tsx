@@ -1,0 +1,103 @@
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { ApiError } from "../../shared/api/client";
+import type { Api, CompanyContext, Contexts, NamedRef } from "../../shared/api/client";
+
+type AuthStatus = "signedOut" | "signingIn" | "ready";
+
+type SelectedEstablishment = { company: CompanyContext; unit: NamedRef };
+
+type AuthValue = {
+  status: AuthStatus;
+  token: string | null;
+  contexts: Contexts | null;
+  establishmentId: string;
+  setEstablishmentId: (id: string) => void;
+  selected: SelectedEstablishment | null;
+  establishments: SelectedEstablishment[];
+  error: string;
+  signIn: (login: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  expire: (message?: string) => void;
+};
+
+const AuthContext = createContext<AuthValue | null>(null);
+
+/** Sessão do operador. O token fica somente nesta árvore React, nunca em storage. */
+export function OperationsAuthProvider({ api, children }: { api: Api; children: ReactNode }) {
+  const [status, setStatus] = useState<AuthStatus>("signedOut");
+  const [token, setToken] = useState<string | null>(null);
+  const [contexts, setContexts] = useState<Contexts | null>(null);
+  const [establishmentId, setEstablishmentIdState] = useState("");
+  const [error, setError] = useState("");
+
+  const establishments = useMemo<SelectedEstablishment[]>(() => contexts?.companies.flatMap(company =>
+    company.establishments.map(unit => ({ company, unit }))) ?? [], [contexts]);
+  const selected = establishments.find(item => item.unit.id === establishmentId) ?? null;
+
+  const setEstablishmentId = useCallback((id: string) => {
+    setEstablishmentIdState(current => establishments.some(item => item.unit.id === id) ? id : current);
+  }, [establishments]);
+
+  const signIn = useCallback(async (login: string, password: string) => {
+    setStatus("signingIn");
+    setError("");
+    try {
+      const session = await api.signIn(login, password);
+      const loaded = await api.contexts(session.token);
+      const first = loaded.companies.flatMap(company =>
+        company.establishments.map(unit => ({ company, unit })))[0];
+      if (!first) {
+        try { await api.signOut(session.token); } catch { /* token local descartado */ }
+        setStatus("signedOut");
+        setError("Seu usuário não tem estabelecimento acessível.");
+        return;
+      }
+      setToken(session.token);
+      setContexts(loaded);
+      setEstablishmentIdState(first.unit.id);
+      setStatus("ready");
+    } catch (failure) {
+      setStatus("signedOut");
+      setToken(null);
+      setContexts(null);
+      setEstablishmentIdState("");
+      setError(failure instanceof ApiError ? failure.message
+        : failure instanceof Error ? failure.message : "Falha inesperada ao entrar.");
+    }
+  }, [api]);
+
+  const signOut = useCallback(async () => {
+    const current = token;
+    setToken(null);
+    setContexts(null);
+    setEstablishmentIdState("");
+    setStatus("signedOut");
+    setError("");
+    if (current) {
+      try { await api.signOut(current); } catch { /* o token local já foi descartado */ }
+    }
+  }, [api, token]);
+
+  const expire = useCallback((message = "Sessão expirada ou revogada. Entre novamente.") => {
+    setToken(null);
+    setContexts(null);
+    setEstablishmentIdState("");
+    setStatus("signedOut");
+    setError(message);
+  }, []);
+
+  const value = useMemo<AuthValue>(() => ({
+    status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
+    signIn, signOut, expire,
+  }), [status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
+    signIn, signOut, expire]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useOperationsAuth(): AuthValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useOperationsAuth exige OperationsAuthProvider.");
+  return value;
+}

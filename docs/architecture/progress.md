@@ -673,3 +673,42 @@ Notas em [`release-0.9.21.md`](../release-0.9.21.md).
   `build/evidence/desktop-state/`.
 - Cancelar reativa o grid e preserva filtros/seleção.
 - DUnitX 125/125 e 48/48; 0.9.27 publicada e SHA-256 conferido.
+
+## Evolução operacional Web — Fase A: diagnóstico e roadmap (2026-12-04)
+
+Fase somente de diagnóstico e planejamento; nenhum código, migração, banco ou release foi
+alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md).
+
+- A API existente já cobre comandas, caixa, pagamentos, chamados, impressão e fiscal; o Web atual
+  é somente leitura (`/admin`) e a PWA do tablet cobre o autoatendimento.
+- Lacunas confirmadas: rotas `/pdv`, `/pedidos`, `/cozinha` e `/painel`; KDS/produção por item;
+  painel público e rastreio; projeções seguras; OpenAPI defasado para operações; proxy do Vite
+  bloqueia escritas fora de `/v1/tablet/`.
+- Proposta: fases B (fundação e contratos), C (PDV e caixa), D (produção e KDS), E (pedidos e
+  salão), F (painel e rastreio), G (tablet) e H (homologação). Primeira fatia depende de
+  aprovação; decisões abertas na seção 13 do plano.
+- Nenhum teste de runtime novo foi executado nesta fase; conclusões vêm da leitura de código,
+  contratos e suítes existentes.
+
+## Evolução operacional Web — Fase B: fundação (2026-12-04)
+
+- Novo app `src/web/src/apps/operations` com `/pdv`, `/pedidos`, `/cozinha` e `/painel`; `/tablet`
+  permanece no app atual. A sessão é preservada entre módulos e o token continua só em memória.
+- Login, seleção de estabelecimento, tema e módulos visíveis por permissão; módulo sem autorização
+  mostra bloqueio, e nenhuma função futura é apresentada como operacional.
+- Tokens compartilhados trocados para a identidade vermelho/creme/grafite, com estados semânticos
+  e teste de contraste AA; PWA do tablet recebeu as novas cores. Shell e estados do tablet foram
+  verificados visualmente.
+- Proxy do Vite passou a permitir apenas escritas operacionais explícitas
+  (`orders`, `cash-sessions`, `service-requests`), mantendo cadastros administrativos bloqueados.
+- OpenAPI atualizado para as rotas implementadas de comandas, caixa, impressão e fiscal
+  (107 caminhos, 126 schemas), com permissões, concorrência, idempotência e erros; teste de
+  contratos agora exige as operações operacionais.
+- Validação: TypeScript sem erros; Vitest 84/84; build React; contratos 7/7; segurança 8/8.
+  Playwright da Fase B: 4/4 (login, PDV, pedidos, cozinha e painel em 390/768/1440, claro/escuro,
+  teclado e overflow). Evidências em `build/evidence/operational-web/phase-b/`.
+- Pendência de teste: 4 testes E2E antigos do tablet continuam falhando no fluxo de início/CPF
+  (`tablet.spec`, `tablet-real`, `tablet-session-real`, `tablet-order-real`). As falhas ocorrem
+  antes das telas da Fase B e não indicam regressão visual do shell; a suíte completa precisa ser
+  reconciliada com as fases 9.7/9.9 antes de ser usada como atestado.
+- Sem release, sem migração e sem alteração no Desktop nesta fase.

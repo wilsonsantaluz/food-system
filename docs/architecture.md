@@ -76,6 +76,9 @@ READ COMMITTED com espera de lock, migrações versionadas com checksum
 - Desktop VCL (`RHEMALICE_FOOD_API_URL`), React (`VITE_API_BASE_URL` ou mesma origem) e
   futuros apps consomem só a API. O React pode ser publicado pelo próprio servidor
   (`WebRoot`, SPA com cache imutável de `assets/`), sem Node.js em produção.
+- PDV, pedidos/salão, KDS, painel público e rastreio serão telas Web operacionais sobre a mesma
+  API; diagnóstico, lacunas e fases estão em
+  [operational-web-plan.md](architecture/operational-web-plan.md).
 - O servidor tem ciclo de vida próprio: console para debug e serviço do Windows em produção;
   fechar o Desktop não afeta a API.
 - `GET /health` indica processo ativo; não atesta banco nem módulos.

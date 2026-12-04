@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, friendlyError } from "../../shared/api/client";
-import { proxyAllows, proxyKeepsCookie } from "../../shared/api/proxyRules";
+import { proxyAllows, proxyAllowsWrite, proxyKeepsCookie } from "../../shared/api/proxyRules";
 import { createTerminalApi, csrfHeader, formatPairingInput, pairingPath } from "./api";
 import type { TerminalIdentity } from "./api";
 
@@ -71,5 +71,21 @@ describe("Vite proxy rules (development only)", () => {
     expect(proxyAllows("POST", "/v1/sessions")).toBe(true);
     expect(proxyKeepsCookie("/v1/establishments/x/orders")).toBe(false);
     expect(proxyKeepsCookie("/v1/tabletx")).toBe(false);
+  });
+  it("allows only the operational write prefixes without cookies", () => {
+    const est = "/v1/establishments/11111111-1111-1111-1111-111111111111";
+    for (const path of [`${est}/orders`, `${est}/orders/22222222-2222-2222-2222-222222222222/items`,
+      `${est}/cash-sessions`, `${est}/service-requests/33333333-3333-3333-3333-333333333333/resolve`]) {
+      expect(proxyAllows("POST", path)).toBe(true);
+      expect(proxyAllowsWrite(path)).toBe(true);
+      expect(proxyKeepsCookie(path)).toBe(false);
+    }
+    expect(proxyAllows("POST", `${est}/products`)).toBe(false);
+    expect(proxyAllows("PUT", `${est}/orders`)).toBe(false);
+    expect(proxyAllows("POST", "/v1/establishments/x/orders")).toBe(false);
+    expect(proxyAllows("POST", `${est}/orders-archive`)).toBe(false);
+    expect(proxyAllows("POST", `${est}/orders/../companies`)).toBe(false);
+    expect(proxyAllows("POST", `${est}/orders/%2e%2e/companies`)).toBe(false);
+    expect(proxyAllows("DELETE", `${est}/orders/1`)).toBe(false);
   });
 });

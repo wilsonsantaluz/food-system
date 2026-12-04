@@ -5,7 +5,7 @@
 // - Sem skipWaiting/clientsClaim: a nova versão só assume quando o app pedir (sem interromper pedido).
 import type { VitePWAOptions } from "vite-plugin-pwa";
 
-export const brandColor = "#0f766e";
+export const brandColor = "#b91c1c";
 
 export const apiNavigationDenylist = [/^\/v1(\/|$)/, /^\/health(\/|$)/];
 
@@ -23,7 +23,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     scope: "/tablet",
     display: "standalone",
     orientation: "landscape",
-    background_color: "#f5f7fa",
+    background_color: "#faf7f2",
     theme_color: brandColor,
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

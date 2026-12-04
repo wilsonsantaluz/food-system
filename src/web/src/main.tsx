@@ -5,6 +5,7 @@ import { LoadingScreen } from "./shared/components/LoadingScreen";
 
 // Cada app é um pacote separado: o tablet não baixa o administrativo e vice-versa.
 const AdminApp = lazy(() => import("./apps/admin"));
+const OperationsApp = lazy(() => import("./apps/operations"));
 const TabletApp = lazy(() => import("./apps/tablet"));
 
 const rootElement = document.getElementById("root");
@@ -23,7 +24,8 @@ const router = createBrowserRouter([
   { path: "/", element: <RootRedirect /> },
   { path: "/admin/*", element: <Suspense fallback={<LoadingScreen />}><AdminApp /></Suspense> },
   { path: "/tablet/*", element: <Suspense fallback={<LoadingScreen />}><TabletApp /></Suspense> },
-  { path: "*", element: <RootRedirect /> },
+  // O app operacional é um único pacote para preservar a sessão ao navegar entre módulos.
+  { path: "*", element: <Suspense fallback={<LoadingScreen />}><OperationsApp /></Suspense> },
 ]);
 
 createRoot(rootElement).render(
