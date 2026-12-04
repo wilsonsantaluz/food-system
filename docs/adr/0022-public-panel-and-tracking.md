@@ -36,8 +36,8 @@ comercial, valor, dado pessoal, ator ou motivo interno pode chegar ao consumidor
    pedido está cancelado, `cancel_authorized`, com horário do servidor e rótulos públicos. Não
    expõe ator, terminal, motivo, autorização, pagamento ou fiscal.
 7. **Configuração:** `public_panel_settings` por filial (modo, tema, canais, intervalos, áudio,
-   mensagem, validade). A API usa `terminals.read/write`; a tela Desktop é a configuração
-   administrativa prevista. O painel não tem CRUD nem login.
+   mensagem, validade). A API usa `terminals.read/write`; a tela Desktop é a configuração administrativa. A
+   emissão do rastreio passou a `tracking.issue/revoke` na Fase H (ADR-0024). O painel não tem CRUD nem login.
 8. **Sincronização:** polling inicial de 4s, pausa em aba oculta pelo React Query, recuperação de
    snapshot, reconexão/backoff e indicação de leitura desatualizada. Sem SSE/WebSocket.
 9. **Áudio:** opt-in explícito com Web Audio local; nunca toca antes da autorização e só para um

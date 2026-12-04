@@ -226,17 +226,22 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
 1. No Desktop, em Salão → Terminais, cadastre um terminal com tipo **Painel de exibição** e gere o
    código de pareamento. No navegador da TV, abra `http://<ip-do-servidor>:8090/painel` e informe o
    código. O cookie de painel é HttpOnly e fica restrito à projeção pública; ele não abre o
-   administrativo nem as rotas do tablet.
+   administrativo nem as rotas do tablet. A credencial tem validade absoluta no servidor
+   (`credential_days`, padrão 90); renovar o cookie não estende esse prazo. Renove pareando a TV de
+   novo; revogar invalida na próxima leitura. Displays existentes recebem 90 dias na migração 028.
+   HTTP para a TV só funciona com opt-in explícito `RHEMALICE_FOOD_PANEL_ALLOW_HTTP=true` (ou
+   loopback); prefira HTTPS. O opt-in deve ser feito na configuração do serviço e documentado.
 2. A configuração pública (modo retirada/acompanhamento, canais, tema, tempos, áudio e mensagem)
    usa `GET/PUT /v1/establishments/{id}/public-panel/settings` com `terminals.read/write`. Na
    ausência de linha, valem os padrões seguros: retirada, tema escuro, 4s, 15s de destaque, 30s
    após entrega, áudio desligado. No Desktop, a tela **Salão e mesas › Terminais › Painel público**
    edita esses campos, mostra o logotipo da empresa, permite criar/ativar/inativar a TV, parear ou
    renovar a credencial, revogar, copiar `http(s)://<servidor>/painel` e abrir a prévia.
-3. O rastreio é emitido no PDV/salão para balcão, retirada e entrega. O token aparece só no
-   fragmento `/rastreio#t=...` e é trocado por cookie HttpOnly; a URL sem fragmento pode ser
-   compartilhada pelo QR local. O QR usa o endereço aberto no navegador; se estiver em
-   `localhost`, não vale para outro aparelho. Use sempre o IP/nome de rede do servidor.
+3. O rastreio é emitido no PDV/salão para balcão, retirada e entrega. Exige `tracking.issue`;
+   revogar exige `tracking.revoke`. O token aparece só no fragmento `/rastreio#t=...` e é trocado
+   por cookie HttpOnly; a URL sem fragmento pode ser compartilhada pelo QR local. O QR usa o
+   endereço aberto no navegador; se estiver em `localhost`, não vale para outro aparelho. Use
+   sempre o IP/nome de rede do servidor.
 4. Revogar o terminal no Desktop invalida o painel na próxima leitura. Revogar o token (ou emitir
    outro) invalida o rastreio; links expirados respondem de forma genérica.
 5. Em HTTPS, os cookies do painel/rastreio saem `Secure`; em HTTP local, use apenas na rede do
@@ -244,9 +249,13 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
 6. **Comprovante não fiscal (opcional):** no link de rastreio do PDV/salão, use **Imprimir
    comprovante**. A API emite um token novo (o anterior deixa de valer), enfileira um trabalho
    `tracking` e o Desktop imprime o QR ESC/POS. O papel traz “COMPROVANTE NAO FISCAL”, código
-   público e instruções; não é XML, não é NFC-e e não altera a nota. Reimprimir o mesmo trabalho
-   mantém o token até expirar; gerar outro comprovante renova o link. Sem impressora, marque a
-   prévia como impressa ou configure a impressora do caixa.
+   público e instruções; não é XML, não é NFC-e e não altera a nota. O token não fica em texto
+   puro no banco: o trabalho guarda um marcador e o token cifrado por DPAPI da máquina, revelado
+   somente na leitura autorizada (`print_jobs.read`). Reimprimir o mesmo trabalho mantém o token
+   até expirar; gerar outro comprovante renova o link. Comprovantes impressos/falhos são removidos
+   após 30 dias, salvo os referenciados por reimpressão. Sem impressora, marque a prévia como
+   impressa ou configure a impressora do caixa. Restaurar o banco em outra máquina impede decifrar
+   comprovantes antigos; emita novos.
 
 ## Recuperação após reinício e quedas
 

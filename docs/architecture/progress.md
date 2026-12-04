@@ -875,3 +875,20 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
   `build/evidence/operational-web/phase-g/`.
 - **Limitações:** aparelho físico/impressora/QR em papel não homologados nesta sessão; rastreamento
   local; comprovante acionado pelo operador; painel sem vencimento absoluto de servidor; sem release.
+
+## Evolução operacional Web — Fase H: homologação e release candidata (2026-12-04)
+
+- **Segurança:** validade absoluta do display, cookie limitado, renovação/revogação; permissões
+  `tracking.issue/revoke`; token do comprovante cifrado por DPAPI, retenção e reimpressão; HTTP de
+  TV só com opt-in explícito. Migração 028.
+- **Instalação:** PowerShell 5.1 aprovado ponta a ponta (serviço, HTTPS, firewall, atualização,
+  desinstalação). PowerShell 7, reboot real e cliente de outra máquina pendentes.
+- **Atualização:** 023→028 com backup, dados/perfis/terminal preservados e backfill de display
+  testado; recuperação documentada.
+- **Operação:** mapa dos cenários restaurante/balcão/exceções; NFC-e simulada 3/3; checklists
+  físicos e fiscais criados.
+- **Desempenho:** 10/25/50 pollers sem erros, com latências e recursos registrados; sem alegação
+  de capacidade máxima.
+- **Runner/release:** timeouts com tree-kill e logs; release candidata 0.9.28 local, sem upload.
+- Evidências comerciais em `build/evidence/commercial/phase-h/`; limites em
+  `docs/homologation/README.md`.

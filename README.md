@@ -26,15 +26,22 @@ O projeto centraliza catálogo, cardápios, comandas, produção, caixa e opera�
 
 Implementação não equivale a homologação comercial. Consulte os relatórios de progresso para o estado dos testes e das validações externas.
 
-### Estado da entrega (Fase G, 2026-12-04)
+### Estado da entrega (Fase H, 2026-12-04)
 
 - **Implementado e validado por testes automatizados:** fluxo de mesa 9.7/9.9, cardápio/carrinho
   idempotente, acompanhamento de produção (inclusive entrega parcial), chamados, conta, painel
   público, rastreamento por token, configuração Desktop do painel e da produção, comprovante não
   fiscal com QR e build PWA.
-- **Validado em aparelho físico:** pendente nesta sessão para Chrome Android/PWA instalada,
-  impressora térmica ESC/POS e leitura do QR impresso.
-- **Aguardando homologação comercial:** NFC-e/SEFAZ, TEF/Pix e operação fiscal assistida.
+- **Validado em ambiente instalado (Windows PowerShell 5.1):** instalação limpa, serviço com
+  delayed-auto, HTTP.sys/URL ACL, HTTPS/CA, firewall, atualização com serviço em execução e
+  desinstalação preservando banco/configuração/imagens.
+- **Validado em equipamento físico:** pendente para Chrome Android/PWA instalada/quiosque,
+  iOS/iPadOS, impressora térmica, QR em papel e TV.
+- **Aguardando homologação externa:** SEFAZ real, certificado/CSC reais, TEF/Pix e operação fiscal
+  assistida. A NFC-e foi validada apenas com SEFAZ simulada.
+- **Release candidata 0.9.28 preparada localmente**, não publicada nem declarada homologada.
+  Limitações e checklists em [`docs/homologation/`](docs/homologation/); notas em
+  [`docs/release-0.9.28.md`](docs/release-0.9.28.md).
 - **Planejado:** rastreamento fora da rede local, envio do link por mensageria, impressão
   automática do comprovante no fechamento e integrações bancárias.
 

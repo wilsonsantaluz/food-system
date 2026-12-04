@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.8.0-phase-g",
+    "version": "0.9.0-phase-h",
     "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa, produção/KDS, salão/pedidos, painel público e rastreamento individual. O painel usa credencial de terminal display; o rastreamento usa token opaco de 256 bits trocado por cookie."
   },
   "servers": [
@@ -12294,6 +12294,7 @@
         "description": "Emite um novo token de rastreio (revoga o anterior), grava o trabalho kind=tracking com o QR e devolve o token vigente. Não altera XML fiscal nem substitui a NFC-e. Reimpressões do mesmo trabalho mantêm o token; um novo comprovante renova o link.",
         "x-implementation-status": "implemented",
         "x-permission": "print_jobs.write",
+        "x-additional-permissions": ["tracking.issue"],
         "security": [
           {
             "DesktopSession": []
@@ -12376,7 +12377,7 @@
         "operationId": "issueOrderTrackingToken",
         "summary": "Emite um novo token de rastreio (revoga o anterior)",
         "x-implementation-status": "implemented",
-        "x-permission": "orders.read",
+        "x-permission": "tracking.issue",
         "security": [
           {
             "DesktopSession": []
@@ -12435,7 +12436,7 @@
         "operationId": "revokeOrderTrackingToken",
         "summary": "Revoga o token de rastreio do pedido",
         "x-implementation-status": "implemented",
-        "x-permission": "orders.read",
+        "x-permission": "tracking.revoke",
         "security": [
           {
             "DesktopSession": []

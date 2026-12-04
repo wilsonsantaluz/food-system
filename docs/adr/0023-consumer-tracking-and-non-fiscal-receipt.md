@@ -40,9 +40,9 @@ não podia alterar XML fiscal, reutilizar o QR da NFC-e nem aumentar a superfíc
 7. **Tokens e reimpressão:** um novo comprovante renova o link e invalida o anterior; reimprimir o
    mesmo trabalho mantém o token até sua expiração. O token aparece apenas no conteúdo protegido do
    trabalho e nunca no log. O comprovante não altera XML, NFC-e, pagamentos ou estados fiscais.
-8. **Permissões:** a emissão/revogação do token de rastreio permanece em `orders.read`, pois deriva
-   de um pedido que o operador já pode ler e não amplia dados comerciais; o comprovante usa
-   `print_jobs.write`. A configuração do painel continua em `terminals.read/write`.
+8. **Permissões:** a Fase H separou `tracking.issue` e `tracking.revoke` de `orders.read`; o
+   comprovante exige também `print_jobs.write`. A configuração do painel continua em
+   `terminals.read/write`. Ver ADR-0024.
 
 ## Consequências
 
@@ -52,5 +52,5 @@ não podia alterar XML fiscal, reutilizar o QR da NFC-e nem aumentar a superfíc
   não há impressão automática no fechamento.
 - A validação física de impressoras/QR e a homologação comercial continuam pendentes. O
   rastreamento fora da rede local segue fora do escopo.
-- A credencial do painel é limitada pelo `Max-Age` do cookie (renovado a cada leitura), não por um
-  vencimento absoluto no servidor; a revogação é imediata na próxima requisição.
+- A Fase H acrescentou validade absoluta no servidor, com o cookie limitado ao tempo restante;
+  a revogação é imediata na próxima requisição. Ver ADR-0024.

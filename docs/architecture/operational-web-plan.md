@@ -1064,3 +1064,37 @@ uma fatia por vez, com validação proporcional e sem release automático.
 - **Sem release automático.** As alterações Android não relacionadas foram preservadas.
 - ADRs: [`0022`](../adr/0022-public-panel-and-tracking.md) e
   [`0023`](../adr/0023-consumer-tracking-and-non-fiscal-receipt.md).
+
+## 22. Registro da Fase H — homologação e release candidata (2026-12-04)
+
+- **H.1 — Segurança:** validade absoluta da credencial de display (90 dias configuráveis, cookie
+  limitado ao restante, renovação apenas por novo pareamento, revogação imediata, backfill de
+  displays na migração 028); permissões `tracking.issue`/`tracking.revoke` separadas de
+  `orders.read`, sem concessão automática a perfis existentes; token do comprovante cifrado por
+  DPAPI de máquina (sem chave fixa), materializado somente em leitura autorizada, retenção de 30
+  dias e reimpressão segura; HTTP de TV apenas com `RHEMALICE_FOOD_PANEL_ALLOW_HTTP=true` ou
+  loopback. Nenhum XML fiscal foi alterado.
+- **H.2 — Instalação Windows:** teste real elevado no PowerShell 5.1 aprovado (instalação limpa,
+  serviço/delayed-auto, URL ACL, HTTP.sys, HTTPS/CA, firewall, publicação web, Firebird, admin
+  inicial, atualização com serviço em execução, desinstalação preservando dados). PowerShell 7
+  bloqueado por ausência de `pwsh`; reinício do Windows e acesso por outra máquina aguardam
+  validação assistida. Nenhuma credencial padrão foi criada.
+- **H.3 — Atualização e recuperação:** ensaio 023→028 com banco populado, cópia de backup antes da
+  atualização, preservação de empresa/produto/comanda/pagamento/usuário/perfil/terminal,
+  reexecução segura e backfill de display em 028. Procedimento de backup/rollback documentado em
+  `docs/homologation/update-recovery.md`.
+- **H.4 — Cenários operacionais:** mapa passo a passo em
+  `docs/homologation/operational-scenarios.md`, coberto pelas suítes reais (tablet, salão, PDV,
+  KDS, painel, produção, caixa, divisão, impressão) e Playwright.
+- **H.5/H.6 — Checklists:** equipamentos físicos e fiscal/pagamentos documentados; SEFAZ simulada
+  validada (3/3), SEFAZ real/TEF/PIX dependem de credenciais e homologação externa.
+- **H.7 — Desempenho:** 10/25/50 pollers simultâneos (cardápio + painel) no hardware registrado,
+  0 erros; p95 de 380 ms/1,44 s/2,41 s, CPU 2,0/5,0/7,8 s por janela e memória privada +5,8/+8,6/
+  +17,8 MB. Não é declaração de capacidade máxima nem de 50 aparelhos físicos.
+- **H.8 — Runner:** `validate.py` passou a encerrar a árvore de processos no timeout, mantém logs
+  por etapa e relatório; Full continua experimental. Uma execução direcionada revelou e corrigiu
+  uma assertion antiga de `test-sample-data.py` (versão máxima do schema).
+- **H.9/H.10 — Evidências e release:** evidências comerciais consolidadas em
+  `build/evidence/commercial/phase-h/`; release candidata 0.9.28 gerada localmente, sem upload e
+  sem declaração de homologação comercial. Limitações em `docs/homologation/README.md`.
+- **ADRs:** [`0024`](../adr/0024-phase-h-security-and-release.md).
