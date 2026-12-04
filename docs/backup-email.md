@@ -1,4 +1,4 @@
-# Backup, restauração e e-mail
+﻿# Backup, restauração e e-mail
 
 ## Backup local
 
@@ -56,4 +56,5 @@ o backup nem o atendimento.
 ## Google Drive
 
 Pendente de Client ID OAuth fornecido pelo responsável. Sem credencial não há como validar o
-fluxo PKCE nem publicar backups na nuvem; a operação local continua disponível.
+fluxo PKCE nem publicar backups na nuvem; a operação local continua disponível. Passos para
+quando a credencial existir: [google-drive-backup.md](google-drive-backup.md).
