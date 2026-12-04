@@ -17,6 +17,7 @@ type
     procedure Read(Req: THorseRequest; Res: THorseResponse);
     procedure SaveSettings(Req: THorseRequest; Res: THorseResponse);
     procedure Run(Req: THorseRequest; Res: THorseResponse);
+    procedure Restore(Req: THorseRequest; Res: THorseResponse);
     procedure Authorize(Req: THorseRequest);
   public
     procedure RegisterRoutes; override;
@@ -57,6 +58,7 @@ begin
   THorse.Get(Base, Read);
   THorse.Put(Base + '/settings', SaveSettings);
   THorse.Post(Base + '/run', Run);
+  THorse.Post(Base + '/restore', Restore);
 end;
 
 procedure TBackupController.Read(Req: THorseRequest; Res: THorseResponse);
@@ -91,6 +93,24 @@ begin
     Body.Free;
   end;
   WriteJson(Res, 200, TLocalBackup.StateJson);
+end;
+
+procedure TBackupController.Restore(Req: THorseRequest; Res: THorseResponse);
+var
+  Body: TJSONObject;
+  Folder, Error: string;
+begin
+  Authorize(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['folder']);
+    Folder := Trim(TextField(Body, 'folder'));
+  finally
+    Body.Free;
+  end;
+  if not TLocalBackup.StartRestore(Folder, Error) then
+    raise EResourceValidation.Create('restore_unavailable');
+  WriteJson(Res, 202, TLocalBackup.StateJson);
 end;
 
 procedure TBackupController.Run(Req: THorseRequest; Res: THorseResponse);

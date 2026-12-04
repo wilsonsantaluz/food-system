@@ -41,6 +41,13 @@ type
     class function StartBackup(const ATrigger: string; out AError: string): Boolean; static;
     class function Running: Boolean; static;
     class procedure StartScheduler; static;
+    // Restauração em duas etapas: valida em segundo plano, grava um pedido e o servidor aplica
+    // antes de abrir o banco no próximo início (o banco em uso nunca é substituído ao vivo).
+    class function StartRestore(const AFolder: string; out AError: string): Boolean; static;
+    class function RestoreRunning: Boolean; static;
+    class function RestoreStateJson: TJSONObject; static;
+    class function ApplyPendingRestore(const ADataDirectory, ADatabasePath, AConfigFile: string;
+      out AError: string): Boolean; static;
   end;
 
 var
@@ -61,6 +68,7 @@ const
 var
   GLock: TCriticalSection;
   FWorker: TThread;
+  FRestoreWorker: TThread;
   FScheduler: TThread;
   FStopEvent: TEvent;
 
@@ -586,6 +594,8 @@ begin
     raise;
   end;
   Result.AddPair('running', TJSONBool.Create(Running));
+  Result.AddPair('restore_running', TJSONBool.Create(RestoreRunning));
+  Result.AddPair('restore', RestoreStateJson);
   Result.AddPair('default_directory', DefaultDirectory);
   History := LoadHistory;
   try
@@ -661,6 +671,300 @@ begin
     WriteAtomic(SettingsPath, Obj.ToJSON);
   finally
     Obj.Free;
+  end;
+end;
+
+{ Restauração }
+
+function RestoreStatePath: string;
+begin
+  Result := FilePath('restore-state.json');
+end;
+
+function RestoreMarkerPath: string;
+begin
+  Result := FilePath('restore-request.json');
+end;
+
+procedure WriteRestoreState(const AStatus, AMessage, AFolder: string);
+var
+  Obj: TJSONObject;
+begin
+  Obj := TJSONObject.Create;
+  try
+    Obj.AddPair('status', AStatus);
+    Obj.AddPair('message', AMessage);
+    Obj.AddPair('folder', AFolder);
+    Obj.AddPair('updated_at', NowText);
+    WriteAtomic(RestoreStatePath, Obj.ToJSON);
+  finally
+    Obj.Free;
+  end;
+end;
+
+function RunGbakRestore(const ABackup, ATarget: string; out AError: string): Boolean;
+var
+  CommandLine, WorkDir: string;
+  Startup: TStartupInfo;
+  Process: TProcessInformation;
+  ExitCode: DWORD;
+begin
+  Result := False;
+  AError := '';
+  WorkDir := ExtractFileDir(GbakPath);
+  if not TFile.Exists(GbakPath) then
+  begin
+    AError := 'gbak.exe não encontrado em ' + WorkDir;
+    Exit;
+  end;
+  if TFile.Exists(ATarget) then TFile.Delete(ATarget);
+  CommandLine := '"' + GbakPath + '" -c -user SYSDBA "' + ABackup + '" "' + ATarget + '"';
+  FillChar(Startup, SizeOf(Startup), 0);
+  Startup.cb := SizeOf(Startup);
+  Startup.dwFlags := STARTF_USESHOWWINDOW;
+  Startup.wShowWindow := SW_HIDE;
+  if not CreateProcess(nil, PChar(CommandLine), nil, nil, False, CREATE_NO_WINDOW, nil,
+    PChar(WorkDir), Startup, Process) then
+  begin
+    AError := SysErrorMessage(GetLastError);
+    Exit;
+  end;
+  try
+    if WaitForSingleObject(Process.hProcess, 30 * 60 * 1000) = WAIT_TIMEOUT then
+    begin
+      TerminateProcess(Process.hProcess, 1);
+      AError := 'gbak excedeu 30 minutos.';
+      Exit;
+    end;
+    GetExitCodeProcess(Process.hProcess, ExitCode);
+    if (ExitCode <> 0) or not TFile.Exists(ATarget) or (TFile.GetSize(ATarget) = 0) then
+    begin
+      AError := Format('A validação do backup falhou (código %d).', [ExitCode]);
+      Exit;
+    end;
+    Result := True;
+  finally
+    CloseHandle(Process.hThread);
+    CloseHandle(Process.hProcess);
+  end;
+end;
+
+function FolderInside(const AFolder, ARoot: string): Boolean;
+var
+  Full, Base: string;
+begin
+  Full := TPath.GetFullPath(AFolder).TrimRight([PathDelim]);
+  Base := TPath.GetFullPath(ARoot).TrimRight([PathDelim]);
+  Result := SameText(Copy(Full, 1, Length(Base)), Base) and
+    ((Length(Full) = Length(Base)) or (Full[Length(Base) + 1] = PathDelim));
+end;
+
+procedure ExecuteRestore(const AFolder: string);
+var
+  Staging, Target, Error: string;
+  Settings: TBackupSettings;
+  Marker: TJSONObject;
+begin
+  Settings := TLocalBackup.LoadSettings;
+  if not FolderInside(AFolder, Settings.Directory) then
+  begin
+    WriteRestoreState('failed', 'A pasta não pertence ao diretório de backups configurado.', AFolder);
+    Exit;
+  end;
+  if not TFile.Exists(TPath.Combine(AFolder, 'database.fbk')) then
+  begin
+    WriteRestoreState('failed', 'O backup selecionado não contém database.fbk.', AFolder);
+    Exit;
+  end;
+  WriteRestoreState('validating', 'Validando o backup em uma cópia temporária...', AFolder);
+  try
+    Staging := TPath.Combine(BackupContext.DataDirectory, 'restore-staging');
+    if TDirectory.Exists(Staging) then TDirectory.Delete(Staging, True);
+    TDirectory.CreateDirectory(Staging);
+    Target := TPath.Combine(Staging, 'rhemalice-food.fdb');
+    if not RunGbakRestore(TPath.Combine(AFolder, 'database.fbk'), Target, Error) then
+      raise Exception.Create(Error);
+    Marker := TJSONObject.Create;
+    try
+      Marker.AddPair('folder', AFolder);
+      Marker.AddPair('staged_database', Target);
+      Marker.AddPair('created_at', NowText);
+      WriteAtomic(RestoreMarkerPath, Marker.ToJSON);
+    finally
+      Marker.Free;
+    end;
+    WriteRestoreState('ready',
+      'Backup validado. Reinicie o serviço para aplicar; um backup preventivo será criado antes.',
+      AFolder);
+  except
+    on E: Exception do
+      WriteRestoreState('failed', 'A validação falhou: ' + E.Message, AFolder);
+  end;
+end;
+
+type
+  TRestoreThread = class(TThread)
+  private
+    FFolder: string;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const AFolder: string);
+  end;
+
+constructor TRestoreThread.Create(const AFolder: string);
+begin
+  FFolder := AFolder;
+  inherited Create(True);
+  FreeOnTerminate := True;
+end;
+
+procedure TRestoreThread.Execute;
+begin
+  try
+    ExecuteRestore(FFolder);
+  finally
+    GLock.Enter;
+    try
+      FRestoreWorker := nil;
+    finally
+      GLock.Leave;
+    end;
+  end;
+end;
+
+class function TLocalBackup.RestoreRunning: Boolean;
+begin
+  GLock.Enter;
+  try
+    Result := FRestoreWorker <> nil;
+  finally
+    GLock.Leave;
+  end;
+end;
+
+class function TLocalBackup.StartRestore(const AFolder: string; out AError: string): Boolean;
+var
+  Settings: TBackupSettings;
+begin
+  Result := False;
+  AError := '';
+  Settings := TLocalBackup.LoadSettings;
+  if (AFolder = '') or not FolderInside(AFolder, Settings.Directory) then
+  begin
+    AError := 'Selecione um backup do diretório configurado.';
+    Exit;
+  end;
+  if not TFile.Exists(TPath.Combine(AFolder, 'database.fbk')) then
+  begin
+    AError := 'O backup selecionado não contém database.fbk.';
+    Exit;
+  end;
+  GLock.Enter;
+  try
+    if (FWorker <> nil) or (FRestoreWorker <> nil) then
+    begin
+      AError := 'Já existe uma operação de backup/restauração em andamento.';
+      Exit(False);
+    end;
+    WriteRestoreState('validating', 'Preparando a validação...', AFolder);
+    FRestoreWorker := TRestoreThread.Create(AFolder);
+    FRestoreWorker.Start;
+    Result := True;
+  finally
+    GLock.Leave;
+  end;
+end;
+
+class function TLocalBackup.RestoreStateJson: TJSONObject;
+var
+  Value: TJSONValue;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('status', 'idle');
+  Result.AddPair('message', '');
+  Result.AddPair('folder', '');
+  Result.AddPair('updated_at', TJSONNull.Create);
+  if not TFile.Exists(RestoreStatePath) then Exit;
+  try
+    Value := TJSONObject.ParseJSONValue(TFile.ReadAllText(RestoreStatePath, TEncoding.UTF8));
+    try
+      if Value is TJSONObject then
+      begin
+        Result.Free;
+        Result := TJSONObject(Value);
+      end
+      else
+        Value.Free;
+    except
+      Value.Free;
+    end;
+  except
+  end;
+end;
+
+class function TLocalBackup.ApplyPendingRestore(const ADataDirectory, ADatabasePath,
+  AConfigFile: string; out AError: string): Boolean;
+var
+  MarkerPath, Folder, Staged, Preventive, ConfigInBackup: string;
+  Marker: TJSONValue;
+  Obj: TJSONObject;
+  BackupSettings: TBackupSettings;
+begin
+  Result := True;
+  AError := '';
+  // O host aplica antes do Composition Root: configura o contexto para config/histórico.
+  BackupContext.DataDirectory := ADataDirectory;
+  BackupContext.DatabasePath := ADatabasePath;
+  BackupContext.ConfigFile := AConfigFile;
+  MarkerPath := TPath.Combine(ADataDirectory, 'restore-request.json');
+  if not TFile.Exists(MarkerPath) then Exit;
+  Marker := nil;
+  try
+    try
+      Marker := TJSONObject.ParseJSONValue(TFile.ReadAllText(MarkerPath, TEncoding.UTF8));
+      if not (Marker is TJSONObject) then
+        raise Exception.Create('Pedido de restauração inválido.');
+      Obj := TJSONObject(Marker);
+      Folder := JsonText(Obj, 'folder');
+      Staged := JsonText(Obj, 'staged_database');
+      if (Folder = '') or (Staged = '') or not TFile.Exists(Staged) or
+         not TFile.Exists(TPath.Combine(Folder, 'database.fbk')) then
+        raise Exception.Create('Backup validado não está mais disponível.');
+      BackupSettings := TLocalBackup.LoadSettings;
+      if not FolderInside(Folder, BackupSettings.Directory) then
+        raise Exception.Create('Pasta de backup fora do diretório configurado.');
+
+      // Preventivo: o banco atual é copiado com o servidor parado, antes de qualquer troca.
+      Preventive := TPath.Combine(ADataDirectory, 'restore-preventive');
+      Preventive := TPath.Combine(Preventive, FormatDateTime('yyyy-mm-dd_HH-nn-ss', Now));
+      TDirectory.CreateDirectory(Preventive);
+      if TFile.Exists(ADatabasePath) then
+        TFile.Copy(ADatabasePath, TPath.Combine(Preventive, ExtractFileName(ADatabasePath)), True);
+
+      // Arquivos externos do backup, antes do banco.
+      CopyTree(TPath.Combine(Folder, 'images'), TPath.Combine(ADataDirectory, 'images'));
+      CopyTree(TPath.Combine(Folder, 'secrets'), TPath.Combine(ADataDirectory, 'secrets'));
+      if AConfigFile <> '' then
+      begin
+        ConfigInBackup := TPath.Combine(Folder, ExtractFileName(AConfigFile));
+        if TFile.Exists(ConfigInBackup) then
+          TFile.Copy(ConfigInBackup, AConfigFile, True);
+      end;
+      // O banco validado substitui o atual por último.
+      TFile.Copy(Staged, ADatabasePath, True);
+      TFile.Delete(MarkerPath);
+      WriteRestoreState('applied', 'Restauração aplicada. Banco e arquivos foram substituídos.', Folder);
+    except
+      on E: Exception do
+      begin
+        AError := E.Message;
+        WriteRestoreState('failed', 'A restauração não foi aplicada: ' + E.Message, Folder);
+        Result := False;
+      end;
+    end;
+  finally
+    Marker.Free;
   end;
 end;
 

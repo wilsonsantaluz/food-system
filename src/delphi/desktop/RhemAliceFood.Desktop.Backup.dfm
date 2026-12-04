@@ -32,6 +32,23 @@
       TitleStyle = tsPage
       TitleInline = True
       TabOrder = 0
+      object ButtonRestore: TRhemButton
+        Left = 700
+        Top = 0
+        Width = 150
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 8
+        Margins.Top = 8
+        Margins.Right = 0
+        Margins.Bottom = 8
+        Kind = bkGhost
+        IconName = 'download'
+        Caption = 'Restaurar...'
+        Hint = 'Validar um backup do hist'#243'rico e preparar a restaura'#231#227'o'
+        OnClick = ButtonRestoreClick
+      end
       object ButtonRun: TRhemButton
         Left = 800
         Top = 0

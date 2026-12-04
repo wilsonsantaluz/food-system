@@ -15,6 +15,7 @@ type
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
     ButtonRun: TRhemButton;
+    ButtonRestore: TRhemButton;
     ButtonRefresh: TRhemButton;
     SettingsCard: TRhemCard;
     CheckEnabled: TCheckBox;
@@ -40,6 +41,7 @@ type
     procedure ButtonRefreshClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonRunClick(Sender: TObject);
+    procedure ButtonRestoreClick(Sender: TObject);
     procedure ButtonBrowseClick(Sender: TObject);
     procedure ButtonOpenFolderClick(Sender: TObject);
     procedure TimerPollTimer(Sender: TObject);
@@ -123,6 +125,7 @@ end;
 procedure TBackupFrame.SetBusy(const ABusy: Boolean);
 begin
   ButtonRun.Enabled := not ABusy;
+  ButtonRestore.Enabled := not ABusy;
   ButtonSave.Enabled := not ABusy;
   ButtonRefresh.Enabled := not ABusy;
   if ABusy then Screen.Cursor := crHourGlass else Screen.Cursor := crDefault;
@@ -179,8 +182,16 @@ var
 begin
   Value := AState.GetValue('settings');
   if Value is TJSONObject then FillSettings(TJSONObject(Value));
-  Running := JsonBool(AState, 'running');
+  Running := JsonBool(AState, 'running') or JsonBool(AState, 'restore_running');
   TimerPoll.Enabled := Running;
+  Value := AState.GetValue('restore');
+  if Value is TJSONObject then
+    if JsonText(TJSONObject(Value), 'status') = 'ready' then
+      ShowMessage('Backup validado. Reinicie o serviço para aplicar a restauração.')
+    else if JsonText(TJSONObject(Value), 'status') = 'failed' then
+      ShowMessage('Restauração não aplicada: ' + JsonText(TJSONObject(Value), 'message'))
+    else if JsonText(TJSONObject(Value), 'status') = 'validating' then
+      ShowMessage('Validando o backup selecionado...');
   if Running then
     ShowMessage('Backup em andamento; o histórico é atualizado automaticamente.')
   else if ButtonRun.Enabled then
@@ -321,6 +332,49 @@ begin
         if AResult is TJSONObject then ShowState(TJSONObject(AResult));
       end;
     end);
+end;
+
+procedure TBackupFrame.ButtonRestoreClick(Sender: TObject);
+var
+  Folder: string;
+  Body: TJSONObject;
+  Token, Url: string;
+  Client: TApiClient;
+begin
+  Url := Path;
+  if Url = '' then Exit;
+  Folder := SelectedFolder;
+  if Folder = '' then
+  begin
+    ShowMessage('Selecione um backup no histórico para restaurar.');
+    Exit;
+  end;
+  if not TRhemDialog.Confirm('Restaurar backup',
+    'Validar e preparar a restauração de:' + sLineBreak + Folder + sLineBreak + sLineBreak +
+    'O banco atual será preservado e substituído somente no próximo reinício do serviço.',
+    rdkWarning, 'Preparar restauração', 'Cancelar') then Exit;
+  Body := TJSONObject.Create;
+  try
+    Body.AddPair('folder', Folder);
+    Token := FSession.Token;
+    Client := FSession.Client;
+    SetBusy(True);
+    FRunner.Run(
+      function: TJSONValue begin Result := Client.Post(Token, Url + '/restore', Body.ToJSON); end,
+      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+      begin
+        SetBusy(False);
+        if AError <> '' then ShowMessage('Não foi possível preparar a restauração: ' + AError)
+        else
+        begin
+          ShowMessage('Validando o backup. Aguarde a conclusão antes de reiniciar o serviço.');
+          TimerPoll.Enabled := True;
+          if AResult is TJSONObject then ShowState(TJSONObject(AResult));
+        end;
+      end);
+  finally
+    Body.Free;
+  end;
 end;
 
 procedure TBackupFrame.TimerPollTimer(Sender: TObject);

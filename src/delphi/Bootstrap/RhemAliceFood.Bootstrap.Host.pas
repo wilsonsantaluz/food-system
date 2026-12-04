@@ -1,4 +1,4 @@
-unit RhemAliceFood.Bootstrap.Host;
+﻿unit RhemAliceFood.Bootstrap.Host;
 
 // Ciclo de vida do servidor, compartilhado pelo modo console e pelo serviço do Windows
 // (equivalente ao IHost do ASP.NET Core). Start: configuração → log → migrações (ADR-0002)
@@ -34,6 +34,7 @@ uses
   RhemAliceFood.Infrastructure.Migrations.Runner,
   RhemAliceFood.Infrastructure.Migrations.Schema,
   RhemAliceFood.Infrastructure.Logging.FileLog,
+  RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Bootstrap.DependencyInjection;
 
 constructor TServerHost.Create(const AServiceMode: Boolean);
@@ -51,13 +52,17 @@ end;
 procedure TServerHost.Start;
 var
   Database: TDbUnitOfWork;
-  Scheme: string;
+  Scheme, Error: string;
 begin
   if Assigned(FServer) then
     Exit;
   FSettings := TServerSettings.Load(FServiceMode);
   FLog := TFileServerLog.Create(FSettings.LogDirectory, not FServiceMode);
   try
+    // Restauração preparada pela API é aplicada com o banco fechado, antes das migrações.
+    if not TLocalBackup.ApplyPendingRestore(FSettings.DataDirectory, FSettings.Database.DatabasePath,
+      FSettings.ConfigFile, Error) then
+      FLog.Error('restore_failed ' + Error);
     // Migrações versionadas antes de abrir a porta (ADR-0002).
     Database := TDbUnitOfWork.Create(FSettings.Database);
     try

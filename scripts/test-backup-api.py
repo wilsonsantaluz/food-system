@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import time
 import unittest
+import fbdb
 
 _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
 security = importlib.util.module_from_spec(_spec)
@@ -32,6 +33,11 @@ class BackupApiTests(unittest.TestCase):
         self.assertEqual(200, status, body)
         self.assertEqual(str(destination), body["settings"]["directory"])
         self.assertTrue(destination.is_dir())
+        # Marcador anterior ao backup: deve voltar após a restauração.
+        self.stop_server()
+        self.sql("create table RESTORE_SENTINEL (ID integer); insert into RESTORE_SENTINEL values (4242)")
+        self.start_server()
+        token = self.sign_in()
         status, _, body = self.request("POST", base + "/run", {}, token=token)
         self.assertEqual(202, status, body)
         entry = None
@@ -50,6 +56,52 @@ class BackupApiTests(unittest.TestCase):
         self.assertGreater(entry["size_bytes"], 0)
         self.assertFalse(any(part == "rhemalice-food.fdb" for part in folder.rglob("*")
                              if part.is_file()), "raw live database must not be copied")
+
+        # Remove o marcador; a restauração do backup anterior deve trazê-lo de volta.
+        self.stop_server()
+        self.sql("drop table RESTORE_SENTINEL")
+        self.start_server()
+        token = self.sign_in()
+        status, _, body = self.request("POST", base + "/restore", {"folder": entry["folder"]}, token=token)
+        self.assertEqual(202, status, body)
+        restore = None
+        for _ in range(120):
+            status, _, body = self.request("GET", base, token=token)
+            self.assertEqual(200, status)
+            restore = body["restore"]
+            if restore["status"] in ("ready", "failed", "applied"):
+                break
+            time.sleep(0.5)
+        self.assertEqual("ready", restore["status"], restore)
+        self.stop_server()
+        self.start_server()
+        with fbdb.connect(Path(self.directory.name)) as database:
+            self.assertEqual(4242, database.execute("SELECT ID FROM RESTORE_SENTINEL").fetchone()[0])
+
+    def stop_server(self):
+        if self.process.poll() is None:
+            self.process.communicate(input="\n", timeout=15)
+
+    def start_server(self):
+        self.process = subprocess.Popen([str(security.BIN / "RhemAliceFood.Server.exe")],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                        errors="replace", env=self.env)
+        for _ in range(100):
+            try:
+                with self.opener.open(self.url + "/health", timeout=1) as response:
+                    if response.status == 200:
+                        return
+            except (OSError, security.urllib.error.URLError):
+                time.sleep(0.1)
+        output, error = self.process.communicate(timeout=5)
+        self.fail("server did not restart: " + error)
+
+    def sql(self, statement):
+        with fbdb.connect(Path(self.directory.name)) as database:
+            for command in statement.split(";"):
+                if command.strip() and command.strip().lower() != "commit":
+                    database.execute(command)
 
 
 if __name__ == "__main__":
