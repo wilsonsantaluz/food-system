@@ -855,3 +855,23 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
   fora da rede local, envio por mensageria ou QR em comprovante; timeline pública agregada.
 - **Sem release automático.** Alterações Android alheias à fase foram preservadas.
 - ADRs: [`0022`](../adr/0022-public-panel-and-tracking.md).
+
+## Evolução operacional Web — Fase G: autoatendimento e consolidação (2026-12-04)
+
+- **Suítes do tablet:** pedidos e consumo/chamados migrados para o fluxo 9.7/9.9 real; nenhuma
+  checagem de segurança removida. Cobertura nova de expiração de código/token, validade e renovação
+  da credencial do painel, reinício/reconexão, logs sem credenciais e isolamento.
+- **Desktop:** tela Rhema de configuração do painel público (todos os campos, logotipo, TV
+  `kind=display`, criar/ativar/inativar, parear/renovar, revogar, endereço, prévia); limites de
+  atenção/crítico no setor e `requires_preparation` no produto, com validação e persistência.
+- **Tablet:** navegação fixa com quatro destinos; acompanhamento de produção por item e agregado,
+  incluindo entrega parcial, sem percentual/previsão ou dados internos; entrega continua exclusiva
+  do funcionário; confirmação leva a "Acompanhar meu pedido"; conta e chamados com estado real.
+- **Comprovante não fiscal:** endpoint de impressão com QR de rastreamento, aviso não fiscal,
+  migração 027 para `kind=tracking`, emissão/renovação de token e QR ESC/POS no Desktop; sem tocar
+  em XML/NFC-e.
+- **Validação:** Vitest 92/92; Playwright 30/30; APIs do tablet 6/6 + 3/3 + 9/9; painel 7/7;
+  migração 1/1; contratos 7/7; DUnitX 129/129 e 48/48; captura Desktop aprovada. Evidências em
+  `build/evidence/operational-web/phase-g/`.
+- **Limitações:** aparelho físico/impressora/QR em papel não homologados nesta sessão; rastreamento
+  local; comprovante acionado pelo operador; painel sem vencimento absoluto de servidor; sem release.

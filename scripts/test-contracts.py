@@ -65,6 +65,7 @@ class ContractTests(unittest.TestCase):
             ("get", "/v1/establishments/{establishment_id}/public-panel/settings"),
             ("put", "/v1/establishments/{establishment_id}/public-panel/settings"),
             ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-token"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-receipt"),
             ("post", "/v1/public/panel/pairing"),
             ("get", "/v1/public/panel"),
             ("post", "/v1/public/tracking/session"),
@@ -86,6 +87,10 @@ class ContractTests(unittest.TestCase):
         panel = SPEC["paths"]["/v1/establishments/{establishment_id}/public-panel/settings"]["put"]
         self.assertEqual("terminals.write", panel["x-permission"])
         self.assertTrue(any(parameter["name"] == "If-Match" for parameter in panel["parameters"]))
+        receipt = SPEC["paths"][
+            "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-receipt"]["post"]
+        self.assertEqual("print_jobs.write", receipt["x-permission"])
+        self.assertIn("base_url", receipt["requestBody"]["content"]["application/json"]["schema"]["properties"])
 
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():

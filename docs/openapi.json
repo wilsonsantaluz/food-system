@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.7.0-public-panel",
+    "version": "0.8.0-phase-g",
     "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa, produção/KDS, salão/pedidos, painel público e rastreamento individual. O painel usa credencial de terminal display; o rastreamento usa token opaco de 256 bits trocado por cookie."
   },
   "servers": [
@@ -7403,6 +7403,19 @@
                         "balance_cents": {
                           "type": "integer"
                         },
+                        "production_status": {
+                          "type": "string",
+                          "enum": [
+                            "received",
+                            "awaiting_preparation",
+                            "preparing",
+                            "ready",
+                            "partially_delivered",
+                            "delivered",
+                            "cancelled"
+                          ],
+                          "description": "Projeção pública de preparo agregada; sem setor, ator, motivo ou histórico interno."
+                        },
                         "items": {
                           "type": "array",
                           "items": {
@@ -7440,6 +7453,21 @@
                               },
                               "created_at": {
                                 "type": "string"
+                              },
+                              "production_status": {
+                                "type": "string",
+                                "enum": [
+                                  "received",
+                                  "awaiting_preparation",
+                                  "preparing",
+                                  "ready",
+                                  "partially_delivered",
+                                  "delivered",
+                                  "cancelled"
+                                ]
+                              },
+                              "delivered_quantity": {
+                                "type": "integer"
                               }
                             }
                           }
@@ -12255,6 +12283,90 @@
           },
           "428": {
             "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-receipt": {
+      "post": {
+        "operationId": "printOrderTrackingReceipt",
+        "summary": "Enfileira comprovante não fiscal com QR de acompanhamento (balcão/retirada)",
+        "description": "Emite um novo token de rastreio (revoga o anterior), grava o trabalho kind=tracking com o QR e devolve o token vigente. Não altera XML fiscal nem substitui a NFC-e. Reimpressões do mesmo trabalho mantêm o token; um novo comprovante renova o link.",
+        "x-implementation-status": "implemented",
+        "x-permission": "print_jobs.write",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "base_url"
+                ],
+                "properties": {
+                  "base_url": {
+                    "type": "string",
+                    "description": "Origem HTTP(S) do servidor na rede local; o QR aponta para <base_url>/rastreio#t=<token>."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comprovante enfileirado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -18276,6 +18388,21 @@
           "path": {
             "type": "string",
             "description": "Ex.: /rastreio#t=<token>"
+          }
+        }
+      },
+      "TrackingReceipt": {
+        "type": "object",
+        "required": [
+          "job",
+          "tracking"
+        ],
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/PrintJob"
+          },
+          "tracking": {
+            "$ref": "#/components/schemas/IssuedTracking"
           }
         }
       }

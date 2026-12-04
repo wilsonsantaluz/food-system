@@ -1010,3 +1010,57 @@ uma fatia por vez, com validação proporcional e sem release automático.
 - **Sem release automático.** Alterações Android não relacionadas foram preservadas.
 - ADRs: [`0020`](../adr/0020-production-and-kds.md), [`0021`](../adr/0021-salon-board-commercial-pending.md)
   e [`0022`](../adr/0022-public-panel-and-tracking.md).
+
+## 21. Registro da Fase G (2026-12-04)
+
+- **G.1 — Suítes do tablet estabilizadas:** `test-tablet-orders-api.py` e
+  `test-tablet-attendance-api.py` passaram a usar o fluxo real 9.7/9.9 (terminal flutuante, sessão
+  do garçom por PIN + código da mesa, assunção da comanda). Nenhuma verificação de segurança foi
+  removida; o cenário legado de `self_open` sem mesa foi substituído pela regra efetiva
+  (`attendance_required` até o garçom abrir a mesa) e os controles de idempotência, isolamento,
+  fechamento e revogação foram preservados. Cobertura adicional da Fase F: expiração do código de
+  pareamento, expiração absoluta e pós-entrega do token, duração/renovação/revogação da credencial
+  do painel, reinício com o painel aberto, reconexão, ausência de credenciais no log e isolamento
+  entre display, tablet, pedidos e filiais.
+- **G.2 — Painel público no Desktop:** `TPublicPanelForm` em
+  `Salão e mesas › Terminais › Painel público` (ícone na barra e menu de contexto), com cards
+  Rhema, nome/modo/tema/mensagem, canais, ritmo, áudio, validades, logotipo da empresa, TV de
+  exibição, criar/ativar/inativar, parear/renovar, revogar, copiar endereço e abrir a prévia no
+  navegador. Usa `If-Match` e só habilita Salvar com alterações reais.
+- **G.3 — Produção no Desktop:** o editor de setor passou a exibir e validar
+  `attention_minutes`/`critical_minutes` (crítico > atenção, 1–1440), e o cadastro de produto
+  ganhou "Exige preparo (produção no setor)". Categoria → setor já existia e foi validada em
+  conjunto com o quadro/editor.
+- **G.4/G.5 — Consumidor:** quatro destinos fixos (Cardápio, Meus pedidos, Chamar garçom, Minha
+  conta), cabeçalho em duas linhas no celular preservando empresa/logotipo/mesa. `Meus pedidos`
+  mostra o estado real do servidor por item e agregado (`received` a `delivered`, incluindo
+  `partially_delivered`) com texto, ícone e etapas — sem percentual, previsão ou timeline interna.
+  A entrega continua exclusiva do funcionário; o tablet só reflete. Confirmação do envio ganhou
+  "Acompanhar meu pedido". Chamados e conta seguem os totais oficiais, e o carrinho sobrevive à
+  navegação.
+- **G.6 — Comprovante não fiscal:** `POST /orders/{id}/tracking-receipt` (balcão/retirada,
+  `print_jobs.write`) emite novo token, grava `print_jobs.kind=tracking` com aviso não fiscal,
+  código público, link e marcador de QR; o Desktop ESC/POS desenha QR modelo 2. XML/NFC-e não são
+  tocados. Novo comprovante revoga o link anterior; reimpressão mantém o token até expirar.
+  Migração 027 amplia o CHECK de `print_jobs.kind`.
+- **G.7 — PWA e validação:** polling de 15 s no tablet com pausa/backoff, sem fila offline nem
+  cache de respostas `/v1`; service worker só precacheia o shell estático. Playwright cobre
+  navegação, pedido, entrega parcial refletida, chamados, conta, desconexão, pareamento,
+  revogação, reinício do navegador e atualização do app.
+- **Contratos:** OpenAPI `0.8.0-phase-g` com os campos de produção do atendimento e o comprovante;
+  o teste de contratos exige a operação, `print_jobs.write` e `base_url`.
+- **Validação executada:** TypeScript e build web; Vitest 92/92; Playwright 30/30; tablet
+  pedidos 6/6, consumo/chamados 3/3 e sessão 9/9; painel/rastreamento 7/7; atualização 023→027
+  1/1; contratos 7/7; DUnitX 129/129 e 48/48. Captura Desktop automatizada com todos os checks
+  aprovados (`desktop-report.json`). Evidências em
+  `build/evidence/operational-web/phase-g/` (tablet 390/768/1024/1440 e temas; cardápio, opções,
+  carrinho, confirmação, acompanhamento parcial, chamados, conta, desconexão; Desktop painel
+  público, configuração de setor e produto com preparo).
+- **Limitações:** a validação em aparelhos físicos (Chrome Android/PWA instalada, impressora
+  térmica e leitura do QR no papel) não foi executada nesta sessão; o rastreamento continua restrito
+  à rede local; o comprovante é acionado pelo operador, não automático no fechamento; a credencial
+  do painel usa a duração do cookie (renovada a cada leitura) e não um vencimento absoluto no
+  servidor; a projeção do tablet não expõe preparo parcial por quantidade além da entrega.
+- **Sem release automático.** As alterações Android não relacionadas foram preservadas.
+- ADRs: [`0022`](../adr/0022-public-panel-and-tracking.md) e
+  [`0023`](../adr/0023-consumer-tracking-and-non-fiscal-receipt.md).

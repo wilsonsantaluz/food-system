@@ -16,15 +16,30 @@ O projeto centraliza catálogo, cardápios, comandas, produção, caixa e opera�
 | Pedidos | Salão, balcão, retirada, delivery, complementos e observações | Implementado |
 | Caixa | Abertura, suprimento, sangria, recebimentos, troco e fechamento | Implementado |
 | Pagamentos | Formas cadastráveis, divisão de conta e pagamento por item | Implementado; integração bancária pendente |
-| Clientes | Cadastro via API, endereços, limite de crédito e fiado | Backend implementado; tela administrativa pendente |
-| Produção | Setores, fila de impressão, ESC/POS e reimpressão | Implementado; validação física pendente |
+| Clientes | Cadastro, endereços, limite de crédito e fiado | Implementado (Desktop e API) |
+| Produção | Setores, limites de atenção/crítico, KDS, fila ESC/POS e reimpressão | Implementado; validação física pendente |
 | Fiscal | Configuração tributária, certificado e integração ACBr/NFC-e | Integração em desenvolvimento/validação; homologação SEFAZ pendente |
-| Web | Consultas operacionais de cardápio e mesas | Implementado |
-| Autoatendimento | PWA, terminal vinculado à mesa, carrinho e solicitações | Em desenvolvimento |
+| Web | PDV, salão, KDS, painel público e rastreamento | Implementado e validado por testes automatizados |
+| Autoatendimento | PWA, sessão do garçom, cardápio, carrinho, acompanhamento, chamados e conta | Implementado e validado por testes automatizados; aparelho físico pendente |
 | TEF e Pix | Pinpad, adquirentes, cobrança dinâmica e conciliação | Planejado |
-| Garçom e KDS | Atendimento móvel e painel digital de produção | Planejado |
+| Garçom e KDS | Atendimento móvel, painel digital de produção e entrega parcial | Implementado e validado por testes automatizados; aparelho físico pendente |
 
 Implementação não equivale a homologação comercial. Consulte os relatórios de progresso para o estado dos testes e das validações externas.
+
+### Estado da entrega (Fase G, 2026-12-04)
+
+- **Implementado e validado por testes automatizados:** fluxo de mesa 9.7/9.9, cardápio/carrinho
+  idempotente, acompanhamento de produção (inclusive entrega parcial), chamados, conta, painel
+  público, rastreamento por token, configuração Desktop do painel e da produção, comprovante não
+  fiscal com QR e build PWA.
+- **Validado em aparelho físico:** pendente nesta sessão para Chrome Android/PWA instalada,
+  impressora térmica ESC/POS e leitura do QR impresso.
+- **Aguardando homologação comercial:** NFC-e/SEFAZ, TEF/Pix e operação fiscal assistida.
+- **Planejado:** rastreamento fora da rede local, envio do link por mensageria, impressão
+  automática do comprovante no fechamento e integrações bancárias.
+
+O comprovante de acompanhamento é **não fiscal** e não substitui a NFC-e. Nenhum QR de rastreamento
+é o QR fiscal.
 
 ## Arquitetura
 

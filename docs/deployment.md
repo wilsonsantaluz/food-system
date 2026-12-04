@@ -221,7 +221,7 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
    - Gerenciamento centralizado (Android Enterprise/MDM com modo quiosque dedicado) é opcional e fica
      a critério do restaurante; o sistema não depende dele.
 
-## Painel público e rastreamento (Fase F)
+## Painel público, rastreamento e comprovante (Fases F/G)
 
 1. No Desktop, em Salão → Terminais, cadastre um terminal com tipo **Painel de exibição** e gere o
    código de pareamento. No navegador da TV, abra `http://<ip-do-servidor>:8090/painel` e informe o
@@ -230,7 +230,9 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
 2. A configuração pública (modo retirada/acompanhamento, canais, tema, tempos, áudio e mensagem)
    usa `GET/PUT /v1/establishments/{id}/public-panel/settings` com `terminals.read/write`. Na
    ausência de linha, valem os padrões seguros: retirada, tema escuro, 4s, 15s de destaque, 30s
-   após entrega, áudio desligado.
+   após entrega, áudio desligado. No Desktop, a tela **Salão e mesas › Terminais › Painel público**
+   edita esses campos, mostra o logotipo da empresa, permite criar/ativar/inativar a TV, parear ou
+   renovar a credencial, revogar, copiar `http(s)://<servidor>/painel` e abrir a prévia.
 3. O rastreio é emitido no PDV/salão para balcão, retirada e entrega. O token aparece só no
    fragmento `/rastreio#t=...` e é trocado por cookie HttpOnly; a URL sem fragmento pode ser
    compartilhada pelo QR local. O QR usa o endereço aberto no navegador; se estiver em
@@ -239,6 +241,12 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
    outro) invalida o rastreio; links expirados respondem de forma genérica.
 5. Em HTTPS, os cookies do painel/rastreio saem `Secure`; em HTTP local, use apenas na rede do
    estabelecimento. Não publique a porta da API na internet.
+6. **Comprovante não fiscal (opcional):** no link de rastreio do PDV/salão, use **Imprimir
+   comprovante**. A API emite um token novo (o anterior deixa de valer), enfileira um trabalho
+   `tracking` e o Desktop imprime o QR ESC/POS. O papel traz “COMPROVANTE NAO FISCAL”, código
+   público e instruções; não é XML, não é NFC-e e não altera a nota. Reimprimir o mesmo trabalho
+   mantém o token até expirar; gerar outro comprovante renova o link. Sem impressora, marque a
+   prévia como impressa ou configure a impressora do caixa.
 
 ## Recuperação após reinício e quedas
 

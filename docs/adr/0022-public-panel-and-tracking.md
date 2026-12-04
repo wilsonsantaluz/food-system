@@ -48,7 +48,7 @@ comercial, valor, dado pessoal, ator ou motivo interno pode chegar ao consumidor
 - O painel e o rastreamento funcionam na rede local sem internet e sem expor a API.
 - O QR Code é gerado localmente no Web (biblioteca `qrcode`) apontando para o endereço em uso.
   Se o operador estiver em `localhost`, a interface avisa que o link não vale para outro aparelho.
-- A configuração do painel em tela Desktop ainda é uma pendência conhecida; os padrões seguros e a
-  API já permitem operação. O cadastro do terminal display e o pareamento já estão no Desktop.
+- A configuração do painel ganhou tela Desktop na Fase G (`Salão e mesas › Terminais › Painel
+  público`), incluindo pareamento/renovação/revogação da TV, endereço e prévia. Ver ADR-0023.
 - Rastreamento remoto de delivery fora da rede continua fora do escopo e exigirá uma solução
   pública/SSO aprovada em fase posterior.
