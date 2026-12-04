@@ -50,7 +50,8 @@ uses
   RhemAliceFood.Desktop.EscPos in 'desktop\RhemAliceFood.Desktop.EscPos.pas',
   RhemAliceFood.Desktop.Danfe in 'desktop\RhemAliceFood.Desktop.Danfe.pas',
   RhemAliceFood.Desktop.Printing in 'desktop\RhemAliceFood.Desktop.Printing.pas' {PrintingFrame: TFrame},
-  RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm};
+  RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm},
+  RhemAliceFood.Desktop.AccessCenter in 'desktop\RhemAliceFood.Desktop.AccessCenter.pas' {AccessCenterForm};
 
 {$R 'RhemAliceFood.Desktop.res'}
 

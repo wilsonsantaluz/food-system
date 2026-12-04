@@ -1,4 +1,4 @@
-object MainForm: TMainForm
+﻿object MainForm: TMainForm
   Left = 0
   Top = 0
   Caption = 'RhemAlice-Food - Administrativo'
@@ -180,6 +180,63 @@ object MainForm: TMainForm
         Cursor = crHandPoint
         Font.Color = $00E1D5CB
         OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
+    object NavAccess: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 0
+      Margins.Right = 10
+      Margins.Bottom = 0
+      Tag = -1
+      Left = 10
+      Top = 106
+      Width = 212
+      Height = 36
+      Cursor = crHandPoint
+      Hint = 'Central de acesso'
+      Align = alTop
+      Caption = 'Central de acesso'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 30
+      OnClick = NavAccessClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavAccess: TVirtualImage
+        Left = 12
+        Top = 8
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'key'
+        Hint = 'Central de acesso'
+        OnClick = NavAccessClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavAccess: TLabel
+        Left = 44
+        Top = 9
+        Width = 160
+        Height = 19
+        Caption = 'Central de acesso'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = $00E1D5CB
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Cursor = crHandPoint
+        OnClick = NavAccessClick
         OnMouseEnter = NavigationItemEnter
       end
     end

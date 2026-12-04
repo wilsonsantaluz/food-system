@@ -283,6 +283,9 @@
         <DCCReference Include="desktop\RhemAliceFood.Desktop.Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.AccessCenter.pas">
+            <Form>AccessCenterForm</Form>
+        </DCCReference>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

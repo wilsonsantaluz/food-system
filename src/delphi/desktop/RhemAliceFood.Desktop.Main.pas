@@ -20,7 +20,7 @@ uses
   RhemAliceFood.Desktop.Organization, RhemAliceFood.Desktop.Users, RhemAliceFood.Desktop.Catalog,
   RhemAliceFood.Desktop.Customers, RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.Floor,
   RhemAliceFood.Desktop.Cash, RhemAliceFood.Desktop.Orders,
-  RhemAliceFood.Desktop.Printing, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Printing, RhemAliceFood.Desktop.AccessCenter, RhemAliceFood.UI.Controls;
 
 type
   // Consulta GET /health fora da thread principal. Não toca em controles VCL.
@@ -46,6 +46,9 @@ type
     NavDashboard: TPanel;
     VirtualImageNavDashboard: TVirtualImage;
     LabelNavDashboard: TLabel;
+    NavAccess: TPanel;
+    VirtualImageNavAccess: TVirtualImage;
+    LabelNavAccess: TLabel;
     NavFloor: TPanel;
     VirtualImageNavFloor: TVirtualImage;
     LabelNavFloor: TLabel;
@@ -129,6 +132,7 @@ type
     procedure NavigationItemEnter(Sender: TObject);
     procedure NavigationItemLeave(Sender: TObject);
     procedure NavLogoutClick(Sender: TObject);
+    procedure NavAccessClick(Sender: TObject);
     procedure NavCollapseClick(Sender: TObject);
     procedure ComboBoxCompanyChange(Sender: TObject);
     procedure ComboBoxEstablishmentChange(Sender: TObject);
@@ -368,6 +372,12 @@ begin
       ShowPage(0); // após autenticar, abre o dashboard
       NotifyPages;
     end);
+end;
+
+procedure TMainForm.NavAccessClick(Sender: TObject);
+begin
+  if FSession = nil then Exit;
+  TAccessCenterForm.Execute(FSession);
 end;
 
 procedure TMainForm.NavLogoutClick(Sender: TObject);

@@ -60,12 +60,12 @@ uses
   RhemAliceFood.Desktop.StyleSource, RhemAliceFood.UI.Theme,
   RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
   RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
-  RhemAliceFood.UI.DataGrid, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Controls, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
   RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.Desktop.Payment, RhemAliceFood.Desktop.NewOrder,
   RhemAliceFood.Desktop.ServiceRequests, RhemAliceFood.Desktop.Network,
   RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
   RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
-  RhemAliceFood.Desktop.CashMovement;
+  RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.AccessCenter;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -214,7 +214,7 @@ end;
 
 procedure TDesktopTests.ShellNavigatesAndCollapses;
 var Form: TMainForm; ExpandedWidth: Integer; Requests: TServiceRequestsForm; Network: TNetworkForm;
-  Report: TJSONObject; Rows: TJSONArray; QrBitmap: TBitmap;
+  Access: TAccessCenterForm; Report: TJSONObject; Rows: TJSONArray; QrBitmap: TBitmap;
 begin
   Form := TMainForm.Create(nil);
   try
@@ -291,6 +291,17 @@ begin
       end;
     finally
       Report.Free;
+    end;
+    // Central de acesso: cartões com os endereços reais e ações ligadas no formulário.
+    Access := TAccessCenterForm.Create(nil);
+    try
+      Access.Preview;
+      Assert.AreEqual(10, Access.ScrollCards.ControlCount);
+      Assert.AreEqual('Retaguarda administrativa', TRhemCard(Access.ScrollCards.Controls[0]).Title);
+      Assert.IsTrue(TRhemCard(Access.ScrollCards.Controls[0]).Hint.Contains('/admin'));
+      Assert.IsTrue(Assigned(Access.ButtonNetwork.OnClick) and Assigned(Access.ButtonRefresh.OnClick));
+    finally
+      Access.Free;
     end;
     Assert.IsTrue(TNetworkForm.IssueText('https_disabled').Contains('HTTPS'));
     Assert.AreEqual('codigo_novo', TNetworkForm.IssueText('codigo_novo'));
