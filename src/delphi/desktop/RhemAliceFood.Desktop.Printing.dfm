@@ -439,7 +439,7 @@ object PrintingFrame: TPrintingFrame
               Margins.Left = 0
               Margins.Top = 0
               Margins.Right = 0
-              Margins.Bottom = 12
+              Margins.Bottom = 10
               Caption = 'Nome'
               Required = True
               TabOrder = 0
@@ -465,7 +465,7 @@ object PrintingFrame: TPrintingFrame
               Margins.Left = 0
               Margins.Top = 0
               Margins.Right = 0
-              Margins.Bottom = 12
+              Margins.Bottom = 10
               Caption = 'Impressora do Windows (opcional)'
               TabOrder = 1
               object ComboSectorPrinter: TComboBox
@@ -489,7 +489,7 @@ object PrintingFrame: TPrintingFrame
               Margins.Left = 0
               Margins.Top = 0
               Margins.Right = 0
-              Margins.Bottom = 12
+              Margins.Bottom = 10
               Padding.Left = 0
               Padding.Top = 0
               Padding.Right = 0
@@ -552,7 +552,7 @@ object PrintingFrame: TPrintingFrame
               Margins.Left = 0
               Margins.Top = 0
               Margins.Right = 0
-              Margins.Bottom = 12
+              Margins.Bottom = 10
               Padding.Left = 0
               Padding.Top = 0
               Padding.Right = 0
@@ -597,6 +597,69 @@ object PrintingFrame: TPrintingFrame
                 Caption = 'Setor ativo'
                 TabOrder = 1
                 OnClick = EditorChanged
+              end
+            end
+            object SectorLimitsRow: TRhemCard
+              Left = 0
+              Top = 0
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 0
+              Padding.Top = 0
+              Padding.Right = 0
+              Padding.Bottom = 0
+              Variant = cvTransparent
+              TabOrder = 4
+              object FieldSectorAttention: TRhemFormField
+                Left = 0
+                Top = 0
+                Width = 144
+                Height = 58
+                Align = alLeft
+                Caption = 'Aten'#231#227'o (min)'
+                TabOrder = 0
+                object EditSectorAttention: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  Anchors = [akLeft, akTop, akRight]
+                  MaxLength = 4
+                  TabOrder = 0
+                  TextHint = '15'
+                  OnChange = EditorChanged
+                end
+              end
+              object FieldSectorCritical: TRhemFormField
+                Left = 0
+                Top = 0
+                Width = 300
+                Height = 58
+                Align = alClient
+                AlignWithMargins = True
+                Margins.Left = 12
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Caption = 'Cr'#237'tico (min)'
+                TabOrder = 1
+                object EditSectorCritical: TEdit
+                  Left = 12
+                  Top = 31
+                  Width = 276
+                  Height = 21
+                  Anchors = [akLeft, akTop, akRight]
+                  MaxLength = 4
+                  TabOrder = 0
+                  TextHint = '25'
+                  OnChange = EditorChanged
+                end
               end
             end
             object SectorEditorActions: TRhemCard
@@ -763,19 +826,35 @@ object PrintingFrame: TPrintingFrame
                   Alignment = taRightJustify
                   Position = 2
                   Text = 'Colunas'
-                  Width = 80
+                  Width = 70
                   FieldName = 'paper_columns'
                   Kind = ckNumber
                 end
                 item
+                  Alignment = taRightJustify
                   Position = 3
+                  Text = 'Aten'#231#227'o'
+                  Width = 70
+                  FieldName = 'attention_minutes'
+                  Kind = ckNumber
+                end
+                item
+                  Alignment = taRightJustify
+                  Position = 4
+                  Text = 'Cr'#237'tico'
+                  Width = 70
+                  FieldName = 'critical_minutes'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 5
                   Text = 'Situa'#231#227'o'
                   Width = 100
                   FieldName = 'active'
                   Kind = ckStatus
                 end
                 item
-                  Position = 4
+                  Position = 6
                   Width = 52
                   Kind = ckActions
                 end>

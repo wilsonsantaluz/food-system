@@ -61,6 +61,11 @@ type
     SectorColumnsRow: TRhemCard;
     FieldSectorColumns: TRhemFormField;
     ComboSectorColumns: TComboBox;
+    SectorLimitsRow: TRhemCard;
+    FieldSectorAttention: TRhemFormField;
+    EditSectorAttention: TEdit;
+    FieldSectorCritical: TRhemFormField;
+    EditSectorCritical: TEdit;
     CheckSectorActive: TCheckBox;
     SectorEditorActions: TRhemCard;
     ButtonSectorSave: TRhemButton;
@@ -248,13 +253,15 @@ begin
   // Aba 1: setores de produção.
   FSectors := NewController(Self, GridSector, SectorEditor, ButtonSectorSave, ButtonSectorCancel,
     'Novo setor', 'Dados do setor');
-  FSectors.OnEditorState := function: string begin Result := CaptureEditorState([CheckSectorActive, ComboSectorColumns, ComboSectorPrinter, EditSectorHost, EditSectorName, EditSectorPort]); end;
+  FSectors.OnEditorState := function: string begin Result := CaptureEditorState([CheckSectorActive, ComboSectorColumns, ComboSectorPrinter, EditSectorAttention, EditSectorCritical, EditSectorHost, EditSectorName, EditSectorPort]); end;
   FSectors.OnPath := function: string begin Result := EstablishmentPath('production-sectors'); end;
   FSectors.OnClear := procedure
     begin
       EditSectorName.Clear; ComboSectorPrinter.Text := ''; EditSectorHost.Clear; EditSectorPort.Clear;
-      ComboSectorColumns.Text := '48'; CheckSectorActive.Checked := True;
+      ComboSectorColumns.Text := '48'; EditSectorAttention.Text := '15'; EditSectorCritical.Text := '25';
+      CheckSectorActive.Checked := True;
       FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
+      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
     end;
   FSectors.OnLoad := procedure(ARow: TJSONObject)
     begin
@@ -264,13 +271,18 @@ begin
       if JsonInt(ARow, 'printer_port') > 0 then EditSectorPort.Text := IntToStr(JsonInt(ARow, 'printer_port'))
       else EditSectorPort.Clear;
       ComboSectorColumns.Text := IntToStr(JsonInt(ARow, 'paper_columns'));
+      EditSectorAttention.Text := IntToStr(JsonInt(ARow, 'attention_minutes', 15));
+      EditSectorCritical.Text := IntToStr(JsonInt(ARow, 'critical_minutes', 25));
       CheckSectorActive.Checked := JsonBool(ARow, 'active');
       FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
+      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
     end;
   FSectors.OnBuild := function: TJSONObject
-    var Port, Columns: Integer;
+    var Port, Columns, Attention, Critical: Integer;
     begin
       FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
+      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
+      Attention := 0; Critical := 0;
       if Trim(EditSectorName.Text) = '' then FieldSectorName.ErrorText := 'Informe o nome do setor.';
       Port := 0;
       if (Trim(EditSectorPort.Text) <> '') and
@@ -280,13 +292,22 @@ begin
         FieldSectorPort.ErrorText := 'Informe a porta da impressora de rede.';
       if not TryStrToInt(Trim(ComboSectorColumns.Text), Columns) or (Columns < 32) or (Columns > 64) then
         FieldSectorColumns.ErrorText := 'De 32 a 64 colunas (58 mm = 32, 80 mm = 48).';
+      if not TryStrToInt(Trim(EditSectorAttention.Text), Attention) or (Attention < 1) or (Attention > 1440) then
+        FieldSectorAttention.ErrorText := 'Aten' + #231 + #227 + 'o de 1 a 1440 minutos.';
+      if not TryStrToInt(Trim(EditSectorCritical.Text), Critical) or (Critical < 1) or (Critical > 1440) then
+        FieldSectorCritical.ErrorText := 'Cr' + #237 + 'tico de 1 a 1440 minutos.'
+      else if (Attention >= 1) and (Attention <= 1440) and (Critical <= Attention) then
+        FieldSectorCritical.ErrorText := 'O cr' + #237 + 'tico deve ser maior que a aten' + #231 + #227 + 'o.';
       if (FieldSectorName.ErrorText <> '') or (FieldSectorPort.ErrorText <> '') or
-        (FieldSectorColumns.ErrorText <> '') then
+        (FieldSectorColumns.ErrorText <> '') or (FieldSectorAttention.ErrorText <> '') or
+        (FieldSectorCritical.ErrorText <> '') then
         raise EInputError.Create('Revise os campos do setor.');
       Result := TJSONObject.Create
         .AddPair('name', Trim(EditSectorName.Text))
         .AddPair('printer_port', TJSONNumber.Create(Port))
         .AddPair('paper_columns', TJSONNumber.Create(Columns))
+        .AddPair('attention_minutes', TJSONNumber.Create(Attention))
+        .AddPair('critical_minutes', TJSONNumber.Create(Critical))
         .AddPair('active', TJSONBool.Create(CheckSectorActive.Checked or FSectors.IsNew));
       if Trim(ComboSectorPrinter.Text) <> '' then Result.AddPair('printer_name', Trim(ComboSectorPrinter.Text))
       else Result.AddPair('printer_name', TJSONNull.Create);

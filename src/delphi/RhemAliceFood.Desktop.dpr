@@ -40,6 +40,7 @@ uses
   RhemAliceFood.Desktop.CustomerPicker in 'desktop\RhemAliceFood.Desktop.CustomerPicker.pas' {CustomerPickerForm},
   RhemAliceFood.Desktop.ServiceRequests in 'desktop\RhemAliceFood.Desktop.ServiceRequests.pas' {ServiceRequestsForm},
   RhemAliceFood.Desktop.Network in 'desktop\RhemAliceFood.Desktop.Network.pas' {NetworkForm},
+  RhemAliceFood.Desktop.PublicPanel in 'desktop\RhemAliceFood.Desktop.PublicPanel.pas' {PublicPanelForm},
   RhemAliceFood.Desktop.TerminalEdit in 'desktop\RhemAliceFood.Desktop.TerminalEdit.pas' {TerminalEditForm},
   RhemAliceFood.Desktop.Pairing in 'desktop\RhemAliceFood.Desktop.Pairing.pas' {PairingForm},
   RhemAliceFood.Desktop.Customers in 'desktop\RhemAliceFood.Desktop.Customers.pas' {CustomersFrame: TFrame},

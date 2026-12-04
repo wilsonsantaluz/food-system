@@ -45,6 +45,7 @@ type
     FieldProductCategory: TRhemFormField;
     ComboProductCategory: TComboBox;
     CheckProductActive: TCheckBox;
+    CheckProductPreparation: TCheckBox;
     ProductEditorActions: TRhemCard;
     ButtonProductSave: TRhemButton;
     ButtonProductCancel: TRhemButton;
@@ -228,7 +229,7 @@ begin
   // Aba 0: produtos (editor com imagem, visível durante a edição)
   FProducts := NewController(Self, GridProduct, ProductEditor, ButtonProductSave, ButtonProductCancel,
     'Novo produto', 'Dados do produto');
-  FProducts.OnEditorState := function: string begin Result := (CaptureEditorState([EditProductCode, EditProductDescription, CheckProductActive]) + #0 + FLookups.SelectedId(ComboProductCategory) + #0 + FLookups.SelectedId(ComboProductUnit)); end;
+  FProducts.OnEditorState := function: string begin Result := (CaptureEditorState([EditProductCode, EditProductDescription, CheckProductActive, CheckProductPreparation]) + #0 + FLookups.SelectedId(ComboProductCategory) + #0 + FLookups.SelectedId(ComboProductUnit)); end;
   FProducts.EditorAutoHide := True;
   FProducts.OnPath := function: string begin Result := CompanyPath('products'); end;
   FProducts.OnClear := procedure
@@ -236,6 +237,7 @@ begin
       EditProductCode.Clear; EditProductDescription.Clear;
       ComboProductCategory.ItemIndex := -1; ComboProductUnit.ItemIndex := -1;
       CheckProductActive.Checked := True;
+      CheckProductPreparation.Checked := False;
       FieldProductDescription.ErrorText := ''; FieldProductCode.ErrorText := '';
       FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
       FImageId := '';
@@ -250,6 +252,7 @@ begin
       FLookups.Select(ComboProductCategory, JsonText(ARow, 'category_id'));
       FLookups.Select(ComboProductUnit, JsonText(ARow, 'unit_id'));
       CheckProductActive.Checked := JsonBool(ARow, 'active');
+      CheckProductPreparation.Checked := JsonBool(ARow, 'requires_preparation');
       FieldProductDescription.ErrorText := ''; FieldProductCode.ErrorText := '';
       FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
       PickerProduct.ReadOnly := False;
@@ -272,7 +275,8 @@ begin
         .AddPair('description', Trim(EditProductDescription.Text))
         .AddPair('category_id', FLookups.SelectedId(ComboProductCategory))
         .AddPair('unit_id', FLookups.SelectedId(ComboProductUnit))
-        .AddPair('active', TJSONBool.Create(CheckProductActive.Checked or FProducts.IsNew));
+        .AddPair('requires_preparation', TJSONBool.Create(CheckProductPreparation.Checked));
+      Result.AddPair('active', TJSONBool.Create(CheckProductActive.Checked or FProducts.IsNew));
     end;
   FProducts.OnSaved := procedure begin LoadLookups; end;
   FProducts.OnRowsLoaded := procedure begin UpdateMetrics; LoadThumbnails; end;
@@ -508,7 +512,12 @@ end;
 procedure TCatalogFrame.GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
 begin
   if (AColumn.FieldName = 'category_id') or (AColumn.FieldName = 'unit_id') or (AColumn.FieldName = 'product_id') then
-    if not FNames.TryGetValue(JsonText(ARow, AColumn.FieldName), AText) then AText := '';
+    if not FNames.TryGetValue(JsonText(ARow, AColumn.FieldName), AText) then AText := ''
+  else if AColumn.FieldName = 'requires_preparation' then
+  begin
+    if JsonBool(ARow, 'requires_preparation') then AText := 'Sim'
+    else AText := 'N' + #227 + 'o';
+  end;
 end;
 
 procedure TCatalogFrame.GridProductImage(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;

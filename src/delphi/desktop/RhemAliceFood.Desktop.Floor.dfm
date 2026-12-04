@@ -1368,7 +1368,7 @@ object FloorFrame: TFloorFrame
                 Tag = 3
                 Left = 180
                 Top = 14
-                Width = 190
+                Width = 36
                 Height = 36
                 Align = alRight
                 AlignWithMargins = True
@@ -1378,10 +1378,31 @@ object FloorFrame: TFloorFrame
                 Margins.Bottom = 0
                 Kind = bkGhost
                 IconName = 'tablet'
+                IconOnly = True
                 Caption = 'Configurar dispositivos'
                 Hint = 'QR Code inicial (HTTP /setup), Wi-Fi e impress'#227'o digital da CA; diagn'#243'stico do servidor'
                 ShowHint = True
                 OnClick = ButtonTerminalNetworkClick
+              end
+              object ButtonTerminalPanel: TRhemButton
+                Tag = 3
+                Left = 224
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                Kind = bkGhost
+                IconName = 'orders'
+                IconOnly = True
+                Caption = 'Painel p'#250'blico'
+                Hint = 'Configurar a TV, os canais e o endere'#231'o do painel p'#250'blico'
+                ShowHint = True
+                OnClick = ButtonTerminalPanelClick
               end
             end
             object PairingCard: TRhemCard
@@ -1681,6 +1702,13 @@ object FloorFrame: TFloorFrame
       Hint = 'Excluir somente terminais sem atendimento ou hist'#243'rico'
       ImageName = 'trash'
       OnClick = MenuTerminalDeleteClick
+    end
+    object MenuTerminalPanel: TMenuItem
+      Tag = 3
+      Caption = 'Configurar painel p'#250'blico'
+      ImageName = 'orders'
+      Hint = 'Nome, canais, tema, TV de exibi'#231#227'o e endere'#231'o do painel'
+      OnClick = ButtonTerminalPanelClick
     end
   end
 end

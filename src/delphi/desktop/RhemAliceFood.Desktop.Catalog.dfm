@@ -428,6 +428,27 @@ object CatalogFrame: TCatalogFrame
                 TabOrder = 3
                 OnClick = EditorChanged
               end
+              object CheckProductPreparation: TCheckBox
+                Left = 0
+                Top = 272
+                Width = 300
+                Height = 24
+                Align = alTop
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 8
+                Caption = 'Exige preparo (produ'#231#227'o no setor)'
+                Font.Charset = DEFAULT_CHARSET
+                Font.Color = clWindowText
+                Font.Height = -12
+                Font.Name = 'Segoe UI'
+                Font.Style = []
+                ParentFont = False
+                TabOrder = 4
+                OnClick = EditorChanged
+              end
             end
             object ProductEditorActions: TRhemCard
               Left = 20
@@ -673,13 +694,19 @@ object CatalogFrame: TCatalogFrame
                 end
                 item
                   Position = 5
+                  Text = 'Preparo'
+                  Width = 90
+                  FieldName = 'requires_preparation'
+                end
+                item
+                  Position = 6
                   Text = 'Situa'#231#227'o'
                   Width = 110
                   FieldName = 'active'
                   Kind = ckStatus
                 end
                 item
-                  Position = 6
+                  Position = 7
                   Width = 52
                   Kind = ckActions
                 end>

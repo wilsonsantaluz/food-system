@@ -118,11 +118,13 @@ type
     ButtonTerminalColumns: TRhemButton;
     ButtonTerminalFilter: TRhemButton;
     ButtonTerminalNetwork: TRhemButton;
+    ButtonTerminalPanel: TRhemButton;
     PagerTerminal: TRhemPagination;
     GridTerminal: TRhemDataGrid;
     PopupTerminalActions: TPopupMenu;
     MenuImages: TVirtualImageList;
     MenuTerminalEdit: TMenuItem;
+    MenuTerminalPanel: TMenuItem;
     MenuTerminalCode: TMenuItem;
     MenuTerminalRevoke: TMenuItem;
     MenuTerminalDeactivate: TMenuItem;
@@ -148,6 +150,7 @@ type
     procedure ButtonTerminalCodeClick(Sender: TObject);
     procedure ButtonTerminalRevokeClick(Sender: TObject);
     procedure ButtonTerminalNetworkClick(Sender: TObject);
+    procedure ButtonTerminalPanelClick(Sender: TObject);
     procedure MenuTerminalDeleteClick(Sender: TObject);
     procedure EditorChanged(Sender: TObject);
   private
@@ -200,7 +203,7 @@ implementation
 uses
   Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.UI.Dialog,
   RhemAliceFood.Desktop.Network, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Pairing,
-  RhemAliceFood.Desktop.Icons;
+  RhemAliceFood.Desktop.PublicPanel, RhemAliceFood.Desktop.Icons;
 
 // Instante UTC da API ('AAAA-MM-DDThh:mm:ssZ') no horário local.
 function LocalText(const AUtc, AFormat: string): string;
@@ -391,6 +394,8 @@ begin
   HasRow := ARow <> nil;
   Status := '';
   if HasRow then Status := JsonText(ARow, 'status');
+  MenuTerminalPanel.Enabled := (FSession <> nil) and FSession.HasPermission('terminals.read');
+  ButtonTerminalPanel.Enabled := MenuTerminalPanel.Enabled;
   MenuTerminalEdit.Enabled := HasRow and CanWrite;
   MenuTerminalCode.Enabled := HasRow and CanWrite and (Status <> 'inactive');
   MenuTerminalRevoke.Enabled := HasRow and CanWrite and ((Status = 'paired') or (Status = 'pending'));
@@ -900,6 +905,14 @@ begin
   // Fase 9.6: assistente de implantação (endereço/QR Code da PWA, HTTPS, certificado, firewall).
   if (FSession = nil) or (FSession.Token = '') then Exit;
   TNetworkForm.Execute(FSession);
+end;
+
+procedure TFloorFrame.ButtonTerminalPanelClick(Sender: TObject);
+begin
+  // Fase G: configuração do painel público e credencial da TV (terminal kind=display).
+  if (FSession = nil) or (FSession.Token = '') or not FSession.HasPermission('terminals.read') then Exit;
+  TPublicPanelForm.Execute(FSession);
+  FTerminals.Refresh;
 end;
 
 procedure TFloorFrame.ButtonTerminalRevokeClick(Sender: TObject);
