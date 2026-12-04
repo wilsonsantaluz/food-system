@@ -180,6 +180,16 @@ def main():
         saved = http("GET", ebase + "/public-panel/settings", None, token)
         check("painel_salvo", saved["display_name"] == "Painel da Casa G", str(saved.get("display_name")))
         shot(form, "desktop-public-panel-saved")
+        click_button(form, "Inativar")
+        time.sleep(2)
+        rows = http("GET", ebase + "/table-terminals?page_size=100", None, token)["data"]
+        tv = next(row for row in rows if row["name"] == "TV do Salão")
+        check("painel_inativado", tv["active"] is False)
+        click_button(form, "Ativar")
+        time.sleep(2)
+        rows = http("GET", ebase + "/table-terminals?page_size=100", None, token)["data"]
+        tv = next(row for row in rows if row["name"] == "TV do Salão")
+        check("painel_ativado", tv["active"] is True)
         send_keys("{ESC}")
 
         # Catálogo: produto com "Exige preparo".

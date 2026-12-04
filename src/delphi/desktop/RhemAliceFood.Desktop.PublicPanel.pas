@@ -646,7 +646,7 @@ begin
   if (FSession = nil) or (Id = '') or FBusy then Exit;
   Name := SelectedTerminalName;
   Version_ := SelectedTerminalVersion;
-  Active := SelectedTerminalStatus <> 'inactive';
+  Active := SelectedTerminalStatus = 'inactive';
   Session_ := FSession;
   Token := Session_.Token;
   Client := Session_.Client;
