@@ -234,31 +234,36 @@ procedure TAccessCenterForm.BuildCards;
 begin
   ClearCards;
   if BaseUrl = '' then Exit;
-  AddCard(0, 'Retaguarda administrativa', 'Empresa, usuários, catálogo, mesas, caixa e relatórios.', 'user', '/admin');
+  // Um cartão por destino realmente distinto. /tablet e /tablet/pair levam ao mesmo fluxo e
+  // /admin não tem retaguarda própria (cai no aplicativo operacional), por isso não entram.
+  // /rastreio depende do token de cada pedido e não serve como endereço fixo.
+  AddCard(0, 'Página inicial', 'Todos os módulos disponíveis neste servidor.', 'store', '/');
   AddCard(1, 'PDV e caixa', 'Venda de balcão, comandas, recebimento e fechamento.', 'revenue', '/pdv');
-  AddCard(2, 'Pedidos e salão', 'Mesas abertas, chamados e acompanhamento do atendimento.', 'orders', '/pedidos');
+  AddCard(2, 'Pedidos e salão', 'Mesas abertas, chamados e acompanhamento do salão.', 'orders', '/pedidos');
   AddCard(3, 'Cozinha digital', 'Produção por estação, sem valores financeiros.', 'utensils', '/cozinha');
-  AddCard(4, 'Atendimento dos garçons', 'Início de atendimento, cardápio e comandas pelo celular.', 'tablet', '/tablet');
-  AddCard(5, 'Tablet e autoatendimento', 'Pareamento do aparelho e cardápio do cliente na mesa.', 'seat', '/tablet/pair');
-  AddCard(6, 'Painel público', 'Acompanhamento dos pedidos em TV ou monitor.', 'ticket', '/painel');
-  AddCard(7, 'Consultas administrativas', 'Consulta de pedidos, clientes e movimentos do dia.', 'catalog', '/admin');
-  AddCard(8, 'Configuração de dispositivos', 'Pareamento, rede, certificado e diagnóstico do servidor.', 'key', '/tablet/pair');
-  AddCard(9, 'Rastreamento do pedido', 'Link individual gerado em cada pedido; não use este endereço como link fixo.', 'floor', '/rastreio');
+  AddCard(4, 'Painel público', 'Acompanhamento dos pedidos em TV ou monitor.', 'ticket', '/painel');
+  AddCard(5, 'Tablet e celular do salão', 'Pareamento do aparelho e cardápio na mesa.', 'tablet', '/tablet');
+  AddCard(6, 'Configuração do dispositivo', 'Rede e certificado para novos aparelhos.', 'settings', '/setup');
 end;
 
 procedure TAccessCenterForm.AddCard(const AIndex: Integer; const ATitle, ADescription, AIcon, APath: string);
 var
   Card: TRhemCard;
-  UrlLabel, NoteLabel: TLabel;
+  UrlLabel: TLabel;
   ButtonOpen, ButtonCopy: TRhemButton;
   Bitmap: TBitmap;
   Image: TImage;
   Url: string;
-  Column, Row, W, H, Left, Top, P: Integer;
+  Column, Row, W, H, Left, Top, P, ContentTop, QrSize: Integer;
 begin
   W := CardWidth;
   H := CardHeight;
   P := MulDiv(16, CurrentPPI, 96);
+  // Filhos com Align = alNone não passam por AdjustClientRect: o conteúdo precisa começar
+  // depois do Padding e da faixa de título/descrição pintada pelo cartão.
+  // tsCard com título e descrição: faixa de cabeçalho de 26 + 22 + 8 px na escala atual.
+  ContentTop := P + MulDiv(56, CurrentPPI, 96);
+  QrSize := MulDiv(88, CurrentPPI, 96);
   Column := AIndex mod 2;
   Row := AIndex div 2;
   Left := Column * (W + CardGap);
@@ -286,7 +291,7 @@ begin
   UrlLabel.Caption := Url;
   UrlLabel.Hint := Url;
   UrlLabel.ShowHint := True;
-  UrlLabel.SetBounds(0, 0, W - P * 2 - MulDiv(100, CurrentPPI, 96), MulDiv(22, CurrentPPI, 96));
+  UrlLabel.SetBounds(P, ContentTop, W - P * 2 - MulDiv(100, CurrentPPI, 96), MulDiv(20, CurrentPPI, 96));
 
   ButtonOpen := TAccessLinkButton.Create(Card);
   ButtonOpen.Parent := Card;
@@ -295,7 +300,8 @@ begin
   ButtonOpen.IconName := 'arrow-right';
   ButtonOpen.Caption := 'Abrir';
   ButtonOpen.Hint := 'Abrir no navegador padrão deste computador';
-  ButtonOpen.SetBounds(0, MulDiv(30, CurrentPPI, 96), MulDiv(100, CurrentPPI, 96), MulDiv(30, CurrentPPI, 96));
+  ButtonOpen.SetBounds(P, ContentTop + MulDiv(26, CurrentPPI, 96),
+    MulDiv(100, CurrentPPI, 96), MulDiv(30, CurrentPPI, 96));
   TAccessLinkButton(ButtonOpen).Url := Url;
   ButtonOpen.OnClick := LinkButtonClick;
 
@@ -306,24 +312,11 @@ begin
   ButtonCopy.IconName := 'save';
   ButtonCopy.Caption := 'Copiar';
   ButtonCopy.Hint := 'Copiar o endereço completo';
-  ButtonCopy.SetBounds(MulDiv(108, CurrentPPI, 96), MulDiv(30, CurrentPPI, 96),
+  ButtonCopy.SetBounds(P + MulDiv(108, CurrentPPI, 96), ContentTop + MulDiv(26, CurrentPPI, 96),
     MulDiv(108, CurrentPPI, 96), MulDiv(30, CurrentPPI, 96));
   TAccessLinkButton(ButtonCopy).Url := Url;
   TAccessLinkButton(ButtonCopy).CopyMode := True;
   ButtonCopy.OnClick := LinkButtonClick;
-
-  if APath = '/rastreio' then
-  begin
-    NoteLabel := TLabel.Create(Card);
-    NoteLabel.Parent := Card;
-    NoteLabel.AutoSize := False;
-    NoteLabel.WordWrap := True;
-    NoteLabel.Font.Color := TRhemTheme.Tokens.TextMuted;
-    NoteLabel.Font.Size := 8;
-    NoteLabel.Caption := 'Cada pedido tem seu próprio link; o QR vai no comprovante.';
-    NoteLabel.SetBounds(0, MulDiv(70, CurrentPPI, 96), W - P * 2 - MulDiv(100, CurrentPPI, 96),
-      MulDiv(34, CurrentPPI, 96));
-  end;
 
   // QR com o endereço completo, para configurar o dispositivo sem digitar.
   Bitmap := TBitmap.Create;
@@ -335,8 +328,7 @@ begin
     Image.Proportional := True;
     Image.Stretch := True;
     Image.Picture.Assign(Bitmap);
-    Image.SetBounds(W - P - MulDiv(88, CurrentPPI, 96), 0,
-      MulDiv(88, CurrentPPI, 96), MulDiv(88, CurrentPPI, 96));
+    Image.SetBounds(W - P - QrSize, ContentTop, QrSize, QrSize);
     Image.Hint := 'Escaneie para abrir ' + ATitle;
     Image.ShowHint := True;
   finally

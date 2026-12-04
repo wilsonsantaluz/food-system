@@ -43,6 +43,7 @@
       Title = 'Central de acesso'
       Description = 'Endere'#231'os reais deste servidor. Use o QR ou copie o endere'#231'o para abrir cada m'#243'dulo em outro dispositivo.'
       Variant = cvTransparent
+      TitleStyle = tsPage
     end
     object FooterCard: TRhemCard
       Left = 0
