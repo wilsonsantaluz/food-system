@@ -7,6 +7,7 @@ mesa; funcionário lista, confirma e resolve com permissões e isolamento entre 
 """
 import concurrent.futures
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 import uuid
@@ -25,7 +26,8 @@ class _Shared:
 
 class TabletAttendanceApiTests(unittest.TestCase):
     for _name in ("request", "sign_in", "ok", "tablet", "fixture", "terminal", "code", "pair", "identity", "db",
-                  "setUp", "catalog", "setup_table", "open_order", "order", "submit", "burger", "juice"):
+                  "setUp", "catalog", "setup_table", "employee", "attend", "open_order", "order", "submit",
+                  "burger", "juice"):
         locals()[_name] = getattr(_Shared.cls, _name)
     del _name
 
@@ -57,8 +59,12 @@ class TabletAttendanceApiTests(unittest.TestCase):
 
     def test_consumption_and_official_totals(self):
         units, unit, self.products, o, _, secret = self.setup_table()
-        self.assertEqual({"attendance": None, "requests": [], "self_open": True}, self.state(secret))
+        # Fase 9.7: terminal flutuante sem sessão iniciada não tem atendimento.
+        initial = self.state(secret)
+        self.assertEqual((None, []), (initial["attendance"], initial["requests"]))
+        self.assertIsInstance(initial["self_open"], bool)
         order = self.open_order(unit)
+        self.attend(secret, unit)
         self.ok("POST", f"{unit['base']}/orders/{order['id']}/items", {"product_id": self.products["SUCO"]}, status=201)
         cancelled = self.ok("POST", f"{unit['base']}/orders/{order['id']}/items", {"product_id": self.products["SUCO"]},
                             status=201)[1]["items"][-1]
@@ -85,18 +91,60 @@ class TabletAttendanceApiTests(unittest.TestCase):
                          (attendance["status"], attendance["discount_cents"], attendance["total_cents"],
                           attendance["balance_cents"]))
 
+    def test_consumer_production_projection_and_partial_delivery(self):
+        units, unit, self.products, o, _, secret = self.setup_table()
+        order = self.open_order(unit)
+        self.attend(secret, unit)
+        # O produto passa a exigir preparo: a projeção do consumidor acompanha a cozinha.
+        with self.db() as database:
+            database.execute("UPDATE products SET requires_preparation=1 WHERE id=?", [self.products["BURGER"]])
+        self.assertEqual(201, self.submit(secret, order["id"], [self.burger(o, quantity=2)])[0])
+
+        state = self.state(secret)["attendance"]
+        self.assertEqual("awaiting_preparation", state["production_status"])
+        burger = next(item for item in state["items"] if item["description"] == "Burger")
+        self.assertEqual(("awaiting_preparation", 0), (burger["production_status"], burger["delivered_quantity"]))
+        for forbidden in ("actor", "reason", "sector", "terminal", "timeline", "events"):
+            self.assertNotIn(forbidden, json.dumps(state).lower())
+
+        board = self.ok("GET", f"{unit['base']}/production/board")[1]["data"]
+        item = board[0]
+        path = f"{unit['base']}/production/items/{item['id']}"
+        started = self.ok("POST", path + "/start", headers={"If-Match": '"%d"' % item["version"]})[1]
+        self.assertEqual("preparing", self.state(secret)["attendance"]["production_status"])
+        ready = self.ok("POST", path + "/ready", headers={"If-Match": '"%d"' % started["version"]})[1]
+        self.assertEqual("ready", self.state(secret)["attendance"]["production_status"])
+        partial = self.ok("POST", path + "/deliver", {"quantity": 1},
+                          headers={"If-Match": '"%d"' % ready["version"]})[1]
+        state = self.state(secret)["attendance"]
+        burger = next(item for item in state["items"] if item["description"] == "Burger")
+        self.assertEqual(("partially_delivered", 1), (state["production_status"], burger["delivered_quantity"]))
+        self.assertEqual("partially_delivered", burger["production_status"])
+        self.ok("POST", path + "/deliver", {"quantity": 1},
+                headers={"If-Match": '"%d"' % partial["version"]})
+        state = self.state(secret)["attendance"]
+        self.assertEqual("delivered", state["production_status"])
+        self.assertEqual("delivered", next(item for item in state["items"]
+                                           if item["description"] == "Burger")["production_status"])
+
     def test_service_requests_lifecycle(self):
         units, unit, self.products, o, _, secret = self.setup_table()
         base = unit["base"] + "/service-requests"
-        # Sem comanda: chamar o garçom pode; pedir a conta não.
-        waiter = self.call(secret, "waiter")
-        self.assertEqual(("waiter", "pending", None, "1"), (waiter["kind"], waiter["status"], waiter["attendance_id"],
-                                                            waiter["table_identification"]))
-        self.assertEqual("attendance_required", self.call(secret, "bill", status=409)["error"])
+        # Sem sessão não há mesa associada: nenhum chamado é aberto pelo terminal flutuante.
+        self.assertEqual("attendance_required", self.call(secret, "waiter", status=409)["error"])
+
+        # O garçom inicia o atendimento; os chamados passam a usar a mesa da sessão.
+        order = self.open_order(unit)
+        self.attend(secret, unit)
+        waiter = self.call(secret, "waiter", order["id"])
+        self.assertEqual(("waiter", "pending", order["id"], "1"),
+                         (waiter["kind"], waiter["status"], waiter["attendance_id"],
+                          waiter["table_identification"]))
         # Toque repetido devolve o mesmo chamado; toques simultâneos também.
-        self.assertEqual(waiter["id"], self.call(secret, "waiter", status=200)["id"])
+        self.assertEqual(waiter["id"], self.call(secret, "waiter", order["id"], status=200)["id"])
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            codes = list(pool.map(lambda _: self.tablet("POST", REQUESTS, {"kind": "help", "attendance_id": None},
+            codes = list(pool.map(lambda _: self.tablet("POST", REQUESTS,
+                                                        {"kind": "help", "attendance_id": order["id"]},
                                                         cookie=secret)[0], range(6)))
         self.assertEqual(1, codes.count(201), codes)
         self.assertTrue(set(codes) <= {200, 201, 503}, codes)
@@ -104,10 +152,8 @@ class TabletAttendanceApiTests(unittest.TestCase):
         self.assertEqual(422, self.tablet("POST", REQUESTS, {"kind": "dance"}, cookie=secret)[0])
         self.assertEqual(400, self.tablet("POST", REQUESTS, {"kind": "waiter", "table_id": "x"}, cookie=secret)[0])
 
-        # Comanda aberta: escrita com o atendimento antigo (sem comanda) é recusada.
-        order = self.open_order(unit)
-        self.assertEqual("attendance_changed", self.call(secret, "bill", status=409)["error"])
-        self.assertEqual("attendance_changed", self.call(secret, "waiter", str(uuid.uuid4()), status=409)["error"])
+        # Atendimento de outra mesa/inexistente é recusado; a conta usa a comanda da sessão.
+        self.assertEqual("attendance_changed", self.call(secret, "bill", str(uuid.uuid4()), status=409)["error"])
         bill = self.call(secret, "bill", order["id"])
         self.assertEqual((order["id"], order["number"]), (bill["attendance_id"], bill["order_number"]))
 

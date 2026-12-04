@@ -51,6 +51,7 @@ type
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
     function TabletSelfOpen(const AEstablishmentId: string): Boolean;
+    function ProductionProgress(const AEstablishmentId, AOrderId: string): TArray<TOrderProductionLine>;
     function SalonBoard(const AEstablishmentId, ARoomId: string): TSalonBoard;
     function Timeline(const AEstablishmentId, AOrderId: string;
       const AIncludeFinancial: Boolean): TArray<TTimelineEntry>;
@@ -1017,6 +1018,33 @@ function TOrderRepository.TabletSelfOpen(const AEstablishmentId: string): Boolea
 begin
   Result := FConnection.ExecSQLScalar('SELECT tablet_self_open FROM establishments WHERE id = :id',
     [AEstablishmentId]) = 1;
+end;
+
+function TOrderRepository.ProductionProgress(const AEstablishmentId, AOrderId: string): TArray<TOrderProductionLine>;
+var
+  Q: TFDQuery;
+  Row: TOrderProductionLine;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT order_item_id, status, quantity, delivered_quantity FROM production_items ' +
+    'WHERE establishment_id = :e AND order_id = :o');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('o').AsString := AOrderId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Row := Default(TOrderProductionLine);
+      Row.OrderItemId := Q.FieldByName('order_item_id').AsString;
+      Row.Status := Q.FieldByName('status').AsString;
+      Row.Quantity := Q.FieldByName('quantity').AsInteger;
+      Row.DeliveredQuantity := Q.FieldByName('delivered_quantity').AsInteger;
+      Result := Result + [Row];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
 end;
 
 { Fase E: salão, timeline e regularização comercial }

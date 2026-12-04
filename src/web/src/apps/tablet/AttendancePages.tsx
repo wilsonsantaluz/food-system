@@ -11,14 +11,19 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import CancelIcon from "@mui/icons-material/Cancel";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import RoomServiceIcon from "@mui/icons-material/RoomService";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import SoupKitchenIcon from "@mui/icons-material/SoupKitchen";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { submissionMessage } from "../../features/cart/api";
-import type { Attendance, AttendanceItem, ServiceKind, ServiceRequest } from "../../features/cart/api";
+import type { Attendance, AttendanceItem, ProductionStatus, ServiceKind, ServiceRequest } from "../../features/cart/api";
 import { useCart } from "../../features/cart/CartContext";
 import { ApiError, formatCents } from "../../shared/api/client";
 
@@ -34,11 +39,84 @@ export function groupConsumption(items: AttendanceItem[]): ConsumptionLine[] {
 }
 
 export const serviceLabels: Record<ServiceKind, string> = {
-  waiter: "Chamar atendente", bill: "Pedir a conta", help: "Preciso de ajuda",
+  waiter: "Chamar garçom", bill: "Pedir a conta", help: "Preciso de ajuda",
 };
 
 export function requestStatusText(request: ServiceRequest): string {
-  return request.status === "acknowledged" ? "O atendente já viu e está a caminho." : "Aguardando o atendente...";
+  return request.status === "acknowledged" ? "O garçom já viu e está a caminho." : "Aguardando o garçom...";
+}
+
+export const productionLabels: Record<ProductionStatus, string> = {
+  received: "Recebido",
+  awaiting_preparation: "Aguardando preparo",
+  preparing: "Em preparo",
+  ready: "Pronto",
+  partially_delivered: "Parcialmente entregue",
+  delivered: "Entregue",
+  cancelled: "Cancelado",
+};
+
+const productionColors: Record<ProductionStatus, "default" | "info" | "warning" | "success" | "error"> = {
+  received: "default", awaiting_preparation: "info", preparing: "warning", ready: "success",
+  partially_delivered: "info", delivered: "success", cancelled: "error",
+};
+
+const productionIcons: Record<ProductionStatus, ReactElement> = {
+  received: <ReceiptLongIcon />, awaiting_preparation: <ScheduleIcon />, preparing: <SoupKitchenIcon />,
+  ready: <CheckCircleIcon />, partially_delivered: <RoomServiceIcon />, delivered: <DoneAllIcon />,
+  cancelled: <CancelIcon />,
+};
+
+/** Estado de preparo de um item ou do pedido inteiro, sempre com texto e ícone (nunca só cor). */
+export function ProductionChip({ status, deliveredQuantity = 0, quantity = 1 }: {
+  status: ProductionStatus; deliveredQuantity?: number; quantity?: number;
+}) {
+  const partial = status === "partially_delivered";
+  return <Chip size="small" color={productionColors[status]} variant={status === "received" ? "outlined" : "filled"}
+    icon={productionIcons[status]}
+    label={partial && quantity > 1 ? `${productionLabels[status]} (${deliveredQuantity}/${quantity})`
+      : productionLabels[status]} />;
+}
+
+const productionSteps = ["Recebido", "Em preparo", "Pronto", "Entregue"] as const;
+
+/** Acompanhamento do pedido: etapas reais do servidor, sem percentual estimado nem previsão inventada. */
+export function ProductionSummary({ status, deliveredQuantity = 0, quantity = 1 }: {
+  status?: ProductionStatus; deliveredQuantity?: number; quantity?: number;
+}) {
+  if (!status) return null;
+  const active = status === "received" || status === "awaiting_preparation" ? 0
+    : status === "preparing" ? 1
+    : status === "ready" ? 2
+    : status === "delivered" ? 3
+    : status === "partially_delivered" ? 2 : 0;
+  const message = status === "received" ? "Recebemos o seu pedido."
+    : status === "awaiting_preparation" ? "Aguardando a cozinha iniciar o preparo."
+    : status === "preparing" ? "Seu pedido está em preparo."
+    : status === "ready" ? "Seu pedido está pronto."
+    : status === "partially_delivered" ? "Parte do pedido já foi entregue."
+    : status === "delivered" ? "Pedido entregue. Bom apetite!"
+    : "Este pedido foi cancelado. Fale com o atendente.";
+  return <Card variant="outlined" sx={{ p: 2.5, mb: 2 }}>
+    <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap", mb: 2 }}>
+      <Typography component="h2" sx={{ fontSize: 22, fontWeight: 700, flex: 1 }}>Acompanhe seu pedido</Typography>
+      <ProductionChip status={status} deliveredQuantity={deliveredQuantity} quantity={quantity} />
+    </Box>
+    <Typography role="status" sx={{ fontSize: 18, mb: 2 }}>{message}</Typography>
+    {status !== "cancelled" && <Box component="ol" aria-label="Etapas do pedido"
+      sx={{ listStyle: "none", display: "flex", gap: 1, p: 0, m: 0, flexWrap: "wrap" }}>
+      {productionSteps.map((label, index) => <Box component="li" key={label}
+        aria-current={index === active ? "step" : undefined}
+        sx={{ flex: "1 1 120px", display: "flex", alignItems: "center", gap: 1, minHeight: 44, px: 1.5,
+          borderRadius: 2, border: 1, borderColor: index <= active ? "primary.main" : "divider",
+          color: index <= active ? "primary.main" : "text.secondary",
+          bgcolor: index === active ? "action.selected" : "transparent" }}>
+        {index < active ? <CheckCircleIcon fontSize="small" /> : <Box aria-hidden sx={{ width: 20, height: 20,
+          borderRadius: "50%", border: 2, borderColor: "currentColor" }} />}
+        <Typography sx={{ fontSize: 16, fontWeight: index === active ? 700 : 500 }}>{label}</Typography>
+      </Box>)}
+    </Box>}
+  </Card>;
 }
 
 /** Boas-vindas sem comanda aberta: o consumidor vê o cardápio e pode chamar o atendente. */
@@ -46,7 +124,7 @@ export function WelcomeBanner({ table, selfOpen = false, onCall }: {
   table: string; selfOpen?: boolean; onCall: () => void;
 }) {
   return <Alert severity="info" icon={<RoomServiceIcon />} sx={{ mb: 3, alignItems: "center" }}
-    action={<Button color="inherit" variant="outlined" onClick={onCall} sx={{ minHeight: 48 }}>Chamar atendente</Button>}>
+    action={<Button color="inherit" variant="outlined" onClick={onCall} sx={{ minHeight: 48 }}>Chamar garçom</Button>}>
     <Typography sx={{ fontWeight: 700, fontSize: 18 }}>Bem-vindo à mesa {table}!</Typography>
     {selfOpen ? "Escolha os itens no cardápio e envie o seu pedido por aqui."
       : "Veja o cardápio à vontade. Para começar a pedir, o atendente abre a mesa."}
@@ -75,6 +153,9 @@ function NoAttendance({ onMenu }: { onMenu: () => void }) {
 export function ConsumptionView({ attendance, onMenu }: { attendance: Attendance | null; onMenu: () => void }) {
   if (!attendance) return <Section title="Meus pedidos"><NoAttendance onMenu={onMenu} /></Section>;
   const lines = groupConsumption(attendance.items);
+  const productionLines = lines.filter(line => line.kind === "product");
+  const delivered = productionLines.reduce((sum, line) => sum + (line.delivered_quantity ?? 0), 0);
+  const quantity = productionLines.reduce((sum, line) => sum + line.quantity, 0);
   return <Section title="Meus pedidos">
     {lines.length === 0
       ? <Box role="status" sx={{ textAlign: "center", mt: 4 }}>
@@ -82,6 +163,7 @@ export function ConsumptionView({ attendance, onMenu }: { attendance: Attendance
           <Button variant="contained" size="large" onClick={onMenu}>Ver cardápio</Button>
         </Box>
       : <Stack spacing={1.5}>
+          <ProductionSummary status={attendance.production_status} deliveredQuantity={delivered} quantity={quantity} />
           {lines.map(line => <Card key={line.id} variant="outlined" sx={{ p: 2, display: "flex", gap: 2,
             alignItems: "flex-start", flexWrap: "wrap" }}>
             <Typography sx={{ fontWeight: 700, fontSize: 19, minWidth: 40 }}>{line.quantity}×</Typography>
@@ -91,8 +173,11 @@ export function ConsumptionView({ attendance, onMenu }: { attendance: Attendance
                 {line.children.map(child => child.description).join(" · ")}</Typography>}
               {line.note && <Typography color="text.secondary" sx={{ fontStyle: "italic" }}>Obs.: {line.note}</Typography>}
               <Box sx={{ display: "flex", gap: 1, mt: 1, flexWrap: "wrap" }}>
-                <Chip size="small" color={line.status === "sent" ? "success" : "default"}
-                  label={line.status === "sent" ? "Na cozinha" : "Lançado pelo atendente"} />
+                {line.kind === "product" && line.production_status
+                  ? <ProductionChip status={line.production_status}
+                      deliveredQuantity={line.delivered_quantity} quantity={line.quantity} />
+                  : <Chip size="small" color={line.status === "sent" ? "success" : "default"}
+                      label={line.status === "sent" ? "Na cozinha" : "Lançado pelo atendente"} />}
                 <Chip size="small" variant="outlined" label={line.origin === "tablet" ? "Pelo tablet" : "Pelo atendente"} />
               </Box>
             </Box>
@@ -113,6 +198,9 @@ export function BillView({ attendance, requests, busy, onBill, onMenu }: {
 }) {
   if (!attendance) return <Section title="Minha conta"><NoAttendance onMenu={onMenu} /></Section>;
   const bill = requests.find(request => request.kind === "bill");
+  const products = attendance.items.filter(item => item.parent_item_id === null && item.kind === "product");
+  const delivered = products.reduce((sum, item) => sum + (item.delivered_quantity ?? 0), 0);
+  const quantity = products.reduce((sum, item) => sum + item.quantity, 0);
   const rows: [string, number, boolean?][] = [
     ["Consumo", attendance.subtotal_cents],
     ["Taxa de serviço", attendance.service_fee_cents],
@@ -123,6 +211,12 @@ export function BillView({ attendance, requests, busy, onBill, onMenu }: {
       A conta está sendo fechada pelo atendente. Novos pedidos, só com ele.</Alert>}
     <Card variant="outlined" sx={{ p: 3 }}>
       <Stack spacing={1}>
+        {attendance.production_status && <Box sx={{ display: "flex", justifyContent: "space-between",
+          alignItems: "center", mb: 1, gap: 2 }}>
+          <Typography sx={{ fontSize: 18 }}>Preparo</Typography>
+          <ProductionChip status={attendance.production_status}
+            deliveredQuantity={delivered} quantity={quantity} />
+        </Box>}
         {rows.map(([label, cents]) => <Box key={label} sx={{ display: "flex", justifyContent: "space-between" }}>
           <Typography sx={{ fontSize: 18 }}>{label}</Typography>
           <Typography sx={{ fontSize: 18 }}>{cents < 0 ? `− ${formatCents(-cents)}` : formatCents(cents)}</Typography>
@@ -205,7 +299,7 @@ export function BillPage({ onMenu }: { onMenu: () => void }) {
   </>;
 }
 
-/** Painel "Chamar atendente" (botão do cabeçalho): chamados abertos e os três tipos. */
+/** Painel "Chamar garçom" (botão do cabeçalho): chamados abertos e os três tipos. */
 export function ServicePanel({ requests, hasAttendance, busy, message, onCall, onCancel }: {
   requests: ServiceRequest[]; hasAttendance: boolean; busy: boolean; message: string;
   onCall: (kind: ServiceKind) => void; onCancel: (id: string) => void;
@@ -229,6 +323,22 @@ export function ServicePanel({ requests, hasAttendance, busy, message, onCall, o
     })}
     {message && <Typography role="status" color="text.secondary">{message}</Typography>}
   </Stack>;
+}
+
+/** Aba fixa "Chamar garçom": os mesmos chamados do cabeçalho, com estado real do servidor. */
+export function ServicePage() {
+  const cart = useCart();
+  const calls = useServiceCalls();
+  if (cart.attendance === undefined) return <Loading title="Chamar garçom" />;
+  return <Section title="Chamar garçom">
+    <Typography color="text.secondary" sx={{ fontSize: 18, mb: 2 }}>
+      Avise o garçom sem sair da mesa. O pedido de conta só fica disponível com a mesa aberta.
+    </Typography>
+    <Card variant="outlined" sx={{ p: 2.5 }}>
+      <ServicePanel requests={cart.requests} hasAttendance={Boolean(cart.attendance)} busy={calls.busy}
+        message={calls.message} onCall={kind => void calls.call(kind)} onCancel={id => void calls.cancel(id)} />
+    </Card>
+  </Section>;
 }
 
 export function ServiceDialog({ onClose }: { onClose: () => void }) {

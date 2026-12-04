@@ -828,6 +828,38 @@ begin
   end;
 end;
 
+// Fase G: o consumidor vê o estado de preparo, nunca ator, motivo, terminal ou histórico interno.
+function PublicProductionStatus(const AStatus: string; const ADelivered, AQuantity: Integer): string;
+begin
+  if (AStatus <> 'cancelled') and (ADelivered > 0) and (ADelivered < AQuantity) then
+    Result := 'partially_delivered'
+  else if AStatus = 'waiting' then Result := 'awaiting_preparation'
+  else if AStatus = 'preparing' then Result := 'preparing'
+  else if AStatus = 'ready' then Result := 'ready'
+  else if AStatus = 'delivered' then
+  begin
+    if ADelivered < AQuantity then Result := 'partially_delivered'
+    else Result := 'delivered';
+  end
+  else if AStatus = 'cancelled' then Result := 'cancelled'
+  else Result := 'received';
+end;
+
+function ProductionLineFor(const AItemId: string; const ALines: TArray<TOrderProductionLine>;
+  out ALine: TOrderProductionLine): Boolean;
+var
+  Candidate: TOrderProductionLine;
+begin
+  Result := False;
+  ALine := Default(TOrderProductionLine);
+  for Candidate in ALines do
+    if Candidate.OrderItemId = AItemId then
+    begin
+      ALine := Candidate;
+      Exit(True);
+    end;
+end;
+
 procedure TTableTerminalsController.TabletAttendance(Req: THorseRequest; Res: THorseResponse);
 var
   Context: TApiRequestContext;
@@ -837,6 +869,9 @@ var
   Item: TOrderItem;
   Requests: TArray<TServiceRequest>;
   Request: TServiceRequest;
+  Production: TOrderProductionLine;
+  Status, Aggregate: string;
+  Total, Active, Cancelled, Received, Awaiting, Preparing, Ready, Delivered, Partial: Integer;
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
@@ -859,10 +894,13 @@ begin
     Row.AddPair('balance_cents', TJSONNumber.Create(Attendance.Order.BalanceCents));
     Items := TJSONArray.Create;
     Row.AddPair('items', Items);
+    Total := 0; Active := 0; Cancelled := 0; Received := 0; Awaiting := 0; Preparing := 0;
+    Ready := 0; Delivered := 0; Partial := 0;
     // Consumo da mesa (do tablet e do atendente), sem itens cancelados e sem dados de usuários.
     for Item in Attendance.Order.Items do
       if Item.Status <> isCancelled then
       begin
+        Inc(Total);
         Line := TJSONObject.Create;
         Line.AddPair('id', Item.Id);
         Line.AddPair('parent_item_id', Nullable(Item.ParentItemId));
@@ -875,8 +913,47 @@ begin
         Line.AddPair('status', TOrderRules.ItemStatusText(Item.Status));
         Line.AddPair('origin', Item.Origin);
         Line.AddPair('created_at', Item.CreatedAt);
+        if ProductionLineFor(Item.Id, Attendance.Production, Production) then
+        begin
+          Status := PublicProductionStatus(Production.Status, Production.DeliveredQuantity, Production.Quantity);
+          Line.AddPair('delivered_quantity', TJSONNumber.Create(Production.DeliveredQuantity));
+        end
+        else
+        begin
+          Status := 'received';
+          Line.AddPair('delivered_quantity', TJSONNumber.Create(0));
+        end;
+        Line.AddPair('production_status', Status);
+        // Adicionais de um item principal não contam como linha de produção própria.
+        if Item.Kind = 'product' then
+        begin
+          if Status = 'cancelled' then Inc(Cancelled)
+          else
+          begin
+            Inc(Active);
+            if Status = 'received' then Inc(Received)
+            else if Status = 'awaiting_preparation' then Inc(Awaiting)
+            else if Status = 'preparing' then Inc(Preparing)
+            else if Status = 'ready' then Inc(Ready)
+            else if Status = 'delivered' then Inc(Delivered)
+            else if Status = 'partially_delivered' then Inc(Partial);
+          end;
+        end;
         Items.AddElement(Line);
       end;
+    if (Total > 0) and (Cancelled = Total) and (Active = 0) then Aggregate := 'cancelled'
+    else if Active = 0 then Aggregate := 'received'
+    else if Delivered = Active then Aggregate := 'delivered'
+    else if Partial > 0 then Aggregate := 'partially_delivered'
+    else if Preparing > 0 then Aggregate := 'preparing'
+    else if Ready > 0 then
+    begin
+      if Ready = Active then Aggregate := 'ready'
+      else Aggregate := 'preparing';
+    end
+    else if Awaiting > 0 then Aggregate := 'awaiting_preparation'
+    else Aggregate := 'received';
+    Row.AddPair('production_status', Aggregate);
     Body.AddPair('attendance', Row);
   end
   else

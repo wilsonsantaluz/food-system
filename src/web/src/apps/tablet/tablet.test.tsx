@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTerminalApi, terminalPath, sessionPath } from "../../features/terminals/api";
 import type { TerminalIdentity } from "../../features/terminals/api";
 import { createAppTheme } from "../../shared/theme/muiTheme";
+import { ConsumptionView, ProductionSummary } from "./AttendancePages";
 import { PairPage } from "./PairPage";
 import { StartPage } from "./StartPage";
 import { TabletShell } from "./TabletShell";
@@ -97,6 +98,7 @@ describe("tablet screens", () => {
       expect(markup).toContain("Mesa 07");
       expect(markup).toContain("Cardápio");
       expect(markup).toContain("Meus pedidos");
+      expect(markup).toContain("Chamar garçom");
       expect(markup).toContain("Minha conta");
       expect(markup).not.toContain("Sem conexão");
     }
@@ -112,6 +114,24 @@ describe("tablet screens", () => {
     expect(markup).toContain("Seu PIN");
     expect(markup).toContain("Código da mesa");
     expect(markup).toContain("PIN ou código da mesa incorreto");
+  });
+  it("shows the server production state with text, never an invented percentage", () => {
+    const markup = render(<ConsumptionView attendance={{ id: "a1", number: 4, status: "open",
+      opened_at: "2026-12-04T12:00:00Z", subtotal_cents: 3500, service_fee_cents: 0, discount_cents: 0,
+      total_cents: 3500, paid_cents: 0, balance_cents: 3500, production_status: "partially_delivered",
+      items: [{ id: "i1", parent_item_id: null, kind: "product", description: "Burger", quantity: 2,
+        unit_price_cents: 1750, total_cents: 3500, note: null, status: "sent", origin: "tablet",
+        created_at: "2026-12-04T12:01:00Z", production_status: "partially_delivered", delivered_quantity: 1 }] }}
+      onMenu={() => {}} />);
+    expect(markup).toContain("Acompanhe seu pedido");
+    expect(markup).toContain("Parte do pedido já foi entregue.");
+    expect(markup).toContain("Parcialmente entregue (1/2)");
+  });
+  it("production summary renders ready and delivered states distinctly", () => {
+    expect(render(<ProductionSummary status="ready" />)).toContain("Seu pedido está pronto.");
+    const delivered = render(<ProductionSummary status="delivered" />);
+    expect(delivered).toContain("Pedido entregue");
+    expect(delivered).not.toContain("Parte do pedido");
   });
   it("shell without a started table says so instead of inventing a mesa", () => {
     const markup = render(<TabletShell identity={{ ...identity, table: null }} table={null} path="/tablet/menu"

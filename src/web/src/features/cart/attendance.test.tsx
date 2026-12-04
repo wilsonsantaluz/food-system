@@ -103,7 +103,7 @@ describe("consumption and bill screens", () => {
   it("offers calls, blocks repeated or impossible ones and lets the consumer cancel a pending call", () => {
     const markup = render(<ServicePanel requests={[request("waiter")]} hasAttendance={false} busy={false} message=""
       onCall={() => {}} onCancel={() => {}} />);
-    expect(markup).toContain("Chamar atendente (já chamado)");
+    expect(markup).toContain("Chamar garçom (já chamado)");
     expect(markup).toContain("Pedir a conta (mesa não aberta)");
     expect(markup).toContain("Cancelar");
     expect(requestStatusText(request("help", "acknowledged"))).toMatch(/a caminho/);

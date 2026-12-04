@@ -9,11 +9,19 @@ import type { FetchLike } from "../../shared/api/client";
 import { createTabletTransport } from "../terminals/api";
 import type { PriceChange, SubmissionBody } from "./cart";
 
+/**
+ * Projeção pública de preparo. O servidor agrega a produção sem expor setor, funcionário, motivo
+ * ou histórico interno; o tablet apenas apresenta o rótulo correspondente.
+ */
+export type ProductionStatus = "received" | "awaiting_preparation" | "preparing" | "ready" |
+  "partially_delivered" | "delivered" | "cancelled";
+
 /** Item do consumo da mesa (do tablet e do atendente), sem cancelados. */
 export type AttendanceItem = {
   id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
   unit_price_cents: number; total_cents: number; note: string | null; status: "pending" | "sent";
   origin: "staff" | "tablet"; created_at: string;
+  production_status?: ProductionStatus; delivered_quantity?: number;
 };
 
 /** Comanda da mesa com os totais oficiais do servidor (Fase 9.5); o tablet não calcula a conta. */
@@ -21,6 +29,7 @@ export type Attendance = {
   id: string; number: number; status: "open" | "closing"; opened_at: string;
   subtotal_cents: number; service_fee_cents: number; discount_cents: number; total_cents: number;
   paid_cents: number; balance_cents: number; items: AttendanceItem[];
+  production_status?: ProductionStatus;
 };
 
 export type ServiceKind = "waiter" | "bill" | "help";
@@ -160,7 +169,7 @@ const messages: Record<string, string> = {
   idempotency_key_reused: "O pedido mudou durante o envio. Confira os itens e envie de novo.",
   database_busy: "O sistema está ocupado. Tente enviar novamente.",
   attendance_required: "A conta só pode ser pedida com a mesa aberta. Chame o atendente.",
-  service_request_not_pending: "O atendente já viu o seu chamado e está a caminho.",
+  service_request_not_pending: "O garçom já viu o seu chamado e está a caminho.",
 };
 
 /** Mensagem ao consumidor para uma recusa do envio. */

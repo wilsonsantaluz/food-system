@@ -117,7 +117,32 @@ class TabletOrdersApiTests(unittest.TestCase):
         products, options, prices = self.catalog(units)
         unit = units[0]
         secret = self.pair(self.code(unit, self.terminal(unit))["code"])[0]
+        # Fase 9.7/9.9: o terminal é flutuante; o atendimento começa com o PIN do garçom e o
+        # código da mesa. Cada cenário usa um PIN próprio (a exclusividade é da instalação).
+        self.pin = "%06d" % (uuid.uuid4().int % 900000 + 100000)
+        self.employee(unit, self.pin)
         return units, unit, products, options, prices, secret
+
+    def employee(self, unit, pin, permissions=("orders.read",)):
+        user = self.ok("POST", "/v1/users", {"login": "garcom." + uuid.uuid4().hex[:8],
+                                             "display_name": "Garçom " + uuid.uuid4().hex[:4],
+                                             "password": "RhemAliceFood employee fixture 2026!"}, status=201)[1]
+        role = self.ok("POST", "/v1/roles", {"name": "Garçom " + uuid.uuid4().hex[:6],
+                                             "scope_kind": "establishment",
+                                             "company_id": unit["company"]["id"],
+                                             "permissions": list(permissions)}, status=201)[1]
+        self.ok("POST", "/v1/role-bindings", {"user_id": user["id"], "role_id": role["id"],
+                                              "establishment_id": unit["id"]}, status=201)
+        self.ok("PUT", f"/v1/users/{user['id']}/pin", {"pin": pin}, status=204)
+        return user
+
+    def attend(self, secret, unit, table_index=0, pin=None, status=201):
+        """Inicia/assume o atendimento da mesa como garçom (Fase 9.7)."""
+        body = {"pin": pin or self.pin,
+                "table_code": unit["tables"][table_index]["identification"]}
+        code, _, payload = self.tablet("POST", "/v1/tablet/session", body, cookie=secret)
+        self.assertEqual(status, code, payload)
+        return payload.get("session")
 
     def open_order(self, unit, table_index=0):
         return self.ok("POST", unit["base"] + "/orders", {"channel": "salon",
@@ -161,6 +186,8 @@ class TabletOrdersApiTests(unittest.TestCase):
         self.assertEqual((409, "attendance_changed"), (code, body["error"]))
 
         order = self.open_order(unit)
+        # O garçom inicia o atendimento na mesa; a sessão assume a comanda já aberta.
+        self.attend(secret, unit)
         # Item lançado pelo garçom e ainda não enviado: o envio do tablet não o manda à produção.
         self.ok("POST", f"{unit['base']}/orders/{order['id']}/items", {"product_id": self.products["SUCO"]},
                 status=201)
@@ -194,7 +221,8 @@ class TabletOrdersApiTests(unittest.TestCase):
         self.assertEqual(["pending"], [i["status"] for i in by_origin["staff"]])
         self.assertEqual(len(created["items"]), len(by_origin["tablet"]))
         self.assertEqual(900 + created["total_cents"], current["subtotal_cents"])
-        self.assertEqual(order["version"] + 2, current["version"])
+        # item do garçom + assunção da mesa pela sessão + envio do tablet.
+        self.assertEqual(order["version"] + 3, current["version"])
         jobs = self.jobs(unit)
         self.assertEqual(["Cozinha", "Produção"], sorted(j["sector_name"] for j in jobs))
         self.assertTrue(all("(tablet)" in j["content"] for j in jobs), [j["content"] for j in jobs])
@@ -223,36 +251,41 @@ class TabletOrdersApiTests(unittest.TestCase):
         other = self.pair(self.code(unit, self.terminal(unit, 1))["code"])[0]
         self.assertEqual(404, self.tablet("GET", f"{SUBMIT}/{key}", cookie=other)[0])
 
-    def test_self_open_setting_opens_table_on_first_submit(self):
+    def test_attendance_requires_waiter_session_before_submit(self):
         units, unit, self.products, o, _, secret = self.setup_table()
         settings = unit["base"] + "/tablet-settings"
-        # Migração 021: autoatendimento ligado por padrão; o tablet fica sabendo pela attendance.
-        self.assertEqual({"self_open": True}, self.ok("GET", settings)[1])
+        # Autoatendimento não substitui a sessão do garçom: sem mesa associada não há atendimento.
+        self.assertIsInstance(self.ok("GET", settings)[1]["self_open"], bool)
         code, _, body = self.tablet("GET", "/v1/tablet/attendance", cookie=secret)
-        self.assertEqual((200, None, True), (code, body["attendance"], body["self_open"]))
+        self.assertEqual((200, None), (code, body["attendance"]))
         self.assertEqual(422, self.request("PUT", settings, {"self_open": "sim"}, token=self.token)[0])
         self.assertEqual(400, self.request("PUT", settings, {"self_open": True, "x": 1}, token=self.token)[0])
 
-        # Desligado: sem comanda o envio é recusado (o funcionário abre a mesa).
-        self.assertEqual({"self_open": False}, self.ok("PUT", settings, {"self_open": False})[1])
+        # Mesmo com o autoatendimento ligado, terminal sem sessão não abre comanda.
+        self.assertEqual({"self_open": True}, self.ok("PUT", settings, {"self_open": True})[1])
         code, _, body = self.submit(secret, None, [self.juice()])
         self.assertEqual((409, "attendance_required"), (code, body["error"]))
         self.assertIsNone(self.attendance(secret))
+        with self.db() as connection:
+            self.assertEqual(0, connection.execute("SELECT COUNT(*) FROM orders WHERE establishment_id=?",
+                                                   [unit["id"]]).fetchone()[0])
 
-        # Ligado: o primeiro envio abre a comanda da mesa do terminal e inclui os itens.
-        self.ok("PUT", settings, {"self_open": True})
+        # O garçom inicia a sessão (PIN + código da mesa) e a comanda passa a existir.
+        session = self.attend(secret, unit)
+        attendance = self.attendance(secret)
+        self.assertEqual((session["attendance_id"], "open"),
+                         (attendance["id"], attendance["status"]))
+        order = self.order(unit, attendance["id"])
+        self.assertEqual((unit["tables"][0]["id"], "salon"),
+                         (order["table_id"], order["channel"]))
         key = str(uuid.uuid4())
         code, _, created = self.submit(secret, None, [self.juice(2)], key=key)
         self.assertEqual(201, code, created)
-        attendance = self.attendance(secret)
-        self.assertEqual((created["attendance_id"], "open"), (attendance["id"], attendance["status"]))
-        order = self.order(unit, attendance["id"])
-        self.assertEqual((unit["tables"][0]["id"], "salon", 1800),
-                         (order["table_id"], order["channel"], order["subtotal_cents"]))
+        self.assertEqual((attendance["id"], 1800), (created["attendance_id"], created["total_cents"]))
         # Reenvio da mesma chave (resposta perdida): mesma submissão, nada duplicado.
         code, _, replay = self.submit(secret, None, [self.juice(2)], key=key)
         self.assertEqual((200, created["id"]), (code, replay["id"]))
-        # Outro envio "sem comanda" (tablet desatualizado) entra na comanda já aberta, sem abrir outra.
+        # Outro envio "sem comanda" (tablet desatualizado) entra na sessão atual, sem abrir outra.
         code, _, second = self.submit(secret, None, [self.juice()])
         self.assertEqual((201, attendance["id"]), (code, second["attendance_id"]))
         self.assertEqual(2700, self.order(unit, attendance["id"])["subtotal_cents"])
@@ -264,6 +297,7 @@ class TabletOrdersApiTests(unittest.TestCase):
     def test_validation_is_atomic_and_prices_come_from_server(self):
         units, unit, self.products, o, prices, secret = self.setup_table()
         order = self.open_order(unit)
+        self.attend(secret, unit)
         before = self.order(unit, order["id"])
         # Segunda linha sem a pergunta obrigatória: 422 com o índice; nada da primeira é gravado.
         missing = {"product_id": self.products["BURGER"], "quantity": 1, "expected_total_cents": 3000}
@@ -320,10 +354,16 @@ class TabletOrdersApiTests(unittest.TestCase):
     def test_attendance_closed_revoked_and_isolated(self):
         units, unit, self.products, o, _, secret = self.setup_table()
         order = self.open_order(unit)
+        self.attend(secret, unit)
         # Terminal da mesa 2 e da outra filial não enviam para a comanda da mesa 1 (ids do cliente não valem).
         table2 = self.pair(self.code(unit, self.terminal(unit, 1))["code"])[0]
         beach = self.pair(self.code(units[1], self.terminal(units[1]))["code"])[0]
         self.assertIsNone(self.attendance(table2))
+        # Cada terminal com sessão própria em outra mesa/filial: o id da comanda da mesa 1 não vale.
+        self.attend(table2, unit, table_index=1)
+        beach_pin = "%06d" % (uuid.uuid4().int % 900000 + 100000)
+        self.employee(units[1], beach_pin)
+        self.attend(beach, units[1], pin=beach_pin)
         for cookie in (table2, beach):
             code, _, body = self.submit(cookie, order["id"], [self.juice()])
             self.assertEqual((409, "attendance_changed"), (code, body["error"]))
@@ -362,6 +402,7 @@ class TabletOrdersApiTests(unittest.TestCase):
                 headers={"If-Match": '"%d"' % reopened["version"]})
         self.assertIsNone(self.attendance(secret))
         new_order = self.open_order(unit)
+        self.attend(secret, unit)
         self.assertEqual(new_order["id"], self.attendance(secret)["id"])
         code, _, body = self.submit(secret, order["id"], [self.juice()])
         self.assertEqual(409, code, body)
@@ -380,6 +421,7 @@ class TabletOrdersApiTests(unittest.TestCase):
     def test_concurrency_double_tap_and_desktop(self):
         units, unit, self.products, o, _, secret = self.setup_table()
         order = self.open_order(unit)
+        self.attend(secret, unit)
         items = [self.burger(o, ["Queijo"]), self.juice()]
         key = str(uuid.uuid4())
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:

@@ -17,7 +17,7 @@ import type { Theme } from "../../shared/theme/preference";
 import { IdentifyPage } from "./IdentifyPage";
 import { PairPage } from "./PairPage";
 import { StartPage } from "./StartPage";
-import { BillPage, OrdersPage, ServiceDialog } from "./AttendancePages";
+import { BillPage, OrdersPage, ServiceDialog, ServicePage } from "./AttendancePages";
 import { CartPage } from "./CartPage";
 import { MenuPage } from "./MenuPage";
 import { sessionQueryKey, terminalQueryKey } from "./queryKeys";
@@ -198,8 +198,10 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
       : <IdentifyPage online={online} state={identifyState} />} />
     <Route path="menu" element={guarded(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")}
       onCallService={() => setServiceOpen(true)} table={table?.identification ?? ""} />)} />
-    <Route path="cart" element={guarded(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")} />)} />
+    <Route path="cart" element={guarded(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")}
+      onOrders={() => navigate("/tablet/orders")} />)} />
     <Route path="orders" element={guarded(<OrdersPage onMenu={() => navigate("/tablet/menu")} />)} />
+    <Route path="service" element={guarded(<ServicePage />)} />
     <Route path="bill" element={guarded(<BillPage onMenu={() => navigate("/tablet/menu")} />)} />
     <Route path="*" element={<Navigate to="/tablet" replace />} />
    </Routes>

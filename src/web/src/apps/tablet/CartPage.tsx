@@ -45,7 +45,8 @@ export type SendPhase =
  * encontrado pela chave após falha de rede). Mudança de preço mostra os valores novos e pede nova
  * confirmação. O botão de envio fica bloqueado durante o envio e reenviar usa a mesma chave.
  */
-export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: () => void }) {
+export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi; onMenu: () => void;
+  onOrders: () => void }) {
   const cart = useCart();
   const queryClient = useQueryClient();
   const menu = useQuery({ queryKey: menuQueryKey, queryFn: ({ signal }) => menuApi.menu(signal) });
@@ -98,7 +99,8 @@ export function CartPage({ menuApi, onMenu }: { menuApi: TabletMenuApi; onMenu: 
   }
 
   if (phase.kind === "sent")
-    return <SentView submission={phase.submission} onMenu={() => { setPhase({ kind: "idle" }); onMenu(); }} />;
+    return <SentView submission={phase.submission} onMenu={() => { setPhase({ kind: "idle" }); onMenu(); }}
+      onOrders={() => { setPhase({ kind: "idle" }); onOrders(); }} />;
   return <>
     <CartView lines={cart.state.lines} menu={menu.data} blocked={blocked} phase={phase} notice={cart.notice}
       onClearNotice={cart.clearNotice} onMenu={onMenu}
@@ -277,7 +279,8 @@ export function PriceChangeDialog({ lines, changes, onCancel, onAccept }: {
 }
 
 /** Confirmação inequívoca do servidor: número da comanda e itens enviados. */
-export function SentView({ submission, onMenu }: { submission: Submission; onMenu: () => void }) {
+export function SentView({ submission, onMenu, onOrders }: { submission: Submission; onMenu: () => void;
+  onOrders: () => void }) {
   const main = submission.items.filter(item => item.kind === "product");
   return <Box role="status" sx={{ maxWidth: 640, mx: "auto", mt: 4, textAlign: "center" }}>
     <CheckCircleIcon color="success" sx={{ fontSize: 80 }} aria-hidden />
@@ -298,7 +301,11 @@ export function SentView({ submission, onMenu }: { submission: Submission; onMen
         <Typography sx={{ fontWeight: 700 }}>{formatCents(submission.total_cents)}</Typography>
       </Box>
     </Card>
-    <Button variant="contained" size="large" onClick={onMenu} sx={{ minHeight: 56, px: 4 }}>Voltar ao cardápio</Button>
+    <Stack direction={{ xs: "column", sm: "row" }} spacing={2} justifyContent="center">
+      <Button variant="contained" size="large" onClick={onOrders} sx={{ minHeight: 56, px: 4 }}>
+        Acompanhar meu pedido</Button>
+      <Button variant="outlined" size="large" onClick={onMenu} sx={{ minHeight: 56, px: 4 }}>Voltar ao cardápio</Button>
+    </Stack>
   </Box>;
 }
 

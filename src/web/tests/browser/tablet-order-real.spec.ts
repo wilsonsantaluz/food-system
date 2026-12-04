@@ -191,7 +191,7 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     // Fase 9.5: consumo da mesa (do tablet e do atendente) com a situação na cozinha.
     await page.getByRole("button", { name: "Meus pedidos" }).click();
     await expect(page.getByRole("heading", { name: "Meus pedidos" })).toBeVisible();
-    await expect(page.getByText("Na cozinha").first()).toBeVisible();
+    await expect(page.getByText(/Pronto|Em preparo|Aguardando preparo/).first()).toBeVisible();
     await expect(page.getByText("Salada · Bacon")).toBeVisible();
     await shot(page, "tablet-attendance-orders-dark.png");
     await toggleTheme(page, "light");
@@ -203,14 +203,15 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     await page.getByRole("button", { name: "Minha conta" }).click();
     await expect(page.getByText(money(official.total_cents)).first()).toBeVisible();
     await page.getByRole("button", { name: "Pedir a conta" }).click();
+    await page.clock.fastForward(16_000);
     await expect(page.getByRole("button", { name: "Conta pedida" })).toBeDisabled();
-    await expect(page.getByText("Aguardando o atendente...")).toBeVisible();
+    await expect(page.getByText("Aguardando o garçom...")).toBeVisible();
     await shot(page, "tablet-attendance-bill-light.png");
 
     // Chamar o atendente pelo cabeçalho; o funcionário vê os dois chamados e confirma o do garçom.
     await page.getByRole("button", { name: "Atendimento, chamado em andamento" }).click();
     let panel = page.getByRole("dialog");
-    await panel.getByRole("button", { name: "Chamar atendente", exact: true }).click();
+    await panel.getByRole("button", { name: "Chamar garçom", exact: true }).click();
     await expect(panel.getByText("Chamado enviado")).toBeVisible();
     await shot(page, "tablet-attendance-service-light.png");
     await panel.getByRole("button", { name: "Fechar" }).click();
@@ -220,7 +221,7 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     await page.clock.fastForward(16_000);
     await page.getByRole("button", { name: "Atendimento, chamado em andamento" }).click();
     panel = page.getByRole("dialog");
-    await expect(panel.getByText("O atendente já viu e está a caminho.")).toBeVisible();
+    await expect(panel.getByText("O garçom já viu e está a caminho.")).toBeVisible();
     await panel.getByRole("button", { name: "Fechar" }).click();
     await toggleTheme(page, "dark");
     await shot(page, "tablet-attendance-bill-dark.png");

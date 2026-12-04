@@ -221,6 +221,12 @@ type
     Lines: TArray<TTabletLine>;
   end;
 
+  // Fase G: estado de produção seguro para o consumidor (sem ator, motivo ou histórico interno).
+  TOrderProductionLine = record
+    OrderItemId, Status: string;
+    Quantity, DeliveredQuantity: Integer;
+  end;
+
   // Atendimento da mesa: a comanda aberta (ou em fechamento) da mesa do terminal.
   TTabletAttendance = record
     Present: Boolean;
@@ -228,6 +234,8 @@ type
     Number: Integer;
     // Fase 9.5: a comanda com itens e totais oficiais (consumo e conta no tablet).
     Order: TOrder;
+    // Fase G: projeção de preparo por item (recebido, preparo, pronto, entregue).
+    Production: TArray<TOrderProductionLine>;
     // Sem comanda: o tablet pode enviar mesmo assim (abre a mesa no primeiro envio).
     SelfOpen: Boolean;
   end;
@@ -280,6 +288,7 @@ type
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
     // Autoatendimento: o tablet pode abrir a comanda da mesa no primeiro envio?
     function TabletSelfOpen(const AEstablishmentId: string): Boolean;
+    function ProductionProgress(const AEstablishmentId, AOrderId: string): TArray<TOrderProductionLine>;
     // Fase E: projeção agregada do salão, timeline da comanda e regularização comercial.
     function SalonBoard(const AEstablishmentId, ARoomId: string): TSalonBoard;
     function Timeline(const AEstablishmentId, AOrderId: string;
@@ -1783,6 +1792,7 @@ begin
       Result.Status := TOrderRules.StatusText(Order.Status);
       Result.OpenedAt := Order.OpenedAt;
       Result.Number := Order.Number;
+      Result.Production := FRepository.ProductionProgress(Actor.EstablishmentId, Order.Id);
     end;
     Result.SelfOpen := FRepository.TabletSelfOpen(Actor.EstablishmentId);
     FWork.Commit;

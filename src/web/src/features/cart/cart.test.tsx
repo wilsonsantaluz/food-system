@@ -233,7 +233,7 @@ describe("cart screens", () => {
     expect(render(view({ menu }))).toContain("Indisponível");
   });
   it("confirms the sent order with the order number", () => {
-    const markup = render(<SentView submission={submission} onMenu={() => {}} />, "dark");
+    const markup = render(<SentView submission={submission} onMenu={() => {}} onOrders={() => {}} />, "dark");
     expect(markup).toContain("Pedido enviado!");
     expect(markup).toContain("comanda 12");
   });
