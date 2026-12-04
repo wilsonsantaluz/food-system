@@ -114,3 +114,6 @@ e resultados estao em `build/evidence`; repetir com `npm run test:browser` apos 
 A revisao com usuarios, dispositivos fisicos, leitores de tela, alto contraste,
 outros navegadores e multiplos monitores/DPIs continua pendente. Os testes de
 foco por teclado cobrem parte da navegacao; nao sao certificacao de acessibilidade.
+
+## Evolução operacional Web
+Para PDV, salão, cardápio, KDS, painel e rastreio, a nova referência de identidade vermelha/branca e os critérios de aceite estão em [regras operacionais](standards/web-operational-design-rules.md) e [mockups](ui-mockups/operational-web.html). Não altera as regras Desktop. Homologação visual ainda pendente.
