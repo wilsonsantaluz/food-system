@@ -1,4 +1,4 @@
-"""Real elevated Windows installer tests; unique service/ports/data, no production resources.
+﻿"""Real elevated Windows installer tests; unique service/ports/data, no production resources.
 
 Runs with Windows PowerShell 5.1 and PS7 (PWSH_EXE can point to a portable install).
 Uses the real Delphi build, SCM, HTTP.sys, certificates, firewall and Firebird.
@@ -96,6 +96,30 @@ class InstallerTests(unittest.TestCase):
             try:
                 run_install()  # clean installation, spaces and parentheses, service start, both health checks
                 verify()
+                # Administrador inicial: o instalador não cria credencial padrão; o AdminTool exige
+                # confirmação e senha forte. O login é provado pela API do serviço instalado.
+                ps('-Command', f"Stop-Service '{name}'; (Get-Service '{name}').WaitForStatus('Stopped','00:00:30')")
+                admin_env = os.environ.copy()
+                admin_env.update({"RHEMALICE_FOOD_CONFIG": str(ini), "RHEMALICE_FOOD_DATA_DIR": str(data),
+                                  "RHEMALICE_FOOD_API_PORT": str(port), "RHEMALICE_FOOD_HTTPS_PORT": "0"})
+                login, password = 'admin.phaseh', 'PhaseH-Installer-2026!'
+                bootstrap = subprocess.run([str(install / 'RhemAliceFood.AdminTool.exe'), 'bootstrap'],
+                                           input="\n".join(['CRIAR ADMINISTRADOR', login, 'Admin Fase H',
+                                                             password, password, '']) + "\n",
+                                           capture_output=True, text=True, env=admin_env, timeout=60)
+                self.assertEqual(0, bootstrap.returncode, bootstrap.stdout + bootstrap.stderr)
+                self.assertNotIn(password, bootstrap.stdout + bootstrap.stderr)
+                ps('-Command', f"Start-Service '{name}'; (Get-Service '{name}').WaitForStatus('Running','00:00:30')")
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+                conn.request('POST', '/v1/sessions', json.dumps({"login": login, "password": password}),
+                             {"Content-Type": "application/json"})
+                response = conn.getresponse()
+                self.assertEqual(201, response.status, response.read())
+                response.read()
+                conn.request('POST', '/v1/sessions', json.dumps({"login": "admin", "password": "admin"}),
+                             {"Content-Type": "application/json"})
+                self.assertEqual(401, conn.getresponse().status)
+                conn.close()
                 first = snapshot()
                 self.assertEqual(2, len(first['rules']))
                 ps('-Command', f"Stop-Service '{name}'; (Get-Service '{name}').WaitForStatus('Stopped','00:00:30')")

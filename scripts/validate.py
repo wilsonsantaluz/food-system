@@ -296,15 +296,22 @@ def plan(profile: str, files: list[str], forced_modules: set[str], forced_suites
 def run_command(label: str, command: list[str], cwd: Path, env: dict, log_path: Path,
                 timeout: int | None = None) -> dict:
     started = time.perf_counter()
+    # Grupo/árvore própria: no timeout o runner encerra também servidores e previews filhos.
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", errors="replace", creationflags=flags)
     try:
-        completed = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=timeout)
-        output, error, code = completed.stdout, completed.stderr, completed.returncode
-        timed_out = False
-    except subprocess.TimeoutExpired as exc:
-        output = exc.stdout or "" if isinstance(exc.stdout, str) else ""
-        error = (exc.stderr or "") if isinstance(exc.stderr, str) else ""
+        output, error = process.communicate(timeout=timeout)
+        code, timed_out = process.returncode, False
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                           capture_output=True, timeout=30)
+        else:
+            process.kill()
+        output, error = process.communicate()
         code, timed_out = 124, True
+        error = (error or "") + f"\nvalidation_timeout: {timeout}s (process tree terminated)"
     seconds = round(time.perf_counter() - started, 3)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.write_text(f"$ {' '.join(command)}\n--- stdout ---\n{output}\n--- stderr ---\n{error}\n",
