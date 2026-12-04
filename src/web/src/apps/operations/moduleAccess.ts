@@ -37,9 +37,7 @@ export const operationalModules: readonly OperationalModule[] = [
     label: "Cozinha",
     title: "Produção",
     description: "Acompanhamento do preparo por estação, sem valores financeiros.",
-    // Provisório: a permissão production.read nasce com o domínio de produção na Fase D.
-    requiredPermissions: ["orders.read"],
-    provisional: true,
+    requiredPermissions: ["production.read"],
   },
 ] as const;
 

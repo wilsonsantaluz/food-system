@@ -46,6 +46,7 @@ type
     procedure OpenOrder(Req: THorseRequest; Res: THorseResponse);
     procedure ReadOrder(Req: THorseRequest; Res: THorseResponse);
     procedure AddItem(Req: THorseRequest; Res: THorseResponse);
+    procedure ChangeItemQuantity(Req: THorseRequest; Res: THorseResponse);
     procedure CancelItem(Req: THorseRequest; Res: THorseResponse);
     procedure SendOrder(Req: THorseRequest; Res: THorseResponse);
     procedure TransferOrder(Req: THorseRequest; Res: THorseResponse);
@@ -352,6 +353,7 @@ begin
   THorse.Post(Base, OpenOrder);
   THorse.Get(Base + '/:order_id', ReadOrder);
   THorse.Post(Base + '/:order_id/items', AddItem);
+  THorse.Post(Base + '/:order_id/items/:item_id/quantity', ChangeItemQuantity);
   THorse.Post(Base + '/:order_id/items/:item_id/cancel', CancelItem);
   THorse.Post(Base + '/:order_id/send', SendOrder);
   THorse.Post(Base + '/:order_id/transfer', TransferOrder);
@@ -506,6 +508,29 @@ begin
     Body.Free;
   end;
   WriteOrder(Res, Order, 201);
+end;
+
+procedure TOrdersController.ChangeItemQuantity(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+  Quantity: Int64;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['quantity']);
+    Quantity := OptionalInt(Body, 'quantity', 0);
+    if (Quantity < 1) or (Quantity > 9999) then
+      raise EResourceValidation.Create('invalid_field:quantity');
+    Order := Service(Req).ChangeItemQuantity(BearerToken(Req), Req.Params['establishment_id'],
+      Req.Params['order_id'], Req.Params['item_id'], Integer(Quantity), ReadIfMatch(Req),
+      Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
 end;
 
 procedure TOrdersController.CancelItem(Req: THorseRequest; Res: THorseResponse);

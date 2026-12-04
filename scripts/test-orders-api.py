@@ -147,6 +147,25 @@ class OrdersApiTests(unittest.TestCase):
                          self.ok("GET", orders + "?table_id=not-a-uuid", status=422)[1]["error"])
         self.assertEqual("invalid_order_status", self.ok("GET", orders + "?status=unknown", status=422)[1]["error"])
 
+    def test_item_quantity_is_a_single_transactional_operation(self):
+        orders, products, tables = self.fixture()
+        order = self.ok("POST", orders, {"channel": "salon", "table_id": tables[0]}, status=201)[1]
+        path = f"{orders}/{order['id']}"
+        order = self.ok("POST", path + "/items", {"product_id": products["P1"], "quantity": 2}, status=201)[1]
+        item = [row for row in order["items"] if row["kind"] == "product"][0]
+        self.assertEqual(2, item["quantity"])
+        changed = self.ok("POST", f"{path}/items/{item['id']}/quantity", {"quantity": 3},
+                          headers={"If-Match": '"%d"' % order["version"]})[1]
+        updated = [row for row in changed["items"] if row["id"] == item["id"]][0]
+        self.assertEqual(item["id"], updated["id"])
+        self.assertEqual((3, 4590 * 3), (updated["quantity"], updated["total_cents"]))
+        self.assertEqual(3, changed["version"])
+        self.ok("POST", f"{path}/items/{item['id']}/quantity", {"quantity": 4},
+                headers={"If-Match": '"1"'}, status=412)
+        sent = self.ok("POST", path + "/send")[1]
+        self.ok("POST", f"{path}/items/{item['id']}/quantity", {"quantity": 4},
+                headers={"If-Match": '"%d"' % sent["version"]}, status=409)
+
     def test_payment_methods_rules(self):
         orders, products, _ = self.fixture()
         # Formas do Consumer: dinheiro com troco; inativas também vêm na lista.

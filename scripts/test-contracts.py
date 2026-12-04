@@ -55,6 +55,10 @@ class ContractTests(unittest.TestCase):
             ("get", "/v1/establishments/{establishment_id}/print-jobs"),
             ("get", "/v1/establishments/{establishment_id}/fiscal-settings"),
             ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/nfce"),
+            ("get", "/v1/establishments/{establishment_id}/production/board"),
+            ("post", "/v1/establishments/{establishment_id}/production/items/{item_id}/start"),
+            ("post", "/v1/establishments/{establishment_id}/production/items/{item_id}/deliver"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/items/{item_id}/quantity"),
         }
         self.assertTrue(required <= implemented, sorted(required - implemented))
         payment = SPEC["paths"]["/v1/establishments/{establishment_id}/orders/{order_id}/payments"]["post"]
@@ -62,6 +66,9 @@ class ContractTests(unittest.TestCase):
         close = SPEC["paths"]["/v1/establishments/{establishment_id}/orders/{order_id}/close"]["post"]
         self.assertEqual("orders.close", close["x-permission"])
         self.assertTrue(any(parameter["name"] == "If-Match" for parameter in close["parameters"]))
+        start = SPEC["paths"]["/v1/establishments/{establishment_id}/production/items/{item_id}/start"]["post"]
+        self.assertEqual("production.start", start["x-permission"])
+        self.assertTrue(any(parameter["name"] == "If-Match" for parameter in start["parameters"]))
 
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():

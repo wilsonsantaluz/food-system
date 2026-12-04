@@ -69,6 +69,9 @@ uses
   RhemAliceFood.Application.Services.Orders,
   RhemAliceFood.Infrastructure.Repositories.Orders,
   RhemAliceFood.Api.Controllers.Orders,
+  RhemAliceFood.Application.Services.Production,
+  RhemAliceFood.Infrastructure.Repositories.Production,
+  RhemAliceFood.Api.Controllers.Production,
   RhemAliceFood.Application.Services.Cash,
   RhemAliceFood.Infrastructure.Repositories.Cash,
   RhemAliceFood.Api.Controllers.Cash,
@@ -162,6 +165,17 @@ type
     function CreateCashService: TCashService;
   end;
 
+  TProductionServiceFactory = class(TInterfacedObject, IProductionServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer);
+    function CreateProductionService: TProductionService;
+  end;
+
   TTableTerminalServiceFactory = class(TInterfacedObject, ITableTerminalServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -198,6 +212,36 @@ type
       const AIdleSeconds: Integer);
     function CreateCustomerService: TCustomerService;
   end;
+
+{ TProductionServiceFactory }
+
+constructor TProductionServiceFactory.Create(const AConfig: TDatabaseConfig;
+  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+end;
+
+function TProductionServiceFactory.CreateProductionService: TProductionService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TProductionService.Create(Work, TProductionRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+      Security);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
 
 { TTableTerminalServiceFactory }
 
@@ -350,7 +394,8 @@ begin
     Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
       Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
-      TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock));
+      TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
+      TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)));
   except
     Security.Free;
     raise;
@@ -527,6 +572,7 @@ var
   FiscalDocuments: IFiscalDocumentServiceFactory;
   Orders: IOrderServiceFactory;
   Cash: ICashServiceFactory;
+  Production: IProductionServiceFactory;
   Customers: ICustomerServiceFactory;
   Printing: IPrintServiceFactory;
   Terminals: ITableTerminalServiceFactory;
@@ -566,6 +612,7 @@ begin
     end;
   Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Clock);
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Production := TProductionServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Terminals := TTableTerminalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Tokens,
@@ -656,6 +703,11 @@ begin
         begin
           Result := Terminals.CreateTableTerminalService;
         end);
+      ARequest.Services.AddFactory(TProductionService,
+        function: TObject
+        begin
+          Result := Production.CreateProductionService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, ASettings.HttpsPort, Pipeline, [
@@ -671,6 +723,7 @@ begin
     TCashController.Create,
     TCustomersController.Create,
     TPrintingController.Create,
+    TProductionController.Create,
     TFiscalDocumentsController.Create,
     TTableTerminalsController.Create,
     TDeploymentController.Create]);

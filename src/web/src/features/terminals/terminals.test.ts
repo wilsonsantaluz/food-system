@@ -75,7 +75,8 @@ describe("Vite proxy rules (development only)", () => {
   it("allows only the operational write prefixes without cookies", () => {
     const est = "/v1/establishments/11111111-1111-1111-1111-111111111111";
     for (const path of [`${est}/orders`, `${est}/orders/22222222-2222-2222-2222-222222222222/items`,
-      `${est}/cash-sessions`, `${est}/service-requests/33333333-3333-3333-3333-333333333333/resolve`]) {
+      `${est}/cash-sessions`, `${est}/service-requests/33333333-3333-3333-3333-333333333333/resolve`,
+      `${est}/production/items/44444444-4444-4444-4444-444444444444/start`]) {
       expect(proxyAllows("POST", path)).toBe(true);
       expect(proxyAllowsWrite(path)).toBe(true);
       expect(proxyKeepsCookie(path)).toBe(false);

@@ -31,6 +31,8 @@ type
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
+    procedure UpdateItemQuantity(const AOrderId, AItemId: string; const AQuantity: Integer;
+      const ATotalCents: Int64);
     function OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
     function MarkSent(const AOrderId, AAt: string): Integer;
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
@@ -596,6 +598,24 @@ begin
     else
       Q.ParamByName('origin').AsString := AItem.Origin;
     Q.ParamByName('submission_id').Value := Nullable(AItem.SubmissionId);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TOrderRepository.UpdateItemQuantity(const AOrderId, AItemId: string; const AQuantity: Integer;
+  const ATotalCents: Int64);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('UPDATE order_items SET quantity = :quantity, total_cents = :total, updated_at = utc_now() ' +
+    'WHERE id = :id AND order_id = :order_id');
+  try
+    Q.ParamByName('quantity').AsInteger := AQuantity;
+    Q.ParamByName('total').AsLargeInt := ATotalCents;
+    Q.ParamByName('id').AsString := AItemId;
+    Q.ParamByName('order_id').AsString := AOrderId;
     Q.ExecSQL;
   finally
     Q.Free;

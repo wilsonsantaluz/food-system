@@ -156,22 +156,16 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   async function changeQuantity(item: OrderItem, quantity: number) {
     if (!token || !order || item.status !== "pending") return;
     if (quantity <= 0) { await removeItem(item); return; }
-    const options = order.items.filter(child => child.parent_item_id === item.id && child.option_id && child.status !== "cancelled")
-      .map(child => ({ option_id: child.option_id!, quantity: child.quantity }));
     setBusy(true); setNotice(null);
     try {
-      await ordersApi.cancelItem(token, establishmentId, order.id, item.id, "Alteração de quantidade no PDV");
-      try {
-        const updated = await ordersApi.addItem(token, establishmentId, order.id,
-          { product_id: item.product_id ?? "", quantity, note: item.note ?? "", options });
-        setOrder(updated);
-      } catch (error) {
-        await refreshOrder(order.id);
-        throw error;
-      }
+      const updated = await ordersApi.changeItemQuantity(token, establishmentId, order.id, item.id,
+        quantity, order.version);
+      setOrder(updated);
       invalidateOrders();
-    } catch (error) { failure(error, "Não foi possível alterar a quantidade. A comanda foi atualizada."); }
-    finally { setBusy(false); }
+    } catch (error) {
+      await refreshOrder(order.id);
+      failure(error, "Não foi possível alterar a quantidade. A comanda foi atualizada.");
+    } finally { setBusy(false); }
   }
 
   function cashChanged(message: string) {

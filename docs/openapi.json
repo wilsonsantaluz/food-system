@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.4.2-pdv",
-    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA e as operações Web implementadas de comandas, caixa, impressão e fiscal. O PDV usa filtros de comandas ativas por mesa/canal; produção/KDS, painel público e rastreio entram nas fases seguintes e não há operações fictícias neste arquivo."
+    "version": "0.5.0-production",
+    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa e produção/KDS. O KDS consulta a fila por filial/setor e registra transições com histórico; painel público e rastreio entram nas fases seguintes."
   },
   "servers": [
     {
@@ -11131,6 +11131,782 @@
           }
         }
       }
+    },
+    "/v1/establishments/{establishment_id}/orders/{order_id}/items/{item_id}/quantity": {
+      "post": {
+        "operationId": "changeOrderItemQuantity",
+        "summary": "Altera a quantidade de um item pendente",
+        "description": "Operação transacional: preserva o item e seus complementos; recusa item já enviado.",
+        "x-implementation-status": "implemented",
+        "x-permission": "orders.write",
+        "x-precondition": "obrigatório: ETag/version da comanda",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "description": "Versão esperada (ETag/version). Ausente ou divergente: 428/412."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeItemQuantityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comanda recalculada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/board": {
+      "get": {
+        "operationId": "listProductionBoard",
+        "summary": "Fila de produção",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.read",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "waiting",
+                "preparing",
+                "ready",
+                "delivered",
+                "cancelled",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "sector_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "UUID ou unassigned"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProductionItem"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/events": {
+      "get": {
+        "operationId": "listProductionEvents",
+        "summary": "Histórico do item de produção",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.read",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProductionEvent"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/start": {
+      "post": {
+        "operationId": "startProductionItem",
+        "summary": "Inicia o preparo",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.start",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/ready": {
+      "post": {
+        "operationId": "completeProductionItem",
+        "summary": "Conclui o preparo",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.complete",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/deliver": {
+      "post": {
+        "operationId": "deliverProductionItem",
+        "summary": "Confirma entrega total ou parcial",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.delivery.confirm",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "quantity"
+                ],
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9999
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/cancel-request": {
+      "post": {
+        "operationId": "requestProductionCancel",
+        "summary": "Solicita cancelamento com motivo",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.cancel.request",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/cancel-authorize": {
+      "post": {
+        "operationId": "authorizeProductionCancel",
+        "summary": "Autoriza o cancelamento solicitado",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.cancel.authorize",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/production/items/{item_id}/cancel-deny": {
+      "post": {
+        "operationId": "denyProductionCancel",
+        "summary": "Nega o cancelamento solicitado",
+        "x-implementation-status": "implemented",
+        "x-permission": "production.cancel.authorize",
+        "x-precondition": "obrigatório: ETag/version do item",
+        "security": [
+          {
+            "DesktopSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão esperada do item de produção."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15910,6 +16686,277 @@
             "type": "string",
             "minLength": 15,
             "maxLength": 255
+          }
+        }
+      },
+      "ChangeItemQuantityRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "quantity"
+        ],
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          }
+        }
+      },
+      "ProductionItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "order_id",
+          "status",
+          "quantity",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_number": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "salon",
+              "counter",
+              "pickup",
+              "delivery"
+            ]
+          },
+          "table_identification": {
+            "type": "string",
+            "nullable": true
+          },
+          "call_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_status": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "origin": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "delivered_quantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "delivery_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "partial",
+              "delivered"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "preparing",
+              "ready",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "sector_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sector_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector_missing": {
+            "type": "boolean"
+          },
+          "direct_delivery": {
+            "type": "boolean"
+          },
+          "attention_minutes": {
+            "type": "integer"
+          },
+          "critical_minutes": {
+            "type": "integer"
+          },
+          "cancel_request_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "authorized",
+              "denied"
+            ]
+          },
+          "cancel_requested_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_requested_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_authorized_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_authorized_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_denied_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_denied_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_denied_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "opened_at": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "started_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "ready_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "delivered_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelled_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "quantity": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProductionEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "order_item_id": {
+            "type": "string"
+          },
+          "production_item_id": {
+            "type": "string"
+          },
+          "sector_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "from_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "to_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "actor_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "terminal": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "waste_quantity": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

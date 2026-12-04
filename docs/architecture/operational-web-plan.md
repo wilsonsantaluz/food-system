@@ -575,7 +575,7 @@ ajustes de consulta aprovados. A fase deve evitar duplicar regras de pagamento n
 Saída: um operador abre o caixa, vende, envia, recebe e fecha; testes de API de comandas/caixa,
 Vitest e Playwright do PDV passam.
 
-### Fase D — Produção e KDS
+### Fase D — Produção e KDS — implementada e validada em 2026-12-04
 
 **Objetivo:** transformar o envio em acompanhamento de preparo.
 
@@ -783,12 +783,13 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 
 ### 13.2 Ainda pendentes (não bloqueiam a Fase B)
 
-1. **Limites de atraso do KDS.** Recomendação: configuração por estabelecimento, com padrão seguro
-   editável no administrativo; implementar na Fase D.
-2. **Itens sem setor.** Recomendação: permanecer visíveis em "Sem setor" com alerta; não bloquear o
-   envio. Implementar na Fase D.
-3. **Entrega parcial.** Recomendação: por item principal e quantidade; se o custo crescer, a
-   primeira entrega pode ser por item inteiro. Implementar na Fase E.
+1. **Limites de atraso do KDS.** Resolvido na Fase D: `attention_minutes` e
+   `critical_minutes` por setor, com padrão de 15/25 e validação `atenção < crítico`; o KDS usa os
+   valores do servidor por item.
+2. **Itens sem setor.** Resolvido na Fase D: permanecem visíveis em "Sem setor", com alerta e sem
+   pronto automático; o envio não é bloqueado.
+3. **Entrega parcial.** Implementada na Fase D por item principal e quantidade (`delivered_quantity`
+   e `delivery_status`). Preparo parcial continua fora do escopo.
 4. **Persistência do carrinho do tablet.** Recomendação: manter em memória e reavaliar na Fase G,
    porque a navegação interna já preserva o carrinho e o armazenamento tem implicação de
    privacidade.
@@ -796,9 +797,11 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
    ou rejeição não bloqueia o registro comercial já confirmado e não é apresentada como autorizada.
 6. **Escopo de delivery.** Recomendação: criar/editar entrega permanece no Desktop nesta evolução;
    o Web pode listar e receber comandas existentes. Confirmar antes da Fase E.
-7. **Cancelamento comercial pós-envio.** A regra detalhada (quem autoriza, como o pedido de
-   cancelamento da cozinha chega ao gerente e o que acontece com itens já entregues) deve ser
-   fechada antes da Fase D.
+7. **Cancelamento comercial pós-envio.** Resolvido na Fase D para o recorte de **produção**:
+   solicitação e autorização são permissões distintas, motivo obrigatório, concorrência por versão
+   e histórico imutável. Item entregue não pode ser cancelado pelo KDS; item pago não é cancelado
+   pela produção. O estorno/ajuste comercial, financeiro e fiscal continua no fluxo do
+   PDV/Desktop, fora do KDS.
 8. **Canal do cardápio no PDV.** Resolvido na Fase C: a política `features/catalog/channel.ts`
    usa `salon` para balcão/retirada e `delivery` para entrega, sem canal novo e sem hardcode nos
    componentes.
@@ -816,9 +819,10 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 
 ## 15. Próximo passo
 
-As **Fases B e C** estão implementadas e validadas. A próxima fatia é a **Fase D** (produção e
-KDS), condicionada à revisão desta entrega e às decisões de cancelamento pós-envio e limites de
-atraso. As fases E–H seguem a mesma regra: uma fatia por vez.
+As **Fases B, C e D** estão implementadas e validadas. A próxima fatia é a **Fase E** (pedidos,
+salão e timeline interna), condicionada à revisão desta entrega e às pendências comerciais
+registradas na seção 18. As fases E–H seguem a mesma regra: uma fatia por vez, com validação
+proporcional e sem release automático.
 
 ## 16. Registro da Fase B (2026-12-04)
 
@@ -855,5 +859,64 @@ atraso. As fases E–H seguem a mesma regra: uma fatia por vez.
 - **Estabilização:** quatro testes antigos do tablet foram atualizados para os fluxos 9.7/9.9
   (início de atendimento, CPF, metadados), mantendo as verificações de segurança.
 - **Servidor:** acesso e reload das rotas SPA servidos pelo Horse/HTTP.sys validados, sem Vite.
-- **Limitações:** barcode ausente no contrato; alteração de quantidade pendente por cancelar +
-  reincluir; divisão somente calculada; sem integração TEF/PIX; sem KDS (Fase D).
+- **Limitações:** barcode ausente no contrato; divisão somente calculada; sem integração TEF/PIX;
+  sem KDS (Fase D). A alteração de quantidade pendente por cancelar + reincluir foi substituída na
+  Fase D pelo endpoint transacional de quantidade.
+
+## 18. Registro da Fase D (2026-12-04)
+
+- **Quantidade transacional:** `POST /v1/establishments/{e}/orders/{o}/items/{i}/quantity`
+  substitui cancelar + reincluir para itens ainda não enviados. Uma única transação bloqueia a
+  comanda, valida versão/estado/permissão, ajusta a quantidade do item e dos complementos, preserva
+  a identidade do item, recalcula totais e registra auditoria; itens enviados não são alterados
+  silenciosamente. O PDV usa o novo contrato com `If-Match`.
+- **Domínio:** `production_items` por item comercial, com estados independentes
+  `waiting/preparing/ready/delivered/cancelled`, quantidade, quantidade entregue, setor
+  (snapshot), `sector_missing`, `direct_delivery`, pedido de cancelamento e versão. O estado
+  consolidado do pedido é derivado no KDS, sem substituir o estado de cada item.
+- **Criação no envio:** o envio da comanda e a submissão do tablet criam a projeção de produção na
+  mesma transação, antes da impressão. A produção não depende da impressora; falha de impressão não
+  esconde o item do KDS. Comandas antigas não recebem histórico inventado.
+- **Setores:** o mapeamento categoria → setor existente é reutilizado. Produto com preparo e sem
+  setor fica em "Sem setor" (pendência operacional, sem pronto automático); produto marcado como
+  entrega direta nasce pronto para entrega.
+- **Máquina de estados e eventos:** iniciar, pronto, entregar (inclusive parcial), solicitar,
+  autorizar e negar cancelamento; idempotência nas transições já aplicadas; concorrência por
+  `If-Match` (412); eventos imutáveis com ator, terminal, motivo, quantidade, desperdício potencial,
+  estado anterior/novo, setor e horário do servidor, gravados na mesma transação. Pagamento, fiscal
+  e fechamento não disparam preparo/entrega nem removem itens pendentes.
+- **Cancelamento:** antes do envio vale o fluxo comercial existente; depois do envio o KDS pode
+  solicitar com motivo, e a autorização exige permissão separada. O cancelamento autorizado é de
+  **produção** e preserva o histórico e o item comercial; entregues não são revertidos, pagos são
+  bloqueados explicitamente e o ajuste financeiro/fiscal continua nos fluxos comerciais.
+- **Permissões:** `production.read`, `production.start`, `production.complete`,
+  `production.cancel.request`, `production.cancel.authorize`, `production.delivery.confirm` e
+  `production.configure`, substituindo o uso provisório de `orders.read` no KDS. Leitura e ações
+  são separadas; a API é a autoridade e isola empresa/estabelecimento.
+- **API/contratos:** quadro ativo com filtro de setor/status/limite, histórico por item, transições,
+  entrega parcial e leitura de setores com limites. OpenAPI `0.5.0-production` atualizado somente
+  para o implementado; testes de contrato exigem quadro, início, entrega e quantidade.
+- **Sincronização:** polling de 4 s com snapshot ativo, pausa em aba oculta, backoff, indicador de
+  leitura desatualizada e recuperação por recarga. A projeção ativa remove itens entregues. Não
+  foram introduzidos SSE, WebSocket, Redis, Kafka ou Event Sourcing.
+- **KDS `/cozinha`:** três colunas Aguardando/Em preparo/Pronto, abas no celular, filtros por setor
+  e "Sem setor", cartões com comanda, mesa/chamada, setor, horário, tempo decorrido, produtos,
+  quantidades, complementos, observações e ações permitidas. Modos interativo e visualização (TV),
+  alerta visual e som opt-in com Web Audio, sem beep contínuo. Sem valores financeiros.
+- **Visual:** identidade vermelho/creme/grafite preservada; cinza/âmbar/verde/azul para os estados,
+  vermelho semântico para atraso/cancelamento; atraso e atenção também em texto, nunca só cor.
+- **Validação:** TypeScript e build React; Vitest 89/89; Playwright 27/27; APIs de produção 6/6,
+  comandas 5/5, caixa 2/2 e segurança 8/8; contratos 7/7; DUnitX 129/129 e 48/48. Evidências em
+  `build/evidence/operational-web/phase-d/` (390/768/1024/1440/1920, claro/escuro, atraso,
+  visualização e entrega).
+- **Limitações da fase:** o cancelamento autorizado no KDS não estorna pagamento/fiscal nem altera
+  o estado comercial (isso permanece no PDV/Desktop); não há preparo parcial, apenas entrega
+  parcial; a sincronização é snapshot, sem cursor `updated_since`; `terminal` dos eventos de ações
+  Web ainda fica vazio; produtos com preparo e sem setor dependem da configuração no Desktop; não
+  há tela Web de configuração de setores/limites. Comandas enviadas antes da migração 024 não têm
+  projeção de produção.
+- **Pendências anteriores mantidas:** código de barras no contrato do cardápio, evolução da
+  divisão, TEF/PIX integrados, homologação fiscal, periféricos físicos, serviço do Windows instalado
+  e paginação/sincronização incremental das comandas.
+- **Sem release automático.** As alterações Android não relacionadas foram preservadas e não
+  entraram no commit da fase.

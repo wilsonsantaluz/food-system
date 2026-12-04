@@ -9,7 +9,7 @@ export const isTabletPath = (path: string): boolean => path.startsWith("/v1/tabl
 
 const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const operationalWrites = new RegExp(
-  `^/v1/establishments/${uuid}/(orders|cash-sessions|service-requests)(/|$)`);
+  `^/v1/establishments/${uuid}/(orders|cash-sessions|service-requests|production)(/|$)`);
 
 /** Escrita operacional permitida no proxy: o restante da autorização é da API. */
 export function proxyAllowsWrite(path: string): boolean {

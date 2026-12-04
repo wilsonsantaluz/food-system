@@ -739,7 +739,49 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
   caixa 2/2, DUnitX 125/125 e 48/48, Playwright 26/26. Evidências em
   `build/evidence/operational-web/phase-c/` e `phase-b/`.
 - Limitações registradas: código de barras não existe no contrato do cardápio; alteração de
-  quantidade de item pendente é feita por cancelamento + reinclusão (não há endpoint de update);
-  a divisão é apenas cálculo do servidor; TEF/PIX integrados não existem; a garantia fiscal segue
-  as configurações e a emissão automática já existentes.
+  quantidade de item pendente é feita por cancelamento + reinclusão (resolvido na Fase D com
+  endpoint transacional); a divisão é apenas cálculo do servidor; TEF/PIX integrados não existem;
+  a garantia fiscal segue as configurações e a emissão automática já existentes.
 - Sem release, migração ou alteração do Desktop.
+
+## Evolução operacional Web — Fase D: produção e KDS (2026-12-04)
+
+- **D.1 — Quantidade transacional:** nova operação
+  `POST /v1/establishments/{e}/orders/{o}/items/{i}/quantity` altera itens ainda não enviados numa
+  única transação, com bloqueio da comanda, versão (`If-Match`), validação de estado/permissão,
+  ajuste dos complementos, recálculo de totais e auditoria. A identidade do item é preservada e
+  itens enviados não são alterados silenciosamente. O PDV passou a usar o endpoint; não há mais
+  cancelar + reincluir para uma correção comercial.
+- **D.2 — Domínio e migração 024:** `production_items` (item comercial, setor snapshot, estados
+  independentes, quantidade, quantidade entregue, setor ausente, entrega direta, pedido de
+  cancelamento, timestamps e versão) e `production_events` imutável com `seq`, ator, terminal,
+  motivo, desperdício, estados e horário do servidor. `products.requires_preparation` e
+  `production_sectors.attention_minutes/critical_minutes` (padrão 15/25, crítico > atenção) e as
+  permissões de produção. Migração incremental, sem editar as publicadas e sem recriar o banco.
+- **D.3 — Serviço e API:** quadro ativo com filtro por setor/status/limite, histórico por item,
+  iniciar, pronto, entregar total/parcial, solicitar/autorizar/negar cancelamento. Idempotência,
+  concorrência por versão, autorização e isolamento por estabelecimento. Pagamento/fiscal não
+  iniciam preparo; comanda paga continua visível; cancelamento de item pago é bloqueado.
+- **D.4 — Integração:** envio do Desktop/PDV e submissão do tablet criam a produção antes da
+  impressão; a falha da impressora não remove o item da fila. Setor resolvido pelo mapeamento
+  existente, com "Sem setor" para preparo sem configuração e entrega direta separada. Polling de
+  4 s no KDS, com pausa em aba oculta, backoff e leitura desatualizada.
+- **D.5 — KDS `/cozinha`:** três colunas, abas móveis, filtros por setor/Sem setor, cartões com
+  comanda, mesa/chamada, tempos por relógio do servidor, produtos, complementos, observações,
+  estados e ações. Modos interativo e visualização, alerta visual e som opt-in. Sem valores
+  financeiros; atraso indicado por texto e cor.
+- **Permissões:** `production.read/start/complete/cancel.request/cancel.authorize/
+  delivery.confirm/configure`; o módulo `/cozinha` deixou de usar `orders.read` provisório.
+- **Contratos:** OpenAPI `0.5.0-production`, com schemas de item/evento e as operações de quadro,
+  histórico, transições, entrega e quantidade. Teste de contratos exige as operações novas.
+- **Validação:** TypeScript e build; Vitest 89/89; Playwright 27/27; produção 6/6, comandas 5/5,
+  caixa 2/2, segurança 8/8; contratos 7/7; DUnitX 129/129 e 48/48. Evidências em
+  `build/evidence/operational-web/phase-d/` (390, 768, 1024, 1440 e 1920; claro/escuro; atraso;
+  visualização; entrega).
+- **Limitações:** o cancelamento autorizado no KDS é de produção, não estorna o comercial/fiscal;
+  sem preparo parcial (só entrega parcial); sem cursor incremental na fila; `terminal` vazio nas
+  ações Web; configuração de setores/limites continua no Desktop; comandas antigas não têm
+  projeção retroativa. Pendências anteriores (barcode, divisão, TEF/PIX, fiscal, periféricos,
+  serviço instalado, paginação) permanecem.
+- **Sem release automático.** Alterações Android alheias à fase foram preservadas e não commitadas.
+- ADR: [`docs/adr/0020-production-and-kds.md`](../adr/0020-production-and-kds.md).

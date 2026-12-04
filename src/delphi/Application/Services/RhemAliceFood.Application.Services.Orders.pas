@@ -218,6 +218,8 @@ type
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
+    procedure UpdateItemQuantity(const AOrderId, AItemId: string; const AQuantity: Integer;
+      const ATotalCents: Int64);
     function OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
     function MarkSent(const AOrderId, AAt: string): Integer;
     // CX-01: trava e devolve o caixa aberto do operador na filial ('' se não houver).
@@ -259,11 +261,26 @@ type
       const ATerminalId: string = '');
   end;
 
+  // Fase D: fonte mínima para criar a produção na mesma transação do envio. Evita acoplar o
+  // serviço de comandas ao agregado de produção.
+  TProductionSource = record
+    CompanyId, EstablishmentId, OrderId, OrderItemId, ProductId, Channel, TableIdentification,
+    CallNumber, SentAt: string;
+    Quantity: Integer;
+  end;
+
+  IOrderProductionQueue = interface
+    ['{B7C2E4A8-3F61-4D09-9A5C-2E7B8D1F6C34}']
+    procedure OrderSent(const AItems: TArray<TProductionSource>; const AUserId, ATerminalId: string);
+    procedure ItemCancelled(const AEstablishmentId, AOrderId, AItemId, AUserId, AReason, AAt: string);
+  end;
+
   TOrderService = class
   private
     FWork: IUnitOfWork;
     FRepository: IOrderRepository;
     FPrintQueue: IOrderPrintQueue;
+    FProductionQueue: IOrderProductionQueue;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
     FSecurity: TSecurityService;
@@ -294,7 +311,8 @@ type
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-      const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil);
+      const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
+      const AProductionQueue: IOrderProductionQueue = nil);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
       const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
@@ -311,6 +329,8 @@ type
     function Options(const AToken, AEstablishmentId, AProductId, ARequestId, AOrigin: string): TArray<TOptionGroup>;
     function AddItem(const AToken, AEstablishmentId, AId, AProductId: string; const AQuantity: Integer;
       const ANote, ARequestId, AOrigin: string; const AOptions: TArray<TOptionSelection> = nil): TOrder;
+    function ChangeItemQuantity(const AToken, AEstablishmentId, AId, AItemId: string; const AQuantity,
+      AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
     function CancelItem(const AToken, AEstablishmentId, AId, AItemId, AReason, ARequestId, AOrigin: string): TOrder;
     function Send(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TOrder;
     function Transfer(const AToken, AEstablishmentId, AId, ATableId: string; const AExpectedVersion: Integer;
@@ -350,6 +370,41 @@ implementation
 uses
   System.DateUtils, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.TableTerminals;
 
+function ProductionSources(const AOrder: TOrder; const AItemIds: TArray<string>;
+  const ASentAt: string): TArray<TProductionSource>;
+var
+  Item: TOrderItem;
+  Id: string;
+  Found: Boolean;
+  Source: TProductionSource;
+begin
+  Result := nil;
+  for Id in AItemIds do
+  begin
+    Found := False;
+    for Item in AOrder.Items do
+      if Item.Id = Id then
+      begin
+        Found := True;
+        Break;
+      end;
+    if not Found or (Item.Kind <> 'product') then
+      Continue;
+    Source := Default(TProductionSource);
+    Source.CompanyId := AOrder.CompanyId;
+    Source.EstablishmentId := AOrder.EstablishmentId;
+    Source.OrderId := AOrder.Id;
+    Source.OrderItemId := Item.Id;
+    Source.ProductId := Item.ProductId;
+    Source.Channel := AOrder.Channel;
+    Source.TableIdentification := AOrder.TableIdentification;
+    Source.CallNumber := AOrder.CallNumber;
+    Source.SentAt := ASentAt;
+    Source.Quantity := Item.Quantity;
+    Result := Result + [Source];
+  end;
+end;
+
 constructor ETabletLineRejected.Create(const ACode: string; const AIndex: Integer);
 begin
   inherited Create(ACode);
@@ -385,13 +440,15 @@ end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
-  const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator);
+  const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator;
+  const AProductionQueue: IOrderProductionQueue);
 begin
   inherited Create;
   FTablet := ATablet;
   FWork := AWork;
   FRepository := ARepository;
   FPrintQueue := APrintQueue;
+  FProductionQueue := AProductionQueue;
   FRecords := ARecords;
   FAuthorizer := AAuthorizer;
   FSecurity := ASecurity;
@@ -803,6 +860,68 @@ begin
   end;
 end;
 
+function TOrderService.ChangeItemQuantity(const AToken, AEstablishmentId, AId, AItemId: string;
+  const AQuantity, AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+  Item, Child: TOrderItem;
+  Index, ChildIndex, I, OldQuantity, ChildQuantity: Integer;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
+  try
+    Order := LockOrder(Context, AId);
+    CheckVersion(Order, AExpectedVersion);
+    if Order.Status <> osOpen then
+      raise EOrderConflict.Create('order_not_open');
+    if (AQuantity < 1) or (AQuantity > 9999) then
+      raise EDomainValidation.Create('invalid_field:quantity');
+    Index := -1;
+    for I := 0 to High(Order.Items) do
+      if Order.Items[I].Id = LowerCase(AItemId) then
+        Index := I;
+    if Index < 0 then
+      raise ERecordNotFound.Create('not_found');
+    Item := Order.Items[Index];
+    if (Item.ParentItemId <> '') or (Item.Kind <> 'product') then
+      raise EOrderConflict.Create('item_not_editable');
+    if Item.Status = isCancelled then
+      raise EOrderConflict.Create('item_already_cancelled');
+    if Item.Status <> isPending then
+      raise EOrderConflict.Create('item_already_sent');
+    OldQuantity := Item.Quantity;
+    if OldQuantity <= 0 then
+      raise EOrderConflict.Create('item_not_editable');
+    // A escolha de complemento é gravada por unidade do produto principal. Preserva-se a
+    // identidade do item e dos filhos; a quantidade apenas acompanha a nova quantidade principal.
+    for ChildIndex := 0 to High(Order.Items) do
+      if (Order.Items[ChildIndex].ParentItemId = Item.Id) and
+        (Order.Items[ChildIndex].Status <> isCancelled) then
+      begin
+        Child := Order.Items[ChildIndex];
+        ChildQuantity := (Child.Quantity div OldQuantity) * AQuantity;
+        if (ChildQuantity < 1) or (ChildQuantity > 9999) then
+          raise EDomainValidation.Create('invalid_field:quantity');
+        Child.Quantity := ChildQuantity;
+        Child.TotalCents := Child.UnitPriceCents * ChildQuantity;
+        Order.Items[ChildIndex] := Child;
+        FRepository.UpdateItemQuantity(Order.Id, Child.Id, Child.Quantity, Child.TotalCents);
+      end;
+    Item.Quantity := AQuantity;
+    Item.TotalCents := Item.UnitPriceCents * AQuantity;
+    Order.Items[Index] := Item;
+    FRepository.UpdateItemQuantity(Order.Id, Item.Id, Item.Quantity, Item.TotalCents);
+    Recalculate(Order);
+    Result := Finish(Context, Order, 'orders.item.quantity');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
 function TOrderService.NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>;
   const AProductId: string; const AQuantity: Integer; const ANote: string): TOrderItem;
 var
@@ -941,6 +1060,7 @@ var
   Context: TAccessContext;
   Order: TOrder;
   I, Index: Integer;
+  WasSent: Boolean;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
   try
@@ -966,7 +1086,11 @@ begin
     end;
     if Length(AReason) > 140 then
       raise EDomainValidation.Create('invalid_field:reason');
+    WasSent := Order.Items[Index].Status = isSent;
     FRepository.CancelItem(Order.Id, Order.Items[Index].Id, Context.Identity.UserId, Trim(AReason), UtcNowText);
+    if WasSent and (FProductionQueue <> nil) then
+      FProductionQueue.ItemCancelled(Context.Scope.EstablishmentId, Order.Id, Order.Items[Index].Id,
+        Context.Identity.UserId, Trim(AReason), UtcNowText);
     Order.Items[Index].Status := isCancelled;
     for I := 0 to High(Order.Items) do
       if Order.Items[I].ParentItemId = Order.Items[Index].Id then
@@ -988,6 +1112,7 @@ var
   Order: TOrder;
   Item: TOrderItem;
   Pending: TArray<string>;
+  SentAt: string;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.write', ARequestId, AOrigin);
   try
@@ -998,8 +1123,12 @@ begin
     for Item in Order.Items do
       if (Item.Kind = 'product') and (Item.Status = isPending) then
         Pending := Pending + [Item.Id];
-    if FRepository.MarkSent(Order.Id, UtcNowText) = 0 then
+    SentAt := UtcNowText;
+    if FRepository.MarkSent(Order.Id, SentAt) = 0 then
       raise EOrderConflict.Create('nothing_to_send');
+    // Fase D: produção criada antes da impressão; a fila de produção não depende da impressora.
+    if (FProductionQueue <> nil) and (Length(Pending) > 0) then
+      FProductionQueue.OrderSent(ProductionSources(Order, Pending, SentAt), Context.Identity.UserId, '');
     // Fase 6: comanda de produção por setor (só com setor ativo na filial).
     if (FPrintQueue <> nil) and (Length(Pending) > 0) then
       FPrintQueue.OrderSent(Order, Pending, Context.Identity.UserId);
@@ -1702,6 +1831,9 @@ begin
     Recalculate(Order);
     Inc(Order.Version);
     FRepository.Update(Order);
+    // Fase D: produção criada na mesma transação, independente da impressão.
+    if FProductionQueue <> nil then
+      FProductionQueue.OrderSent(ProductionSources(Order, MainIds, Now), '', Actor.TerminalId);
     // Comanda de produção por setor na mesma transação: reenvio não imprime de novo.
     if FPrintQueue <> nil then
       FPrintQueue.OrderSent(Order, MainIds, '', Actor.TerminalId);

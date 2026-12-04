@@ -57,6 +57,7 @@ uses
   RhemAliceFood.Delivery.Tests in 'RhemAliceFood.Delivery.Tests.pas',
   RhemAliceFood.Options.Tests in 'RhemAliceFood.Options.Tests.pas',
   RhemAliceFood.Printing.Tests in 'RhemAliceFood.Printing.Tests.pas',
+  RhemAliceFood.Production.Tests in 'RhemAliceFood.Production.Tests.pas',
   RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas',
   RhemAliceFood.FiscalRules.Tests in 'RhemAliceFood.FiscalRules.Tests.pas',
   RhemAliceFood.Setup.Release in '..\..\src\delphi\setup\RhemAliceFood.Setup.Release.pas',

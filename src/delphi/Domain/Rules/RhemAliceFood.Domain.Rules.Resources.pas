@@ -151,7 +151,9 @@ begin
       F('code', fkCode, True, 30),
       F('description', fkText, True, 160),
       F('category_id', fkReference, True, 0, 0, 0, 0, 'categories', '', True),
-      F('unit_id', fkReference, True, 0, 0, 0, 0, 'units', '', True)]),
+      F('unit_id', fkReference, True, 0, 0, 0, 0, 'units', '', True),
+      // Fase D: declara que o produto precisa de preparo mesmo sem setor mapeado.
+      F('requires_preparation', fkBoolean, False, 0, 0, 0, 0)]),
     // Disponibilidade do produto por estabelecimento
     R('product-availability', 'product_availability', 'availability', 'disponibilidade',
       rsEstablishment, '', 'product_id', [
@@ -284,7 +286,10 @@ begin
       F('printer_name', fkText, False, 120),
       F('printer_host', fkText, False, 120),
       F('printer_port', fkInteger, False, 0, 0, 65535, 0),
-      F('paper_columns', fkInteger, False, 0, 32, 64, 48)]),
+      F('paper_columns', fkInteger, False, 0, 32, 64, 48),
+      // Fase D: limites de atenção/atraso do KDS, configuráveis por setor.
+      F('attention_minutes', fkInteger, False, 0, 1, 1440, 15),
+      F('critical_minutes', fkInteger, False, 0, 1, 1440, 25)]),
     R('sector-categories', 'sector_categories', 'production_sectors', 'categoria do setor', rsEstablishment, '',
       'production_sector_id, category_id', [
       F('category_id', fkReference, True, 0, 0, 0, 0, 'categories', '', True),

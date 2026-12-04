@@ -131,6 +131,10 @@ export function createOrdersApi(fetchFn: FetchLike, baseUrl = "") {
       request<Order>("POST", order(est, id) + "/items", token, input, 201),
     cancelItem: (token: string, est: string, id: string, itemId: string, reason: string) =>
       request<Order>("POST", `${order(est, id)}/items/${requireId(itemId)}/cancel`, token, { reason }),
+    changeItemQuantity: (token: string, est: string, id: string, itemId: string, quantity: number,
+      version: number) =>
+      request<Order>("POST", `${order(est, id)}/items/${requireId(itemId)}/quantity`, token, { quantity }, 200,
+        { "If-Match": versionHeader(version) }),
     send: (token: string, est: string, id: string) =>
       request<Order>("POST", order(est, id) + "/send", token),
     close: (token: string, est: string, id: string, input: CloseOrderInput, version: number) =>
