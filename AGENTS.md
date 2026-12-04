@@ -83,3 +83,6 @@ Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes 
 ## Ciclo de edição obrigatório
 
 Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrativo não é modal: consulta com grid maximizado, editor embutido oculto até Novo/Editar, Cancelar e Salvar bem-sucedido restauram a consulta. Esta norma prevalece sobre qualquer instrução anterior incompatível. Modais somente para operações pontuais.
+
+## Guardrails Web operacionais
+Antes de alterar PDV, salão, tablet, KDS, painel ou rastreio, ler `docs/standards/web-operational-design-rules.md` e abrir `docs/ui-mockups/operational-web.html`. Aplicar os tokens e gate visual ali definidos; preservar contratos e VCL. A referência operacional prevalece sobre a paleta web provisória anterior, sem alterar regras de negócio.
