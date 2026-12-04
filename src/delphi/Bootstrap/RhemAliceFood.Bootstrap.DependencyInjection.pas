@@ -692,6 +692,11 @@ begin
   BackupContext.FirebirdDirectory := ExtractFileDir(FirebirdClientLibrary);
   TLocalBackup.StartScheduler;
   MailDataDirectory := ASettings.DataDirectory;
+  // SMTP interno (oculto): semeia a configuração padrão do .ini/ambiente na primeira execução,
+  // para que recuperação de senha e primeiro acesso por e-mail funcionem sem ajuste manual.
+  TMailQueue.SeedDefault(ASettings.SmtpHost, ASettings.SmtpPort, ASettings.SmtpSecurity,
+    ASettings.SmtpUsername, ASettings.SmtpPassword, ASettings.SmtpFromName,
+    ASettings.SmtpFromEmail, ASettings.SmtpNotifyEmail);
   TMailQueue.StartWorker;
 
   Policy.Port := ASettings.Port;

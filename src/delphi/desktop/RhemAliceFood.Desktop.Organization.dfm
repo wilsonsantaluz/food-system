@@ -20,7 +20,7 @@ object OrganizationFrame: TOrganizationFrame
       Left = 24
       Top = 16
       Width = 1072
-      Height = 64
+      Height = 72
       Align = alTop
       Padding.Left = 0
       Padding.Top = 0
@@ -40,9 +40,9 @@ object OrganizationFrame: TOrganizationFrame
         Align = alRight
         AlignWithMargins = True
         Margins.Left = 0
-        Margins.Top = 10
+        Margins.Top = 8
         Margins.Right = 0
-        Margins.Bottom = 10
+        Margins.Bottom = 8
         Kind = bkPrimary
         IconName = 'plus'
         Caption = 'Novo grupo'
@@ -534,7 +534,7 @@ object OrganizationFrame: TOrganizationFrame
           object CompanyEditor: TRhemCard
             Left = 732
             Top = 16
-            Width = 540
+            Width = 340
             Height = 454
             Align = alRight
             AlignWithMargins = True
@@ -559,7 +559,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 196
+              Margins.Right = 0
               Margins.Bottom = 12
               Caption = 'Nome da empresa'
               Required = True
@@ -584,7 +584,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 196
+              Margins.Right = 0
               Margins.Bottom = 12
               Caption = 'Grupo econ'#244'mico'
               Required = True
@@ -615,7 +615,7 @@ object OrganizationFrame: TOrganizationFrame
               AlignWithMargins = True
               Margins.Left = 0
               Margins.Top = 0
-              Margins.Right = 196
+              Margins.Right = 0
               Margins.Bottom = 8
               Caption = 'Empresa ativa'
               Font.Charset = DEFAULT_CHARSET
@@ -628,19 +628,23 @@ object OrganizationFrame: TOrganizationFrame
               OnClick = EditorChanged
             end
             object FieldCompanyLogo: TRhemFormField
-              Left = 320
-              Top = 100
-              Width = 180
-              Height = 200
-              Anchors = [akTop, akRight]
+              Left = 0
+              Top = 290
+              Width = 300
+              Height = 118
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 0
               Caption = 'Logotipo (DANFE NFC-e)'
               TabOrder = 3
               object PickerCompanyLogo: TRhemImagePicker
                 Left = 0
                 Top = 22
                 Width = 300
-                Height = 148
-                Align = alClient
+                Height = 96
                 MaxSide = 600
                 TabOrder = 0
                 OnImageSelected = PickerCompanyLogoImageSelected

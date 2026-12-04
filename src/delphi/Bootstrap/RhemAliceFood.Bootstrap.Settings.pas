@@ -26,6 +26,10 @@ unit RhemAliceFood.Bootstrap.Settings;
 //                                                     (só desenvolvimento/homologação; produção usa HTTPS)
 //   EstablishmentName / InstallationId / ServerIp      identidade da instalação para o certificado e a
 //                                                     página de configuração dos dispositivos (Fase 9.8)
+//   Host/Port/Security/Username/Password/FromName/FromEmail/NotifyEmail da seção [Smtp]
+//     / RHEMALICE_FOOD_SMTP_*                          SMTP interno (oculto) para recuperação de senha e
+//                                                     primeiro acesso; semeado em smtp-settings.json com DPAPI
+//                                                     na primeira execução. Nunca versionado junto ao código.
 
 interface
 
@@ -51,6 +55,17 @@ type
     EstablishmentName: string;
     InstallationId: string;
     ServerIp: string;
+    // SMTP interno (configuração oculta): usado para recuperação de senha e primeiro acesso.
+    // Credenciais vêm da seção [Smtp] do .ini local ou de RHEMALICE_FOOD_SMTP_*; nunca do
+    // código-fonte. Na primeira execução são semeadas em smtp-settings.json com DPAPI.
+    SmtpHost: string;
+    SmtpPort: Word;
+    SmtpSecurity: string;
+    SmtpUsername: string;
+    SmtpPassword: string;
+    SmtpFromName: string;
+    SmtpFromEmail: string;
+    SmtpNotifyEmail: string;
     // AServiceMode muda apenas o diretório de dados padrão (ProgramData em vez do perfil).
     class function Load(const AServiceMode: Boolean): TServerSettings; static;
     function Database: TDatabaseConfig;
@@ -90,6 +105,15 @@ var
     Result := GetEnvironmentVariable(AEnvironment);
     if (Result = '') and Assigned(Ini) then
       Result := Trim(Ini.ReadString('Server', AKey, ''));
+    if Result = '' then
+      Result := ADefault;
+  end;
+
+  function SmtpValue(const AEnvironment, AKey, ADefault: string): string;
+  begin
+    Result := GetEnvironmentVariable(AEnvironment);
+    if (Result = '') and Assigned(Ini) then
+      Result := Trim(Ini.ReadString('Smtp', AKey, ''));
     if Result = '' then
       Result := ADefault;
   end;
@@ -159,6 +183,17 @@ begin
     Result.EstablishmentName := Trim(Value('RHEMALICE_FOOD_ESTABLISHMENT_NAME', 'EstablishmentName', ''));
     Result.InstallationId := Trim(Value('RHEMALICE_FOOD_INSTALLATION_ID', 'InstallationId', ''));
     Result.ServerIp := Trim(Value('RHEMALICE_FOOD_SERVER_IP', 'ServerIp', ''));
+    Result.SmtpHost := SmtpValue('RHEMALICE_FOOD_SMTP_HOST', 'Host', '');
+    Text := SmtpValue('RHEMALICE_FOOD_SMTP_PORT', 'Port', '587');
+    if not TryStrToInt(Text, PortValue) or (PortValue < 1) or (PortValue > High(Word)) then
+      raise EConvertError.Create('RHEMALICE_FOOD_SMTP_PORT deve ser um numero entre 1 e 65535.');
+    Result.SmtpPort := PortValue;
+    Result.SmtpSecurity := LowerCase(SmtpValue('RHEMALICE_FOOD_SMTP_SECURITY', 'Security', 'starttls'));
+    Result.SmtpUsername := SmtpValue('RHEMALICE_FOOD_SMTP_USERNAME', 'Username', '');
+    Result.SmtpPassword := SmtpValue('RHEMALICE_FOOD_SMTP_PASSWORD', 'Password', '');
+    Result.SmtpFromName := SmtpValue('RHEMALICE_FOOD_SMTP_FROM_NAME', 'FromName', 'RhemAlice-Food');
+    Result.SmtpFromEmail := SmtpValue('RHEMALICE_FOOD_SMTP_FROM_EMAIL', 'FromEmail', Result.SmtpUsername);
+    Result.SmtpNotifyEmail := SmtpValue('RHEMALICE_FOOD_SMTP_NOTIFY_EMAIL', 'NotifyEmail', '');
   finally
     Ini.Free;
   end;

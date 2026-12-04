@@ -15,6 +15,7 @@
   KeyPreview = True
   Position = poScreenCenter
   ShowHint = True
+  WindowState = wsMaximized
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown

@@ -35,6 +35,10 @@ type
   public
     class function LoadSettings: TSmtpSettings; static;
     class procedure SaveSettings(const ASettings: TSmtpSettings); static;
+    // Configuração interna oculta: na primeira execução (sem smtp-settings.json) grava os
+    // padrões vindos do .ini/ambiente, com a senha cifrada por DPAPI no diretório de dados.
+    class procedure SeedDefault(const AHost: string; APort: Integer; const ASecurity, AUsername,
+      APassword, AFromName, AFromEmail, ANotifyEmail: string); static;
     class function SettingsJson: TJSONObject; static;
     class function ValidateSettings(const ASettings: TSmtpSettings; out AError: string): Boolean; static;
     class function SendTest(const ATo: string; out AError: string): Boolean; static;
@@ -327,6 +331,26 @@ begin
   finally
     Obj.Free;
   end;
+end;
+
+class procedure TMailQueue.SeedDefault(const AHost: string; APort: Integer; const ASecurity,
+  AUsername, APassword, AFromName, AFromEmail, ANotifyEmail: string);
+var
+  Settings: TSmtpSettings;
+  Error: string;
+begin
+  if (MailDataDirectory = '') or (AHost = '') or TFile.Exists(PathOf(SettingsFile)) then Exit;
+  Settings.Enabled := True;
+  Settings.Host := AHost;
+  Settings.Port := APort;
+  Settings.Security := ASecurity;
+  Settings.Username := AUsername;
+  Settings.Password := APassword;
+  Settings.FromName := AFromName;
+  Settings.FromEmail := AFromEmail;
+  Settings.NotifyEmail := ANotifyEmail;
+  if not ValidateSettings(Settings, Error) then Exit;
+  SaveSettings(Settings);
 end;
 
 class function TMailQueue.SettingsJson: TJSONObject;

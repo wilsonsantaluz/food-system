@@ -16,7 +16,6 @@ type
     HeaderCard: TRhemCard;
     ButtonRun: TRhemButton;
     ButtonRestore: TRhemButton;
-    ButtonEmail: TRhemButton;
     ButtonRefresh: TRhemButton;
     SettingsCard: TRhemCard;
     CheckEnabled: TCheckBox;
@@ -43,7 +42,6 @@ type
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonRunClick(Sender: TObject);
     procedure ButtonRestoreClick(Sender: TObject);
-    procedure ButtonEmailClick(Sender: TObject);
     procedure ButtonBrowseClick(Sender: TObject);
     procedure ButtonOpenFolderClick(Sender: TObject);
     procedure TimerPollTimer(Sender: TObject);
@@ -73,8 +71,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, Winapi.ShellAPI, System.StrUtils, Vcl.FileCtrl, RhemAliceFood.UI.Dialog,
-  RhemAliceFood.Desktop.EmailSettings;
+  Winapi.Windows, Winapi.ShellAPI, System.StrUtils, Vcl.FileCtrl, RhemAliceFood.UI.Dialog;
 
 function FormatBytes(const AValue: Int64): string;
 begin
@@ -129,7 +126,6 @@ procedure TBackupFrame.SetBusy(const ABusy: Boolean);
 begin
   ButtonRun.Enabled := not ABusy;
   ButtonRestore.Enabled := not ABusy;
-  ButtonEmail.Enabled := not ABusy;
   ButtonSave.Enabled := not ABusy;
   ButtonRefresh.Enabled := not ABusy;
   if ABusy then Screen.Cursor := crHourGlass else Screen.Cursor := crDefault;
@@ -379,11 +375,6 @@ begin
   finally
     Body.Free;
   end;
-end;
-
-procedure TBackupFrame.ButtonEmailClick(Sender: TObject);
-begin
-  if FSession <> nil then TEmailSettingsForm.Execute(FSession);
 end;
 
 procedure TBackupFrame.TimerPollTimer(Sender: TObject);

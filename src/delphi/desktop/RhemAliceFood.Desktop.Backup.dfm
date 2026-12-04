@@ -20,7 +20,7 @@
       Left = 0
       Top = 0
       Width = 1072
-      Height = 64
+      Height = 72
       Align = alTop
       Padding.Left = 0
       Padding.Top = 0
@@ -32,23 +32,6 @@
       TitleStyle = tsPage
       TitleInline = True
       TabOrder = 0
-      object ButtonEmail: TRhemButton
-        Left = 600
-        Top = 0
-        Width = 110
-        Height = 36
-        Align = alRight
-        AlignWithMargins = True
-        Margins.Left = 8
-        Margins.Top = 8
-        Margins.Right = 0
-        Margins.Bottom = 8
-        Kind = bkGhost
-        IconName = 'bell'
-        Caption = 'E-mail'
-        Hint = 'Configurar SMTP e notifica'#231#245'es'
-        OnClick = ButtonEmailClick
-      end
       object ButtonRestore: TRhemButton
         Left = 700
         Top = 0
@@ -103,7 +86,7 @@
     end
     object SettingsCard: TRhemCard
       Left = 0
-      Top = 64
+      Top = 72
       Width = 1072
       Height = 340
       Align = alTop
@@ -229,7 +212,7 @@
       object CheckNotifyFailure: TCheckBox
         Left = 16
         Top = 252
-        Width = 420
+        Width = 620
         Height = 24
         Caption = 'Enviar e-mail quando um backup falhar (requer SMTP configurado)'
         TabOrder = 6
@@ -248,18 +231,19 @@
     end
     object HistoryCard: TRhemCard
       Left = 0
-      Top = 364
+      Top = 424
       Width = 1072
-      Height = 352
+      Height = 292
       Align = alClient
+      AlignWithMargins = True
       Margins.Left = 0
       Margins.Top = 12
       Margins.Right = 0
       Margins.Bottom = 0
-      Padding.Left = 0
-      Padding.Top = 0
-      Padding.Right = 0
-      Padding.Bottom = 0
+      Padding.Left = 16
+      Padding.Top = 12
+      Padding.Right = 16
+      Padding.Bottom = 12
       Title = 'Hist'#243'rico'
       Description = 'Mais recente primeiro. O tamanho inclui banco, imagens, configura'#231#227'o e segredos.'
       TabOrder = 2
