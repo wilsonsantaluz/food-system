@@ -8,6 +8,7 @@ type AuthStatus = "signedOut" | "signingIn" | "ready";
 type SelectedEstablishment = { company: CompanyContext; unit: NamedRef };
 
 type AuthValue = {
+  api: Api;
   status: AuthStatus;
   token: string | null;
   contexts: Contexts | null;
@@ -88,9 +89,9 @@ export function OperationsAuthProvider({ api, children }: { api: Api; children: 
   }, []);
 
   const value = useMemo<AuthValue>(() => ({
-    status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
+    api, status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
     signIn, signOut, expire,
-  }), [status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
+  }), [api, status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
     signIn, signOut, expire]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

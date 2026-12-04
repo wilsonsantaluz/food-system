@@ -10,13 +10,15 @@ import { resolve } from "node:path";
 const api = process.env.RHEMALICE_FOOD_E2E_API ?? "";
 const terminalPath = process.env.RHEMALICE_FOOD_E2E_ORDER_TERMINAL ?? "";
 const tableId = process.env.RHEMALICE_FOOD_E2E_ORDER_TABLE ?? "";
+const tableCode = process.env.RHEMALICE_FOOD_E2E_ORDER_TABLE_CODE ?? "";
+const pin = process.env.RHEMALICE_FOOD_E2E_SESSION_PIN ?? "";
 const establishment = process.env.RHEMALICE_FOOD_E2E_ESTABLISHMENT ?? "";
 const login = process.env.RHEMALICE_FOOD_E2E_LOGIN ?? "";
 const password = process.env.RHEMALICE_FOOD_E2E_PASSWORD ?? "";
 const baseURL = "http://127.0.0.1:4173";
 const evidence = resolve("../../build/evidence");
 
-test.skip(!api || !terminalPath || !tableId, "Requer API local semeada (scripts/test-web-e2e.py).");
+test.skip(!api || !terminalPath || !tableId || !pin || !tableCode, "Requer API local semeada (scripts/test-web-e2e.py).");
 
 type OrderItem = { kind: string; description: string; quantity: number; total_cents: number; status: string;
   origin: string; note: string | null };
@@ -32,11 +34,13 @@ async function staffApi() {
       expect(response.status()).toBe(201);
       return ((await response.json()) as { code_display: string }).code_display;
     },
-    async openOrder(): Promise<string> {
-      const response = await context.post(establishment + "/orders", { headers,
-        data: { channel: "salon", table_id: tableId } });
-      expect(response.status()).toBe(201);
-      return ((await response.json()) as { id: string }).id;
+    async orderForTable(): Promise<string> {
+      const response = await context.get(establishment + "/orders", { headers });
+      expect(response.status()).toBe(200);
+      const body = (await response.json()) as { data: { id: string; table_id: string | null; status: string }[] };
+      const order = body.data.find(row => row.table_id === tableId && row.status !== "paid" && row.status !== "cancelled");
+      if (!order) throw new Error("Atendimento da mesa não encontrado após iniciar.");
+      return order.id;
     },
     async order(id: string): Promise<{ number: number; subtotal_cents: number; items: OrderItem[] }> {
       return (await (await context.get(`${establishment}/orders/${id}`, { headers })).json()) as
@@ -95,18 +99,18 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     await page.goto("/tablet");
     await page.getByLabel("Código de pareamento").fill(await staff.code());
     await page.getByRole("button", { name: "Vincular tablet" }).click();
+    // Fase 9.7: o garçom inicia a mesa; a comanda é aberta nesse momento.
+    await expect(page.getByRole("heading", { name: "Iniciar atendimento" })).toBeVisible();
+    await page.getByLabel("Seu PIN").fill(pin);
+    await page.getByLabel("Código da mesa").fill(tableCode);
+    await page.getByRole("button", { name: "Iniciar atendimento" }).click();
+    await expect(page.getByRole("heading", { name: "Identificação opcional" })).toBeVisible();
+    await page.getByRole("button", { name: "Continuar sem CPF" }).click();
     await expect(page.getByText("Mesa M02", { exact: true })).toBeVisible();
 
-    // Sem comanda aberta pelo funcionário: o consumidor vê o cardápio, mas não pode pedir.
-    await page.getByRole("button", { name: /Prato feito/ }).click();
-    let dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("A mesa ainda não foi aberta")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Adicionar ao pedido" })).toBeDisabled();
-    await dialog.getByRole("button", { name: "Fechar" }).click();
-
-    const orderId = await staff.openOrder();
-    await page.reload();
+    const orderId = await staff.orderForTable();
     await expect(page.getByRole("heading", { name: "Pratos" })).toBeVisible();
+    let dialog = page.getByRole("dialog");
     await shot(page, "tablet-order-menu-light.png");
 
     // Pergunta obrigatória, adicional pago, quantidade e observação; total calculado na tela.
@@ -166,7 +170,7 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     // Duplo toque: o botão trava durante o envio e a chave é a mesma.
     const confirm = dialog.getByRole("button", { name: "Confirmar envio" });
     await confirm.dblclick();
-    await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible({ timeout: 20_000 });
     await shot(page, "tablet-order-sent-light.png");
     await toggleTheme(page, "dark");
     await shot(page, "tablet-order-sent-dark.png");
@@ -221,15 +225,15 @@ test("consumer customizes, reviews and sends the cart to the same order used by 
     await toggleTheme(page, "dark");
     await shot(page, "tablet-attendance-bill-dark.png");
 
-    // Comanda paga no caixa: o tablet volta às boas-vindas sozinho na próxima consulta.
+    // Comanda paga no caixa: a sessão termina e o tablet volta a exigir o início do garçom.
+    // O consumidor não mantém acesso ao cardápio nem à conta encerrada.
     await staff.closeAndPay(orderId);
     await page.clock.fastForward(16_000);
-    await expect(page).toHaveURL(/\/tablet\/menu$/, { timeout: 15_000 });
-    await expect(page.getByText("Atendimento encerrado. Obrigado pela visita!")).toBeVisible();
-    await expect(page.getByText("Bem-vindo à mesa M02!")).toBeVisible();
-    await shot(page, "tablet-attendance-welcome-dark.png");
-    await page.getByRole("button", { name: "Minha conta" }).click();
-    await expect(page.getByText("A mesa ainda não foi aberta")).toBeVisible();
+    await expect(page).toHaveURL(/\/tablet\/start$/, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Iniciar atendimento" })).toBeVisible();
+    await expect(page.getByLabel("Seu PIN")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Minha conta" })).toHaveCount(0);
+    await shot(page, "tablet-attendance-ended-start-dark.png");
     await context.close();
   } finally {
     await staff.dispose();

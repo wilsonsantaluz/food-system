@@ -4,6 +4,7 @@ import { useOperationsAuth } from "./AuthContext";
 import { AccessDeniedPage, OperationsShell } from "./OperationsShell";
 import { LoginPage } from "./LoginPage";
 import { ModulePage } from "./ModulePage";
+import { PdvPage } from "./pdv/PdvPage";
 import { PublicPanelPage } from "./PublicPanelPage";
 import { canAccess, operationalModules } from "./moduleAccess";
 import type { OperationalModule } from "./moduleAccess";
@@ -18,6 +19,7 @@ function ProtectedModule({ module, theme, onToggleTheme }: {
   if (!canAccess(module, auth.contexts.permissions)) {
     return <AccessDeniedPage module={module} theme={theme} onToggleTheme={onToggleTheme} />;
   }
+  if (module.id === "pdv") return <PdvPage module={module} theme={theme} onToggleTheme={onToggleTheme} />;
   return <OperationsShell module={module} theme={theme} onToggleTheme={onToggleTheme}>
     <ModulePage module={module} />
   </OperationsShell>;

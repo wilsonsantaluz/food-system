@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.4.1-operational",
-    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA e as operações Web implementadas de comandas, caixa, impressão e fiscal. Produção/KDS, painel público e rastreio entram nas fases seguintes; não há operações fictícias neste arquivo."
+    "version": "0.4.2-pdv",
+    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA e as operações Web implementadas de comandas, caixa, impressão e fiscal. O PDV usa filtros de comandas ativas por mesa/canal; produção/KDS, painel público e rastreio entram nas fases seguintes e não há operações fictícias neste arquivo."
   },
   "servers": [
     {
@@ -8461,9 +8461,11 @@
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "active = abertas e em fechamento; vazio = ativas + comandas do dia.",
             "schema": {
               "type": "string",
               "enum": [
+                "active",
                 "open",
                 "closing",
                 "paid",
@@ -8483,6 +8485,26 @@
                 "pickup",
                 "delivery"
               ]
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 500
             }
           }
         ],

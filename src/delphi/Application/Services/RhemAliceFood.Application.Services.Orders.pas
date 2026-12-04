@@ -214,7 +214,7 @@ type
     // Trava a linha da comanda até o fim da transação; False se não existir no escopo.
     function Lock(const AEstablishmentId, AId: string): Boolean;
     function Find(const AEstablishmentId, AId: string; const ADetails: Boolean; out AOrder: TOrder): Boolean;
-    function List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
+    function List(const AEstablishmentId, AStatus, AChannel, ATableId: string; const ALimit: Integer): TArray<TOrder>;
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
@@ -298,7 +298,8 @@ type
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
       const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
-    function List(const AToken, AEstablishmentId, AStatus, AChannel, ARequestId, AOrigin: string): TArray<TOrder>;
+    function List(const AToken, AEstablishmentId, AStatus, AChannel, ATableId, ARequestId, AOrigin: string;
+      const ALimit: Integer): TArray<TOrder>;
     // Fase 4: altera cliente, endereço, região, agendamento, entregador, atendente, observação e
     // "finalizar ao pagar" com a comanda aberta (If-Match).
     function UpdateDetails(const AToken, AEstablishmentId, AId: string; const ADetails: TOrderDetails;
@@ -701,18 +702,27 @@ begin
   end;
 end;
 
-function TOrderService.List(const AToken, AEstablishmentId, AStatus, AChannel, ARequestId,
-  AOrigin: string): TArray<TOrder>;
+function TOrderService.List(const AToken, AEstablishmentId, AStatus, AChannel, ATableId,
+  ARequestId, AOrigin: string; const ALimit: Integer): TArray<TOrder>;
 begin
   Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
   try
-    if AStatus <> '' then
+    if (AStatus <> '') and (AStatus <> 'active') then
       TOrderRules.ParseStatus(AStatus);
     if (AChannel <> '') and not TDeliveryRules.ValidChannel(AChannel) then
       raise EDomainValidation.Create('invalid_field:channel');
-    Result := FRepository.List(LowerCase(AEstablishmentId), AStatus, AChannel);
+    if (ATableId <> '') and not IsCanonicalId(LowerCase(ATableId)) then
+      raise EDomainValidation.Create('invalid_field:table_id');
+    if (ALimit < 1) or (ALimit > 500) then
+      raise EDomainValidation.Create('invalid_field:limit');
+    Result := FRepository.List(LowerCase(AEstablishmentId), AStatus, AChannel, LowerCase(ATableId), ALimit);
     FWork.Commit;
   except
+    on E: EOrderRule do
+    begin
+      Fail(E);
+      raise EDomainValidation.Create(E.Message);
+    end;
     on E: Exception do
     begin
       Fail(E);

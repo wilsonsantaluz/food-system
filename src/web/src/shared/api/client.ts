@@ -52,6 +52,16 @@ export function friendlyError(status: number, code: string, retryAfter?: number)
   if (code in tabletErrors) return tabletErrors[code];
   if (code === "invalid_credentials") return "Usuário ou senha inválidos.";
   if (code === "invalid_session") return "Sessão expirada. Entre novamente.";
+  if (code === "cash_not_open") return "Abra o caixa do operador antes de receber.";
+  if (code === "order_not_open") return "A comanda não está mais aberta. Atualize a tela.";
+  if (code === "order_not_closing") return "A comanda precisa estar em fechamento para receber.";
+  if (code === "order_without_items") return "A comanda não tem itens para fechar.";
+  if (code === "version_conflict") return "Outra pessoa alterou a comanda. Atualize antes de tentar de novo.";
+  if (code === "amount_exceeds_balance") return "O valor ultrapassa o saldo desta forma de pagamento.";
+  if (code === "table_occupied") return "A mesa já está ocupada por outra comanda.";
+  if (code === "cash_method_missing") return "A forma dinheiro não está configurada para o troco.";
+  if (code === "customer_required") return "Escolha o cliente para o pagamento fiado.";
+  if (code === "nothing_to_send") return "Não há itens pendentes para enviar à produção.";
   if (code === "login_temporarily_limited") return "Muitas tentativas. Aguarde alguns minutos.";
   if (code === "permission_denied") return "Seu perfil não tem permissão para esta consulta.";
   if (code === "not_found") return "Registro não encontrado ou fora do seu acesso.";

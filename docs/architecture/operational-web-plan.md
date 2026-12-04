@@ -1,8 +1,8 @@
 # Evolução operacional Web — diagnóstico e roadmap
 
-**Fase A — diagnóstico técnico e planejamento.** Concluída em 2026-12-04. A **Fase B** foi
-aprovada e implementada na mesma data; o registro está na seção 16. As fases C–H dependem de
-aprovação da fatia anterior.
+**Fase A — diagnóstico técnico e planejamento.** Concluída em 2026-12-04. As **Fases B e C**
+foram aprovadas e implementadas na mesma data; os registros estão nas seções 16 e 17. As fases
+D–H dependem de aprovação da fatia anterior.
 
 Referências obrigatórias: [regras operacionais](../standards/web-operational-design-rules.md),
 [mockups](../ui-mockups/operational-web.html), [design system](../design-system.md),
@@ -792,17 +792,16 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 4. **Persistência do carrinho do tablet.** Recomendação: manter em memória e reavaliar na Fase G,
    porque a navegação interna já preserva o carrinho e o armazenamento tem implicação de
    privacidade.
-5. **Feedback fiscal no PDV.** Recomendação: mostrar pendência fiscal sem bloquear a venda, pois a
-   regra atual não desfaz o pagamento. Implementar na Fase C.
+5. **Feedback fiscal no PDV.** Resolvido na Fase C: o estado real da NFC-e é exibido; pendência
+   ou rejeição não bloqueia o registro comercial já confirmado e não é apresentada como autorizada.
 6. **Escopo de delivery.** Recomendação: criar/editar entrega permanece no Desktop nesta evolução;
    o Web pode listar e receber comandas existentes. Confirmar antes da Fase E.
 7. **Cancelamento comercial pós-envio.** A regra detalhada (quem autoriza, como o pedido de
    cancelamento da cozinha chega ao gerente e o que acontece com itens já entregues) deve ser
    fechada antes da Fase D.
-8. **Canal do cardápio no PDV.** A API só tem `menu-view` para `salon` e `delivery`; a comanda de
-   balcão usa o canal `counter`. Recomendação: usar `salon` no PDV nesta primeira entrega e não
-   criar um canal novo sem necessidade comprovada. Confirmar antes da Fase C, pois define o
-   catálogo exibido no balcão.
+8. **Canal do cardápio no PDV.** Resolvido na Fase C: a política `features/catalog/channel.ts`
+   usa `salon` para balcão/retirada e `delivery` para entrega, sem canal novo e sem hardcode nos
+   componentes.
 
 ## 14. Fora de escopo
 
@@ -817,9 +816,9 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 
 ## 15. Próximo passo
 
-A **Fase B** está implementada e validada. A próxima fatia é a **Fase C** (PDV e caixa), que só
-começa após a revisão desta entrega. As fases D–H seguem a mesma regra: uma fatia por vez, sem
-antecipar o domínio de produção ou as projeções públicas.
+As **Fases B e C** estão implementadas e validadas. A próxima fatia é a **Fase D** (produção e
+KDS), condicionada à revisão desta entrega e às decisões de cancelamento pós-envio e limites de
+atraso. As fases E–H seguem a mesma regra: uma fatia por vez.
 
 ## 16. Registro da Fase B (2026-12-04)
 
@@ -836,6 +835,25 @@ antecipar o domínio de produção ou as projeções públicas.
 - **Evidências:** `build/evidence/operational-web/phase-b/`, com login, PDV, pedidos, cozinha e
   painel em 390/768/1440, claro/escuro, teclado e verificação de overflow.
 - **Validação:** TypeScript, Vitest 84/84, build React, contratos 7/7, segurança 8/8 e Playwright
-  da Fase B 4/4. A suíte Playwright completa tem quatro testes antigos do tablet desatualizados em
-  relação às fases 9.7/9.9; as falhas ocorrem antes das telas desta fase.
+  da Fase B 4/4. Na Fase C os quatro testes antigos do tablet foram reconciliados com as fases 9.7/9.9
+  e a suíte completa passou.
 - **Fora desta fase:** nenhuma venda, KDS, migração, alteração de banco ou release.
+
+## 17. Registro da Fase C (2026-12-04)
+
+- **PDV:** `/pdv` com catálogo, fotos, busca nome/código, categorias, cartões/lista compacta,
+  complementos e observações; comanda lateral fixa e resumo móvel Catálogo/Comanda.
+- **Caixa:** mesma sessão da API/Desktop; abertura, suprimento, sangria, movimentações, fechamento
+  e conferência por forma. Sem caixa paralelo.
+- **Recebimento:** fechamento com taxa/desconto, formas ativas, parciais/combinados, referência,
+  fiado com cliente, confirmação explícita, idempotência e recuperação de timeout. Troco é
+  estimado na tela e confirmado pelo servidor.
+- **Fiscal:** estados reais da NFC-e; pendência/rejeição não é exibida como autorizada. A emissão
+  continua sob as regras existentes; TEF/PIX integrados não são simulados.
+- **Contratos:** filtros `status=active`, `table_id`, `channel` e `limit` em comandas; OpenAPI
+  atualizado e testado. Nenhuma migração de banco foi necessária.
+- **Estabilização:** quatro testes antigos do tablet foram atualizados para os fluxos 9.7/9.9
+  (início de atendimento, CPF, metadados), mantendo as verificações de segurança.
+- **Servidor:** acesso e reload das rotas SPA servidos pelo Horse/HTTP.sys validados, sem Vite.
+- **Limitações:** barcode ausente no contrato; alteração de quantidade pendente por cancelar +
+  reincluir; divisão somente calculada; sem integração TEF/PIX; sem KDS (Fase D).

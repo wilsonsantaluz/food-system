@@ -20,7 +20,8 @@ export const operationalModules: readonly OperationalModule[] = [
     label: "PDV",
     title: "Ponto de venda",
     description: "Venda rápida de balcão com comanda, caixa e recebimento.",
-    requiredPermissions: ["orders.read", "orders.write", "payments.write", "cash.operate", "menus.read"],
+    requiredPermissions: ["orders.read", "orders.write", "orders.close", "payments.write", "cash.operate",
+      "menus.read", "catalog.read", "payment_methods.read"],
   },
   {
     id: "pedidos",

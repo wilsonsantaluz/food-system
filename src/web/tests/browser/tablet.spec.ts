@@ -55,7 +55,10 @@ test.describe("tablet shell", () => {
     await page.getByRole("button", { name: "Vincular tablet" }).click();
     await expect(page).toHaveURL(/\/tablet\/menu$/);
     await expect(page.getByText("Mesa 07")).toBeVisible();
-    expect(JSON.parse(body)).toEqual({ code: "ABCD-EFGH" });
+    const pairing = JSON.parse(body) as { code: string; platform: string; model: string };
+    expect(pairing.code).toBe("ABCD-EFGH");
+    expect(typeof pairing.platform).toBe("string");
+    expect(typeof pairing.model).toBe("string");
     expect(csrf).toBe("1");
     // Nada da credencial no armazenamento do navegador (o cookie HttpOnly fica fora do JS).
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })))

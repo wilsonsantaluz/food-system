@@ -92,6 +92,21 @@ class WebOperationalE2E(unittest.TestCase):
                                        "company_id": company["id"], "permissions": ["orders.read"]})
         self.post("/v1/role-bindings", {"user_id": employee["id"], "role_id": role["id"],
                                         "establishment_id": unit["id"]})
+        # Operador exclusivo do PDV Web: caixa próprio, sem disputar a sessão do administrador
+        # usada pelos testes do tablet. Formas de pagamento exigem permissão de empresa.
+        pdv_user = self.post("/v1/users", {"login": "pdv.web", "display_name": "PDV Web",
+                                           "password": security.PUBLIC_PASSWORD})
+        pdv_role = self.post("/v1/roles", {"name": "Operador PDV Web", "scope_kind": "establishment",
+                                           "company_id": company["id"],
+                                           "permissions": ["orders.read", "orders.write", "orders.close",
+                                                           "payments.write", "cash.operate", "menus.read",
+                                                           "catalog.read", "floor.read", "customers.read"]})
+        pdv_company_role = self.post("/v1/roles", {"name": "Formas PDV Web", "scope_kind": "company",
+                                                   "company_id": company["id"],
+                                                   "permissions": ["payment_methods.read"]})
+        self.post("/v1/role-bindings", {"user_id": pdv_user["id"], "role_id": pdv_role["id"],
+                                        "establishment_id": unit["id"]})
+        self.post("/v1/role-bindings", {"user_id": pdv_user["id"], "role_id": pdv_company_role["id"]})
         status, _, body = self.request("PUT", f"/v1/users/{employee['id']}/pin", {"pin": "246810"},
                                        token=self.token)
         self.assertEqual(204, status, body)
@@ -101,10 +116,14 @@ class WebOperationalE2E(unittest.TestCase):
         env = os.environ.copy()
         env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
                     "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD,
+                    "RHEMALICE_FOOD_E2E_PDV_LOGIN": "pdv.web",
+                    "RHEMALICE_FOOD_E2E_PDV_PASSWORD": security.PUBLIC_PASSWORD,
                     "RHEMALICE_FOOD_E2E_API": self.url,
                     "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TERMINAL": est + "/table-terminals/" + ordering["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TABLE": tables[1]["id"],
+                    "RHEMALICE_FOOD_E2E_ORDER_TABLE_CODE": tables[1]["identification"],
+                    "RHEMALICE_FOOD_E2E_TERMINAL_TABLE": tables[0]["identification"],
                     "RHEMALICE_FOOD_E2E_ESTABLISHMENT": est,
                     "RHEMALICE_FOOD_E2E_SESSION_TERMINAL": est + "/table-terminals/" + session_terminal["id"],
                     "RHEMALICE_FOOD_E2E_SESSION_PIN": "246810",

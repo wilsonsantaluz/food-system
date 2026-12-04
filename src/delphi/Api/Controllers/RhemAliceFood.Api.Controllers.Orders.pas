@@ -370,10 +370,19 @@ var
   Orders: TArray<TOrder>;
   Order: TOrder;
   Data: TJSONArray;
+  LimitText: string;
+  Limit: Integer;
 begin
   Context := TApiRequestContext.Current(Req);
+  LimitText := QueryValue(Req, 'limit');
+  if LimitText = '' then
+    Limit := 500
+  else if not TryStrToInt(LimitText, Limit) then
+    raise EResourceValidation.Create('invalid_field:limit');
+  if (Limit < 1) or (Limit > 500) then
+    raise EResourceValidation.Create('invalid_field:limit');
   Orders := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'),
-    QueryValue(Req, 'channel'), Context.RequestId, Context.RemoteIp);
+    QueryValue(Req, 'channel'), QueryValue(Req, 'table_id'), Context.RequestId, Context.RemoteIp, Limit);
   Data := TJSONArray.Create;
   for Order in Orders do
     Data.AddElement(OrderJson(Order, False));

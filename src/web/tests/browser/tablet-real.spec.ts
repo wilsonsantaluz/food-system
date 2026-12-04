@@ -5,12 +5,14 @@ import { resolve } from "node:path";
 // produção no vite preview e o proxy do Vite repassando /v1/tablet/ com o cookie HttpOnly.
 const api = process.env.RHEMALICE_FOOD_E2E_API ?? "";
 const terminalPath = process.env.RHEMALICE_FOOD_E2E_TERMINAL ?? "";
+const terminalTable = process.env.RHEMALICE_FOOD_E2E_TERMINAL_TABLE ?? "";
+const pin = process.env.RHEMALICE_FOOD_E2E_SESSION_PIN ?? "";
 const login = process.env.RHEMALICE_FOOD_E2E_LOGIN ?? "";
 const password = process.env.RHEMALICE_FOOD_E2E_PASSWORD ?? "";
 const baseURL = "http://127.0.0.1:4173";
 const evidence = resolve("../../build/evidence");
 
-test.skip(!api || !terminalPath, "Requer API local semeada (scripts/test-web-e2e.py).");
+test.skip(!api || !terminalPath || !pin || !terminalTable, "Requer API local semeada (scripts/test-web-e2e.py).");
 
 async function admin() {
   const context = await apiRequest.newContext({ baseURL: api });
@@ -45,6 +47,12 @@ test("real pairing through the Vite proxy persists across browser restarts and e
     await expect(page).toHaveURL(/\/tablet\/pair$/);
     await page.getByLabel("Código de pareamento").fill(await staff.code());
     await page.getByRole("button", { name: "Vincular tablet" }).click();
+    // Fase 9.7: o garçom inicia o atendimento; Fase 9.9: CPF é opcional.
+    await expect(page.getByRole("heading", { name: "Iniciar atendimento" })).toBeVisible();
+    await page.getByLabel("Seu PIN").fill(pin);
+    await page.getByLabel("Código da mesa").fill(terminalTable);
+    await page.getByRole("button", { name: "Iniciar atendimento" }).click();
+    await page.getByRole("button", { name: "Continuar sem CPF" }).click();
     await expect(page).toHaveURL(/\/tablet\/menu$/);
     await expect(page.getByText("Mesa M01", { exact: true })).toBeVisible();
     await expect(page.getByText("Unidade Centro")).toBeVisible();

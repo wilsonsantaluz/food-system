@@ -707,8 +707,39 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
 - Validação: TypeScript sem erros; Vitest 84/84; build React; contratos 7/7; segurança 8/8.
   Playwright da Fase B: 4/4 (login, PDV, pedidos, cozinha e painel em 390/768/1440, claro/escuro,
   teclado e overflow). Evidências em `build/evidence/operational-web/phase-b/`.
-- Pendência de teste: 4 testes E2E antigos do tablet continuam falhando no fluxo de início/CPF
-  (`tablet.spec`, `tablet-real`, `tablet-session-real`, `tablet-order-real`). As falhas ocorrem
-  antes das telas da Fase B e não indicam regressão visual do shell; a suíte completa precisa ser
-  reconciliada com as fases 9.7/9.9 antes de ser usada como atestado.
+- Pendência resolvida na Fase C: os quatro testes E2E antigos do tablet
+  (`tablet.spec`, `tablet-real`, `tablet-session-real`, `tablet-order-real`) foram reconciliados
+  com os fluxos 9.7/9.9 sem remover as verificações de segurança.
 - Sem release, sem migração e sem alteração no Desktop nesta fase.
+
+## Evolução operacional Web — Fase C: PDV (2026-12-04)
+
+- PDV Web em `/pdv` reutilizando `OperationsShell`, AuthContext, MUI, React Query, `MoneyText`,
+  `StateView` e os componentes de conexão. Catálogo com busca por nome/código, categorias, fotos,
+  visualização em cartões/lista, complementos, observações e inclusão de itens.
+- Comanda lateral com identificação, itens, quantidades, remoção do que ainda não foi enviado,
+  totais do servidor, saldo, envio à produção, divisão e recebimento. Em celular, alternância
+  Catálogo/Comanda com contagem e total no próprio seletor.
+- Caixa: consulta do caixa atual, abertura, suprimento, sangria, movimentações, fechamento e
+  contagem por forma; o caixa é o mesmo da API/Desktop, sem sessão paralela. Conflitos de versão
+  chegam como 409/412 e são exibidos.
+- Recebimento: fechamento com taxa de serviço/desconto, formas ativas, valor, troco estimado,
+  pagamentos parciais/combinados, referência, fiado com busca de cliente, confirmação explícita,
+  idempotência e consulta do estado real após timeout. NFC-e aparece com o estado real; pendência
+  fiscal não é apresentada como autorizada. TEF/PIX não são simulados.
+- Filtros de comandas no backend: `status=active`, `table_id`, `channel` e `limit` (1..500), com
+  índice existente; erro de status inválido agora é 422. OpenAPI atualizado.
+- Estabilização dos testes antigos do tablet: início de atendimento, etapa de CPF e metadados de
+  pareamento foram incorporados sem remover as verificações de segurança. A suíte Playwright
+  completa passou 26/26.
+- Build React servido diretamente pelo servidor Horse/HTTP.sys validado: `/pdv`, `/pedidos`,
+  `/cozinha`, `/painel`, `/tablet/menu` e `/admin` retornam o `index.html` no acesso e no reload;
+  assets usam cache imutável; `/v1/*` inexistente continua 404 JSON.
+- Validação: TypeScript, Vitest 87/87, build, contratos 7/7, segurança 8/8, comandas 4/4,
+  caixa 2/2, DUnitX 125/125 e 48/48, Playwright 26/26. Evidências em
+  `build/evidence/operational-web/phase-c/` e `phase-b/`.
+- Limitações registradas: código de barras não existe no contrato do cardápio; alteração de
+  quantidade de item pendente é feita por cancelamento + reinclusão (não há endpoint de update);
+  a divisão é apenas cálculo do servidor; TEF/PIX integrados não existem; a garantia fiscal segue
+  as configurações e a emissão automática já existentes.
+- Sem release, migração ou alteração do Desktop.

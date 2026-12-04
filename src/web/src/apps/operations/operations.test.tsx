@@ -12,7 +12,8 @@ import { canAccess, firstAllowedPath, moduleForPath, operationalModules, visible
 const render = (node: ReactNode, mode: "light" | "dark" = "light") =>
   renderToStaticMarkup(<ThemeProvider theme={createAppTheme(mode)}>{node}</ThemeProvider>);
 
-const all = ["orders.read", "orders.write", "payments.write", "cash.operate", "menus.read"];
+const all = ["orders.read", "orders.write", "orders.close", "payments.write", "cash.operate", "menus.read",
+  "catalog.read", "payment_methods.read"];
 
 describe("operational module access", () => {
   it("shows only modules whose full permission set is present", () => {

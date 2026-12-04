@@ -27,7 +27,7 @@ type
     procedure Insert(const AOrder: TOrder);
     function Lock(const AEstablishmentId, AId: string): Boolean;
     function Find(const AEstablishmentId, AId: string; const ADetails: Boolean; out AOrder: TOrder): Boolean;
-    function List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
+    function List(const AEstablishmentId, AStatus, AChannel, ATableId: string; const ALimit: Integer): TArray<TOrder>;
     procedure Update(const AOrder: TOrder);
     procedure InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
     procedure CancelItem(const AOrderId, AItemId, AUserId, AReason, AAt: string);
@@ -473,29 +473,38 @@ begin
     LoadDetails(AOrder);
 end;
 
-function TOrderRepository.List(const AEstablishmentId, AStatus, AChannel: string): TArray<TOrder>;
+function TOrderRepository.List(const AEstablishmentId, AStatus, AChannel, ATableId: string;
+  const ALimit: Integer): TArray<TOrder>;
 var
   Q: TFDQuery;
   Order: TOrder;
   Sql: string;
 begin
-  // Sem filtro: comandas em andamento (abertas e em fechamento) mais as do dia.
+  // Sem filtro: comandas em andamento (abertas e em fechamento) mais as do dia. "active" é o
+  // filtro explícito usado pelo Web para mesas/comandas, sem carregar o dia inteiro no React.
   Sql := 'SELECT ' + OrderColumns + OrderFrom + ' WHERE o.establishment_id = :e';
-  if AStatus <> '' then
+  if AStatus = 'active' then
+    Sql := Sql + ' AND o.status IN (''open'', ''closing'')'
+  else if AStatus <> '' then
     Sql := Sql + ' AND o.status = :status'
   else
     Sql := Sql + ' AND (o.status IN (''open'', ''closing'') OR o.business_date = :today)';
   if AChannel <> '' then
     Sql := Sql + ' AND o.channel = :channel';
-  Q := NewQuery(Sql + ' ORDER BY o.business_date DESC, o.order_number DESC FETCH FIRST 500 ROWS ONLY');
+  if ATableId <> '' then
+    Sql := Sql + ' AND o.table_id = :table_id';
+  Q := NewQuery(Sql + ' ORDER BY o.business_date DESC, o.order_number DESC FETCH FIRST ' +
+    IntToStr(ALimit) + ' ROWS ONLY');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
-    if AStatus <> '' then
+    if (AStatus <> '') and (AStatus <> 'active') then
       Q.ParamByName('status').AsString := AStatus
-    else
+    else if AStatus = '' then
       Q.ParamByName('today').AsString := LocalBusinessDate;
     if AChannel <> '' then
       Q.ParamByName('channel').AsString := AChannel;
+    if ATableId <> '' then
+      Q.ParamByName('table_id').AsString := ATableId;
     Q.Open;
     Result := nil;
     while not Q.Eof do

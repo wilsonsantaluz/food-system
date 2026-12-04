@@ -29,7 +29,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
     await page.getByLabel("Senha").fill(password);
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page.getByRole("heading", { name: "Ponto de venda", exact: true })).toBeVisible();
-    await expect(page.getByText("Módulo em preparação")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Nova venda" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Prato feito/ }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('img[src^="blob:"]').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("link", { name: "PDV" })).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: resolve(evidence, `pdv-${viewport.width}-light.png`), fullPage: true });

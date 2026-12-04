@@ -43,6 +43,9 @@ test("waiter starts the table attendance with the individual PIN and the printed
 
     await page.getByLabel("Seu PIN").fill(pin);
     await page.getByRole("button", { name: "Iniciar atendimento" }).click();
+    // Fase 9.9: uma etapa opcional de CPF antes do cardápio.
+    await expect(page.getByRole("heading", { name: "Identificação opcional" })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Continuar sem CPF" }).click();
     await expect(page).toHaveURL(/\/tablet\/menu$/, { timeout: 15_000 });
     await expect(page.getByText(`Mesa ${table}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Pratos" })).toBeVisible();

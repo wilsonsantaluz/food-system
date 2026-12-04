@@ -130,6 +130,23 @@ class OrdersApiTests(unittest.TestCase):
         # A mesa ficou livre.
         self.ok("POST", orders, {"channel": "salon", "table_id": tables[1]}, status=201)
 
+    def test_active_table_channel_and_limit_filters(self):
+        orders, _, tables = self.fixture()
+        salon = self.ok("POST", orders, {"channel": "salon", "table_id": tables[0]}, status=201)[1]
+        counter = self.ok("POST", orders, {"channel": "counter"}, status=201)[1]
+        active = self.ok("GET", orders + "?status=active&limit=1")[1]
+        self.assertEqual(1, len(active["data"]))
+        self.assertIn(active["data"][0]["status"], {"open", "closing"})
+        by_table = self.ok("GET", orders + f"?status=active&table_id={tables[0]}")[1]["data"]
+        self.assertEqual([salon["id"]], [row["id"] for row in by_table])
+        by_channel = self.ok("GET", orders + "?status=active&channel=counter")[1]["data"]
+        self.assertIn(counter["id"], [row["id"] for row in by_channel])
+        self.assertNotIn(salon["id"], [row["id"] for row in by_channel])
+        self.assertEqual("invalid_field:limit", self.ok("GET", orders + "?limit=0", status=422)[1]["error"])
+        self.assertEqual("invalid_field:table_id",
+                         self.ok("GET", orders + "?table_id=not-a-uuid", status=422)[1]["error"])
+        self.assertEqual("invalid_order_status", self.ok("GET", orders + "?status=unknown", status=422)[1]["error"])
+
     def test_payment_methods_rules(self):
         orders, products, _ = self.fixture()
         # Formas do Consumer: dinheiro com troco; inativas também vêm na lista.

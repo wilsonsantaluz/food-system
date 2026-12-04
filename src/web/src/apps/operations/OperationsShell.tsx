@@ -16,10 +16,11 @@ const moduleIcons: Record<ModuleId, SvgIconComponent> = {
   cozinha: SoupKitchen,
 };
 
-export function OperationsShell({ module, theme, onToggleTheme, children }: {
+export function OperationsShell({ module, theme, onToggleTheme, headerExtra, children }: {
   module: OperationalModule;
   theme: Theme;
   onToggleTheme: () => void;
+  headerExtra?: ReactNode;
   children: ReactNode;
 }) {
   const auth = useOperationsAuth();
@@ -58,6 +59,7 @@ export function OperationsShell({ module, theme, onToggleTheme, children }: {
             </MenuItem>)}
           </Select>
         </FormControl>}
+        {headerExtra}
         <ConnectionStatus online={online} />
         <IconButton aria-label={`Tema ${theme === "light" ? "claro" : "escuro"}`} onClick={onToggleTheme}
           sx={{ minWidth: 48, minHeight: 48 }}>
