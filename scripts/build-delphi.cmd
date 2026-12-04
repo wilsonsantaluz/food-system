@@ -114,7 +114,6 @@ if errorlevel 1 goto :compileFailed
 popd
 
 pushd "%PROJECT_ROOT%\src\delphi"
-copy /Y "%PROJECT_ROOT%\src\delphi\desktop\*.dfm" "%OUTPUT_DIR%\" >nul
 "%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%PROJECT_ROOT%\src\delphi\desktop;%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%PROJECT_ROOT%\src\delphi\desktop;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.dpr
 if errorlevel 1 goto :compileFailed
 popd
