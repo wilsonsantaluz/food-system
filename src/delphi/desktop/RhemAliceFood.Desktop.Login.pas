@@ -8,7 +8,8 @@ interface
 
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.BaseImageCollection,
-  Vcl.ImageCollection, Vcl.VirtualImage, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.SessionClient;
+  Vcl.ImageCollection, Vcl.VirtualImage, RhemAliceFood.Desktop.Http, RhemAliceFood.Desktop.SessionClient,
+  RhemAliceFood.Desktop.Api;
 
 type
   TLoginTask = (ltHealth, ltSignIn);
@@ -45,6 +46,7 @@ type
     EditPassword: TEdit;
     ButtonSignIn: TButton;
     LabelMessage: TLabel;
+    LabelForgot: TLabel;
     BevelSeparator: TBevel;
     VirtualImageStatus: TVirtualImage;
     LabelServerStatus: TLabel;
@@ -57,10 +59,12 @@ type
     procedure FormResize(Sender: TObject);
     procedure ButtonSignInClick(Sender: TObject);
     procedure LabelStationClick(Sender: TObject);
+    procedure LabelForgotClick(Sender: TObject);
     procedure TimerWorkerTimer(Sender: TObject);
   private
     FIdentity: IIdentityClient;
     FHealth: IHealthClient;
+    FClient: TApiClient;
     FWorker: TLoginThread;
     FToken: string;
     procedure Start(const ATask: TLoginTask; const ALogin, APassword: string);
@@ -68,7 +72,7 @@ type
   public
     // Mostra a tela; devolve True e o token quando o login é aceito pela API.
     class function Execute(const AIdentity: IIdentityClient; const AHealth: IHealthClient;
-      out AToken: string; const AMessage: string = ''): Boolean;
+      out AToken: string; const AMessage: string = ''; AClient: TApiClient = nil): Boolean;
     property Token: string read FToken;
   end;
 
@@ -81,7 +85,7 @@ implementation
 
 uses
   Winapi.Windows, System.SysUtils, Vcl.Graphics, RhemAliceFood.Desktop.Palette, RhemAliceFood.Desktop.Icons,
-  RhemAliceFood.Desktop.Station;
+  RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.PasswordRecovery;
 
 constructor TLoginThread.Create(const ATask: TLoginTask; const AIdentity: IIdentityClient;
   const AHealth: IHealthClient; const ALogin, APassword: string);
@@ -107,12 +111,12 @@ begin
 end;
 
 class function TLoginForm.Execute(const AIdentity: IIdentityClient; const AHealth: IHealthClient;
-  out AToken: string; const AMessage: string): Boolean;
+  out AToken: string; const AMessage: string; AClient: TApiClient): Boolean;
 var Form: TLoginForm;
 begin
   Form := TLoginForm.Create(nil);
   try
-    Form.FIdentity := AIdentity; Form.FHealth := AHealth;
+    Form.FIdentity := AIdentity; Form.FHealth := AHealth; Form.FClient := AClient;
     Form.LabelMessage.Caption := AMessage;
     Result := Form.ShowModal = mrOk;
     AToken := Form.FToken;
@@ -172,6 +176,11 @@ begin
   FWorker.Start;
   TimerWorker.Enabled := True;
   ButtonSignIn.Enabled := False;
+end;
+
+procedure TLoginForm.LabelForgotClick(Sender: TObject);
+begin
+  if FClient <> nil then TPasswordRecoveryForm.Execute(FClient);
 end;
 
 procedure TLoginForm.LabelStationClick(Sender: TObject);

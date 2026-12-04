@@ -19,6 +19,7 @@ type
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
     ButtonHeaderNew: TRhemButton;
+    ButtonHeaderInvite: TRhemButton;
     MetricsRow: TRhemCard;
     MetricUsers: TRhemCard;
     MetricActiveUsers: TRhemCard;
@@ -108,6 +109,7 @@ type
     MenuRoleDeactivate: TMenuItem;
     MenuRoleActivate: TMenuItem;
     procedure ButtonHeaderNewClick(Sender: TObject);
+    procedure ButtonHeaderInviteClick(Sender: TObject);
     procedure ButtonSaveClick(Sender: TObject);
     procedure ButtonCancelClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
@@ -161,7 +163,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils, System.UITypes, RhemAliceFood.Desktop.Pin, RhemAliceFood.UI.Dialog;
+  System.StrUtils, System.UITypes, RhemAliceFood.Desktop.Pin, RhemAliceFood.Desktop.InviteUser,
+  RhemAliceFood.UI.Dialog;
 
 function PermissionCaption(const ACode: string): string;
 const
@@ -688,6 +691,20 @@ end;
 procedure TUsersFrame.TabsMainChange(Sender: TObject);
 begin
   FScreen.TabChanged;
+end;
+
+procedure TUsersFrame.ButtonHeaderInviteClick(Sender: TObject);
+begin
+  if (FSession = nil) or (FSession.Token = '') then
+  begin
+    ShowStatus('Entre no sistema para convidar usuários.');
+    Exit;
+  end;
+  if TInviteUserForm.Execute(FSession) then
+  begin
+    ShowStatus('Convite criado; o usuário aparece na lista.');
+    FScreen.Refresh(ButtonHeaderNew);
+  end;
 end;
 
 procedure TUsersFrame.ButtonHeaderNewClick(Sender: TObject);

@@ -1,4 +1,4 @@
-object UsersFrame: TUsersFrame
+﻿object UsersFrame: TUsersFrame
   Left = 0
   Top = 0
   Width = 1120
@@ -32,6 +32,24 @@ object UsersFrame: TUsersFrame
       TitleStyle = tsPage
       TitleInline = True
       TabOrder = 0
+      object ButtonHeaderInvite: TRhemButton
+        Left = 720
+        Top = 10
+        Width = 160
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 8
+        Margins.Top = 10
+        Margins.Right = 0
+        Margins.Bottom = 10
+        Kind = bkGhost
+        IconName = 'users'
+        Caption = 'Convidar'
+        Hint = 'Convidar um usu'#225'rio para definir a pr'#243'pria senha'
+        TabOrder = 1
+        OnClick = ButtonHeaderInviteClick
+      end
       object ButtonHeaderNew: TRhemButton
         Left = 900
         Top = 10

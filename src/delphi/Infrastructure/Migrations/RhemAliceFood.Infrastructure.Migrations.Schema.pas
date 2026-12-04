@@ -655,6 +655,14 @@ begin
       '(''production'',''bill'',''receipt'',''fiscal'',''tracking''))'];
 end;
 
+function Migration029: TArray<string>;
+begin
+  Result := [
+    // Recuperação de senha/convite: e-mail do usuário (o login continua sendo o identificador).
+    'ALTER TABLE users ADD email VARCHAR(160)',
+    'CREATE INDEX ix_users_email ON users(email)'];
+end;
+
 function Migration028: TArray<string>;
 begin
   Result := [
@@ -1161,7 +1169,8 @@ begin
     TMigration.New(25, '025_production_commercial_pending', Migration025),
     TMigration.New(26, '026_public_panel_and_tracking', Migration026),
     TMigration.New(27, '027_tracking_receipt', Migration027),
-    TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028)];
+    TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028),
+    TMigration.New(29, '029_user_email', Migration029)];
 end;
 
 end.

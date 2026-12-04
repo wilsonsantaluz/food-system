@@ -290,6 +290,15 @@
             <Form>BackupFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.EmailSettings.pas">
+            <Form>EmailSettingsForm</Form>
+        </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.PasswordRecovery.pas">
+            <Form>PasswordRecoveryForm</Form>
+        </DCCReference>
+        <DCCReference Include="desktop\RhemAliceFood.Desktop.InviteUser.pas">
+            <Form>InviteUserForm</Form>
+        </DCCReference>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

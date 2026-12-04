@@ -12,7 +12,7 @@ uses
 
 type
   TUserView = record
-    Id, Login, DisplayName: string;
+    Id, Login, DisplayName, Email: string;
     Active, HasPin: Boolean;
     Version: Integer;
   end;
@@ -58,6 +58,7 @@ type
     ['{8C2D41F0-3B6E-4E58-9D1A-27C5B9E0F4A6}']
     function ListUsers(const ASearch: string; const AActive, APage, APageSize: Integer): TUserPage;
     function FindUser(const AId: string; out AUser: TUserView): Boolean;
+    function FindUserByLogin(const ALogin: string; out AUser: TUserView): Boolean;
     procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
     function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
     procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
@@ -86,6 +87,16 @@ type
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
   end;
 
+  IAccountRecovery = interface
+    ['{B2A6D8E0-4A3C-4E91-9F57-7D6C8A1B3E42}']
+    // Devolve o token em texto puro somente para a mensagem; o armazenamento guarda o hash.
+    function IssueReset(const AUserId: string): string;
+    function IssueInvite(const AUserId: string): string;
+    function ConsumeReset(const AToken: string; out AUserId: string): Boolean;
+    procedure SendReset(const AToEmail, AUserName, AToken: string);
+    procedure SendInvite(const AToEmail, AUserName, ALogin, AToken: string);
+  end;
+
   TAccessService = class
   private
     FWork: IUnitOfWork;
@@ -95,21 +106,28 @@ type
     FHasher: IPasswordHasher;
     FClock: IClock;
     FPinKey: IPinLookupKey;
+    FRecovery: IAccountRecovery;
     function Start(const AToken, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     procedure ValidateRole(var ARole: TRoleView);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
       const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
-      const AClock: IClock; const APinKey: IPinLookupKey = nil);
+      const AClock: IClock; const APinKey: IPinLookupKey = nil;
+      const ARecovery: IAccountRecovery = nil);
     destructor Destroy; override;
     function ListUsers(const AToken, ASearch: string; const AActive, APage, APageSize: Integer;
       const ARequestId, AOrigin: string): TUserPage;
     function ReadUser(const AToken, AId, ARequestId, AOrigin: string): TUserView;
-    function CreateUser(const AToken, ALogin, ADisplayName, APassword, ARequestId, AOrigin: string): TUserView;
+    function CreateUser(const AToken, ALogin, ADisplayName, APassword, ARequestId, AOrigin: string;
+      const AEmail: string = ''): TUserView;
+    function InviteUser(const AToken, ALogin, ADisplayName, AEmail, ARequestId, AOrigin: string): TUserView;
     function UpdateUser(const AToken, AId, ADisplayName: string; const AActive: Boolean;
       const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TUserView;
     procedure ResetPassword(const AToken, AId, APassword, ARequestId, AOrigin: string);
+    // Recuperação sem sessão: resposta sempre genérica; o token é de uso único.
+    procedure RequestPasswordReset(const ALogin, ARequestId, AOrigin: string);
+    procedure CompletePasswordReset(const AToken, ANewPassword, ARequestId, AOrigin: string);
     // Fase 9.9: gera um PIN aleatório de seis dígitos (CSPRNG) e o devolve uma única vez;
     // SetPin mantém a compatibilidade administrativa, ClearPin revoga.
     function GeneratePin(const AToken, AId, ARequestId, AOrigin: string): string;
@@ -134,18 +152,43 @@ type
     function CreateAccessService: TAccessService;
   end;
 
-function NewId: string;
+
 
 implementation
 
 uses
-  System.StrUtils, System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  System.Classes, System.StrUtils, System.Hash, System.SyncObjs, System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Infrastructure.Security.Random;
+var
+  ResetGate: TCriticalSection;
+  ResetLast: TStringList;
 
 function NewId: string;
 begin
   Result := LowerCase(Copy(GUIDToString(TGUID.NewGuid), 2, 36));
 end;
+
+function AllowResetRequest(const ALogin: string): Boolean;
+var
+  Index: Integer;
+  Last, NowUnix: Int64;
+begin
+  Result := False;
+  ResetGate.Enter;
+  try
+    NowUnix := DateTimeToUnix(TTimeZone.Local.ToUniversalTime(Now), False);
+    Index := ResetLast.IndexOfName(ALogin);
+    Last := 0;
+    if Index >= 0 then Last := StrToInt64Def(ResetLast.ValueFromIndex[Index], 0);
+    if (Last > 0) and (NowUnix - Last < 60) then Exit(False);
+    if Index >= 0 then ResetLast.Delete(Index);
+    ResetLast.Add(ALogin + '=' + IntToStr(NowUnix));
+    Result := True;
+  finally
+    ResetGate.Leave;
+  end;
+end;
+
 
 function CleanName(const AText: string; const AMax: Integer): string;
 var C: Char;
@@ -164,11 +207,12 @@ end;
 
 constructor TAccessService.Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
   const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
-  const AClock: IClock; const APinKey: IPinLookupKey);
+  const AClock: IClock; const APinKey: IPinLookupKey; const ARecovery: IAccountRecovery);
 begin
   inherited Create;
   FWork := AWork; FRepository := ARepository; FAuthorizer := AAuthorizer;
   FSecurity := ASecurity; FHasher := AHasher; FClock := AClock; FPinKey := APinKey;
+  FRecovery := ARecovery;
 end;
 
 destructor TAccessService.Destroy;
@@ -219,11 +263,14 @@ begin
 end;
 
 function TAccessService.CreateUser(const AToken, ALogin, ADisplayName, APassword, ARequestId,
-  AOrigin: string): TUserView;
+  AOrigin: string; const AEmail: string): TUserView;
 var Context: TAccessContext; User: TUserView; Hash: string;
 begin
   User.Login := TSecurityService.NormalizeLogin(ALogin);
   User.DisplayName := CleanName(ADisplayName, 160);
+  User.Email := Trim(AEmail);
+  if (User.Email <> '') and ((Pos('@', User.Email) = 0) or (Length(User.Email) > 160)) then
+    raise ESecurityValidation.Create('invalid_email');
   TSecurityService.ValidatePassword(APassword);
   User.Id := NewId; User.Active := True; User.Version := 1;
   // Hash Argon2id antes de abrir a transação (operação lenta por projeto).
@@ -259,6 +306,35 @@ begin
   except on E: Exception do begin Fail(E); raise; end; end;
 end;
 
+function TAccessService.InviteUser(const AToken, ALogin, ADisplayName, AEmail, ARequestId,
+  AOrigin: string): TUserView;
+var
+  Context: TAccessContext;
+  User: TUserView;
+  Hash, InternalPassword, InviteToken: string;
+begin
+  if FRecovery = nil then raise ESecurityValidation.Create('recovery_unavailable');
+  User.Login := TSecurityService.NormalizeLogin(ALogin);
+  User.DisplayName := CleanName(ADisplayName, 160);
+  User.Email := Trim(AEmail);
+  if (User.Email = '') or (Pos('@', User.Email) = 0) or (Length(User.Email) > 160) then
+    raise ESecurityValidation.Create('invalid_email');
+  // Senha interna aleatória: nunca é exibida nem enviada; o convite define a senha real.
+  InternalPassword := 'invite-' + TSecureRandom.Digits(32);
+  Hash := FHasher.HashPassword(InternalPassword);
+  User.Id := NewId; User.Active := True; User.Version := 1;
+  Context := Start(AToken, 'users.write', ARequestId, AOrigin);
+  try
+    FRepository.InsertUser(User, Hash, FClock.UnixSeconds);
+    FRepository.Audit('users.invite', User.Id, Context);
+    if not FRepository.FindUser(User.Id, Result) then raise ERecordNotFound.Create('created_row_not_readable');
+    FWork.Commit;
+  except on E: Exception do begin Fail(E); raise; end; end;
+  // O envio é fora da transação; falha de SMTP deixa o convite reenviável.
+  InviteToken := FRecovery.IssueInvite(User.Id);
+  FRecovery.SendInvite(User.Email, User.DisplayName, User.Login, InviteToken);
+end;
+
 procedure TAccessService.ResetPassword(const AToken, AId, APassword, ARequestId, AOrigin: string);
 var Context: TAccessContext; User: TUserView; Hash: string; Now: Int64;
 begin
@@ -273,6 +349,63 @@ begin
     FRepository.Audit('users.password_reset', User.Id, Context);
     FWork.Commit;
   except on E: Exception do begin Fail(E); raise; end; end;
+end;
+
+procedure TAccessService.RequestPasswordReset(const ALogin, ARequestId, AOrigin: string);
+var
+  User: TUserView;
+  Found: Boolean;
+  Token: string;
+begin
+  if (FRecovery = nil) or (Trim(ALogin) = '') or (Length(ALogin) > 120) then Exit;
+  if not AllowResetRequest(LowerCase(Trim(ALogin))) then Exit;
+  FWork.BeginTransaction;
+  try
+    Found := FRepository.FindUserByLogin(TSecurityService.NormalizeLogin(ALogin), User) and User.Active;
+    FWork.Commit;
+  except
+    on E: Exception do begin Fail(E); raise; end;
+  end;
+  // Resposta genérica: login inexistente não revela nada e não gera e-mail.
+  if not Found then Exit;
+  Token := FRecovery.IssueReset(User.Id);
+  // Sem e-mail no cadastro, o login que já é e-mail é o destino; caso contrário o
+  // administrador usa a redefinição assistida no Desktop.
+  if User.Email <> '' then
+    FRecovery.SendReset(User.Email, User.DisplayName, Token);
+end;
+
+procedure TAccessService.CompletePasswordReset(const AToken, ANewPassword, ARequestId,
+  AOrigin: string);
+var
+  UserId, Hash: string;
+  User: TUserView;
+  Context: TAccessContext;
+  Now: Int64;
+begin
+  if FRecovery = nil then raise ESecurityValidation.Create('recovery_unavailable');
+  TSecurityService.ValidatePassword(ANewPassword);
+  if not FRecovery.ConsumeReset(AToken, UserId) then
+    raise ESecurityValidation.Create('invalid_or_expired_token');
+  Hash := FHasher.HashPassword(ANewPassword);
+  FWork.BeginTransaction;
+  try
+    if not FRepository.FindUser(UserId, User) or not User.Active then
+      raise ESecurityValidation.Create('invalid_or_expired_token');
+    Now := FClock.UnixSeconds;
+    FRepository.ReplacePassword(User.Id, Hash, Now);
+    FRepository.RevokeSessions(User.Id, Now);
+    Context := Default(TAccessContext);
+    Context.Identity.UserId := User.Id;
+    Context.Permission := 'users.password_recovery';
+    Context.RequestId := ARequestId;
+    Context.Origin := AOrigin;
+    Context.At := Now;
+    FRepository.Audit('users.password_recovered', User.Id, Context);
+    FWork.Commit;
+  except
+    on E: Exception do begin Fail(E); raise; end;
+  end;
 end;
 
 function TAccessService.GeneratePin(const AToken, AId, ARequestId, AOrigin: string): string;
@@ -537,5 +670,13 @@ begin
     FWork.Commit;
   except on E: Exception do begin Fail(E); raise; end; end;
 end;
+
+initialization
+  ResetGate := TCriticalSection.Create;
+  ResetLast := TStringList.Create;
+
+finalization
+  ResetLast.Free;
+  ResetGate.Free;
 
 end.

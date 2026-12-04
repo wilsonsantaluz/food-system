@@ -83,7 +83,7 @@ class BackupApiTests(unittest.TestCase):
             self.process.communicate(input="\n", timeout=15)
 
     def start_server(self):
-        self.process = subprocess.Popen([str(security.BIN / "RhemAliceFood.Server.exe")],
+        self.__class__.process = subprocess.Popen([str(security.BIN / "RhemAliceFood.Server.exe")],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                         errors="replace", env=self.env)
@@ -94,7 +94,7 @@ class BackupApiTests(unittest.TestCase):
                         return
             except (OSError, security.urllib.error.URLError):
                 time.sleep(0.1)
-        output, error = self.process.communicate(timeout=5)
+        output, error = self.__class__.process.communicate(timeout=5)
         self.fail("server did not restart: " + error)
 
     def sql(self, statement):

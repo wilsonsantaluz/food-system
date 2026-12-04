@@ -19,9 +19,11 @@ uses
   RhemAliceFood.Desktop.Icons in 'desktop\RhemAliceFood.Desktop.Icons.pas' {IconsModule: TDataModule},
   RhemAliceFood.Desktop.Api in 'desktop\RhemAliceFood.Desktop.Api.pas',
   RhemAliceFood.Desktop.Crud in 'desktop\RhemAliceFood.Desktop.Crud.pas',
+  RhemAliceFood.Desktop.PasswordRecovery in 'desktop\RhemAliceFood.Desktop.PasswordRecovery.pas' {PasswordRecoveryForm},
   RhemAliceFood.Desktop.Login in 'desktop\RhemAliceFood.Desktop.Login.pas' {LoginForm},
   RhemAliceFood.Desktop.Dashboard in 'desktop\RhemAliceFood.Desktop.Dashboard.pas' {DashboardFrame: TFrame},
   RhemAliceFood.Desktop.Organization in 'desktop\RhemAliceFood.Desktop.Organization.pas' {OrganizationFrame: TFrame},
+  RhemAliceFood.Desktop.InviteUser in 'desktop\RhemAliceFood.Desktop.InviteUser.pas' {InviteUserForm},
   RhemAliceFood.Desktop.Users in 'desktop\RhemAliceFood.Desktop.Users.pas' {UsersFrame: TFrame},
   RhemAliceFood.Desktop.Options in 'desktop\RhemAliceFood.Desktop.Options.pas' {OptionsFrame: TFrame},
   RhemAliceFood.Desktop.Catalog in 'desktop\RhemAliceFood.Desktop.Catalog.pas' {CatalogFrame: TFrame},
@@ -52,7 +54,8 @@ uses
   RhemAliceFood.Desktop.Printing in 'desktop\RhemAliceFood.Desktop.Printing.pas' {PrintingFrame: TFrame},
   RhemAliceFood.Desktop.Main in 'desktop\RhemAliceFood.Desktop.Main.pas' {MainForm},
   RhemAliceFood.Desktop.AccessCenter in 'desktop\RhemAliceFood.Desktop.AccessCenter.pas' {AccessCenterForm},
-  RhemAliceFood.Desktop.Backup in 'desktop\RhemAliceFood.Desktop.Backup.pas' {BackupFrame: TFrame};
+  RhemAliceFood.Desktop.Backup in 'desktop\RhemAliceFood.Desktop.Backup.pas' {BackupFrame: TFrame},
+  RhemAliceFood.Desktop.EmailSettings in 'desktop\RhemAliceFood.Desktop.EmailSettings.pas' {EmailSettingsForm};
 
 {$R 'RhemAliceFood.Desktop.res'}
 

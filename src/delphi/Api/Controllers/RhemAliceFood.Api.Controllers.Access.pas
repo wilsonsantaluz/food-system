@@ -21,6 +21,7 @@ type
     procedure Permissions(Req: THorseRequest; Res: THorseResponse);
     procedure ListUsers(Req: THorseRequest; Res: THorseResponse);
     procedure CreateUser(Req: THorseRequest; Res: THorseResponse);
+    procedure InviteUser(Req: THorseRequest; Res: THorseResponse);
     procedure ReadUser(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateUser(Req: THorseRequest; Res: THorseResponse);
     procedure DeleteUser(Req: THorseRequest; Res: THorseResponse);
@@ -35,6 +36,8 @@ type
     procedure CreateRole(Req: THorseRequest; Res: THorseResponse);
     procedure ReadRole(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateRole(Req: THorseRequest; Res: THorseResponse);
+    procedure ForgotPassword(Req: THorseRequest; Res: THorseResponse);
+    procedure ResetPasswordWithToken(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -52,6 +55,7 @@ begin
   Result.AddPair('id', AUser.Id);
   Result.AddPair('login', AUser.Login);
   Result.AddPair('display_name', AUser.DisplayName);
+  Result.AddPair('email', AUser.Email);
   Result.AddPair('active', TJSONBool.Create(AUser.Active));
   Result.AddPair('has_pin', TJSONBool.Create(AUser.HasPin));
   Result.AddPair('version', TJSONNumber.Create(AUser.Version));
@@ -124,6 +128,7 @@ begin
   THorse.Get('/v1/permissions', Permissions);
   THorse.Get('/v1/users', ListUsers);
   THorse.Post('/v1/users', CreateUser);
+  THorse.Post('/v1/users/invite', InviteUser);
   THorse.Get('/v1/users/:id', ReadUser);
   THorse.Put('/v1/users/:id', UpdateUser);
   THorse.Delete('/v1/users/:id', DeleteUser);
@@ -139,6 +144,52 @@ begin
   THorse.Post('/v1/roles', CreateRole);
   THorse.Get('/v1/roles/:id', ReadRole);
   THorse.Put('/v1/roles/:id', UpdateRole);
+  // Recuperação pública: resposta genérica e token de uso único.
+  THorse.Post('/v1/password/forgot', ForgotPassword);
+  THorse.Post('/v1/password/reset', ResetPasswordWithToken);
+end;
+
+procedure TAccessController.ForgotPassword(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Login: string;
+  Response: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['login']);
+    Login := TextField(Body, 'login');
+  finally
+    Body.Free;
+  end;
+  Service(Req).RequestPasswordReset(Login, Context.RequestId, Context.RemoteIp);
+  Response := TJSONObject.Create;
+  Response.AddPair('message', 'Se o usuário existir, enviaremos as instruções para o e-mail cadastrado.');
+  WriteJson(Res, 202, Response);
+end;
+
+procedure TAccessController.ResetPasswordWithToken(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Token, Password: string;
+  Response: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['token', 'new_password']);
+    Token := TextField(Body, 'token');
+    Password := TextField(Body, 'new_password');
+  finally
+    Body.Free;
+  end;
+  Service(Req).CompletePasswordReset(Token, Password, Context.RequestId, Context.RemoteIp);
+  Response := TJSONObject.Create;
+  Response.AddPair('message', 'Senha alterada. Entre novamente com a nova senha.');
+  WriteJson(Res, 200, Response);
 end;
 
 procedure TAccessController.Contexts(Req: THorseRequest; Res: THorseResponse);
@@ -219,13 +270,37 @@ var
   Context: TApiRequestContext;
   Body: TJSONObject;
   User: TUserView;
+  Email: string;
 begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['login', 'display_name', 'password']);
+    RequireOnlyFields(Body, ['login', 'display_name', 'password', 'email']);
+    Email := '';
+    if Body.GetValue('email') is TJSONString then Email := Trim(Body.GetValue('email').Value);
     User := Service(Req).CreateUser(BearerToken(Req), TextField(Body, 'login'), TextField(Body, 'display_name'),
-      TextField(Body, 'password'), Context.RequestId, Context.RemoteIp);
+      TextField(Body, 'password'), Context.RequestId, Context.RemoteIp, Email);
+  finally
+    Body.Free;
+  end;
+  Res.AddHeader('Location', '/v1/users/' + User.Id);
+  WriteEtag(Res, User.Version);
+  WriteJson(Res, 201, UserJson(User));
+end;
+
+procedure TAccessController.InviteUser(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  User: TUserView;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['login', 'display_name', 'email']);
+    User := Service(Req).InviteUser(BearerToken(Req), TextField(Body, 'login'),
+      TextField(Body, 'display_name'), Trim(TextField(Body, 'email')),
+      Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
   end;

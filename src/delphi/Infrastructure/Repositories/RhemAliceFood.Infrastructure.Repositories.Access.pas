@@ -20,6 +20,7 @@ type
     constructor Create(const AConnection: TFDConnection);
     function ListUsers(const ASearch: string; const AActive, APage, APageSize: Integer): TUserPage;
     function FindUser(const AId: string; out AUser: TUserView): Boolean;
+    function FindUserByLogin(const ALogin: string; out AUser: TUserView): Boolean;
     procedure InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
     function UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;
     procedure ReplacePassword(const AUserId, AHash: string; const ANow: Int64);
@@ -100,6 +101,8 @@ begin
   Result.Id := AQuery.FieldByName('id').AsString;
   Result.Login := AQuery.FieldByName('login').AsString;
   Result.DisplayName := AQuery.FieldByName('display_name').AsString;
+  if AQuery.FindField('email') <> nil then Result.Email := AQuery.FieldByName('email').AsString
+  else Result.Email := '';
   Result.Active := AQuery.FieldByName('active').AsInteger = 1;
   Result.HasPin := AQuery.FieldByName('has_pin').AsInteger = 1;
   Result.Version := AQuery.FieldByName('version').AsInteger;
@@ -114,7 +117,7 @@ begin
   Q := Open('SELECT count(*) AS total' + Where, [AActive, ASearch]);
   try Result.Total := Q.FieldByName('total').AsLargeInt; finally Q.Free; end;
   Result.Page := APage; Result.PageSize := APageSize;
-  Q := Open('SELECT id,login,display_name,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
+  Q := Open('SELECT id,login,display_name,COALESCE(email,'''') AS email,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
     Where + ' ORDER BY login OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY',
     [AActive, ASearch, (APage - 1) * APageSize, APageSize]);
   try
@@ -127,8 +130,19 @@ end;
 function TAccessRepository.FindUser(const AId: string; out AUser: TUserView): Boolean;
 var Q: TFDQuery;
 begin
-  Q := Open('SELECT id,login,display_name,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
+  Q := Open('SELECT id,login,display_name,COALESCE(email,'''') AS email,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
     ' FROM users WHERE id=:id', [AId]);
+  try
+    Result := not Q.Eof;
+    if Result then AUser := ReadUser(Q);
+  finally Q.Free; end;
+end;
+
+function TAccessRepository.FindUserByLogin(const ALogin: string; out AUser: TUserView): Boolean;
+var Q: TFDQuery;
+begin
+  Q := Open('SELECT id,login,display_name,COALESCE(email,'''') AS email,active,version,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin' +
+    ' FROM users WHERE login=:login', [LowerCase(ALogin)]);
   try
     Result := not Q.Eof;
     if Result then AUser := ReadUser(Q);
@@ -137,8 +151,8 @@ end;
 
 procedure TAccessRepository.InsertUser(const AUser: TUserView; const AHash: string; const ANow: Int64);
 begin
-  Execute('INSERT INTO users(id,login,display_name,password_hash,active,version,created_at,updated_at) ' +
-    'VALUES (:id,:login,:name,:hash,1,1,:now,:now2)', [AUser.Id, AUser.Login, AUser.DisplayName, AHash, ANow, ANow]);
+  Execute('INSERT INTO users(id,login,display_name,email,password_hash,active,version,created_at,updated_at) ' +
+    'VALUES (:id,:login,:name,NULLIF(:email,''''),:hash,1,1,:now,:now2)', [AUser.Id, AUser.Login, AUser.DisplayName, AUser.Email, AHash, ANow, ANow]);
 end;
 
 function TAccessRepository.UpdateUser(const AUser: TUserView; const AExpectedVersion: Integer; const ANow: Int64): Boolean;

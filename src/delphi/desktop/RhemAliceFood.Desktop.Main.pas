@@ -354,7 +354,10 @@ begin
     if Message = '' then
       Message := AMessage;
   end;
-  Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, Message);
+  if FSession <> nil then
+    Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, Message, FSession.Client)
+  else
+    Result := TLoginForm.Execute(FIdentityClient, FHealthClient, Token, Message);
   if Result then SignedIn(Token);
 end;
 

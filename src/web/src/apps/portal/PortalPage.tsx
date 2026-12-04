@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { apiBaseUrl } from "../../shared/api/client";
 import { palettes, radius, spacing, typography } from "../../shared/theme/tokens";
 import { useThemePreference } from "../../shared/theme/useThemePreference";
 
@@ -88,6 +90,8 @@ function PortalContent() {
           palette={palette} origin={origin} />)}
       </div>
 
+      <RecoveryPanel palette={palette} />
+
       <p style={{ margin: `${spacing.section}px 0 0`, color: palette.textSecondary,
         fontSize: typography.sizes.caption, lineHeight: 1.5 }}>
         Endereços completos: use os links acima em outro dispositivo conectado à mesma rede do
@@ -96,6 +100,88 @@ function PortalContent() {
       </p>
     </main>
   </div>;
+}
+
+function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof palettes] }) {
+  const base = apiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+  const [login, setLogin] = useState("");
+  const [token, setToken] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function post(path: string, body: unknown): Promise<Response> {
+    return fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body) });
+  }
+
+  async function requestCode() {
+    if (!login.trim()) { setMessage("Informe seu login."); return; }
+    setBusy(true); setMessage("Solicitando o código...");
+    try {
+      const response = await post("/v1/password/forgot", { login: login.trim() });
+      if (!response.ok) throw new Error(`Falha (${response.status})`);
+      setMessage("Se o usuário existir e tiver e-mail cadastrado, o código será enviado. " +
+        "Sem e-mail, peça ao administrador a redefinição assistida.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível solicitar o código.");
+    } finally { setBusy(false); }
+  }
+
+  async function resetPassword() {
+    if (!token.trim()) { setMessage("Informe o código recebido por e-mail."); return; }
+    if (password !== confirm) { setMessage("As senhas não coincidem."); return; }
+    setBusy(true); setMessage("Alterando a senha...");
+    try {
+      const response = await post("/v1/password/reset", { token: token.trim(), new_password: password });
+      if (!response.ok) throw new Error(response.status === 422
+        ? "Código inválido ou expirado." : `Falha (${response.status})`);
+      setMessage("Senha alterada. Entre novamente com a nova senha.");
+      setToken(""); setPassword(""); setConfirm("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível alterar a senha.");
+    } finally { setBusy(false); }
+  }
+
+  const field = {
+    width: "100%", boxSizing: "border-box" as const, padding: "10px 12px", font: "inherit",
+    color: palette.text, background: palette.surface, border: `1px solid ${palette.border}`,
+    borderRadius: radius.small,
+  };
+  return <section style={{
+    marginTop: spacing.section, background: palette.surface, border: `1px solid ${palette.border}`,
+    borderRadius: radius.medium, padding: spacing.gutter + 4,
+  }}>
+    <strong style={{ fontSize: typography.sizes.title }}>Recuperar senha</strong>
+    <p style={{ color: palette.textSecondary, lineHeight: 1.5 }}>
+      Receba um código por e-mail e defina uma nova senha. O código vale 30 minutos e só pode
+      ser usado uma vez. Sem e-mail cadastrado, use a redefinição assistida no Desktop.
+    </p>
+    <div style={{ display: "grid", gap: 10, maxWidth: 720 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input aria-label="Login para recuperação" placeholder="Seu login" value={login}
+          onChange={event => setLogin(event.target.value)} style={{ ...field, flex: "1 1 240px" }} />
+        <button type="button" disabled={busy} onClick={() => void requestCode()} style={{
+          border: 0, borderRadius: radius.small, padding: "10px 16px", font: "inherit", cursor: "pointer",
+          background: palette.primary, color: palette.onPrimary, fontWeight: typography.weights.bold,
+        }}>Enviar código</button>
+      </div>
+      <input aria-label="Código de recuperação" placeholder="Código recebido por e-mail" value={token}
+        onChange={event => setToken(event.target.value)} style={field} />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input aria-label="Nova senha" type="password" placeholder="Nova senha" value={password}
+          onChange={event => setPassword(event.target.value)} style={{ ...field, flex: "1 1 200px" }} />
+        <input aria-label="Confirmar nova senha" type="password" placeholder="Confirmar nova senha" value={confirm}
+          onChange={event => setConfirm(event.target.value)} style={{ ...field, flex: "1 1 200px" }} />
+        <button type="button" disabled={busy} onClick={() => void resetPassword()} style={{
+          border: 0, borderRadius: radius.small, padding: "10px 16px", font: "inherit", cursor: "pointer",
+          background: palette.primary, color: palette.onPrimary, fontWeight: typography.weights.bold,
+        }}>Alterar senha</button>
+      </div>
+      {message && <div role="status" style={{ color: palette.textSecondary, lineHeight: 1.5 }}>{message}</div>}
+    </div>
+  </section>;
 }
 
 function ModuleCard({ module, palette, origin }: {

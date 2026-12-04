@@ -1,4 +1,4 @@
-object LoginForm: TLoginForm
+﻿object LoginForm: TLoginForm
   Left = 0
   Top = 0
   BorderIcons = [biSystemMenu, biMinimize]
@@ -212,6 +212,21 @@ object LoginForm: TLoginForm
             ParentFont = False
             TabOrder = 2
             OnClick = ButtonSignInClick
+          end
+          object LabelForgot: TLabel
+            Left = 24
+            Top = 274
+            Width = 390
+            Height = 20
+            Cursor = crHandPoint
+            Caption = 'Esqueci minha senha ou tenho um c'#243'digo de recupera'#231#227'o'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -12
+            Font.Name = 'Segoe UI'
+            Font.Style = [fsUnderline]
+            ParentFont = False
+            OnClick = LabelForgotClick
           end
           object LabelMessage: TLabel
             Left = 24

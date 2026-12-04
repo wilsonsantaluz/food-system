@@ -64,6 +64,7 @@ uses
   RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings,
   RhemAliceFood.Infrastructure.Security.Dpapi, RhemAliceFood.Infrastructure.Security.PinKey,
+  RhemAliceFood.Infrastructure.Security.AccountRecovery,
   RhemAliceFood.Infrastructure.Fiscal.Certificate,
   RhemAliceFood.Infrastructure.Fiscal.Acbr,
   RhemAliceFood.Application.Services.Orders,
@@ -85,6 +86,7 @@ uses
   RhemAliceFood.Infrastructure.Repositories.TableTerminals,
   RhemAliceFood.Api.Controllers.TableTerminals, RhemAliceFood.Api.Controllers.Deployment,
   RhemAliceFood.Api.Controllers.Backup, RhemAliceFood.Infrastructure.Backup.LocalBackup,
+  RhemAliceFood.Api.Controllers.Notifications, RhemAliceFood.Infrastructure.Notification.Mail,
   RhemAliceFood.Bootstrap.Security,
   Horse;
 
@@ -567,7 +569,7 @@ begin
     Work := Database;
     Result := TAccessService.Create(Work, TAccessRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
-      FSecurity.PasswordHasher, FClock, FPinKey);
+      FSecurity.PasswordHasher, FClock, FPinKey, TAccountRecovery.Create);
   except
     Security.Free;
     raise;
@@ -689,6 +691,8 @@ begin
   BackupContext.ConfigFile := ASettings.ConfigFile;
   BackupContext.FirebirdDirectory := ExtractFileDir(FirebirdClientLibrary);
   TLocalBackup.StartScheduler;
+  MailDataDirectory := ASettings.DataDirectory;
+  TMailQueue.StartWorker;
 
   Policy.Port := ASettings.Port;
   Policy.HttpsPort := ASettings.HttpsPort;
@@ -790,7 +794,8 @@ begin
     TFiscalDocumentsController.Create,
     TTableTerminalsController.Create,
     TDeploymentController.Create,
-    TBackupController.Create]);
+    TBackupController.Create,
+    TNotificationsController.Create]);
 end;
 
 end.
