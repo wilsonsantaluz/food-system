@@ -42,6 +42,16 @@ test("PDV opens cash, sells, sends to production and receives", async ({ page })
   await page.getByRole("button", { name: "Enviar produção" }).click();
   await expect(page.getByText(/Enviado/)).toBeVisible({ timeout: 15_000 });
 
+  await page.getByRole("button", { name: "Link de rastreio" }).click();
+  const tracking = page.getByRole("dialog");
+  await expect(tracking.getByRole("heading", { name: /Rastreio do pedido/ })).toBeVisible();
+  await expect(tracking.getByRole("img", { name: /QR Code do rastreio/ })).toBeVisible({ timeout: 15_000 });
+  await expect(tracking.getByText(/\/rastreio#t=/)).toBeVisible();
+  const publicEvidence = resolve("../../build/evidence/operational-web/phase-f");
+  mkdirSync(publicEvidence, { recursive: true });
+  await page.screenshot({ path: resolve(publicEvidence, "tracking-qr-pdv-1440.png"), fullPage: true });
+  await tracking.getByRole("button", { name: "Fechar" }).click();
+
   await page.getByRole("button", { name: "Receber" }).click();
   const payment = page.getByRole("dialog");
   await expect(payment.getByText("Fechar comanda").first()).toBeVisible();

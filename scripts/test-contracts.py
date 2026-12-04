@@ -62,6 +62,13 @@ class ContractTests(unittest.TestCase):
             ("get", "/v1/establishments/{establishment_id}/salon/board"),
             ("get", "/v1/establishments/{establishment_id}/orders/{order_id}/timeline"),
             ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/production-pending/{item_id}/resolve"),
+            ("get", "/v1/establishments/{establishment_id}/public-panel/settings"),
+            ("put", "/v1/establishments/{establishment_id}/public-panel/settings"),
+            ("post", "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-token"),
+            ("post", "/v1/public/panel/pairing"),
+            ("get", "/v1/public/panel"),
+            ("post", "/v1/public/tracking/session"),
+            ("get", "/v1/public/tracking"),
         }
         self.assertTrue(required <= implemented, sorted(required - implemented))
         payment = SPEC["paths"]["/v1/establishments/{establishment_id}/orders/{order_id}/payments"]["post"]
@@ -76,10 +83,13 @@ class ContractTests(unittest.TestCase):
             "/v1/establishments/{establishment_id}/orders/{order_id}/production-pending/{item_id}/resolve"]["post"]
         self.assertEqual("orders.cancel_item", resolve["x-permission"])
         self.assertTrue(any(parameter["name"] == "If-Match" for parameter in resolve["parameters"]))
+        panel = SPEC["paths"]["/v1/establishments/{establishment_id}/public-panel/settings"]["put"]
+        self.assertEqual("terminals.write", panel["x-permission"])
+        self.assertTrue(any(parameter["name"] == "If-Match" for parameter in panel["parameters"]))
 
     def test_business_operations_require_authentication_and_permission(self):
         for path, item in SPEC["paths"].items():
-            if path == "/health" or path.startswith("/v1/sessions"):
+            if path == "/health" or path.startswith("/v1/sessions") or path.startswith("/v1/public/"):
                 continue
             for method, operation in item.items():
                 if method not in METHODS:

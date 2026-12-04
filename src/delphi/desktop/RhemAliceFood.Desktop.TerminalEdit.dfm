@@ -4,7 +4,7 @@ object TerminalEditForm: TTerminalEditForm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Terminal'
-  ClientHeight = 390
+  ClientHeight = 460
   ClientWidth = 560
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -21,7 +21,7 @@ object TerminalEditForm: TTerminalEditForm
     Left = 0
     Top = 0
     Width = 560
-    Height = 390
+    Height = 460
     Align = alClient
     Padding.Left = 20
     Padding.Top = 16
@@ -48,7 +48,7 @@ object TerminalEditForm: TTerminalEditForm
       Left = 20
       Top = 84
       Width = 520
-      Height = 184
+      Height = 242
       Align = alTop
       AlignWithMargins = True
       Margins.Left = 0
@@ -81,9 +81,30 @@ object TerminalEditForm: TTerminalEditForm
           OnChange = EditorChanged
         end
       end
+      object FieldTerminalKind: TRhemFormField
+        Left = 16
+        Top = 74
+        Width = 488
+        Height = 58
+        Align = alTop
+        Caption = 'Tipo de aparelho'
+        TabOrder = 1
+        object ComboTerminalKind: TComboBox
+          Left = 12
+          Top = 31
+          Width = 464
+          Height = 23
+          Style = csDropDownList
+          TabOrder = 0
+          OnChange = EditorChanged
+          Items.Strings = (
+            'Tablet do sal'#227'o'
+            'Painel de exibi'#231#227'o')
+        end
+      end
       object CheckTerminalActive: TCheckBox
         Left = 16
-        Top = 90
+        Top = 148
         Width = 488
         Height = 24
         Align = alTop
@@ -104,9 +125,9 @@ object TerminalEditForm: TTerminalEditForm
       end
       object LabelHint: TLabel
         Left = 16
-        Top = 122
+        Top = 180
         Width = 488
-        Height = 32
+        Height = 44
         Align = alTop
         AlignWithMargins = True
         Margins.Left = 0
@@ -126,7 +147,7 @@ object TerminalEditForm: TTerminalEditForm
     end
     object FooterCard: TRhemCard
       Left = 20
-      Top = 334
+      Top = 404
       Width = 520
       Height = 40
       Align = alBottom
@@ -168,7 +189,7 @@ object TerminalEditForm: TTerminalEditForm
     end
     object LabelError: TLabel
       Left = 20
-      Top = 286
+      Top = 356
       Width = 520
       Height = 48
       Align = alBottom

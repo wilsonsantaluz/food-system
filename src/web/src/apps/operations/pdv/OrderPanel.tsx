@@ -9,11 +9,11 @@ const statusLabel: Record<Order["status"], string> = {
 };
 
 export function OrderPanel({ order, busy, onNewSale, onOpenOrders, onRefresh, onSend, onRemove, onQuantity,
-  onPay, onSplit }: {
+  onPay, onSplit, onTracking }: {
   order: Order | null; busy: boolean;
   onNewSale: () => void; onOpenOrders: () => void; onRefresh: () => void;
   onSend: () => void; onRemove: (item: OrderItem) => void; onQuantity: (item: OrderItem, quantity: number) => void;
-  onPay: () => void; onSplit: () => void;
+  onPay: () => void; onSplit: () => void; onTracking: () => void;
 }) {
   if (!order) {
     return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 120 } }}>
@@ -122,6 +122,8 @@ export function OrderPanel({ order, busy, onNewSale, onOpenOrders, onRefresh, on
       </Stack>
     </Stack>
     <Stack direction="row" gap={1}>
+      {order.channel !== "salon" && <Button fullWidth onClick={onTracking} disabled={busy} sx={{ minHeight: 44 }}>
+        Link de rastreio</Button>}
       <Button fullWidth onClick={onNewSale} disabled={busy} sx={{ minHeight: 44 }}>Nova venda</Button>
       <Button fullWidth onClick={onOpenOrders} disabled={busy} sx={{ minHeight: 44 }}>Comandas</Button>
     </Stack>

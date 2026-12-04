@@ -221,6 +221,25 @@ Aplicativo) e o **QR Code do certificado da CA** (aba Certificado da CA). "Testa
    - Gerenciamento centralizado (Android Enterprise/MDM com modo quiosque dedicado) é opcional e fica
      a critério do restaurante; o sistema não depende dele.
 
+## Painel público e rastreamento (Fase F)
+
+1. No Desktop, em Salão → Terminais, cadastre um terminal com tipo **Painel de exibição** e gere o
+   código de pareamento. No navegador da TV, abra `http://<ip-do-servidor>:8090/painel` e informe o
+   código. O cookie de painel é HttpOnly e fica restrito à projeção pública; ele não abre o
+   administrativo nem as rotas do tablet.
+2. A configuração pública (modo retirada/acompanhamento, canais, tema, tempos, áudio e mensagem)
+   usa `GET/PUT /v1/establishments/{id}/public-panel/settings` com `terminals.read/write`. Na
+   ausência de linha, valem os padrões seguros: retirada, tema escuro, 4s, 15s de destaque, 30s
+   após entrega, áudio desligado.
+3. O rastreio é emitido no PDV/salão para balcão, retirada e entrega. O token aparece só no
+   fragmento `/rastreio#t=...` e é trocado por cookie HttpOnly; a URL sem fragmento pode ser
+   compartilhada pelo QR local. O QR usa o endereço aberto no navegador; se estiver em
+   `localhost`, não vale para outro aparelho. Use sempre o IP/nome de rede do servidor.
+4. Revogar o terminal no Desktop invalida o painel na próxima leitura. Revogar o token (ou emitir
+   outro) invalida o rastreio; links expirados respondem de forma genérica.
+5. Em HTTPS, os cookies do painel/rastreio saem `Secure`; em HTTP local, use apenas na rede do
+   estabelecimento. Não publique a porta da API na internet.
+
 ## Recuperação após reinício e quedas
 
 - **Servidor reiniciado:** o serviço sobe sozinho (início atrasado, sem usuário logado) e reinicia

@@ -7,7 +7,8 @@ export type ServiceRequest = {
   id: string; kind: "waiter" | "bill" | "help"; status: "pending" | "acknowledged" | "resolved" | "cancelled";
   table_id: string; table_identification: string; room_name: string; terminal_name: string;
   attendance_id: string | null; order_number: number | null; created_at: string;
-  acknowledged_at: string | null; resolved_at: string | null; cancelled_at: string | null; version: number;
+  acknowledged_at: string | null; acknowledged_by_name: string | null;
+  resolved_at: string | null; resolved_by_name: string | null; cancelled_at: string | null; version: number;
 };
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

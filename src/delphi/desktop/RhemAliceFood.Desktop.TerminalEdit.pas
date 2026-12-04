@@ -18,6 +18,8 @@ type
     DetailsCard: TRhemCard;
     FieldTerminalName: TRhemFormField;
     EditTerminalName: TEdit;
+    FieldTerminalKind: TRhemFormField;
+    ComboTerminalKind: TComboBox;
     CheckTerminalActive: TCheckBox;
     LabelHint: TLabel;
     FooterCard: TRhemCard;
@@ -47,6 +49,8 @@ implementation
 uses
   System.UITypes;
 
+function BoolIndex(const ADisplay: Boolean): Integer; forward;
+
 constructor TTerminalEditForm.Create(AOwner: TComponent);
 begin
   inherited;
@@ -70,12 +74,15 @@ begin
       Form.FId := JsonText(ARow, 'id');
       Form.FVersion := JsonInt(ARow, 'version');
       Form.EditTerminalName.Text := JsonText(ARow, 'name');
+      Form.ComboTerminalKind.ItemIndex := BoolIndex(JsonText(ARow, 'kind') = 'display');
+      Form.ComboTerminalKind.Enabled := False;
       Form.CheckTerminalActive.Checked := JsonBool(ARow, 'active');
       Form.HeaderCard.Title := 'Dados do terminal';
       Form.HeaderCard.Description := 'Edite o nome e a situação do aparelho nesta filial.';
     end
     else
     begin
+      Form.ComboTerminalKind.ItemIndex := 0;
       Form.CheckTerminalActive.Checked := True;
       Form.HeaderCard.Title := 'Novo terminal';
       Form.HeaderCard.Description := 'Cadastre o aparelho e gere o código de pareamento.';
@@ -89,7 +96,8 @@ end;
 
 procedure TTerminalEditForm.FormShow(Sender: TObject);
 begin
-  FOriginalState := CaptureEditorState([EditTerminalName, CheckTerminalActive]);
+  if ComboTerminalKind.ItemIndex < 0 then ComboTerminalKind.ItemIndex := 0;
+  FOriginalState := CaptureEditorState([EditTerminalName, ComboTerminalKind, CheckTerminalActive]);
   EditorChanged(nil);
   LabelHint.StyleElements := [];
   LabelHint.Font.Color := TRhemTheme.Tokens.TextMuted;
@@ -101,7 +109,7 @@ end;
 procedure TTerminalEditForm.EditorChanged(Sender: TObject);
 begin
   if FRunner = nil then Exit;
-  ButtonSave.Enabled := (CaptureEditorState([EditTerminalName, CheckTerminalActive]) <> FOriginalState)
+  ButtonSave.Enabled := (CaptureEditorState([EditTerminalName, ComboTerminalKind, CheckTerminalActive]) <> FOriginalState)
     and not FRunner.Busy;
   ButtonCancel.Enabled := True;
 end;
@@ -130,6 +138,7 @@ begin
   if Trim(EditTerminalName.Text) = '' then
   begin
     FieldTerminalName.ErrorText := 'Informe o nome do terminal.';
+    if ComboTerminalKind.ItemIndex < 0 then ComboTerminalKind.ItemIndex := 0;
     if EditTerminalName.CanFocus then EditTerminalName.SetFocus;
     Exit;
   end;
@@ -141,6 +150,13 @@ begin
   Body := TJSONObject.Create;
   try
     Body.AddPair('name', Trim(EditTerminalName.Text));
+    if FId = '' then
+    begin
+      if ComboTerminalKind.ItemIndex = 1 then
+        Body.AddPair('kind', 'display')
+      else
+        Body.AddPair('kind', 'tablet');
+    end;
     Body.AddPair('active', TJSONBool.Create(CheckTerminalActive.Checked));
     Json := Body.ToJSON;
   finally
@@ -177,6 +193,11 @@ begin
       LabelError.Caption := 'Falha ao iniciar a chamada: ' + E.Message;
     end;
   end;
+end;
+
+function BoolIndex(const ADisplay: Boolean): Integer;
+begin
+  if ADisplay then Result := 1 else Result := 0;
 end;
 
 end.

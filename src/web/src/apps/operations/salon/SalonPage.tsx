@@ -14,6 +14,8 @@ import type { Order, OrderItem, SalonTable, TimelineEntry } from "../../../featu
 import { createProductionApi } from "../../../features/production/api";
 import type { ProductionItem } from "../../../features/production/api";
 import { createServiceRequestsApi } from "../../../features/serviceRequests/api";
+import { createPublicPanelApi } from "../../../features/publicPanel/api";
+import { TrackingQrDialog } from "../../../features/publicPanel/TrackingQrDialog";
 import type { ServiceRequest } from "../../../features/serviceRequests/api";
 import { useOperationsAuth } from "../AuthContext";
 import { OperationsShell } from "../OperationsShell";
@@ -70,6 +72,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   const ordersApi = useMemo(() => createOrdersApi(window.fetch.bind(window), baseUrl), [baseUrl]);
   const productionApi = useMemo(() => createProductionApi(window.fetch.bind(window), baseUrl), [baseUrl]);
   const requestsApi = useMemo(() => createServiceRequestsApi(window.fetch.bind(window), baseUrl), [baseUrl]);
+  const publicApi = useMemo(() => createPublicPanelApi(window.fetch.bind(window), baseUrl), [baseUrl]);
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>("tables");
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
@@ -85,6 +88,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   const [regularizeItem, setRegularizeItem] = useState<ProductionItem | null>(null);
   const [regularizeDecision, setRegularizeDecision] = useState<"cancel" | "keep_charge">("cancel");
   const [regularizeReason, setRegularizeReason] = useState("");
+  const [tracking, setTracking] = useState<{ url: string; code: string } | null>(null);
   const [itemsFilter, setItemsFilter] = useState("");
   const [typesFilter, setTypesFilter] = useState("");
   const [busy, setBusy] = useState(false);
@@ -258,6 +262,16 @@ export function SalonPage({ module, theme, onToggleTheme }: {
     finally { setBusy(false); }
   }
 
+  async function issueTracking() {
+    if (!token || !selectedOrder) return;
+    setBusy(true);
+    try {
+      const issued = await publicApi.issueTracking(token, establishmentId, selectedOrder.id);
+      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: selectedOrder.number.toString() });
+    } catch (error) { failure(error, "Não foi possível gerar o link de rastreio."); }
+    finally { setBusy(false); }
+  }
+
   async function resolveCommercial() {
     if (!token || !selectedOrder || !regularizeItem) return;
     setBusy(true);
@@ -365,6 +379,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
             onRemove={item => void removeItem(item)} onClose={() => void closeOrder()}
             onDeliver={item => { setDeliveryItem(item); setDeliveryQuantity(item.quantity - item.delivered_quantity); }}
             onRegularize={item => { setRegularizeItem(item); setRegularizeDecision("cancel"); setRegularizeReason(""); }}
+            onTracking={() => void issueTracking()}
             onRequestAck={request => requestAction(request, "ack")}
             onRequestResolve={request => requestAction(request, "resolve")} />}
         </Box>
@@ -415,7 +430,8 @@ export function SalonPage({ module, theme, onToggleTheme }: {
                 <Typography sx={{ fontWeight: 800 }}>Mesa {request.table_identification} · {kindLabel[request.kind]}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {request.room_name} · {fmtTime(request.created_at)} · {elapsedText(request.created_at, Date.now())}
-                  {request.status === "acknowledged" ? " · em atendimento" : " · aguardando"}
+                  {request.status === "acknowledged" ? ` · em atendimento${request.acknowledged_by_name
+                    ? ` (${request.acknowledged_by_name})` : ""}` : " · aguardando"}
                 </Typography>
               </Box>
               {request.status === "pending" && <Button disabled={busy} onClick={() => requestAction(request, "ack")}
@@ -443,6 +459,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
 
       {deliveryItem && <DeliveryDialog item={deliveryItem} quantity={deliveryQuantity} busy={busy}
         onChange={setDeliveryQuantity} onClose={() => setDeliveryItem(null)} onConfirm={() => void deliver()} />}
+      {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)} />}
       {regularizeItem && <RegularizeDialog item={regularizeItem} decision={regularizeDecision}
         reason={regularizeReason} busy={busy} onDecision={setRegularizeDecision} onReason={setRegularizeReason}
         onClose={() => setRegularizeItem(null)} onConfirm={() => void resolveCommercial()} />}
@@ -500,7 +517,7 @@ function TableCard({ table, selected, now, onClick }: {
 
 function TableDetail({ table, order, orderLoading, production, requests, timeline, timelineLoading, tab, onTab,
   canMoney, canOperate, canDeliver, canClose, canCancelItem, busy, itemsFilter, typesFilter, onItemsFilter,
-  onTypesFilter, onOpen, onComposer, onSend, onQuantity, onRemove, onClose, onDeliver, onRegularize,
+  onTypesFilter, onOpen, onComposer, onSend, onQuantity, onRemove, onClose, onDeliver, onRegularize, onTracking,
   onRequestAck, onRequestResolve }: {
   table: SalonTable; order: Order | null; orderLoading: boolean; production: ProductionItem[];
   requests: ServiceRequest[]; timeline: TimelineEntry[]; timelineLoading: boolean; tab: DetailTab;
@@ -510,6 +527,7 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
   onOpen: () => void; onComposer: () => void; onSend: () => void;
   onQuantity: (item: OrderItem, quantity: number) => void; onRemove: (item: OrderItem) => void;
   onClose: () => void; onDeliver: (item: ProductionItem) => void; onRegularize: (item: ProductionItem) => void;
+  onTracking: () => void;
   onRequestAck: (request: ServiceRequest) => void; onRequestResolve: (request: ServiceRequest) => void;
 }) {
   const productionByItem = new Map(production.map(item => [item.order_item_id, item]));
@@ -607,6 +625,8 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button variant="contained" disabled={!canClose || busy || order.status !== "open" ||
             order.commercial_pending_count > 0} onClick={onClose} sx={{ minHeight: 44 }}>Solicitar fechamento</Button>
+          {order.channel !== "salon" && <Button variant="outlined" disabled={busy} onClick={onTracking}
+            sx={{ minHeight: 44 }}>Link de rastreio</Button>}
           {!canClose && <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
             Fechamento exige permissão do caixa.</Typography>}
         </Stack>
@@ -658,7 +678,10 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
               <Box sx={{ flex: 1 }}>
                 <Typography sx={{ fontWeight: 700 }}>{kindLabel[request.kind]}</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {fmtTime(request.created_at)} · {request.status === "pending" ? "aguardando" : "em atendimento"}
+                  {fmtTime(request.created_at)} · {request.status === "pending" ? "aguardando" :
+                    `em atendimento${request.acknowledged_by_name ? ` (${request.acknowledged_by_name})` : ""}`}
+                  {request.status === "resolved" && request.resolved_by_name
+                    ? ` · concluído por ${request.resolved_by_name}` : ""}
                 </Typography>
               </Box>
               {request.status === "pending" && <Button disabled={busy} onClick={() => onRequestAck(request)}>Assumir</Button>}

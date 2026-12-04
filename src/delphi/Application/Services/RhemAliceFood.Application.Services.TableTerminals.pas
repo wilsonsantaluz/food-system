@@ -44,7 +44,7 @@ type
     Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomId, RoomName, Name: string;
     // Nome administrativo obrigatório. Campos legados de sugestão são preservados para leitura;
     // pareamento só atualiza metadados do aparelho, nunca a identificação administrativa.
-    Nickname, DevicePlatform, DeviceModel: string;
+    Nickname, DevicePlatform, DeviceModel, Kind: string;
     Active, TableActive, AutoName: Boolean;
     LastSeenAt, PairedAt, CodeExpiresAt, CreatedAt, UpdatedAt: string;
     Version: Integer;
@@ -102,7 +102,8 @@ type
   // Chamado da mesa (Fase 9.5). OrderId: comanda aberta quando o chamado foi feito ('' sem comanda).
   TServiceRequest = record
     Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomName, TerminalId, TerminalName: string;
-    OrderId, Kind, Status, CreatedAt, AcknowledgedAt, ResolvedAt, CancelledAt: string;
+    OrderId, Kind, Status, CreatedAt, AcknowledgedAt, ResolvedAt, CancelledAt,
+    AcknowledgedByName, ResolvedByName: string;
     OrderNumber, Version: Integer;
   end;
 
@@ -154,9 +155,9 @@ type
     function ConsumeCode(const ACodeId, ANow: string): Boolean;
     procedure InsertCredential(const AId, ATerminalId, AHash, ANow: string);
     // Credencial válida com terminal, mesa, ambiente, filial e empresa ativos.
-    function Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
+    function Identify(const ASecretHash, AKind: string; out AIdentity: TTerminalIdentity): Boolean;
     // Situação do terminal para o pareamento: '' (pode parear), terminal_inactive, table_inactive.
-    function PairingBlocker(const ATerminalId: string): string;
+    function PairingBlocker(const ATerminalId, AKind: string): string;
     procedure Touch(const ATerminalId, ANow: string);
     function ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
     procedure SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
@@ -227,6 +228,10 @@ type
     procedure LockOrFail(const AContext: TAccessContext; const AId: string);
     procedure ValidateFields(const AContext: TAccessContext; const AName: string);
     function Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+    function IdentityKind(const ASecret, AKind: string; out AIdentity: TTerminalIdentity): Boolean;
+    function PairAs(const ACode, APlatform, AModel, ARequestId, AOrigin, AKind: string;
+      out ASecret: string): TTerminalIdentity;
+    function CurrentAs(const ASecret, ARequestId, AOrigin, AKind: string): TTerminalIdentity;
     function BeginTablet(const ASecret: string): TRecordScope;
     function BeginTabletIdentity(const ASecret: string): TTerminalIdentity;
     function ChangeRequest(const AToken, AEstablishmentId, AId, AAction, ARequestId, AOrigin: string): TServiceRequest;
@@ -249,7 +254,7 @@ type
     function Read(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TTableTerminal;
     // Fase 9.9: o cadastro não escolhe mesa; o nome é um apelido opcional (vazio = sugerido).
     function Add(const AToken, AEstablishmentId, AName: string; const AActive: Boolean;
-      const ARequestId, AOrigin: string): TTableTerminal;
+      const ARequestId, AOrigin: string; const AKind: string = 'tablet'): TTableTerminal;
     function Update(const AToken, AEstablishmentId, AId, AName: string; const AActive: Boolean;
       const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TTableTerminal;
     function GenerateCode(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TPairingCode;
@@ -263,6 +268,11 @@ type
     // APlatform/AModel são metadados opcionais informados pelo navegador (não são credenciais).
     function Pair(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
       out ASecret: string): TTerminalIdentity;
+    // Painel público: mesmo código/credencial, tipo display; nunca aceita rotas do tablet.
+    function PairDisplay(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
+      out ASecret: string): TTerminalIdentity;
+    function CurrentDisplay(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+    function LogoDisplay(const ASecret, ARequestId, AOrigin: string; out AMediaType: string): TBytes;
     // Fase 9.9: CPF opcional na abertura. Resultado mínimo (sem nome, saldo ou endereço);
     // CPF desconhecido devolve False e o consumidor segue sem identificação.
     function IdentifyCustomer(const ASecret, ACpf, ARequestId, AOrigin: string): Boolean;
@@ -352,7 +362,8 @@ var
   Identity: TTerminalIdentity;
 begin
   AActor := Default(TTabletActor);
-  Result := TTerminalRules.ValidSecret(ASecret) and FRepository.Identify(SecretHash(ASecret), Identity);
+  Result := TTerminalRules.ValidSecret(ASecret) and
+    FRepository.Identify(SecretHash(ASecret), 'tablet', Identity);
   if Result then
   begin
     AActor.TerminalId := Identity.TerminalId;
@@ -571,13 +582,15 @@ begin
 end;
 
 function TTableTerminalService.Add(const AToken, AEstablishmentId, AName: string;
-  const AActive: Boolean; const ARequestId, AOrigin: string): TTableTerminal;
+  const AActive: Boolean; const ARequestId, AOrigin, AKind: string): TTableTerminal;
 var
   Context: TAccessContext;
   Terminal: TTableTerminal;
 begin
   Context := Start(AToken, AEstablishmentId, 'terminals.write', ARequestId, AOrigin);
   try
+    if (AKind <> 'tablet') and (AKind <> 'display') then
+      raise EDomainValidation.Create('invalid_field:kind');
     ValidateFields(Context, AName);
     Terminal := Default(TTableTerminal);
     Terminal.Id := NewId;
@@ -588,6 +601,7 @@ begin
     Terminal.Nickname := Trim(AName);
     Terminal.AutoName := False;
     Terminal.Name := Terminal.Nickname;
+    Terminal.Kind := AKind;
     Terminal.Active := AActive;
     Terminal.Version := 1;
     Terminal.UpdatedAt := UtcNowText;
@@ -945,6 +959,18 @@ end;
 
 function TTableTerminalService.Pair(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
   out ASecret: string): TTerminalIdentity;
+begin
+  Result := PairAs(ACode, APlatform, AModel, ARequestId, AOrigin, 'tablet', ASecret);
+end;
+
+function TTableTerminalService.PairDisplay(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
+  out ASecret: string): TTerminalIdentity;
+begin
+  Result := PairAs(ACode, APlatform, AModel, ARequestId, AOrigin, 'display', ASecret);
+end;
+
+function TTableTerminalService.PairAs(const ACode, APlatform, AModel, ARequestId, AOrigin, AKind: string;
+  out ASecret: string): TTerminalIdentity;
 var
   Code, Now, Rejection, Blocker, CleanPlatform, CleanModel: string;
   Unix: Int64;
@@ -999,7 +1025,7 @@ begin
       raise EPairingRejected.Create(Rejection);
     end;
     // Código correto, mas o terminal ou a mesa foram inativados depois de gerá-lo.
-    Blocker := FRepository.PairingBlocker(Row.TerminalId);
+    Blocker := FRepository.PairingBlocker(Row.TerminalId, AKind);
     if Blocker <> '' then
     begin
       FRepository.AuditTablet('tablet.pair', 'denied', '', '', Row.TerminalId, ARequestId, AOrigin, Unix);
@@ -1017,7 +1043,7 @@ begin
     CleanModel := Sanitized(AModel, 80);
     FRepository.SaveDeviceMetadata(Row.TerminalId, CleanPlatform, CleanModel);
     FRepository.ClearAttempt(PairingKey, AOrigin);
-    if not FRepository.Identify(SecretHash(ASecret), Result) then
+    if not FRepository.Identify(SecretHash(ASecret), AKind, Result) then
       raise EPairingRejected.Create('terminal_inactive');
     FRepository.AuditTablet('tablet.pair', 'success', Result.CompanyId, Result.EstablishmentId, Result.TerminalId,
       ARequestId, AOrigin, Unix);
@@ -1183,18 +1209,25 @@ begin
   end;
 end;
 
-function TTableTerminalService.Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+function TTableTerminalService.IdentityKind(const ASecret, AKind: string;
+  out AIdentity: TTerminalIdentity): Boolean;
 begin
-  Result := TTerminalRules.ValidSecret(ASecret) and FRepository.Identify(SecretHash(ASecret), AIdentity);
+  Result := TTerminalRules.ValidSecret(ASecret) and
+    FRepository.Identify(SecretHash(ASecret), AKind, AIdentity);
 end;
 
-function TTableTerminalService.Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+function TTableTerminalService.Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;
+begin
+  Result := IdentityKind(ASecret, 'tablet', AIdentity);
+end;
+
+function TTableTerminalService.CurrentAs(const ASecret, ARequestId, AOrigin, AKind: string): TTerminalIdentity;
 var
   Now: string;
 begin
   FWork.BeginTransaction;
   try
-    if not Identity(ASecret, Result) then
+    if not IdentityKind(ASecret, AKind, Result) then
       raise ETerminalDenied.Create('invalid_terminal');
     Now := UtcNowText;
     if TTerminalRules.TouchDue(Result.LastSeenAt, Now) then
@@ -1202,6 +1235,37 @@ begin
       FRepository.Touch(Result.TerminalId, Now);
       Result.LastSeenAt := Now;
     end;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TTableTerminalService.Current(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+begin
+  Result := CurrentAs(ASecret, ARequestId, AOrigin, 'tablet');
+end;
+
+function TTableTerminalService.CurrentDisplay(const ASecret, ARequestId, AOrigin: string): TTerminalIdentity;
+begin
+  Result := CurrentAs(ASecret, ARequestId, AOrigin, 'display');
+end;
+
+function TTableTerminalService.LogoDisplay(const ASecret, ARequestId, AOrigin: string;
+  out AMediaType: string): TBytes;
+var
+  Identity_: TTerminalIdentity;
+begin
+  FWork.BeginTransaction;
+  try
+    if not IdentityKind(ASecret, 'display', Identity_) then
+      raise ETerminalDenied.Create('invalid_terminal');
+    if not FRepository.ReadLogo(Identity_.CompanyId, AMediaType, Result) then
+      raise ERecordNotFound.Create('not_found');
     FWork.Commit;
   except
     on E: Exception do

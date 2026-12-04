@@ -178,6 +178,7 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('id', ATerminal.Id);
   Result.AddPair('name', ATerminal.Name);
+  Result.AddPair('kind', ATerminal.Kind);
   Result.AddPair('nickname', Nullable(ATerminal.Nickname));
   Result.AddPair('auto_name', TJSONBool.Create(ATerminal.AutoName));
   Result.AddPair('device_platform', Nullable(ATerminal.DevicePlatform));
@@ -365,15 +366,18 @@ var
   Context: TApiRequestContext;
   Body: TJSONObject;
   Terminal: TTableTerminal;
+  Kind: string;
 begin
   Context := TApiRequestContext.Current(Req);
   Body := ReadJsonObject(Req);
   try
     // Nome obrigatório validado pelo serviço; a mesa não faz parte do cadastro do terminal.
     // table_id é aceito apenas por compatibilidade e ignorado: a mesa vem da sessão.
-    RequireOnlyFields(Body, ['name', 'table_id', 'active']);
+    RequireOnlyFields(Body, ['name', 'table_id', 'active', 'kind']);
+    Kind := OptionalText(Body, 'kind');
+    if Kind = '' then Kind := 'tablet';
     Terminal := Service(Req).Add(BearerToken(Req), Req.Params['establishment_id'],
-      TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Context.RequestId, Context.RemoteIp);
+      TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Context.RequestId, Context.RemoteIp, Kind);
   finally
     Body.Free;
   end;
@@ -745,7 +749,9 @@ begin
     Result.AddPair('order_number', TJSONNull.Create);
   Result.AddPair('created_at', ARequest.CreatedAt);
   Result.AddPair('acknowledged_at', Nullable(ARequest.AcknowledgedAt));
+  Result.AddPair('acknowledged_by_name', Nullable(ARequest.AcknowledgedByName));
   Result.AddPair('resolved_at', Nullable(ARequest.ResolvedAt));
+  Result.AddPair('resolved_by_name', Nullable(ARequest.ResolvedByName));
   Result.AddPair('cancelled_at', Nullable(ARequest.CancelledAt));
   Result.AddPair('version', TJSONNumber.Create(ARequest.Version));
 end;

@@ -8,6 +8,7 @@ import { PdvPage } from "./pdv/PdvPage";
 import { KdsPage } from "./kds/KdsPage";
 import { PublicPanelPage } from "./PublicPanelPage";
 import { SalonPage } from "./salon/SalonPage";
+import { TrackingPage } from "./TrackingPage";
 import { canAccess, operationalModules } from "./moduleAccess";
 import type { OperationalModule } from "./moduleAccess";
 
@@ -39,6 +40,7 @@ export function OperationsRoutes({ theme, onToggleTheme }: {
     <Route path="/pedidos" element={<ProtectedModule module={pedidos} theme={theme} onToggleTheme={onToggleTheme} />} />
     <Route path="/cozinha" element={<ProtectedModule module={cozinha} theme={theme} onToggleTheme={onToggleTheme} />} />
     <Route path="/painel" element={<PublicPanelPage theme={theme} onToggleTheme={onToggleTheme} />} />
+    <Route path="/rastreio" element={<TrackingPage theme={theme} onToggleTheme={onToggleTheme} />} />
     <Route path="*" element={<Navigate to="/pdv" replace />} />
   </Routes>;
 }

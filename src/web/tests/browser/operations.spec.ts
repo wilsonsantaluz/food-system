@@ -71,11 +71,10 @@ test("public panel has no login and no operational data", async ({ page }) => {
     await page.goto("/painel");
     await page.evaluate(() => localStorage.setItem("rhemalice-food.theme", "light"));
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Painel em preparação" })).toBeVisible();
+    await expect(page.getByText("Painel público", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Código de pareamento")).toBeVisible();
     await expect(page.getByLabel("Usuário")).toHaveCount(0);
-    await page.screenshot({ path: resolve(evidence, `painel-${viewport.width}-light.png`), fullPage: true });
-    await page.getByRole("button", { name: "Tema claro" }).click();
-    await page.screenshot({ path: resolve(evidence, `painel-${viewport.width}-dark.png`), fullPage: true });
+    await page.screenshot({ path: resolve(evidence, `painel-${viewport.width}-unpaired.png`), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   expect(errors).toEqual([]);

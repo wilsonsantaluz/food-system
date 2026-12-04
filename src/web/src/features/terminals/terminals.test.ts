@@ -63,6 +63,15 @@ describe("Vite proxy rules (development only)", () => {
     expect(proxyAllows("POST", "/v1/tablet/pairing")).toBe(true);
     expect(proxyKeepsCookie("/v1/tablet/terminal")).toBe(true);
   });
+  it("lets the public panel pair and tracking exchange cookies", () => {
+    expect(proxyAllows("POST", "/v1/public/panel/pairing")).toBe(true);
+    expect(proxyAllows("POST", "/v1/public/tracking/session")).toBe(true);
+    expect(proxyAllows("DELETE", "/v1/public/tracking/session")).toBe(true);
+    expect(proxyAllows("GET", "/v1/public/panel")).toBe(true);
+    expect(proxyKeepsCookie("/v1/public/panel")).toBe(true);
+    expect(proxyKeepsCookie("/v1/public/tracking")).toBe(true);
+    expect(proxyAllows("POST", "/v1/public/panel/other")).toBe(false);
+  });
   it("keeps the administrative API read-only and cookie-free in the web client", () => {
     expect(proxyAllows("POST", "/v1/economic-groups")).toBe(false);
     expect(proxyAllows("POST", "/v1/establishments/x/table-terminals")).toBe(false);

@@ -1,6 +1,6 @@
-"""Ensaio de atualização 023 -> 024/025 sobre banco populado e descartável.
+"""Ensaio de atualização 023 -> 026 sobre banco populado e descartável.
 
-Cria dados comerciais reais, remove apenas as estruturas das migrações 024/025 e seus registros
+Cria dados comerciais reais, remove apenas as estruturas das migrações 024/025/026 e seus registros
 de histórico, reinicia o servidor e confere que o mecanismo reaplica tudo sem perder empresas,
 produtos, comandas, pagamentos e permissões anteriores. Também reinicia uma segunda vez para
 provar que a reexecução é segura.
@@ -58,6 +58,10 @@ class MigrationUpgradeTests(unittest.TestCase):
         database = Path(type(self).directory.name)
         with fbdb.connect(database) as db:
             for statement in [
+                "DROP TABLE order_tracking_tokens",
+                "DROP TABLE public_panel_settings",
+                "DROP INDEX ix_table_terminals_kind",
+                "ALTER TABLE table_terminals DROP kind",
                 "DROP TABLE production_events",
                 "DROP TABLE production_items",
                 "ALTER TABLE production_sectors DROP CONSTRAINT ck_production_sector_limits",

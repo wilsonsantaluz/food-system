@@ -83,7 +83,7 @@ uses
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Application.Services.Production, RhemAliceFood.Domain.Rules.Production,
-  RhemAliceFood.Api.Controllers.TableTerminals;
+  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.Controllers.TableTerminals;
 
 function StaticMediaType(const AExtension: string): string;
 var
@@ -553,6 +553,13 @@ begin
   else if E is ECashConflict then Fail(409, E.Message)
   else if E is EProductionConflict then Fail(409, E.Message)
   else if E is EProductionRule then Fail(422, E.Message)
+  else if E is EPublicPanelNotFound then Fail(404, 'public_unavailable')
+  else if E is EPublicPanelConflict then Fail(409, E.Message)
+  else if E is EPublicPanelThrottled then
+  begin
+    AResponse.AddHeader('Retry-After', IntToStr(EPublicPanelThrottled(E).RetryAfter));
+    Fail(429, 'tracking_temporarily_limited');
+  end
   else if E is EFiscalEventRejected then Fail(422, E.Message)
   else if E is EFiscalBuildFailed then Fail(422, 'fiscal_build_failed')
   else if E is EFiscalProviderUnavailable then

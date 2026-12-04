@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.6.0-salon",
-    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa, produção/KDS e salão Web (mesas, timeline e regularização comercial). Painel público e rastreio entram nas fases seguintes."
+    "version": "0.7.0-public-panel",
+    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa, produção/KDS, salão/pedidos, painel público e rastreamento individual. O painel usa credencial de terminal display; o rastreamento usa token opaco de 256 bits trocado por cookie."
   },
   "servers": [
     {
@@ -12137,6 +12137,428 @@
           }
         }
       }
+    },
+    "/v1/establishments/{establishment_id}/public-panel/settings": {
+      "get": {
+        "operationId": "readPublicPanelSettings",
+        "summary": "Configuração pública do painel",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminals.read",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuração vigente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPanelSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "put": {
+        "operationId": "savePublicPanelSettings",
+        "summary": "Atualiza a configuração pública (If-Match; 0 cria a primeira versão)",
+        "x-implementation-status": "implemented",
+        "x-permission": "terminals.write",
+        "x-precondition": "required: If-Match with settings version (\"0\" for first row)",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicPanelSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuração salva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPanelSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-token": {
+      "post": {
+        "operationId": "issueOrderTrackingToken",
+        "summary": "Emite um novo token de rastreio (revoga o anterior)",
+        "x-implementation-status": "implemented",
+        "x-permission": "orders.read",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Token emitido; o token não deve ser registrado em logs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedTracking"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revokeOrderTrackingToken",
+        "summary": "Revoga o token de rastreio do pedido",
+        "x-implementation-status": "implemented",
+        "x-permission": "orders.read",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revogado"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/v1/public/panel/pairing": {
+      "post": {
+        "operationId": "pairPublicPanel",
+        "summary": "Pareia um navegador de painel com código temporário",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-RhemAlice-Panel",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicPanelPairingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Painel pareado; credencial em cookie HttpOnly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPanelSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/v1/public/panel": {
+      "get": {
+        "operationId": "readPublicPanel",
+        "summary": "Projeção pública do painel (cookie de terminal display)",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Projeção sem dados comerciais, financeiros ou pessoais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPanelSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente ou revogada"
+          }
+        }
+      }
+    },
+    "/v1/public/panel/logo": {
+      "get": {
+        "operationId": "readPublicPanelLogo",
+        "summary": "Logotipo da empresa do painel autenticado",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Imagem"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          }
+        }
+      }
+    },
+    "/v1/public/tracking/session": {
+      "post": {
+        "operationId": "openTrackingSession",
+        "summary": "Troca o token do fragmento por cookie HttpOnly restrito ao rastreio",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-RhemAlice-Panel",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 32,
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Projeção de rastreamento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token inválido, expirado ou revogado (resposta genérica)"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "closeTrackingSession",
+        "summary": "Apaga o cookie de rastreamento do navegador",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Cookie apagado"
+          }
+        }
+      }
+    },
+    "/v1/public/tracking": {
+      "get": {
+        "operationId": "readTracking",
+        "summary": "Projeção simplificada do pedido autorizado pelo cookie",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Timeline pública sem atores, terminais ou motivos internos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token inválido, expirado ou revogado"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/v1/public/tracking/logo": {
+      "get": {
+        "operationId": "readTrackingLogo",
+        "summary": "Logotipo da empresa do pedido autorizado",
+        "x-implementation-status": "implemented",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Imagem"
+          },
+          "404": {
+            "description": "Credencial inválida"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17460,6 +17882,400 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 140
+          }
+        }
+      },
+      "PublicPanelSettingsInput": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "mode",
+          "theme",
+          "show_counter",
+          "show_pickup",
+          "show_delivery",
+          "refresh_seconds",
+          "highlight_seconds",
+          "remain_seconds",
+          "credential_days",
+          "tracking_after_hours",
+          "tracking_absolute_hours",
+          "audio_enabled",
+          "institutional_message"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "pickup",
+              "tracking"
+            ]
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "show_counter": {
+            "type": "boolean"
+          },
+          "show_pickup": {
+            "type": "boolean"
+          },
+          "show_delivery": {
+            "type": "boolean"
+          },
+          "refresh_seconds": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "highlight_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "remain_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "credential_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "tracking_after_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          },
+          "tracking_absolute_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "audio_enabled": {
+            "type": "boolean"
+          },
+          "institutional_message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 160
+          }
+        }
+      },
+      "PublicPanelSettings": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "mode",
+          "theme",
+          "show_counter",
+          "show_pickup",
+          "show_delivery",
+          "refresh_seconds",
+          "highlight_seconds",
+          "remain_seconds",
+          "credential_days",
+          "tracking_after_hours",
+          "tracking_absolute_hours",
+          "audio_enabled",
+          "institutional_message",
+          "version"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "pickup",
+              "tracking"
+            ]
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "show_counter": {
+            "type": "boolean"
+          },
+          "show_pickup": {
+            "type": "boolean"
+          },
+          "show_delivery": {
+            "type": "boolean"
+          },
+          "refresh_seconds": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60
+          },
+          "highlight_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "remain_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "credential_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "tracking_after_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          },
+          "tracking_absolute_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "audio_enabled": {
+            "type": "boolean"
+          },
+          "institutional_message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 160
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PublicOrder": {
+        "type": "object",
+        "required": [
+          "public_code",
+          "label",
+          "channel",
+          "status",
+          "status_text",
+          "updated_at",
+          "highlight",
+          "total_items",
+          "ready_items",
+          "delivered_items"
+        ],
+        "properties": {
+          "public_code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "counter",
+              "pickup",
+              "delivery"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "preparing",
+              "ready",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "status_text": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "ready_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "delivered_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "highlight": {
+            "type": "boolean"
+          },
+          "total_items": {
+            "type": "integer"
+          },
+          "ready_items": {
+            "type": "integer"
+          },
+          "delivered_items": {
+            "type": "integer"
+          }
+        }
+      },
+      "PublicPanelSnapshot": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "company_name",
+          "establishment_name",
+          "has_logo",
+          "generated_at",
+          "settings",
+          "orders"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "establishment_name": {
+            "type": "string"
+          },
+          "has_logo": {
+            "type": "boolean"
+          },
+          "generated_at": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PublicPanelSettings"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicOrder"
+            }
+          }
+        }
+      },
+      "PublicPanelPairingRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "platform",
+          "model"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 20
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "PublicTrackingEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "occurred_at"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackingSnapshot": {
+        "type": "object",
+        "required": [
+          "public_code",
+          "label",
+          "status",
+          "status_text",
+          "message",
+          "updated_at",
+          "events"
+        ],
+        "properties": {
+          "public_code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "preparing",
+              "ready",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "status_text": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "delivered_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTrackingEvent"
+            }
+          }
+        }
+      },
+      "IssuedTracking": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at",
+          "path"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token opaco de 256 bits; não registrar em logs"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Ex.: /rastreio#t=<token>"
           }
         }
       }

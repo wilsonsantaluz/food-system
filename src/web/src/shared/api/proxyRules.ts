@@ -6,6 +6,8 @@
 // As escritas administrativas (cadastros, empresa, usuários) continuam bloqueadas no proxy.
 
 export const isTabletPath = (path: string): boolean => path.startsWith("/v1/tablet/");
+export const isPublicPath = (path: string): boolean => path.startsWith("/v1/public/");
+const publicWrites = new Set(["/v1/public/panel/pairing", "/v1/public/tracking/session"]);
 
 const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const operationalWrites = new RegExp(
@@ -24,8 +26,10 @@ export function proxyAllows(method: string, path: string): boolean {
   if (method === "GET" || isTabletPath(clean)) return true;
   if (clean === "/v1/sessions" && method === "POST") return true;
   if (clean === "/v1/sessions/current" && method === "DELETE") return true;
+  if (publicWrites.has(clean) && method === "POST") return true;
+  if (clean === "/v1/public/tracking/session" && method === "DELETE") return true;
   return method === "POST" && proxyAllowsWrite(clean);
 }
 
 /** Cookies só seguem para as rotas do tablet (credencial do terminal). */
-export const proxyKeepsCookie = (path: string): boolean => isTabletPath(path);
+export const proxyKeepsCookie = (path: string): boolean => isTabletPath(path) || isPublicPath(path);

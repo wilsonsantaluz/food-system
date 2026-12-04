@@ -32,8 +32,8 @@ type
     function FindCode(const AHash: string; out ARow: TPairingCodeRow): Boolean;
     function ConsumeCode(const ACodeId, ANow: string): Boolean;
     procedure InsertCredential(const AId, ATerminalId, AHash, ANow: string);
-    function Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
-    function PairingBlocker(const ATerminalId: string): string;
+    function Identify(const ASecretHash, AKind: string; out AIdentity: TTerminalIdentity): Boolean;
+    function PairingBlocker(const ATerminalId, AKind: string): string;
     procedure Touch(const ATerminalId, ANow: string);
     function ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
     procedure SaveAttempt(const AKey, AOrigin: string; const AAttempt: TLoginAttempt);
@@ -84,7 +84,7 @@ const
   AttendanceKey = 'tablet.attendance';
   TerminalColumns = 't.id, t.company_id, t.establishment_id, t.table_id, d.identification AS table_identification, ' +
     'd.active AS table_active, r.id AS room_id, r.name AS room_name, r.active AS room_active, t.name, t.active, ' +
-    't.nickname, t.auto_name, t.device_platform, t.device_model, ' +
+    't.kind, t.nickname, t.auto_name, t.device_platform, t.device_model, ' +
     't.last_seen_at, t.created_at, t.updated_at, t.version, ' +
     '(SELECT FIRST 1 c.created_at FROM table_terminal_credentials c WHERE c.terminal_id = t.id ' +
     'AND c.revoked_at IS NULL) AS paired_at, ' +
@@ -97,9 +97,12 @@ const
 const
   RequestSelect = 'SELECT r.id, r.company_id, r.establishment_id, r.table_id, d.identification, rm.name AS room_name, ' +
     'r.terminal_id, t.name AS terminal_name, r.order_id, o.order_number, r.kind, r.status, r.created_at, ' +
-    'r.acknowledged_at, r.resolved_at, r.cancelled_at, r.version FROM service_requests r ' +
+    'r.acknowledged_at, r.resolved_at, r.cancelled_at, r.version, ' +
+    'COALESCE(ua.display_name, '''') AS acknowledged_by_name, ' +
+    'COALESCE(ur.display_name, '''') AS resolved_by_name FROM service_requests r ' +
     'JOIN dining_tables d ON d.id = r.table_id JOIN rooms rm ON rm.id = d.room_id ' +
-    'JOIN table_terminals t ON t.id = r.terminal_id LEFT JOIN orders o ON o.id = r.order_id ';
+    'JOIN table_terminals t ON t.id = r.terminal_id LEFT JOIN orders o ON o.id = r.order_id ' +
+    'LEFT JOIN users ua ON ua.id = r.acknowledged_by LEFT JOIN users ur ON ur.id = r.resolved_by ';
   // Fase 9.7: sessão temporária de mesa, com a comanda (aberta ou em fechamento) e o garçom.
   SessionSelect = 'SELECT s.id, s.company_id, s.establishment_id, s.terminal_id, s.table_id, ' +
     'd.identification AS table_identification, rm.name AS room_name, s.employee_id, ' +
@@ -155,6 +158,8 @@ begin
     Row.AcknowledgedAt := AQuery.FieldByName('acknowledged_at').AsString;
     Row.ResolvedAt := AQuery.FieldByName('resolved_at').AsString;
     Row.CancelledAt := AQuery.FieldByName('cancelled_at').AsString;
+    Row.AcknowledgedByName := AQuery.FieldByName('acknowledged_by_name').AsString;
+    Row.ResolvedByName := AQuery.FieldByName('resolved_by_name').AsString;
     Row.Version := AQuery.FieldByName('version').AsInteger;
     Result := Result + [Row];
     AQuery.Next;
@@ -193,6 +198,7 @@ begin
   ATerminal.RoomId := AQuery.FieldByName('room_id').AsString;
   ATerminal.RoomName := AQuery.FieldByName('room_name').AsString;
   ATerminal.Name := AQuery.FieldByName('name').AsString;
+  ATerminal.Kind := AQuery.FieldByName('kind').AsString;
   ATerminal.Nickname := AQuery.FieldByName('nickname').AsString;
   ATerminal.AutoName := AQuery.FieldByName('auto_name').AsInteger = 1;
   ATerminal.DevicePlatform := AQuery.FieldByName('device_platform').AsString;
@@ -333,14 +339,15 @@ procedure TTableTerminalRepository.Insert(const ATerminal: TTableTerminal);
 var
   Q: TFDQuery;
 begin
-  Q := NewQuery('INSERT INTO table_terminals (id, company_id, establishment_id, table_id, name, nickname, ' +
+  Q := NewQuery('INSERT INTO table_terminals (id, company_id, establishment_id, table_id, kind, name, nickname, ' +
     'auto_name, device_platform, device_model, active, version) ' +
-    'VALUES (:id, :company, :e, :t, :name, :nick, :auto, :platform, :model, :active, 1)');
+    'VALUES (:id, :company, :e, :t, :kind, :name, :nick, :auto, :platform, :model, :active, 1)');
   try
     Q.ParamByName('id').AsString := ATerminal.Id;
     Q.ParamByName('company').AsString := ATerminal.CompanyId;
     Q.ParamByName('e').AsString := ATerminal.EstablishmentId;
     Q.ParamByName('t').Value := Nullable(ATerminal.TableId);
+    Q.ParamByName('kind').AsString := ATerminal.Kind;
     Q.ParamByName('name').AsString := ATerminal.Name;
     Q.ParamByName('nick').Value := Nullable(ATerminal.Nickname);
     Q.ParamByName('auto').AsInteger := Ord(ATerminal.AutoName);
@@ -430,7 +437,8 @@ begin
     'VALUES (:id, :t, :h, :now)', [AId, ATerminalId, AHash, ANow]);
 end;
 
-function TTableTerminalRepository.Identify(const ASecretHash: string; out AIdentity: TTerminalIdentity): Boolean;
+function TTableTerminalRepository.Identify(const ASecretHash, AKind: string;
+  out AIdentity: TTerminalIdentity): Boolean;
 var
   Q: TFDQuery;
   TableId, TableIdentification, RoomName, LastSeenAt: string;
@@ -450,9 +458,10 @@ begin
     'LEFT JOIN dining_tables d ON d.id = t.table_id LEFT JOIN rooms r ON r.id = d.room_id ' +
     'JOIN establishments e ON e.id = t.establishment_id JOIN companies co ON co.id = t.company_id ' +
     'WHERE c.secret_hash = :h AND c.revoked_at IS NULL AND t.active = 1 AND e.active = 1 AND co.active = 1 ' +
-    'AND (t.table_id IS NULL OR (d.active = 1 AND r.active = 1))');
+    'AND t.kind = :kind AND (t.table_id IS NULL OR (d.active = 1 AND r.active = 1))');
   try
     Q.ParamByName('h').AsString := ASecretHash;
+    Q.ParamByName('kind').AsString := AKind;
     Q.Open;
     Result := not Q.Eof;
     if Result then
@@ -495,17 +504,19 @@ begin
   AIdentity.RoomName := RoomName;
 end;
 
-function TTableTerminalRepository.PairingBlocker(const ATerminalId: string): string;
+function TTableTerminalRepository.PairingBlocker(const ATerminalId, AKind: string): string;
 var
   Q: TFDQuery;
   TableId: string;
 begin
-  Q := NewQuery('SELECT t.active, t.table_id, d.active AS table_active, r.active AS room_active FROM table_terminals t ' +
-    'LEFT JOIN dining_tables d ON d.id = t.table_id LEFT JOIN rooms r ON r.id = d.room_id WHERE t.id = :t');
+  Q := NewQuery('SELECT t.active, t.kind, t.table_id, d.active AS table_active, r.active AS room_active ' +
+    'FROM table_terminals t LEFT JOIN dining_tables d ON d.id = t.table_id ' +
+    'LEFT JOIN rooms r ON r.id = d.room_id WHERE t.id = :t');
   try
     Q.ParamByName('t').AsString := ATerminalId;
     Q.Open;
-    if Q.Eof or (Q.FieldByName('active').AsInteger <> 1) then
+    if Q.Eof or (Q.FieldByName('active').AsInteger <> 1) or
+      (Q.FieldByName('kind').AsString <> AKind) then
       Result := 'terminal_inactive'
     else
     begin

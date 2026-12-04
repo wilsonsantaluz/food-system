@@ -72,6 +72,9 @@ uses
   RhemAliceFood.Application.Services.Production,
   RhemAliceFood.Infrastructure.Repositories.Production,
   RhemAliceFood.Api.Controllers.Production,
+  RhemAliceFood.Application.Services.PublicPanel,
+  RhemAliceFood.Infrastructure.Repositories.PublicPanel,
+  RhemAliceFood.Api.Controllers.PublicPanel,
   RhemAliceFood.Application.Services.Cash,
   RhemAliceFood.Infrastructure.Repositories.Cash,
   RhemAliceFood.Api.Controllers.Cash,
@@ -176,6 +179,19 @@ type
     function CreateProductionService: TProductionService;
   end;
 
+  TPublicPanelServiceFactory = class(TInterfacedObject, IPublicPanelServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+    FTokens: ITokenGenerator;
+    FClock: IClock;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock);
+    function CreateService: TPublicPanelService;
+  end;
+
   TTableTerminalServiceFactory = class(TInterfacedObject, ITableTerminalServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -222,6 +238,37 @@ begin
   FConfig := AConfig;
   FSecurity := ASecurity;
   FIdleSeconds := AIdleSeconds;
+end;
+
+constructor TPublicPanelServiceFactory.Create(const AConfig: TDatabaseConfig;
+  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer; const ATokens: ITokenGenerator;
+  const AClock: IClock);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+  FTokens := ATokens;
+  FClock := AClock;
+end;
+
+function TPublicPanelServiceFactory.CreateService: TPublicPanelService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TPublicPanelService.Create(Work, TPublicPanelRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security, FTokens, FClock);
+  except
+    Security.Free;
+    raise;
+  end;
 end;
 
 function TProductionServiceFactory.CreateProductionService: TProductionService;
@@ -573,6 +620,7 @@ var
   Orders: IOrderServiceFactory;
   Cash: ICashServiceFactory;
   Production: IProductionServiceFactory;
+  PublicPanel: IPublicPanelServiceFactory;
   Customers: ICustomerServiceFactory;
   Printing: IPrintServiceFactory;
   Terminals: ITableTerminalServiceFactory;
@@ -613,6 +661,8 @@ begin
   Orders := TOrderServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Clock);
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Production := TProductionServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  PublicPanel := TPublicPanelServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds,
+    Identity.Tokens, Identity.Clock);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Printing := TPrintServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Terminals := TTableTerminalServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds, Identity.Tokens,
@@ -708,6 +758,11 @@ begin
         begin
           Result := Production.CreateProductionService;
         end);
+      ARequest.Services.AddFactory(TPublicPanelService,
+        function: TObject
+        begin
+          Result := PublicPanel.CreateService;
+        end);
     end);
 
   Result := TRhemAliceFoodApiServer.Create(ASettings.BindAddress, ASettings.Port, ASettings.HttpsPort, Pipeline, [
@@ -724,6 +779,7 @@ begin
     TCustomersController.Create,
     TPrintingController.Create,
     TProductionController.Create,
+    TPublicPanelController.Create,
     TFiscalDocumentsController.Create,
     TTableTerminalsController.Create,
     TDeploymentController.Create]);

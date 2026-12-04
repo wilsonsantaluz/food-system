@@ -121,6 +121,7 @@ class TabletAttendanceApiTests(unittest.TestCase):
         seen = self.ok("POST", f"{base}/{waiter['id']}/acknowledge")[1]
         self.assertEqual("acknowledged", seen["status"])
         self.assertIsNotNone(seen["acknowledged_at"])
+        self.assertTrue(seen["acknowledged_by_name"])
         self.assertEqual("service_request_closed", self.ok("POST", f"{base}/{waiter['id']}/acknowledge",
                                                            status=409)[1]["error"])
         # O consumidor desiste só do pendente (o visto já está com o atendente).
@@ -135,6 +136,7 @@ class TabletAttendanceApiTests(unittest.TestCase):
         self.assertEqual([], self.state(table2)["requests"])
         resolved = self.ok("POST", f"{base}/{waiter['id']}/resolve")[1]
         self.assertEqual("resolved", resolved["status"])
+        self.assertTrue(resolved["resolved_by_name"])
         self.assertEqual(["bill"], [r["kind"] for r in self.state(secret)["requests"]])
         self.assertEqual(["bill"], [r["kind"] for r in self.ok("GET", base)[1]["data"]])
         self.assertEqual(3, len(self.ok("GET", base + "?status=all")[1]["data"]))  # garçom, ajuda, conta

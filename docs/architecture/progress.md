@@ -821,3 +821,37 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
 - **Sem release automático.** Alterações Android alheias à fase foram preservadas e não commitadas.
 - ADRs: [`0020`](../adr/0020-production-and-kds.md) e
   [`0021`](../adr/0021-salon-board-commercial-pending.md).
+
+## Evolução operacional Web — Fase F: painel público e rastreamento (2026-12-04)
+
+- **Painel:** `/painel` pareia um terminal `display` pelo mesmo código do Desktop e exibe Em
+  preparação/Prontos com códigos grandes, destaque de pronto, concluídos recentes, relógio, tema
+  configurável, tela cheia e áudio opt-in. Polling de 4 s com reconexão e leitura desatualizada;
+  sem login ou CRUD.
+- **Projeção:** o servidor devolve apenas código público, estado consolidado, tempos e contagens;
+  nunca id de pedido/mesa, cliente, valores, pagamento, eventos internos, ator ou terminal. Pronto
+  só aparece sem itens aguardando/preparando; pronto não desaparece por tempo.
+- **Credencial:** `table_terminals.kind='display'`, cookie `rf_panel` HttpOnly/SameSite=Strict/
+  Secure em HTTPS e restrito a `/v1/public/panel`; revogação invalida na próxima leitura. O cookie
+  de display não abre as rotas do tablet.
+- **Rastreamento:** token opaco de 256 bits por pedido, só hash no banco, fragmento `/rastreio#t=`
+  trocado por cookie HttpOnly restrito e removido da URL. Expiração absoluta configurável (7 dias
+  padrão) e 24 h após entrega; inválido/expirado/revogado respondem genericamente e tentativas são
+  limitadas. Timeline pública só com marcos.
+- **Configuração:** `public_panel_settings` + `GET/PUT /public-panel/settings` com
+  `terminals.read/write`; defaults seguros quando não há linha. Emissão/revogação do token no
+  PDV/salão (`orders.read`).
+- **Chamados:** nomes de apresentação de quem assumiu/concluiu são devolvidos em uma única consulta
+  e exibidos no salão.
+- **QR:** geração local no navegador, sem serviço externo; aviso quando o endereço é localhost.
+- **Migração 026:** tipo do terminal, configuração pública e tokens; upgrade 023→026 ensaiado em
+  banco populado.
+- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3;
+  atualização de banco populado 1/1; contratos 7/7; regressão das suítes anteriores. Evidências em
+  `build/evidence/operational-web/phase-f/` (painel 1280/1920/3840, claro/escuro, vazio, muitos
+  pedidos, desconexão, revogação; rastreio 390/768/1440 e estados).
+- **Limitações:** falta a tela Desktop específica para editar a configuração pública (cadastro do
+  display e pareamento já estão lá, e a API/defaults operam); sem cursor incremental, rastreamento
+  fora da rede local, envio por mensageria ou QR em comprovante; timeline pública agregada.
+- **Sem release automático.** Alterações Android alheias à fase foram preservadas.
+- ADRs: [`0022`](../adr/0022-public-panel-and-tracking.md).

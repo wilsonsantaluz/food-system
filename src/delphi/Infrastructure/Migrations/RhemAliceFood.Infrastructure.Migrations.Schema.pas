@@ -608,6 +608,44 @@ begin
     'CREATE INDEX ix_production_commercial_pending ON production_items (order_id, commercial_resolution)'];
 end;
 
+function Migration026: TArray<string>;
+begin
+  Result := [
+    // Fase F: o painel usa o mesmo cadastro/pareamento dos terminais, com tipo próprio.
+    'ALTER TABLE table_terminals ADD kind VARCHAR(8) DEFAULT ''tablet'' NOT NULL ' +
+      'CHECK (kind IN (''tablet'',''display''))',
+    'CREATE INDEX ix_table_terminals_kind ON table_terminals (establishment_id, kind, active)',
+    // Configuração pública por filial. A ausência de linha usa os padrões da projeção.
+    'CREATE TABLE public_panel_settings (' +
+      'establishment_id VARCHAR(36) NOT NULL PRIMARY KEY REFERENCES establishments(id), ' +
+      'company_id VARCHAR(36) NOT NULL, display_name VARCHAR(80), ' +
+      'mode VARCHAR(10) DEFAULT ''pickup'' NOT NULL CHECK (mode IN (''pickup'',''tracking'')), ' +
+      'show_counter SMALLINT DEFAULT 1 NOT NULL CHECK (show_counter IN (0,1)), ' +
+      'show_pickup SMALLINT DEFAULT 1 NOT NULL CHECK (show_pickup IN (0,1)), ' +
+      'show_delivery SMALLINT DEFAULT 1 NOT NULL CHECK (show_delivery IN (0,1)), ' +
+      'refresh_seconds INTEGER DEFAULT 4 NOT NULL CHECK (refresh_seconds BETWEEN 2 AND 60), ' +
+      'highlight_seconds INTEGER DEFAULT 15 NOT NULL CHECK (highlight_seconds BETWEEN 0 AND 300), ' +
+      'remain_seconds INTEGER DEFAULT 30 NOT NULL CHECK (remain_seconds BETWEEN 0 AND 600), ' +
+      'credential_days INTEGER DEFAULT 90 NOT NULL CHECK (credential_days BETWEEN 1 AND 365), ' +
+      'tracking_after_hours INTEGER DEFAULT 24 NOT NULL CHECK (tracking_after_hours BETWEEN 1 AND 168), ' +
+      'tracking_absolute_hours INTEGER DEFAULT 168 NOT NULL ' +
+      'CHECK (tracking_absolute_hours BETWEEN 1 AND 720), ' +
+      'audio_enabled SMALLINT DEFAULT 0 NOT NULL CHECK (audio_enabled IN (0,1)), ' +
+      'theme VARCHAR(5) DEFAULT ''dark'' NOT NULL CHECK (theme IN (''light'',''dark'')), ' +
+      'institutional_message VARCHAR(160), updated_at VARCHAR(24) NOT NULL, ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    // Rastreamento individual: token opaco de 256 bits; só o SHA-256 é guardado.
+    'CREATE TABLE order_tracking_tokens (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'token_hash VARCHAR(64) NOT NULL UNIQUE CHECK (token_hash SIMILAR TO ''[0-9a-f]{64}''), ' +
+      'created_by VARCHAR(36) REFERENCES users(id), created_at VARCHAR(24) NOT NULL, ' +
+      'expires_at VARCHAR(24) NOT NULL, revoked_at VARCHAR(24), ' +
+      'revoked_by VARCHAR(36) REFERENCES users(id), revoke_reason VARCHAR(20), last_used_at VARCHAR(24), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    'CREATE INDEX ix_tracking_tokens_order ON order_tracking_tokens (order_id, revoked_at)'];
+end;
+
 function Migration023: TArray<string>;
 begin
   Result := [
@@ -1091,7 +1129,8 @@ begin
     TMigration.New(22, '022_tablet_attendance_start', Migration022),
     TMigration.New(23, '023_phase_9_9_pin_hmac_and_mobile_terminals', Migration023),
     TMigration.New(24, '024_production', Migration024),
-    TMigration.New(25, '025_production_commercial_pending', Migration025)];
+    TMigration.New(25, '025_production_commercial_pending', Migration025),
+    TMigration.New(26, '026_public_panel_and_tracking', Migration026)];
 end;
 
 end.

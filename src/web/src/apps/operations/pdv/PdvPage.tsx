@@ -20,6 +20,8 @@ import { PaymentDialog } from "./PaymentDialog";
 import { ProductGrid } from "./ProductGrid";
 import { ProductOptionsDialog } from "./ProductOptionsDialog";
 import { SplitDialog } from "./SplitDialog";
+import { createPublicPanelApi } from "../../../features/publicPanel/api";
+import { TrackingQrDialog } from "../../../features/publicPanel/TrackingQrDialog";
 
 const fmtDateTime = (value: string | null) => value ? new Date(value).toLocaleString("pt-BR") : "—";
 
@@ -38,6 +40,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const baseUrl = apiBaseUrl(import.meta.env.VITE_API_BASE_URL);
   const ordersApi = useMemo(() => createOrdersApi(window.fetch.bind(window), baseUrl), [baseUrl]);
   const cashApi = useMemo(() => createCashApi(window.fetch.bind(window), baseUrl), [baseUrl]);
+  const publicApi = useMemo(() => createPublicPanelApi(window.fetch.bind(window), baseUrl), [baseUrl]);
   const [order, setOrder] = useState<Order | null>(null);
   const [product, setProduct] = useState<MenuItem | null>(null);
   const [cashOpen, setCashOpen] = useState(false);
@@ -48,6 +51,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const [mobileView, setMobileView] = useState<"catalog" | "order">("catalog");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ severity: "success" | "warning" | "error" | "info"; text: string } | null>(null);
+  const [tracking, setTracking] = useState<{ url: string; code: string } | null>(null);
 
   const menu = useQuery({
     queryKey: ["pdv-menu", establishmentId, menuChannel],
@@ -168,6 +172,16 @@ export function PdvPage({ module, theme, onToggleTheme }: {
     } finally { setBusy(false); }
   }
 
+  async function issueTracking() {
+    if (!token || !order) return;
+    setBusy(true); setNotice(null);
+    try {
+      const issued = await publicApi.issueTracking(token, establishmentId, order.id);
+      setTracking({ url: new URL(issued.path, window.location.origin).toString(), code: order.number.toString() });
+    } catch (error) { failure(error, "Não foi possível gerar o link de rastreio."); }
+    finally { setBusy(false); }
+  }
+
   function cashChanged(message: string) {
     setNotice({ severity: "success", text: message });
     invalidateCash(); invalidateOrders();
@@ -244,7 +258,8 @@ export function PdvPage({ module, theme, onToggleTheme }: {
           <OrderPanel order={order} busy={busy} onNewSale={() => void openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
             onRefresh={() => void refreshOrder()} onSend={() => void sendOrder()} onRemove={item => void removeItem(item)}
             onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
-            onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)} />
+            onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)}
+            onTracking={() => void issueTracking()} />
           {order && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             Aberta em {fmtDateTime(order.opened_at)} · Operador: {auth.contexts?.display_name}
           </Typography>}
@@ -265,6 +280,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
       onUpdate={paymentUpdated} onOpenCash={() => { setPaymentOpen(false); setCashClose(false); setCashOpen(true); }} />}
     {order && <SplitDialog open={splitOpen} order={order} api={ordersApi} token={token}
       establishmentId={establishmentId} onClose={() => setSplitOpen(false)} />}
+    {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)} />}
   </OperationsShell>;
 }
 

@@ -1,8 +1,8 @@
 # Evolução operacional Web — diagnóstico e roadmap
 
-**Fase A — diagnóstico técnico e planejamento.** Concluída em 2026-12-04. As **Fases B e C**
-foram aprovadas e implementadas na mesma data; os registros estão nas seções 16 e 17. As fases
-D–H dependem de aprovação da fatia anterior.
+**Fase A — diagnóstico técnico e planejamento.** Concluída em 2026-12-04. As **Fases B, C, D, E
+e F** foram aprovadas e implementadas na mesma data; os registros estão nas seções 16 a 20. As
+fases G–H dependem de aprovação da fatia anterior.
 
 Referências obrigatórias: [regras operacionais](../standards/web-operational-design-rules.md),
 [mockups](../ui-mockups/operational-web.html), [design system](../design-system.md),
@@ -617,18 +617,19 @@ Entregáveis:
 Saída: garçom conduz a mesa pelo Web, o KDS recebe os mesmos pedidos e a entrega/pendência
 comercial ficam consistentes; testes de API, Vitest e Playwright do salão passam.
 
-### Fase F — Painel público e rastreio
+### Fase F — Painel público e rastreio — implementada e validada em 2026-12-04
 
 **Objetivo:** acompanhamento pelo cliente e exibição na TV.
 
 Entregáveis:
 
-- credencial de exibição por estabelecimento (ou decisão aprovada equivalente);
-- projeção pública do painel e tela cheia responsiva, sem dados pessoais;
-- token de acompanhamento por pedido e rota `/acompanhar/:token`;
-- timeline pública com horário do servidor e ator por papel;
-- estados de reconexão, pedido não encontrado, expirado e cancelado;
-- testes de privacidade e de enumeração (token inválido não revela pedido).
+- terminal display com código de pareamento, cookie HttpOnly, revogação e renovação;
+- projeção pública do painel (`/painel`) em modos retirada/acompanhamento, sem dados pessoais;
+- token opaco por pedido e rota `/rastreio` com troca por cookie e remoção do fragmento;
+- timeline pública simplificada, sem ator, terminal, motivos ou valores;
+- configuração por filial (canais, tema, tempos, áudio, mensagem) e painel sem CRUD;
+- estados de reconexão, credencial revogada, token inválido, expirado e cancelado;
+- testes de privacidade, enumeração e isolamento entre estabelecimentos.
 
 Saída: painel e rastreio funcionam sem sessão de funcionário e sem expor mesa, nome, telefone,
 CPF, endereço ou valores indevidos.
@@ -823,10 +824,9 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 
 ## 15. Próximo passo
 
-As **Fases B, C, D e E** estão implementadas e validadas. A próxima fatia é a **Fase F** (painel
-público e rastreio), condicionada à revisão desta entrega e às decisões de credencial de exibição
-e tokens. As fases F–H seguem a mesma regra: uma fatia por vez, com validação proporcional e sem
-release automático.
+As **Fases B, C, D, E e F** estão implementadas e validadas. A próxima fatia é a **Fase G**
+(alinhamento do tablet), condicionada à revisão desta entrega. As fases G–H seguem a mesma regra:
+uma fatia por vez, com validação proporcional e sem release automático.
 
 ## 16. Registro da Fase B (2026-12-04)
 
@@ -971,3 +971,42 @@ release automático.
 - **Pendências anteriores mantidas:** código de barras no cardápio, evolução da divisão, TEF/PIX,
   homologação fiscal, periféricos, serviço instalado, paginação/incremental de comandas.
 - **Sem release automático.** Alterações Android não relacionadas foram preservadas.
+
+## 20. Registro da Fase F (2026-12-04)
+
+- **F.1 — Identificação e projeções:** identificação pública usa a senha de balcão/retirada, `D<pedido>`
+  para entrega e o número do pedido como fallback. O estado público deriva das contagens de itens
+  (`received/preparing/ready/delivered/cancelled`); pronto só aparece quando não há item aguardando
+  ou em preparo. Pagamento não define produção e pedido pago/fechado com produção pendente continua
+  visível.
+- **F.2 — Credencial e configuração:** `table_terminals.kind='display'` reutiliza código temporário,
+  hash da credencial, revogação e renovação; o cookie `rf_panel` é HttpOnly/SameSite=Strict/Secure
+  em HTTPS e restrito a `/v1/public/panel`. O cookie não abre `/v1/tablet/*`.
+  `public_panel_settings` guarda modo, tema, canais, intervalos, áudio, mensagem e validades, com
+  `GET/PUT .../public-panel/settings` sob `terminals.read/write`.
+- **F.3 — Painel `/painel`:** colunas Em preparação/Prontos, códigos grandes, destaque temporário,
+  concluídos recentes, relógio, tela cheia, áudio opt-in e polling de 4 s com reconexão/backoff.
+  Tema claro/escuro vem da configuração; a interface não tem login nem CRUD.
+- **F.4 — Rastreamento `/rastreio`:** token opaco de 256 bits por pedido, hash no banco, fragmento
+  inicial trocado por cookie HttpOnly e removido da URL, expiração absoluta (7 dias padrão) e 24 h
+  após a entrega. Timeline pública só com marcos, sem ator/terminal/motivo/valor. Respostas inválidas
+  são genéricas e tentativas são limitadas. A emissão/revogação fica no PDV/salão (`orders.read`).
+- **F.5 — Chamados:** a API de chamados passou a devolver `acknowledged_by_name`/`resolved_by_name`;
+  o salão exibe o responsável sem consultas individuais.
+- **F.6 — QR e operação local:** QR gerado no navegador por biblioteca local (`qrcode`), sem serviço
+  externo; usa o endereço em uso e avisa quando é localhost. O rastreamento permanece na rede local.
+- **Migração 026:** `kind` do terminal, configuração pública e tokens de rastreamento; upgrade
+  ensaiado sobre banco populado junto de 024/025.
+- **Contratos:** OpenAPI `0.7.0-public-panel`, com rotas administrativas do painel e rotas públicas
+  de painel/rastreio; teste de contratos exige as operações e aceita `/v1/public/` sem sessão.
+- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3;
+  atualização de banco populado 1/1; produção 9/9; comandas 5/5; caixa 2/2; segurança 8/8;
+  contratos 7/7. Evidências em `build/evidence/operational-web/phase-f/`.
+- **Limitações:** a tela Desktop dedicada para editar a configuração pública ainda não foi criada;
+  os valores padrão e a API já operam, e o cadastro do terminal display/pareamento está no Desktop.
+  Não há cursor incremental, rastreamento fora da rede local, envio de link por WhatsApp/SMS ou
+  impressão automática do QR em comprovante não fiscal. A timeline pública é agregada por estado,
+  não uma cópia da timeline interna.
+- **Sem release automático.** Alterações Android não relacionadas foram preservadas.
+- ADRs: [`0020`](../adr/0020-production-and-kds.md), [`0021`](../adr/0021-salon-board-commercial-pending.md)
+  e [`0022`](../adr/0022-public-panel-and-tracking.md).
