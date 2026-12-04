@@ -47,7 +47,7 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
       Left = 0
       Top = 82
       Width = 672
-      Height = 130
+      Height = 116
       Align = alTop
       Padding.Left = 16
       Padding.Top = 12
@@ -56,8 +56,8 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
       Title = '1. Receber o c'#243'digo'
       TabOrder = 1
       object FieldLogin: TRhemFormField
-        Left = 0
-        Top = 0
+        Left = 16
+        Top = 46
         Width = 420
         Height = 58
         Caption = 'Login'
@@ -71,8 +71,8 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
         end
       end
       object ButtonRequest: TRhemButton
-        Left = 440
-        Top = 27
+        Left = 476
+        Top = 68
         Width = 180
         Height = 36
         Kind = bkPrimary
@@ -84,10 +84,15 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
     end
     object ResetCard: TRhemCard
       Left = 0
-      Top = 212
+      Top = 198
       Width = 672
-      Height = 260
+      Height = 230
       Align = alTop
+      AlignWithMargins = True
+      Margins.Left = 0
+      Margins.Top = 16
+      Margins.Right = 0
+      Margins.Bottom = 0
       Padding.Left = 16
       Padding.Top = 12
       Padding.Right = 16
@@ -95,55 +100,55 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
       Title = '2. Definir a nova senha'
       TabOrder = 2
       object FieldToken: TRhemFormField
-        Left = 0
-        Top = 0
-        Width = 620
+        Left = 16
+        Top = 46
+        Width = 640
         Height = 58
         Caption = 'C'#243'digo recebido por e-mail'
         TabOrder = 0
         object EditToken: TEdit
           Left = 0
           Top = 27
-          Width = 600
+          Width = 620
           Height = 25
           TabOrder = 0
         end
       end
       object FieldPassword: TRhemFormField
-        Left = 0
-        Top = 68
-        Width = 300
+        Left = 16
+        Top = 112
+        Width = 306
         Height = 58
         Caption = 'Nova senha'
         TabOrder = 1
         object EditPassword: TEdit
           Left = 0
           Top = 27
-          Width = 280
+          Width = 286
           Height = 25
           PasswordChar = '*'
           TabOrder = 0
         end
       end
       object FieldConfirm: TRhemFormField
-        Left = 320
-        Top = 68
-        Width = 300
+        Left = 342
+        Top = 112
+        Width = 306
         Height = 58
         Caption = 'Confirmar a nova senha'
         TabOrder = 2
         object EditConfirm: TEdit
           Left = 0
           Top = 27
-          Width = 280
+          Width = 286
           Height = 25
           PasswordChar = '*'
           TabOrder = 0
         end
       end
       object ButtonReset: TRhemButton
-        Left = 0
-        Top = 142
+        Left = 16
+        Top = 182
         Width = 190
         Height = 36
         Kind = bkPrimary
@@ -171,7 +176,7 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
       object LabelMessage: TLabel
         Left = 0
         Top = 0
-        Width = 500
+        Width = 564
         Height = 36
         Align = alClient
         AutoSize = False
@@ -179,7 +184,7 @@ object PasswordRecoveryForm: TPasswordRecoveryForm
         WordWrap = True
       end
       object ButtonClose: TRhemButton
-        Left = 500
+        Left = 572
         Top = 0
         Width = 100
         Height = 36

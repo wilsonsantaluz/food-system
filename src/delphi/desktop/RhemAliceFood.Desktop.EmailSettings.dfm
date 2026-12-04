@@ -48,7 +48,7 @@ object EmailSettingsForm: TEmailSettingsForm
       Left = 0
       Top = 76
       Width = 712
-      Height = 452
+      Height = 430
       Align = alTop
       Padding.Left = 16
       Padding.Top = 12
@@ -57,31 +57,31 @@ object EmailSettingsForm: TEmailSettingsForm
       Title = 'Servidor de sa'#237'da'
       TabOrder = 1
       object CheckEnabled: TCheckBox
-        Left = 0
-        Top = 0
+        Left = 16
+        Top = 46
         Width = 300
         Height = 24
         Caption = 'Habilitar envio de e-mail'
         TabOrder = 0
       end
       object FieldHost: TRhemFormField
-        Left = 0
-        Top = 30
-        Width = 380
+        Left = 16
+        Top = 82
+        Width = 360
         Height = 58
         Caption = 'Servidor SMTP'
         TabOrder = 1
         object EditHost: TEdit
           Left = 0
           Top = 27
-          Width = 360
+          Width = 340
           Height = 25
           TabOrder = 0
         end
       end
       object FieldPort: TRhemFormField
-        Left = 400
-        Top = 30
+        Left = 396
+        Top = 82
         Width = 110
         Height = 58
         Caption = 'Porta'
@@ -96,16 +96,16 @@ object EmailSettingsForm: TEmailSettingsForm
         end
       end
       object FieldSecurity: TRhemFormField
-        Left = 520
-        Top = 30
-        Width = 180
+        Left = 526
+        Top = 82
+        Width = 170
         Height = 58
         Caption = 'Seguran'#231'a'
         TabOrder = 3
         object ComboSecurity: TComboBox
           Left = 0
           Top = 27
-          Width = 170
+          Width = 160
           Height = 25
           Style = csDropDownList
           ItemIndex = 0
@@ -117,85 +117,85 @@ object EmailSettingsForm: TEmailSettingsForm
         end
       end
       object FieldUsername: TRhemFormField
-        Left = 0
-        Top = 98
-        Width = 340
+        Left = 16
+        Top = 152
+        Width = 330
         Height = 58
         Caption = 'Usu'#225'rio'
         TabOrder = 4
         object EditUsername: TEdit
           Left = 0
           Top = 27
-          Width = 320
+          Width = 310
           Height = 25
           TabOrder = 0
         end
       end
       object FieldPassword: TRhemFormField
-        Left = 360
-        Top = 98
-        Width = 340
+        Left = 366
+        Top = 152
+        Width = 330
         Height = 58
         Caption = 'Senha ou senha de aplicativo'
         TabOrder = 5
         object EditPassword: TEdit
           Left = 0
           Top = 27
-          Width = 320
+          Width = 310
           Height = 25
           PasswordChar = '*'
           TabOrder = 0
         end
       end
       object FieldFromName: TRhemFormField
-        Left = 0
-        Top = 166
-        Width = 340
+        Left = 16
+        Top = 222
+        Width = 330
         Height = 58
         Caption = 'Nome do remetente'
         TabOrder = 6
         object EditFromName: TEdit
           Left = 0
           Top = 27
-          Width = 320
+          Width = 310
           Height = 25
           TabOrder = 0
           Text = 'RhemAlice-Food'
         end
       end
       object FieldFromEmail: TRhemFormField
-        Left = 360
-        Top = 166
-        Width = 340
+        Left = 366
+        Top = 222
+        Width = 330
         Height = 58
         Caption = 'E-mail do remetente'
         TabOrder = 7
         object EditFromEmail: TEdit
           Left = 0
           Top = 27
-          Width = 320
+          Width = 310
           Height = 25
           TabOrder = 0
         end
       end
       object FieldNotify: TRhemFormField
-        Left = 0
-        Top = 234
-        Width = 340
+        Left = 16
+        Top = 292
+        Width = 330
         Height = 58
         Caption = 'Receber avisos de falha em'
         TabOrder = 8
         object EditNotify: TEdit
           Left = 0
           Top = 27
-          Width = 320
+          Width = 310
           Height = 25
           TabOrder = 0
         end
       end
       object LabelHint: TLabel
-        Left = 0
-        Top = 306
+        Left = 16
+        Top = 362
         Width = 680
         Height = 56
         AutoSize = False

@@ -46,7 +46,7 @@ object InviteUserForm: TInviteUserForm
       Left = 0
       Top = 76
       Width = 572
-      Height = 222
+      Height = 186
       Align = alTop
       Padding.Left = 16
       Padding.Top = 12
@@ -55,8 +55,8 @@ object InviteUserForm: TInviteUserForm
       Title = 'Dados do convite'
       TabOrder = 1
       object FieldLogin: TRhemFormField
-        Left = 0
-        Top = 0
+        Left = 16
+        Top = 46
         Width = 260
         Height = 58
         Caption = 'Login'
@@ -70,8 +70,8 @@ object InviteUserForm: TInviteUserForm
         end
       end
       object FieldName: TRhemFormField
-        Left = 280
-        Top = 0
+        Left = 296
+        Top = 46
         Width = 260
         Height = 58
         Caption = 'Nome exibido'
@@ -85,8 +85,8 @@ object InviteUserForm: TInviteUserForm
         end
       end
       object FieldEmail: TRhemFormField
-        Left = 0
-        Top = 70
+        Left = 16
+        Top = 116
         Width = 540
         Height = 58
         Caption = 'E-mail para o convite'

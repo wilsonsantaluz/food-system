@@ -105,7 +105,7 @@
       Left = 0
       Top = 64
       Width = 1072
-      Height = 300
+      Height = 340
       Align = alTop
       Padding.Left = 16
       Padding.Top = 12
@@ -115,16 +115,16 @@
       Description = 'O backup autom'#225'tico ' + #233' executado pelo servi'#231'o, mesmo com o Desktop fechado.'
       TabOrder = 1
       object CheckEnabled: TCheckBox
-        Left = 0
-        Top = 0
+        Left = 16
+        Top = 76
         Width = 360
         Height = 24
         Caption = 'Executar backups automaticamente'
         TabOrder = 0
       end
       object FieldDirectory: TRhemFormField
-        Left = 0
-        Top = 28
+        Left = 16
+        Top = 112
         Width = 620
         Height = 58
         Caption = 'Diret'#243'rio dos backups'
@@ -138,8 +138,8 @@
         end
       end
       object ButtonBrowse: TRhemButton
-        Left = 630
-        Top = 55
+        Left = 656
+        Top = 137
         Width = 110
         Height = 30
         Kind = bkGhost
@@ -150,8 +150,8 @@
         OnClick = ButtonBrowseClick
       end
       object FieldFrequency: TRhemFormField
-        Left = 0
-        Top = 98
+        Left = 16
+        Top = 182
         Width = 170
         Height = 58
         Caption = 'Frequ'#234'ncia'
@@ -170,8 +170,8 @@
         end
       end
       object FieldTime: TRhemFormField
-        Left = 190
-        Top = 98
+        Left = 206
+        Top = 182
         Width = 120
         Height = 58
         Caption = 'Hor'#225'rio'
@@ -186,8 +186,8 @@
         end
       end
       object FieldWeekday: TRhemFormField
-        Left = 330
-        Top = 98
+        Left = 346
+        Top = 182
         Width = 180
         Height = 58
         Caption = 'Dia da semana'
@@ -211,8 +211,8 @@
         end
       end
       object FieldRetention: TRhemFormField
-        Left = 530
-        Top = 98
+        Left = 546
+        Top = 182
         Width = 150
         Height = 58
         Caption = 'Manter backups'
@@ -227,16 +227,16 @@
         end
       end
       object CheckNotifyFailure: TCheckBox
-        Left = 0
-        Top = 164
+        Left = 16
+        Top = 252
         Width = 420
         Height = 24
         Caption = 'Enviar e-mail quando um backup falhar (requer SMTP configurado)'
         TabOrder = 6
       end
       object ButtonSave: TRhemButton
-        Left = 0
-        Top = 198
+        Left = 16
+        Top = 292
         Width = 190
         Height = 36
         Kind = bkPrimary
