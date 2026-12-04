@@ -122,10 +122,17 @@ test.describe("tablet shell", () => {
     await expect(page).toHaveURL(/\/tablet\/pair$/);
   });
 
-  test("admin root still opens the existing operational client", async ({ page }) => {
-    await page.goto("/");
+  test("legacy laboratory shortcut still opens the administrative client", async ({ page }) => {
+    await page.goto("/#laboratorio");
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByLabel("Senha")).toBeVisible();
+  });
+
+  test("root is the access portal", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText("Central de acesso do servidor")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Retaguarda/ })).toHaveAttribute("href", "/admin");
+    await expect(page.getByRole("link", { name: /PDV e caixa/ })).toHaveAttribute("href", "/pdv");
   });
 });
 
