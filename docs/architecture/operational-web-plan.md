@@ -799,6 +799,10 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 7. **Cancelamento comercial pós-envio.** A regra detalhada (quem autoriza, como o pedido de
    cancelamento da cozinha chega ao gerente e o que acontece com itens já entregues) deve ser
    fechada antes da Fase D.
+8. **Canal do cardápio no PDV.** A API só tem `menu-view` para `salon` e `delivery`; a comanda de
+   balcão usa o canal `counter`. Recomendação: usar `salon` no PDV nesta primeira entrega e não
+   criar um canal novo sem necessidade comprovada. Confirmar antes da Fase C, pois define o
+   catálogo exibido no balcão.
 
 ## 14. Fora de escopo
 
