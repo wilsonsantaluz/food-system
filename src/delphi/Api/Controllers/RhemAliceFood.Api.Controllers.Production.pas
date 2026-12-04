@@ -105,6 +105,10 @@ begin
   Result.AddPair('cancel_denied_by', Nullable(AItem.CancelDeniedBy));
   Result.AddPair('cancel_denied_at', Nullable(AItem.CancelDeniedAt));
   Result.AddPair('cancel_denied_reason', Nullable(AItem.CancelDeniedReason));
+  Result.AddPair('commercial_resolution', AItem.CommercialResolution);
+  Result.AddPair('commercial_resolved_by', Nullable(AItem.CommercialResolvedBy));
+  Result.AddPair('commercial_resolved_at', Nullable(AItem.CommercialResolvedAt));
+  Result.AddPair('commercial_resolution_reason', Nullable(AItem.CommercialResolutionReason));
   Result.AddPair('opened_at', AItem.OpenedAt);
   Result.AddPair('sent_at', Nullable(AItem.SentAt));
   Result.AddPair('started_at', Nullable(AItem.StartedAt));

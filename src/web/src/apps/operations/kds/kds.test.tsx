@@ -15,6 +15,8 @@ const item: ProductionItem = {
   direct_delivery: false, attention_minutes: 15, critical_minutes: 25, cancel_request_status: "none",
   cancel_requested_by: null, cancel_requested_at: null, cancel_reason: null, cancel_authorized_by: null,
   cancel_authorized_at: null, cancel_denied_by: null, cancel_denied_at: null, cancel_denied_reason: null,
+  commercial_resolution: "none", commercial_resolved_by: null, commercial_resolved_at: null,
+  commercial_resolution_reason: null,
   opened_at: "2026-12-04T12:00:00Z", sent_at: "2026-12-04T12:00:00Z", started_at: null, ready_at: null,
   delivered_at: null, cancelled_at: null, updated_at: "2026-12-04T12:00:00Z", version: 1,
   children: [{ description: "Salada", kind: "included", note: null, quantity: 2 }],

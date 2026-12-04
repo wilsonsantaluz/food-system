@@ -16,6 +16,7 @@ const order: Order = {
   customer_name: null, customer_phone: null, delivery_address: null, delivery_zone_id: null,
   delivery_zone_description: null, delivery_fee_cents: 0, estimated_minutes: null, scheduled_for: null,
   courier_id: null, attendant_id: null, note: null, stage: null, call_number: "14", finish_on_payment: false,
+  commercial_pending_count: 0,
   items: [{ id: "22222222-2222-2222-2222-222222222222", line: 1, product_id: "33333333-3333-3333-3333-333333333333",
     parent_item_id: null, kind: "product", option_id: null, code: "P1", description: "Picanha", unit_code: "UN",
     quantity: 1, paid_quantity: 0, unit_price_cents: 7990, total_cents: 7990, note: null, status: "pending",

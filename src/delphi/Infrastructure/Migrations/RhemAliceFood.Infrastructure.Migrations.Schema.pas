@@ -591,6 +591,23 @@ begin
       'production.configure'])];
 end;
 
+function Migration025: TArray<string>;
+begin
+  Result := [
+    // Fase E: o cancelamento autorizado no KDS é de produção, mas precisa de regularização
+    // comercial explícita. A comanda não pode ser fechada enquanto houver pendência.
+    'ALTER TABLE production_items ADD commercial_resolution VARCHAR(12) DEFAULT ''none'' NOT NULL ' +
+      'CHECK (commercial_resolution IN (''none'',''pending'',''cancelled'',''kept''))',
+    'ALTER TABLE production_items ADD commercial_resolved_by VARCHAR(36) REFERENCES users(id)',
+    'ALTER TABLE production_items ADD commercial_resolved_at VARCHAR(24)',
+    'ALTER TABLE production_items ADD commercial_resolution_reason VARCHAR(255)',
+    // Cancelados antes desta migração e ainda cobrados entram como pendência; itens já
+    // cancelados comercialmente não precisam de nova regularização.
+    'UPDATE production_items pi SET commercial_resolution = ''pending'' WHERE pi.status = ''cancelled'' ' +
+      'AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.id = pi.order_item_id AND oi.status <> ''cancelled'')',
+    'CREATE INDEX ix_production_commercial_pending ON production_items (order_id, commercial_resolution)'];
+end;
+
 function Migration023: TArray<string>;
 begin
   Result := [
@@ -1073,7 +1090,8 @@ begin
     TMigration.New(21, '021_tablet_self_open', Migration021),
     TMigration.New(22, '022_tablet_attendance_start', Migration022),
     TMigration.New(23, '023_phase_9_9_pin_hmac_and_mobile_terminals', Migration023),
-    TMigration.New(24, '024_production', Migration024)];
+    TMigration.New(24, '024_production', Migration024),
+    TMigration.New(25, '025_production_commercial_pending', Migration025)];
 end;
 
 end.

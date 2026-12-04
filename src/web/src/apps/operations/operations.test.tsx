@@ -13,13 +13,13 @@ const render = (node: ReactNode, mode: "light" | "dark" = "light") =>
   renderToStaticMarkup(<ThemeProvider theme={createAppTheme(mode)}>{node}</ThemeProvider>);
 
 const all = ["orders.read", "orders.write", "orders.close", "payments.write", "cash.operate", "menus.read",
-  "catalog.read", "payment_methods.read", "production.read"];
+  "catalog.read", "payment_methods.read", "production.read", "floor.read"];
 
 describe("operational module access", () => {
   it("shows only modules whose full permission set is present", () => {
     expect(visibleModules(all).map(module => module.id)).toEqual(["pdv", "pedidos", "cozinha"]);
-    expect(visibleModules(["orders.read"]).map(module => module.id)).toEqual(["pedidos"]);
-    expect(visibleModules(["orders.read", "orders.write"]).map(module => module.id)).toEqual(["pedidos"]);
+    expect(visibleModules(["orders.read"]).map(module => module.id)).toEqual([]);
+    expect(visibleModules(["orders.read", "floor.read"]).map(module => module.id)).toEqual(["pedidos"]);
     expect(visibleModules([])).toEqual([]);
     expect(canAccess(operationalModules[0], all)).toBe(true);
     expect(canAccess(operationalModules[0], ["orders.read"])).toBe(false);
@@ -28,7 +28,7 @@ describe("operational module access", () => {
     expect(moduleForPath("/pedidos/123")?.id).toBe("pedidos");
     expect(moduleForPath("/painel")).toBeUndefined();
     expect(firstAllowedPath(all)).toBe("/pdv");
-    expect(firstAllowedPath(["orders.read"])).toBe("/pedidos");
+    expect(firstAllowedPath(["orders.read", "floor.read"])).toBe("/pedidos");
     expect(firstAllowedPath([])).toBe("/pdv");
   });
 });

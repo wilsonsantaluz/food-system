@@ -9,8 +9,6 @@ export type OperationalModule = {
   title: string;
   description: string;
   requiredPermissions: readonly string[];
-  /** Provisório até a Fase D criar production.read. */
-  provisional?: boolean;
 };
 
 export const operationalModules: readonly OperationalModule[] = [
@@ -29,7 +27,7 @@ export const operationalModules: readonly OperationalModule[] = [
     label: "Pedidos",
     title: "Pedidos e salão",
     description: "Comandas abertas, mesas, chamados e acompanhamento do atendimento.",
-    requiredPermissions: ["orders.read"],
+    requiredPermissions: ["orders.read", "floor.read"],
   },
   {
     id: "cozinha",

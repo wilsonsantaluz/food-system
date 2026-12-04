@@ -595,23 +595,27 @@ Entregáveis:
 Saída: pedidos enviados aparecem no KDS, progridem por ação humana e permanecem consistentes após
 recarregar; impressão não regride.
 
-### Fase E — Pedidos e salão
+### Fase E — Pedidos e salão — implementada e validada em 2026-12-04
 
 **Objetivo:** operação de mesas e comandas no Web.
 
 Entregáveis:
 
-- `/pedidos` com abas Salão e Comandas;
-- cards de mesa com ocupação, tempo, valor e pendências (chamados e itens prontos);
-- detalhe da comanda com itens, estados de produção, entrega parcial, totais e ações;
-- abrir comanda de mesa, adicionar item, enviar, transferir, fechar, reabrir, cancelar, dividir e
-  receber (conforme permissão);
-- chamados: listar, confirmar e resolver;
-- filtros por ambiente/status e layout de celular;
-- timeline interna do pedido (funcionário) usando eventos de produção e marcos do pedido.
+- `/pedidos` com dashboard de mesas, fila de entregas e central de chamados;
+- cards de mesa com ocupação, tempo, comanda, itens prontos, chamados, conta e pendência
+  comercial, com filtros por ambiente/ocupação/pendências;
+- detalhe do atendimento com abas Itens, Histórico, Chamados e Consumo;
+- abrir atendimento, adicionar produtos/complementos, alterar quantidade transacional e enviar à
+  produção; acompanhar produção, entregar total/parcial e solicitar fechamento conforme permissão;
+- regularização comercial de produção cancelada (cancelar item ou manter cobrança com
+  justificativa autorizada);
+- timeline interna somente leitura, com filtros por item/tipo e valores apenas para perfis
+  financeiros;
+- chamados: assumir e concluir usando a infraestrutura existente;
+- layout de celular/tablet, sem tabelas administrativas.
 
-Saída: garçom/caixa consegue conduzir uma mesa inteira pelo Web; chamados e entrega parcial
-funcionam; testes de API, Vitest e Playwright do salão passam.
+Saída: garçom conduz a mesa pelo Web, o KDS recebe os mesmos pedidos e a entrega/pendência
+comercial ficam consistentes; testes de API, Vitest e Playwright do salão passam.
 
 ### Fase F — Painel público e rastreio
 
@@ -819,10 +823,10 @@ uma execução Full não é atestado da fase enquanto as falhas conhecidas não 
 
 ## 15. Próximo passo
 
-As **Fases B, C e D** estão implementadas e validadas. A próxima fatia é a **Fase E** (pedidos,
-salão e timeline interna), condicionada à revisão desta entrega e às pendências comerciais
-registradas na seção 18. As fases E–H seguem a mesma regra: uma fatia por vez, com validação
-proporcional e sem release automático.
+As **Fases B, C, D e E** estão implementadas e validadas. A próxima fatia é a **Fase F** (painel
+público e rastreio), condicionada à revisão desta entrega e às decisões de credencial de exibição
+e tokens. As fases F–H seguem a mesma regra: uma fatia por vez, com validação proporcional e sem
+release automático.
 
 ## 16. Registro da Fase B (2026-12-04)
 
@@ -919,4 +923,51 @@ proporcional e sem release automático.
   divisão, TEF/PIX integrados, homologação fiscal, periféricos físicos, serviço do Windows instalado
   e paginação/sincronização incremental das comandas.
 - **Sem release automático.** As alterações Android não relacionadas foram preservadas e não
-  entraram no commit da fase.
+  entraram no commit da fase. O `terminal` vazio foi resolvido na Fase E para ações Web, que passam
+  a registrar `session:<hash>`; isso não altera os eventos históricos da Fase D.
+
+## 19. Registro da Fase E (2026-12-04)
+
+- **E.1 — Migração e terminal:** ensaio automatizado `scripts/test-migration-upgrade.py` cria um
+  banco populado, remove somente as estruturas/histórico 024/025, reinicia o servidor e confere que
+  empresa, produtos, comanda, pagamento e permissões antigas permanecem; um segundo reinício prova
+  a reexecução segura. Eventos de ações Web gravam `session:<hash>` (sem IP e sem terminal físico
+  fictício). Procedimento de backup/atualização/recuperação em `docs/deployment.md`.
+- **E.2 — APIs:** `GET /salon/board` agrega mesas, comandas ativas, contagens de produção,
+  chamados, pedido de conta e pendência comercial; `GET /orders/{id}/timeline` reúne marcos
+  comerciais, eventos de produção, chamados e, com permissão financeira, pagamentos;
+  `POST /orders/{id}/production-pending/{item}/resolve` regulariza produção cancelada.
+- **E.3 — Dashboard e atendimento:** `/pedidos` reutiliza `OperationsShell`, AuthContext, MUI,
+  React Query, `StateView`, `MoneyText`, catálogo e complementos do PDV. Mesas mostram sinais
+  independentes; o detalhe tem abas Itens, Histórico, Chamados e Consumo. Abrir atendimento,
+  incluir/alterar/enviar itens, entregar total/parcial e solicitar fechamento respeitam as
+  permissões; valores só aparecem para perfis financeiros.
+- **E.4 — Registro de pedidos:** o garçom usa o mesmo catálogo e o endpoint transacional de
+  quantidade da Fase D.1. O envio cria produção pelo mesmo caminho do PDV/Desktop/tablet e o
+  React Query invalida/polling a cada 4 s; não há cálculo comercial no cliente.
+- **E.5 — Entregas e chamados:** fila de itens prontos ordenada por `ready_at`, com entrega total
+  ou parcial e abertura da mesa; central de chamados com assumir/concluir usando
+  `service_requests`, cuja trava no servidor impede duas pessoas assumirem o mesmo chamado.
+- **E.6 — Timeline e regularização:** timeline somente leitura, filtros por item/tipo, ator,
+  setor, terminal, motivo e valores condicionados a `orders.close`. Produção cancelada mantém o
+  item comercial, marca `commercial_resolution=pending` e bloqueia o fechamento; o salão decide
+  cancelar o item ou manter a cobrança com justificativa autorizada, gerando evento imutável.
+- **Migração 025:** `commercial_resolution`, `commercial_resolved_by/at/reason` e índice de
+  pendências; backfill de cancelamentos anteriores. A 024 permanece imutável.
+- **Permissões:** reutilizadas `orders.read/write/cancel_item/close`, `floor.read`,
+  `production.read/start/complete/delivery.confirm`, `service_requests.read/write` e
+  `payments.read`; nenhuma permissão financeira é exigida para o garçom apenas consultar o salão.
+- **Contratos:** OpenAPI `0.6.0-salon` com quadro, timeline, regularização e campos de pendência;
+  o teste de contratos exige as três operações e `If-Match` na regularização.
+- **Validação:** TypeScript e build; Vitest 89/89; Playwright 28/28; atualização de banco populado
+  1/1; produção 9/9; comandas 5/5; caixa 2/2; segurança 8/8; contratos 7/7. Evidências em
+  `build/evidence/operational-web/phase-e/` (390/768/1024/1440, claro/escuro, dashboard, detalhe,
+  catálogo, entregas, chamados, timeline, pendência, vazio e desconexão).
+- **Limitações:** a central de chamados não cria chamados pelo garçom (o tablet continua sendo a
+  origem); não há atribuição nominal persistida além de `acknowledged_by`/`resolved_by`; a fila de
+  entregas usa a projeção de produção e não tem cursor incremental; a timeline é derivada de
+  marcos, não Event Sourcing; pagamento/estorno/fiscal continuam no PDV/Desktop. Preparo parcial
+  continua no backlog.
+- **Pendências anteriores mantidas:** código de barras no cardápio, evolução da divisão, TEF/PIX,
+  homologação fiscal, periféricos, serviço instalado, paginação/incremental de comandas.
+- **Sem release automático.** Alterações Android não relacionadas foram preservadas.

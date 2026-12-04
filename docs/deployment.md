@@ -264,6 +264,31 @@ HTTPS o Android não instala o app nem registra o Service Worker. O assistente m
 Online: `firebird\gbak.exe -b C:\ProgramData\RhemAliceFood\rhemalice-food.fdb backup.fbk -user SYSDBA`.
 Também copie `<DataDir>\images`. Restauração: `gbak -c` com o serviço parado.
 
+## Atualização de banco com atendimento aberto (Fases D/E)
+
+Procedimento preferencial: executar fora do horário de atendimento, com todas as comandas
+encerradas e o caixa fechado.
+
+1. Gere o backup online acima e copie também `<DataDir>\images`, o `.ini` e a chave de assinatura.
+2. Pare o serviço `RhemAliceFood` (ou a instância de console), instale o pacote novo e inicie.
+   As migrações rodam antes de o servidor abrir as portas. Em caso de erro, o serviço não sobe e o
+   log registra a migração; restaure o backup em vez de editar o banco.
+3. Valide `/health`, login, uma empresa/filial, produto, comanda antiga, pagamento e documento
+   fiscal. Abra `/pedidos`: mesas ocupadas devem continuar aparecendo com a comanda existente.
+4. Comandas enviadas **antes** da migração 024 não recebem projeção/histórico de produção
+   inventado. Elas continuam no salão e no PDV; a cozinha não deve reenviar itens antigos
+   automaticamente. Se houver atendimento aberto na janela de atualização, acompanhe essas
+   comandas pelo Desktop/PDV até o encerramento e evite tratá-las como itens novos do KDS.
+5. A migração 025 marca como `pending` a produção cancelada cujo item comercial ainda está ativo.
+   A comanda não fecha enquanto a pendência não for resolvida no salão (cancelar o item ou manter
+   a cobrança com justificativa autorizada).
+6. Reinicie o serviço uma segunda vez e confirme que ele sobe normalmente: a reexecução das
+   migrações deve ser um no-op (histórico/checksum conferidos).
+
+Recuperação: pare o serviço, rode `gbak -c` do backup sobre o caminho do banco, restaure
+`images`, suba o serviço e repita as validações. Nunca apague ou recrie o banco de produção para
+“resolver” uma migração.
+
 ## Máquina de desenvolvimento (IDE)
 
 Com o RAD Studio fechado: `powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1`

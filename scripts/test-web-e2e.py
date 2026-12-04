@@ -134,6 +134,18 @@ class WebOperationalE2E(unittest.TestCase):
                                                            "production_sectors.read"]})
         self.post("/v1/role-bindings", {"user_id": kds_user["id"], "role_id": kds_role["id"],
                                         "establishment_id": unit["id"]})
+        salon_user = self.post("/v1/users", {"login": "salao.web", "display_name": "Salão Web",
+                                             "password": security.PUBLIC_PASSWORD})
+        salon_role = self.post("/v1/roles", {"name": "Salão Web", "scope_kind": "establishment",
+                                             "company_id": company["id"],
+                                             "permissions": ["orders.read", "orders.write", "orders.cancel_item",
+                                                             "orders.close", "floor.read", "menus.read",
+                                                             "catalog.read", "prices.read", "production.read",
+                                                             "production.delivery.confirm", "production.start",
+                                                             "production.complete", "service_requests.read",
+                                                             "service_requests.write"]})
+        self.post("/v1/role-bindings", {"user_id": salon_user["id"], "role_id": salon_role["id"],
+                                        "establishment_id": unit["id"]})
         status, _, body = self.request("PUT", f"/v1/users/{employee['id']}/pin", {"pin": "246810"},
                                        token=self.token)
         self.assertEqual(204, status, body)
@@ -149,6 +161,11 @@ class WebOperationalE2E(unittest.TestCase):
                     "RHEMALICE_FOOD_E2E_KDS_PASSWORD": security.PUBLIC_PASSWORD,
                     "RHEMALICE_FOOD_E2E_KDS_PRODUCT": kds_product["id"],
                     "RHEMALICE_FOOD_E2E_KDS_DRINK": kds_drink["id"],
+                    "RHEMALICE_FOOD_E2E_SALON_LOGIN": "salao.web",
+                    "RHEMALICE_FOOD_E2E_SALON_PASSWORD": security.PUBLIC_PASSWORD,
+                    "RHEMALICE_FOOD_E2E_SALON_PRODUCT": kds_product["id"],
+                    "RHEMALICE_FOOD_E2E_SALON_TABLE": tables[3]["id"],
+                    "RHEMALICE_FOOD_E2E_SALON_TABLE2": tables[4]["id"],
                     "RHEMALICE_FOOD_E2E_API": self.url,
                     "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TERMINAL": est + "/table-terminals/" + ordering["id"],

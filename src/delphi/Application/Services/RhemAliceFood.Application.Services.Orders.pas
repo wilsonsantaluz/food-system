@@ -88,11 +88,41 @@ type
     FinishOnPayment: Boolean;
     // Fase 7: senha do pedido (chamada no balcão e na retirada).
     CallNumber: string;
+    // Fase E: itens cuja produção foi cancelada e ainda aguardam regularização comercial.
+    CommercialPendingCount: Integer;
     Items: TArray<TOrderItem>;
     Payments: TArray<TOrderPayment>;
     Stages: TArray<TOrderStageEntry>;
     Fiscal: TOrderFiscal;
     function BalanceCents: Int64;
+  end;
+
+  // Fase E: uma linha por mesa ativa, com os sinais operacionais independentes (ocupação,
+  // produção pronta, chamados e pendência comercial). A mesa pode ter vários sinais ao mesmo tempo.
+  TSalonTable = record
+    TableId, Identification, RoomId, RoomName, Occupancy, OrderId, OrderStatus, Channel,
+    OpenedAt, OpenedByName: string;
+    OrderNumber, People, ReadyCount, PreparingCount, WaitingCount, ServicePendingCount,
+    CommercialPendingCount: Integer;
+    BillRequested: Boolean;
+  end;
+
+  TSalonSummary = record
+    Free, Occupied, Ready, Calls, BillRequests, CommercialPending: Integer;
+  end;
+
+  TSalonBoard = record
+    Tables: TArray<TSalonTable>;
+    Summary: TSalonSummary;
+  end;
+
+  // Fase E: timeline interna somente leitura, montada de marcos persistidos.
+  TTimelineEntry = record
+    Id, EntryType, OrderItemId, ItemDescription, SectorName, ActorId, ActorName, Terminal, Reason,
+    OccurredAt, ToStatus: string;
+    Quantity: Integer;
+    AmountCents: Int64;
+    Financial: Boolean;
   end;
 
   // Dados do pedido que o atendente informa na abertura ou altera depois (Fase 4). Given lista os
@@ -250,6 +280,15 @@ type
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
     // Autoatendimento: o tablet pode abrir a comanda da mesa no primeiro envio?
     function TabletSelfOpen(const AEstablishmentId: string): Boolean;
+    // Fase E: projeção agregada do salão, timeline da comanda e regularização comercial.
+    function SalonBoard(const AEstablishmentId, ARoomId: string): TSalonBoard;
+    function Timeline(const AEstablishmentId, AOrderId: string;
+      const AIncludeFinancial: Boolean): TArray<TTimelineEntry>;
+    function ProductionPendingCount(const AOrderId: string): Integer;
+    function FindProductionPending(const AOrderId, AProductionItemId: string;
+      out AOrderItemId: string): Boolean;
+    procedure ResolveProductionPending(const AOrderId, AOrderItemId, AProductionItemId, ADecision,
+      AUserId, AReason, AAt: string);
   end;
 
   // Fase 6: fila de impressão da produção. O envio chama OrderSent na mesma transação, com os
@@ -331,6 +370,12 @@ type
       const ANote, ARequestId, AOrigin: string; const AOptions: TArray<TOptionSelection> = nil): TOrder;
     function ChangeItemQuantity(const AToken, AEstablishmentId, AId, AItemId: string; const AQuantity,
       AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
+    // Fase E: salão, timeline e regularização comercial de produção cancelada.
+    function SalonBoard(const AToken, AEstablishmentId, ARoomId, ARequestId, AOrigin: string): TSalonBoard;
+    function Timeline(const AToken, AEstablishmentId, AId: string; const AIncludeFinancial: Boolean;
+      const ARequestId, AOrigin: string): TArray<TTimelineEntry>;
+    function ResolveProductionPending(const AToken, AEstablishmentId, AId, AProductionItemId, ADecision,
+      AReason: string; const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
     function CancelItem(const AToken, AEstablishmentId, AId, AItemId, AReason, ARequestId, AOrigin: string): TOrder;
     function Send(const AToken, AEstablishmentId, AId, ARequestId, AOrigin: string): TOrder;
     function Transfer(const AToken, AEstablishmentId, AId, ATableId: string; const AExpectedVersion: Integer;
@@ -922,6 +967,107 @@ begin
   end;
 end;
 
+function TOrderService.SalonBoard(const AToken, AEstablishmentId, ARoomId, ARequestId,
+  AOrigin: string): TSalonBoard;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'floor.read', ARequestId, AOrigin);
+  try
+    if (ARoomId <> '') and not IsCanonicalId(LowerCase(ARoomId)) then
+      raise EDomainValidation.Create('invalid_field:room_id');
+    Result := FRepository.SalonBoard(Context.Scope.EstablishmentId, LowerCase(ARoomId));
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.Timeline(const AToken, AEstablishmentId, AId: string;
+  const AIncludeFinancial: Boolean; const ARequestId, AOrigin: string): TArray<TTimelineEntry>;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AId)) or
+      not FRepository.Find(Context.Scope.EstablishmentId, LowerCase(AId), False, Order) then
+      raise ERecordNotFound.Create('not_found');
+    if AIncludeFinancial then
+      Context := FAuthorizer.Demand(Context.Identity, 'orders.close', Context.Scope, False, ARequestId, AOrigin);
+    Result := FRepository.Timeline(Context.Scope.EstablishmentId, Order.Id, AIncludeFinancial);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.ResolveProductionPending(const AToken, AEstablishmentId, AId, AProductionItemId,
+  ADecision, AReason: string; const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TOrder;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+  OrderItemId: string;
+  I, Index: Integer;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.cancel_item', ARequestId, AOrigin);
+  try
+    Order := LockOrder(Context, AId);
+    CheckVersion(Order, AExpectedVersion);
+    if Order.Status <> osOpen then
+      raise EOrderConflict.Create('order_not_open');
+    if (ADecision <> 'cancel') and (ADecision <> 'keep_charge') then
+      raise EDomainValidation.Create('invalid_field:decision');
+    if Length(Trim(AReason)) < 3 then
+      raise EDomainValidation.Create('required_field:reason');
+    if Length(AReason) > 140 then
+      raise EDomainValidation.Create('invalid_field:reason');
+    if not IsCanonicalId(LowerCase(AProductionItemId)) or
+      not FRepository.FindProductionPending(Order.Id, LowerCase(AProductionItemId), OrderItemId) then
+      raise EOrderConflict.Create('commercial_pending_not_found');
+    Index := -1;
+    for I := 0 to High(Order.Items) do
+      if Order.Items[I].Id = OrderItemId then
+      begin
+        Index := I;
+        Break;
+      end;
+    if Index < 0 then
+      raise ERecordNotFound.Create('not_found');
+    if ADecision = 'cancel' then
+    begin
+      if Order.Status <> osOpen then
+        raise EOrderConflict.Create('order_not_open');
+      if Order.Items[Index].Status = isCancelled then
+        raise EOrderConflict.Create('item_already_cancelled');
+      FRepository.CancelItem(Order.Id, Order.Items[Index].Id, Context.Identity.UserId, Trim(AReason), UtcNowText);
+      Order.Items[Index].Status := isCancelled;
+      for I := 0 to High(Order.Items) do
+        if Order.Items[I].ParentItemId = Order.Items[Index].Id then
+          Order.Items[I].Status := isCancelled;
+    end;
+    FRepository.ResolveProductionPending(Order.Id, OrderItemId, LowerCase(AProductionItemId), ADecision,
+      Context.Identity.UserId, Trim(AReason), UtcNowText);
+    Recalculate(Order);
+    Result := Finish(Context, Order, 'orders.production.regularize');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
 function TOrderService.NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>;
   const AProductId: string; const AQuantity: Integer; const ANote: string): TOrderItem;
 var
@@ -1187,6 +1333,9 @@ begin
       HasItems := HasItems or (Item.Status <> isCancelled);
     if not HasItems then
       raise EOrderConflict.Create('order_without_items');
+    // Fase E: produção cancelada e ainda cobrada exige decisão comercial explícita.
+    if FRepository.ProductionPendingCount(Order.Id) > 0 then
+      raise EOrderConflict.Create('commercial_pending');
     if not TOrderRules.ValidCustomerDocument(ARequest.CustomerDocument) then
       raise EDomainValidation.Create('invalid_field:customer_document');
     if (ARequest.DiscountCents > 0) and (Length(Trim(ARequest.DiscountReason)) < 3) then

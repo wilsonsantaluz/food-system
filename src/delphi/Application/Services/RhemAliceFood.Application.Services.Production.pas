@@ -28,6 +28,7 @@ type
     OrderStatus, Channel, TableIdentification, CallNumber, SectorId, SectorName: string;
     Status, CancelRequestStatus, CancelRequestedBy, CancelRequestedAt, CancelReason,
     CancelAuthorizedBy, CancelAuthorizedAt, CancelDeniedBy, CancelDeniedAt, CancelDeniedReason: string;
+    CommercialResolution, CommercialResolvedBy, CommercialResolvedAt, CommercialResolutionReason: string;
     OpenedAt, SentAt, StartedAt, ReadyAt, DeliveredAt, CancelledAt, UpdatedAt: string;
     OrderNumber, Quantity, DeliveredQuantity, AttentionMinutes, CriticalMinutes, Version: Integer;
     SectorMissing, DirectDelivery, OrderPaid: Boolean;
@@ -207,7 +208,12 @@ begin
   Event.Quantity := AQuantity;
   Event.WasteQuantity := AWaste;
   Event.ActorId := AContext.Identity.UserId;
-  Event.Terminal := '';
+  // Não há identidade de dispositivo confiável nas rotas Web: registra a sessão responsável,
+  // sem usar IP nem inventar um terminal físico. O hash já é o identificador interno da sessão.
+  if AContext.Identity.TokenHash <> '' then
+    Event.Terminal := 'session:' + Copy(AContext.Identity.TokenHash, 1, 12)
+  else
+    Event.Terminal := '';
   Event.Reason := AReason;
   Event.OccurredAt := AAt;
   FRepository.AddEvent(Event);
@@ -433,6 +439,8 @@ begin
     Item.CancelAuthorizedBy := Context.Identity.UserId;
     Item.CancelAuthorizedAt := At;
     Item.CancelledAt := At;
+    // O item comercial não é alterado aqui; a comanda fica com pendência até a regularização.
+    Item.CommercialResolution := 'pending';
     Touch(Item, AExpectedVersion, 'cancel_authorized', Old, Item.Status, At, Context, Item.Quantity, Item.CancelReason, Waste);
     Result := Reload(Context, Item.Id);
   except

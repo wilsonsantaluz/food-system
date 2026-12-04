@@ -36,7 +36,28 @@ export type Order = {
   delivery_zone_description: string | null; delivery_fee_cents: number; estimated_minutes: number | null;
   scheduled_for: string | null; courier_id: string | null; attendant_id: string | null; note: string | null;
   stage: string | null; call_number: string | null; finish_on_payment: boolean;
+  commercial_pending_count: number;
   items: OrderItem[]; payments: OrderPayment[]; fiscal: OrderFiscal | null;
+};
+
+export type SalonTable = {
+  table_id: string; identification: string; room_id: string; room_name: string;
+  occupancy: "free" | "occupied"; order_id: string | null; order_number: number | null;
+  order_status: OrderStatus | null; channel: OrderChannel | null; opened_at: string | null;
+  opened_by_name: string | null; people: number | null; ready_count: number; preparing_count: number;
+  waiting_count: number; service_pending_count: number; bill_requested: boolean;
+  commercial_pending_count: number;
+};
+export type SalonSummary = {
+  free: number; occupied: number; ready: number; calls: number; bill_requests: number;
+  commercial_pending: number;
+};
+export type SalonBoard = { data: SalonTable[]; summary: SalonSummary };
+export type TimelineEntry = {
+  id: string; type: string; order_item_id: string | null; item_description: string | null;
+  sector_name: string | null; actor_id: string | null; actor_name: string | null;
+  terminal: string | null; reason: string | null; occurred_at: string; to_status: string | null;
+  quantity: number; amount_cents: number | null;
 };
 
 export type OrderPage = { data: Order[]; meta: { page: number; page_size: number; total: number } };
@@ -150,6 +171,16 @@ export function createOrdersApi(fetchFn: FetchLike, baseUrl = "") {
         { "If-Match": versionHeader(version) }),
     split: (token: string, est: string, id: string, parts: number) =>
       request<SplitResult>("POST", order(est, id) + "/split", token, { parts }),
+    salonBoard: (token: string, est: string, roomId?: string) =>
+      request<SalonBoard>("GET", `/v1/establishments/${requireId(est)}/salon/board` +
+        (roomId ? `?room_id=${requireId(roomId)}` : ""), token),
+    timeline: async (token: string, est: string, id: string, includeFinancial: boolean) =>
+      (await request<{ data: TimelineEntry[] }>("GET", order(est, id) + "/timeline" +
+        (includeFinancial ? "?include_financial=1" : ""), token)).data,
+    resolveProductionPending: (token: string, est: string, id: string, productionItemId: string,
+      decision: "cancel" | "keep_charge", reason: string, version: number) =>
+      request<Order>("POST", `${order(est, id)}/production-pending/${requireId(productionItemId)}/resolve`,
+        token, { decision, reason }, 200, { "If-Match": versionHeader(version) }),
     options: async (token: string, est: string, productId: string): Promise<StaffOptionGroup[]> =>
       (await request<{ data: StaffOptionGroup[] }>("GET",
         `/v1/establishments/${requireId(est)}/order-options/${requireId(productId)}`, token)).data,

@@ -44,6 +44,9 @@ export function OrderPanel({ order, busy, onNewSale, onOpenOrders, onRefresh, on
       <IconButton aria-label="Atualizar comanda" onClick={onRefresh} disabled={busy}><Refresh /></IconButton>
     </Stack>
 
+    {order.commercial_pending_count > 0 && <Alert severity="warning">
+      Há produção cancelada com cobrança pendente. Regularize no salão antes de fechar a comanda.
+    </Alert>}
     {paid && <Alert severity="success">Comanda paga. Documento fiscal: {order.fiscal
       ? order.fiscal.status : "não emitido ou desativado"}.</Alert>}
     {order.fiscal && order.fiscal.status !== "authorized" && <Alert severity="warning">

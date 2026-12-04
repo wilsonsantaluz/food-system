@@ -57,6 +57,9 @@ type
     procedure CancelOrder(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateDetails(Req: THorseRequest; Res: THorseResponse);
     procedure ChangeStage(Req: THorseRequest; Res: THorseResponse);
+    procedure SalonBoard(Req: THorseRequest; Res: THorseResponse);
+    procedure Timeline(Req: THorseRequest; Res: THorseResponse);
+    procedure ResolveProductionPending(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -229,6 +232,7 @@ begin
   Result.AddPair('change_cents', TJSONNumber.Create(AOrder.ChangeCents));
   Result.AddPair('balance_cents', TJSONNumber.Create(AOrder.BalanceCents));
   Result.AddPair('cancel_reason', Nullable(AOrder.CancelReason));
+  Result.AddPair('commercial_pending_count', TJSONNumber.Create(AOrder.CommercialPendingCount));
   Result.AddPair('version', TJSONNumber.Create(AOrder.Version));
   // Fase 4: retirada e entrega.
   Result.AddPair('customer_id', Nullable(AOrder.CustomerId));
@@ -349,6 +353,7 @@ end;
 procedure TOrdersController.RegisterRoutes;
 begin
   THorse.Get('/v1/establishments/:establishment_id/order-options/:product_id', ProductOptions);
+  THorse.Get('/v1/establishments/:establishment_id/salon/board', SalonBoard);
   THorse.Get(Base, ListOrders);
   THorse.Post(Base, OpenOrder);
   THorse.Get(Base + '/:order_id', ReadOrder);
@@ -364,6 +369,8 @@ begin
   THorse.Post(Base + '/:order_id/details', UpdateDetails);
   THorse.Post(Base + '/:order_id/split', SplitOrder);
   THorse.Post(Base + '/:order_id/stage', ChangeStage);
+  THorse.Get(Base + '/:order_id/timeline', Timeline);
+  THorse.Post(Base + '/:order_id/production-pending/:item_id/resolve', ResolveProductionPending);
 end;
 
 procedure TOrdersController.ListOrders(Req: THorseRequest; Res: THorseResponse);
@@ -743,6 +750,115 @@ begin
     Order := Service(Req).ChangeStage(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       TextField(Body, 'stage'), Body.GetValue('courier_id') <> nil, OptionalText(Body, 'courier_id'),
       Context.RequestId, Context.RemoteIp);
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+function SalonTableJson(const ATable: TSalonTable): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('table_id', ATable.TableId);
+  Result.AddPair('identification', ATable.Identification);
+  Result.AddPair('room_id', ATable.RoomId);
+  Result.AddPair('room_name', ATable.RoomName);
+  Result.AddPair('occupancy', ATable.Occupancy);
+  Result.AddPair('order_id', Nullable(ATable.OrderId));
+  if ATable.OrderNumber > 0 then Result.AddPair('order_number', TJSONNumber.Create(ATable.OrderNumber))
+  else Result.AddPair('order_number', TJSONNull.Create);
+  Result.AddPair('order_status', Nullable(ATable.OrderStatus));
+  Result.AddPair('channel', Nullable(ATable.Channel));
+  Result.AddPair('opened_at', Nullable(ATable.OpenedAt));
+  Result.AddPair('opened_by_name', Nullable(ATable.OpenedByName));
+  if ATable.People > 0 then Result.AddPair('people', TJSONNumber.Create(ATable.People))
+  else Result.AddPair('people', TJSONNull.Create);
+  Result.AddPair('ready_count', TJSONNumber.Create(ATable.ReadyCount));
+  Result.AddPair('preparing_count', TJSONNumber.Create(ATable.PreparingCount));
+  Result.AddPair('waiting_count', TJSONNumber.Create(ATable.WaitingCount));
+  Result.AddPair('service_pending_count', TJSONNumber.Create(ATable.ServicePendingCount));
+  Result.AddPair('bill_requested', TJSONBool.Create(ATable.BillRequested));
+  Result.AddPair('commercial_pending_count', TJSONNumber.Create(ATable.CommercialPendingCount));
+end;
+
+function TimelineJson(const AEntry: TTimelineEntry): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', AEntry.Id);
+  Result.AddPair('type', AEntry.EntryType);
+  Result.AddPair('order_item_id', Nullable(AEntry.OrderItemId));
+  Result.AddPair('item_description', Nullable(AEntry.ItemDescription));
+  Result.AddPair('sector_name', Nullable(AEntry.SectorName));
+  Result.AddPair('actor_id', Nullable(AEntry.ActorId));
+  Result.AddPair('actor_name', Nullable(AEntry.ActorName));
+  Result.AddPair('terminal', Nullable(AEntry.Terminal));
+  Result.AddPair('reason', Nullable(AEntry.Reason));
+  Result.AddPair('occurred_at', AEntry.OccurredAt);
+  Result.AddPair('to_status', Nullable(AEntry.ToStatus));
+  Result.AddPair('quantity', TJSONNumber.Create(AEntry.Quantity));
+  if AEntry.Financial then
+    Result.AddPair('amount_cents', TJSONNumber.Create(AEntry.AmountCents))
+  else
+    Result.AddPair('amount_cents', TJSONNull.Create);
+end;
+
+procedure TOrdersController.SalonBoard(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Board: TSalonBoard;
+  Table: TSalonTable;
+  Data, Summary: TJSONObject;
+  Rows: TJSONArray;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Board := Service(Req).SalonBoard(BearerToken(Req), Req.Params['establishment_id'],
+    QueryValue(Req, 'room_id'), Context.RequestId, Context.RemoteIp);
+  Rows := TJSONArray.Create;
+  for Table in Board.Tables do Rows.AddElement(SalonTableJson(Table));
+  Summary := TJSONObject.Create;
+  Summary.AddPair('free', TJSONNumber.Create(Board.Summary.Free));
+  Summary.AddPair('occupied', TJSONNumber.Create(Board.Summary.Occupied));
+  Summary.AddPair('ready', TJSONNumber.Create(Board.Summary.Ready));
+  Summary.AddPair('calls', TJSONNumber.Create(Board.Summary.Calls));
+  Summary.AddPair('bill_requests', TJSONNumber.Create(Board.Summary.BillRequests));
+  Summary.AddPair('commercial_pending', TJSONNumber.Create(Board.Summary.CommercialPending));
+  Data := TJSONObject.Create;
+  Data.AddPair('data', Rows);
+  Data.AddPair('summary', Summary);
+  WriteJson(Res, 200, Data);
+end;
+
+procedure TOrdersController.Timeline(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  IncludeFinancial: Boolean;
+  Entries: TArray<TTimelineEntry>;
+  Entry: TTimelineEntry;
+  Data: TJSONArray;
+begin
+  Context := TApiRequestContext.Current(Req);
+  IncludeFinancial := SameText(QueryValue(Req, 'include_financial'), '1') or
+    SameText(QueryValue(Req, 'include_financial'), 'true');
+  Entries := Service(Req).Timeline(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['order_id'], IncludeFinancial, Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Entry in Entries do Data.AddElement(TimelineJson(Entry));
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
+end;
+
+procedure TOrdersController.ResolveProductionPending(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+  Order: TOrder;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['decision', 'reason']);
+    Order := Service(Req).ResolveProductionPending(BearerToken(Req), Req.Params['establishment_id'],
+      Req.Params['order_id'], Req.Params['item_id'], TextField(Body, 'decision'),
+      OptionalText(Body, 'reason'), ReadIfMatch(Req), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
   end;

@@ -42,7 +42,8 @@ const
     's.attention_minutes, s.critical_minutes, pi.cancel_request_status, pi.cancel_requested_by, ' +
     'pi.cancel_requested_at, pi.cancel_reason, pi.cancel_authorized_by, pi.cancel_authorized_at, ' +
     'pi.cancel_denied_by, pi.cancel_denied_at, pi.cancel_denied_reason, pi.started_at, pi.ready_at, ' +
-    'pi.delivered_at, pi.cancelled_at, pi.updated_at, pi.version, o.paid_at';
+    'pi.delivered_at, pi.cancelled_at, pi.commercial_resolution, pi.commercial_resolved_by, ' +
+    'pi.commercial_resolved_at, pi.commercial_resolution_reason, pi.updated_at, pi.version, o.paid_at';
   ItemFrom = ' FROM production_items pi JOIN order_items oi ON oi.id = pi.order_item_id ' +
     'JOIN orders o ON o.id = pi.order_id LEFT JOIN dining_tables t ON t.id = o.table_id ' +
     'LEFT JOIN production_sectors s ON s.id = pi.production_sector_id';
@@ -117,6 +118,10 @@ begin
   AItem.ReadyAt := AQuery.FieldByName('ready_at').AsString;
   AItem.DeliveredAt := AQuery.FieldByName('delivered_at').AsString;
   AItem.CancelledAt := AQuery.FieldByName('cancelled_at').AsString;
+  AItem.CommercialResolution := AQuery.FieldByName('commercial_resolution').AsString;
+  AItem.CommercialResolvedBy := AQuery.FieldByName('commercial_resolved_by').AsString;
+  AItem.CommercialResolvedAt := AQuery.FieldByName('commercial_resolved_at').AsString;
+  AItem.CommercialResolutionReason := AQuery.FieldByName('commercial_resolution_reason').AsString;
   AItem.UpdatedAt := AQuery.FieldByName('updated_at').AsString;
   AItem.Version := AQuery.FieldByName('version').AsInteger;
   AItem.OrderPaid := not AQuery.FieldByName('paid_at').IsNull;
@@ -310,6 +315,8 @@ begin
     'cancel_authorized_by = :authorized_by, cancel_authorized_at = :authorized_at, ' +
     'cancel_denied_by = :denied_by, cancel_denied_at = :denied_at, cancel_denied_reason = :denied_reason, ' +
     'started_at = :started, ready_at = :ready, delivered_at = :delivered_at, cancelled_at = :cancelled_at, ' +
+    'commercial_resolution = :commercial_resolution, commercial_resolved_by = :commercial_resolved_by, ' +
+    'commercial_resolved_at = :commercial_resolved_at, commercial_resolution_reason = :commercial_reason, ' +
     'version = version + 1, updated_at = utc_now() WHERE id = :id AND establishment_id = :e ' +
     'AND version = :expected');
   try
@@ -328,6 +335,10 @@ begin
     Q.ParamByName('ready').Value := Nullable(AItem.ReadyAt);
     Q.ParamByName('delivered_at').Value := Nullable(AItem.DeliveredAt);
     Q.ParamByName('cancelled_at').Value := Nullable(AItem.CancelledAt);
+    Q.ParamByName('commercial_resolution').AsString := AItem.CommercialResolution;
+    Q.ParamByName('commercial_resolved_by').Value := Nullable(AItem.CommercialResolvedBy);
+    Q.ParamByName('commercial_resolved_at').Value := Nullable(AItem.CommercialResolvedAt);
+    Q.ParamByName('commercial_reason').Value := Nullable(AItem.CommercialResolutionReason);
     Q.ParamByName('id').AsString := AItem.Id;
     Q.ParamByName('e').AsString := AItem.EstablishmentId;
     Q.ParamByName('expected').AsInteger := AExpectedVersion;

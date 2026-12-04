@@ -51,6 +51,14 @@ type
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
     function TabletSelfOpen(const AEstablishmentId: string): Boolean;
+    function SalonBoard(const AEstablishmentId, ARoomId: string): TSalonBoard;
+    function Timeline(const AEstablishmentId, AOrderId: string;
+      const AIncludeFinancial: Boolean): TArray<TTimelineEntry>;
+    function ProductionPendingCount(const AOrderId: string): Integer;
+    function FindProductionPending(const AOrderId, AProductionItemId: string;
+      out AOrderItemId: string): Boolean;
+    procedure ResolveProductionPending(const AOrderId, AOrderItemId, AProductionItemId, ADecision,
+      AUserId, AReason, AAt: string);
   end;
 
 // Forma 01 (dinheiro) da empresa, a gaveta do caixa ('' se não houver). Usada também pelo caixa.
@@ -71,7 +79,9 @@ const
     'o.delivery_zip_code, o.delivery_street, o.delivery_number, o.delivery_complement, o.delivery_district, ' +
     'o.delivery_city, o.delivery_state, o.delivery_reference, o.delivery_zone_id, ' +
     'z.description AS delivery_zone_description, o.delivery_fee_cents, o.estimated_minutes, o.scheduled_for, ' +
-    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number';
+    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number, ' +
+    '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
+    'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count';
   OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id ' +
     'LEFT JOIN delivery_zones z ON z.id = o.delivery_zone_id';
   // Colunas de retirada e entrega (Fase 4), gravadas na abertura e em toda alteração.
@@ -291,6 +301,7 @@ begin
   AOrder.Stage := AQuery.FieldByName('stage').AsString;
   AOrder.FinishOnPayment := AQuery.FieldByName('finish_on_payment').AsInteger = 1;
   AOrder.CallNumber := AQuery.FieldByName('call_number').AsString;
+  AOrder.CommercialPendingCount := AQuery.FieldByName('commercial_pending_count').AsInteger;
 end;
 
 procedure TOrderRepository.SetDetailParams(const AQuery: TFDQuery; const AOrder: TOrder);
@@ -1006,6 +1017,374 @@ function TOrderRepository.TabletSelfOpen(const AEstablishmentId: string): Boolea
 begin
   Result := FConnection.ExecSQLScalar('SELECT tablet_self_open FROM establishments WHERE id = :id',
     [AEstablishmentId]) = 1;
+end;
+
+{ Fase E: salão, timeline e regularização comercial }
+
+function TOrderRepository.SalonBoard(const AEstablishmentId, ARoomId: string): TSalonBoard;
+var
+  Q: TFDQuery;
+  Row: TSalonTable;
+  Sql: string;
+begin
+  Result := Default(TSalonBoard);
+  Sql := 'SELECT t.id, t.identification, rm.id AS room_id, rm.name AS room_name, t."POSITION", ' +
+    'o.id AS order_id, o.order_number, o.status AS order_status, o.channel, o.opened_at, o.people, ' +
+    'COALESCE((SELECT FIRST 1 u.display_name FROM table_attendance_sessions s JOIN users u ON u.id = s.employee_id ' +
+    'WHERE s.order_id = o.id AND s.ended_at IS NULL ORDER BY s.opened_at DESC), ' +
+    '(SELECT u2.display_name FROM users u2 WHERE u2.id = o.opened_by), '''') AS opened_by_name, ' +
+    '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''ready'') AS ready_count, ' +
+    '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''preparing'') AS preparing_count, ' +
+    '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''waiting'') AS waiting_count, ' +
+    '(SELECT COUNT(*) FROM service_requests sr WHERE sr.table_id = t.id AND sr.status IN (''pending'',''acknowledged'')) ' +
+    'AS service_pending_count, ' +
+    '(SELECT COUNT(*) FROM service_requests sr WHERE sr.table_id = t.id AND sr.kind = ''bill'' ' +
+    'AND sr.status IN (''pending'',''acknowledged'')) AS bill_requested, ' +
+    '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
+    'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count ' +
+    'FROM dining_tables t JOIN rooms rm ON rm.id = t.room_id ' +
+    'LEFT JOIN orders o ON o.id = (SELECT FIRST 1 o2.id FROM orders o2 WHERE o2.table_id = t.id ' +
+    'AND o2.status IN (''open'',''closing'') ORDER BY o2.opened_at DESC) ' +
+    'WHERE t.establishment_id = :e AND t.active = 1 AND rm.active = 1';
+  if ARoomId <> '' then
+    Sql := Sql + ' AND rm.id = :room';
+  Sql := Sql + ' ORDER BY rm."POSITION", t."POSITION", t.identification';
+  Q := NewQuery(Sql);
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    if ARoomId <> '' then
+      Q.ParamByName('room').AsString := ARoomId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Row := Default(TSalonTable);
+      Row.TableId := Q.FieldByName('id').AsString;
+      Row.Identification := Q.FieldByName('identification').AsString;
+      Row.RoomId := Q.FieldByName('room_id').AsString;
+      Row.RoomName := Q.FieldByName('room_name').AsString;
+      Row.OrderId := Q.FieldByName('order_id').AsString;
+      Row.Occupancy := 'free';
+      if Row.OrderId <> '' then Row.Occupancy := 'occupied';
+      Row.OrderNumber := Q.FieldByName('order_number').AsInteger;
+      Row.OrderStatus := Q.FieldByName('order_status').AsString;
+      Row.Channel := Q.FieldByName('channel').AsString;
+      Row.OpenedAt := Q.FieldByName('opened_at').AsString;
+      Row.OpenedByName := Q.FieldByName('opened_by_name').AsString;
+      Row.People := Q.FieldByName('people').AsInteger;
+      Row.ReadyCount := Q.FieldByName('ready_count').AsInteger;
+      Row.PreparingCount := Q.FieldByName('preparing_count').AsInteger;
+      Row.WaitingCount := Q.FieldByName('waiting_count').AsInteger;
+      Row.ServicePendingCount := Q.FieldByName('service_pending_count').AsInteger;
+      Row.BillRequested := Q.FieldByName('bill_requested').AsInteger > 0;
+      Row.CommercialPendingCount := Q.FieldByName('commercial_pending_count').AsInteger;
+      Result.Tables := Result.Tables + [Row];
+      if Row.Occupancy = 'free' then Inc(Result.Summary.Free) else Inc(Result.Summary.Occupied);
+      if Row.ReadyCount > 0 then Inc(Result.Summary.Ready);
+      if Row.ServicePendingCount > 0 then Inc(Result.Summary.Calls);
+      if Row.BillRequested then Inc(Result.Summary.BillRequests);
+      if Row.CommercialPendingCount > 0 then Inc(Result.Summary.CommercialPending);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure AddTimeline(var AEntries: TArray<TTimelineEntry>; const AEntry: TTimelineEntry);
+begin
+  AEntries := AEntries + [AEntry];
+end;
+
+procedure SortTimeline(var AEntries: TArray<TTimelineEntry>);
+var
+  I, J: Integer;
+  Key: TTimelineEntry;
+begin
+  for I := 1 to High(AEntries) do
+  begin
+    Key := AEntries[I];
+    J := I - 1;
+    while (J >= 0) and (AEntries[J].OccurredAt > Key.OccurredAt) do
+    begin
+      AEntries[J + 1] := AEntries[J];
+      Dec(J);
+    end;
+    AEntries[J + 1] := Key;
+  end;
+end;
+
+function TOrderRepository.Timeline(const AEstablishmentId, AOrderId: string;
+  const AIncludeFinancial: Boolean): TArray<TTimelineEntry>;
+var
+  Q: TFDQuery;
+  Entry: TTimelineEntry;
+  OpenedAt, ClosedAt, PaidAt: string;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT o.opened_at, o.closed_at, o.paid_at, o.opened_by, ' +
+    'COALESCE(u.display_name, '''') AS opened_name, COALESCE(c.display_name, '''') AS closed_name ' +
+    'FROM orders o LEFT JOIN users u ON u.id = o.opened_by LEFT JOIN users c ON c.id = o.closed_by ' +
+    'WHERE o.establishment_id = :e AND o.id = :id');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AOrderId;
+    Q.Open;
+    if not Q.Eof then
+    begin
+      OpenedAt := Q.FieldByName('opened_at').AsString;
+      ClosedAt := Q.FieldByName('closed_at').AsString;
+      PaidAt := Q.FieldByName('paid_at').AsString;
+      Entry := Default(TTimelineEntry);
+      Entry.Id := 'order-opened';
+      Entry.EntryType := 'order_opened';
+      Entry.ActorId := Q.FieldByName('opened_by').AsString;
+      Entry.ActorName := Q.FieldByName('opened_name').AsString;
+      Entry.OccurredAt := OpenedAt;
+      AddTimeline(Result, Entry);
+      if ClosedAt <> '' then
+      begin
+        Entry := Default(TTimelineEntry);
+        Entry.Id := 'order-closed';
+        Entry.EntryType := 'order_closed';
+        Entry.ActorName := Q.FieldByName('closed_name').AsString;
+        Entry.OccurredAt := ClosedAt;
+        AddTimeline(Result, Entry);
+      end;
+      if PaidAt <> '' then
+      begin
+        Entry := Default(TTimelineEntry);
+        Entry.Id := 'order-paid';
+        Entry.EntryType := 'order_paid';
+        Entry.OccurredAt := PaidAt;
+        AddTimeline(Result, Entry);
+      end;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT oi.id, oi.description, oi.quantity, oi.created_at, oi.sent_at, ' +
+    'oi.cancelled_at, oi.cancel_reason, COALESCE(u.display_name, '''') AS actor_name FROM order_items oi ' +
+    'LEFT JOIN users u ON u.id = oi.created_by WHERE oi.order_id = :id AND oi.kind = ''product'' ' +
+    'ORDER BY oi.line_number');
+  try
+    Q.ParamByName('id').AsString := AOrderId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Entry := Default(TTimelineEntry);
+      Entry.Id := 'item-' + Q.FieldByName('id').AsString + '-added';
+      Entry.EntryType := 'item_added';
+      Entry.OrderItemId := Q.FieldByName('id').AsString;
+      Entry.ItemDescription := Q.FieldByName('description').AsString;
+      Entry.Quantity := Q.FieldByName('quantity').AsInteger;
+      Entry.ActorName := Q.FieldByName('actor_name').AsString;
+      Entry.OccurredAt := Q.FieldByName('created_at').AsString;
+      AddTimeline(Result, Entry);
+      if Q.FieldByName('sent_at').AsString <> '' then
+      begin
+        Entry.Id := 'item-' + Q.FieldByName('id').AsString + '-sent';
+        Entry.EntryType := 'item_sent';
+        Entry.OccurredAt := Q.FieldByName('sent_at').AsString;
+        AddTimeline(Result, Entry);
+      end;
+      if Q.FieldByName('cancelled_at').AsString <> '' then
+      begin
+        Entry.Id := 'item-' + Q.FieldByName('id').AsString + '-cancelled';
+        Entry.EntryType := 'item_cancelled';
+        Entry.Reason := Q.FieldByName('cancel_reason').AsString;
+        Entry.OccurredAt := Q.FieldByName('cancelled_at').AsString;
+        AddTimeline(Result, Entry);
+      end;
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT pe.id, pe.event_type, pe.from_status, pe.to_status, pe.quantity, ' +
+    'pe.actor_id, COALESCE(u.display_name, '''') AS actor_name, COALESCE(pe.terminal, '''') AS terminal, ' +
+    'COALESCE(pe.reason, '''') AS reason, pe.occurred_at, oi.id AS order_item_id, oi.description, ' +
+    'COALESCE(s.name, '''') AS sector_name FROM production_events pe ' +
+    'JOIN order_items oi ON oi.id = pe.order_item_id LEFT JOIN users u ON u.id = pe.actor_id ' +
+    'LEFT JOIN production_sectors s ON s.id = pe.production_sector_id ' +
+    'WHERE pe.establishment_id = :e AND pe.order_id = :id ORDER BY pe.seq');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AOrderId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Entry := Default(TTimelineEntry);
+      Entry.Id := Q.FieldByName('id').AsString;
+      Entry.EntryType := Q.FieldByName('event_type').AsString;
+      Entry.ToStatus := Q.FieldByName('to_status').AsString;
+      Entry.OrderItemId := Q.FieldByName('order_item_id').AsString;
+      Entry.ItemDescription := Q.FieldByName('description').AsString;
+      Entry.SectorName := Q.FieldByName('sector_name').AsString;
+      Entry.ActorId := Q.FieldByName('actor_id').AsString;
+      Entry.ActorName := Q.FieldByName('actor_name').AsString;
+      Entry.Terminal := Q.FieldByName('terminal').AsString;
+      Entry.Reason := Q.FieldByName('reason').AsString;
+      Entry.Quantity := Q.FieldByName('quantity').AsInteger;
+      Entry.OccurredAt := Q.FieldByName('occurred_at').AsString;
+      AddTimeline(Result, Entry);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT sr.id, sr.kind, sr.created_at, sr.acknowledged_at, sr.resolved_at, sr.cancelled_at ' +
+    'FROM service_requests sr WHERE sr.establishment_id = :e AND sr.order_id = :id ORDER BY sr.seq');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AOrderId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Entry := Default(TTimelineEntry);
+      Entry.Id := 'request-' + Q.FieldByName('id').AsString + '-created';
+      Entry.EntryType := 'service_request_created';
+      Entry.Reason := Q.FieldByName('kind').AsString;
+      Entry.OccurredAt := Q.FieldByName('created_at').AsString;
+      AddTimeline(Result, Entry);
+      if Q.FieldByName('acknowledged_at').AsString <> '' then
+      begin
+        Entry.Id := 'request-' + Q.FieldByName('id').AsString + '-ack';
+        Entry.EntryType := 'service_request_acknowledged';
+        Entry.OccurredAt := Q.FieldByName('acknowledged_at').AsString;
+        AddTimeline(Result, Entry);
+      end;
+      if Q.FieldByName('resolved_at').AsString <> '' then
+      begin
+        Entry.Id := 'request-' + Q.FieldByName('id').AsString + '-resolved';
+        Entry.EntryType := 'service_request_resolved';
+        Entry.OccurredAt := Q.FieldByName('resolved_at').AsString;
+        AddTimeline(Result, Entry);
+      end;
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  if AIncludeFinancial then
+  begin
+    Q := NewQuery('SELECT p.id, p.amount_cents, p.created_at, pm.description, ' +
+      'COALESCE(u.display_name, '''') AS actor_name FROM order_payments p ' +
+      'JOIN payment_methods pm ON pm.id = p.payment_method_id LEFT JOIN users u ON u.id = p.created_by ' +
+      'WHERE p.order_id = :id ORDER BY p.created_at, p.id');
+    try
+      Q.ParamByName('id').AsString := AOrderId;
+      Q.Open;
+      while not Q.Eof do
+      begin
+        Entry := Default(TTimelineEntry);
+        Entry.Id := Q.FieldByName('id').AsString;
+        Entry.EntryType := 'payment';
+        Entry.ItemDescription := Q.FieldByName('description').AsString;
+        Entry.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
+        Entry.Financial := True;
+        Entry.ActorName := Q.FieldByName('actor_name').AsString;
+        Entry.OccurredAt := Q.FieldByName('created_at').AsString;
+        AddTimeline(Result, Entry);
+        Q.Next;
+      end;
+    finally
+      Q.Free;
+    end;
+  end;
+  SortTimeline(Result);
+end;
+
+function TOrderRepository.ProductionPendingCount(const AOrderId: string): Integer;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM production_items WHERE order_id = :id ' +
+    'AND status = ''cancelled'' AND commercial_resolution = ''pending''', [AOrderId]);
+end;
+
+function TOrderRepository.FindProductionPending(const AOrderId, AProductionItemId: string;
+  out AOrderItemId: string): Boolean;
+var
+  Value: Variant;
+begin
+  AOrderItemId := '';
+  Value := FConnection.ExecSQLScalar('SELECT order_item_id FROM production_items WHERE id = :p AND order_id = :o ' +
+    'AND status = ''cancelled'' AND commercial_resolution = ''pending''', [AProductionItemId, AOrderId]);
+  if VarIsNull(Value) or VarIsEmpty(Value) then
+    Exit(False);
+  AOrderItemId := Value;
+  Result := True;
+end;
+
+procedure TOrderRepository.ResolveProductionPending(const AOrderId, AOrderItemId, AProductionItemId,
+  ADecision, AUserId, AReason, AAt: string);
+var
+  Q: TFDQuery;
+  CompanyId, EstablishmentId, SectorId, EventType, Status: string;
+  Quantity, Affected: Integer;
+begin
+  Q := NewQuery('SELECT company_id, establishment_id, production_sector_id, status, quantity FROM production_items ' +
+    'WHERE id = :p AND order_id = :o AND order_item_id = :i');
+  try
+    Q.ParamByName('p').AsString := AProductionItemId;
+    Q.ParamByName('o').AsString := AOrderId;
+    Q.ParamByName('i').AsString := AOrderItemId;
+    Q.Open;
+    if Q.Eof then
+      raise EOrderConflict.Create('commercial_pending_not_found');
+    CompanyId := Q.FieldByName('company_id').AsString;
+    EstablishmentId := Q.FieldByName('establishment_id').AsString;
+    SectorId := Q.FieldByName('production_sector_id').AsString;
+    Status := Q.FieldByName('status').AsString;
+    Quantity := Q.FieldByName('quantity').AsInteger;
+  finally
+    Q.Free;
+  end;
+  Q := NewQuery('UPDATE production_items SET commercial_resolution = :decision, ' +
+    'commercial_resolved_by = :user, commercial_resolved_at = :at, commercial_resolution_reason = :reason, ' +
+    'version = version + 1, updated_at = utc_now() WHERE id = :p AND order_id = :o ' +
+    'AND commercial_resolution = ''pending''');
+  try
+    if ADecision = 'cancel' then Q.ParamByName('decision').AsString := 'cancelled'
+    else Q.ParamByName('decision').AsString := 'kept';
+    Q.ParamByName('user').AsString := AUserId;
+    Q.ParamByName('at').AsString := AAt;
+    Q.ParamByName('reason').AsString := AReason;
+    Q.ParamByName('p').AsString := AProductionItemId;
+    Q.ParamByName('o').AsString := AOrderId;
+    Q.ExecSQL;
+    Affected := Q.RowsAffected;
+    if Affected = 0 then
+      raise EOrderConflict.Create('commercial_pending_already_resolved');
+  finally
+    Q.Free;
+  end;
+  if ADecision = 'cancel' then EventType := 'commercial_cancelled' else EventType := 'commercial_kept';
+  Q := NewQuery('INSERT INTO production_events (id, company_id, establishment_id, order_id, order_item_id, ' +
+    'production_item_id, production_sector_id, event_type, from_status, to_status, quantity, waste_quantity, ' +
+    'actor_id, terminal, reason, occurred_at) VALUES (:id, :c, :e, :o, :i, :p, :s, :event, :from, :to, ' +
+    ':quantity, 0, :actor, NULL, :reason, :at)');
+  try
+    Q.ParamByName('id').AsString := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    Q.ParamByName('c').AsString := CompanyId;
+    Q.ParamByName('e').AsString := EstablishmentId;
+    Q.ParamByName('o').AsString := AOrderId;
+    Q.ParamByName('i').AsString := AOrderItemId;
+    Q.ParamByName('p').AsString := AProductionItemId;
+    if SectorId = '' then Q.ParamByName('s').Clear else Q.ParamByName('s').AsString := SectorId;
+    Q.ParamByName('event').AsString := EventType;
+    Q.ParamByName('from').AsString := Status;
+    Q.ParamByName('to').AsString := Status;
+    Q.ParamByName('quantity').AsInteger := Quantity;
+    Q.ParamByName('actor').AsString := AUserId;
+    Q.ParamByName('reason').AsString := AReason;
+    Q.ParamByName('at').AsString := AAt;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
 end;
 
 end.

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "RhemAlice-Food — contratos iniciais da Etapa 3",
-    "version": "0.5.0-production",
-    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa e produção/KDS. O KDS consulta a fila por filial/setor e registra transições com histórico; painel público e rastreio entram nas fases seguintes."
+    "version": "0.6.0-salon",
+    "description": "Contrato da API local. Cobre login/contexto, cadastros, cardápio/PWA, PDV/caixa, produção/KDS e salão Web (mesas, timeline e regularização comercial). Painel público e rastreio entram nas fases seguintes."
   },
   "servers": [
     {
@@ -11907,6 +11907,236 @@
           }
         }
       }
+    },
+    "/v1/establishments/{establishment_id}/salon/board": {
+      "get": {
+        "operationId": "readSalonBoard",
+        "summary": "Projeção agregada de mesas, produção pronta, chamados e pendências",
+        "x-implementation-status": "implemented",
+        "x-permission": "floor.read",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "room_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quadro do salão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonBoardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/orders/{order_id}/timeline": {
+      "get": {
+        "operationId": "readOrderTimeline",
+        "summary": "Timeline interna da comanda (somente leitura)",
+        "x-implementation-status": "implemented",
+        "x-permission": "orders.read",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "include_financial",
+            "in": "query",
+            "required": false,
+            "description": "Exige também orders.close; inclui pagamentos e valores.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eventos ordenados pelo horário do servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TimelineEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/establishments/{establishment_id}/orders/{order_id}/production-pending/{item_id}/resolve": {
+      "post": {
+        "operationId": "resolveProductionCommercialPending",
+        "summary": "Regulariza produção cancelada: cancela o item comercial ou mantém a cobrança",
+        "x-implementation-status": "implemented",
+        "x-permission": "orders.cancel_item",
+        "x-precondition": "required: If-Match with order version",
+        "security": [
+          {
+            "DesktopSession": []
+          },
+          {
+            "BrowserSession": [],
+            "CsrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "establishment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "description": "ID do item de produção",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionPendingResolutionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comanda com a pendência resolvida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15469,6 +15699,11 @@
               }
             ],
             "nullable": true
+          },
+          "commercial_pending_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Itens com produção cancelada e regularização comercial pendente."
           }
         }
       },
@@ -16903,6 +17138,28 @@
                 }
               }
             }
+          },
+          "commercial_resolution": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "cancelled",
+              "kept"
+            ]
+          },
+          "commercial_resolved_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "commercial_resolved_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "commercial_resolution_reason": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -16957,6 +17214,248 @@
           "waste_quantity": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "SalonTable": {
+        "type": "object",
+        "required": [
+          "table_id",
+          "identification",
+          "room_id",
+          "room_name",
+          "occupancy",
+          "ready_count",
+          "preparing_count",
+          "waiting_count",
+          "service_pending_count",
+          "bill_requested",
+          "commercial_pending_count"
+        ],
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identification": {
+            "type": "string"
+          },
+          "room_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "occupancy": {
+            "type": "string",
+            "enum": [
+              "free",
+              "occupied"
+            ]
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "order_number": {
+            "type": "integer",
+            "nullable": true
+          },
+          "order_status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "open",
+              "closing",
+              "paid",
+              "cancelled",
+              null
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "salon",
+              "counter",
+              "pickup",
+              "delivery",
+              null
+            ]
+          },
+          "opened_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "opened_by_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "people": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ready_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "preparing_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waiting_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "service_pending_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bill_requested": {
+            "type": "boolean"
+          },
+          "commercial_pending_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SalonSummary": {
+        "type": "object",
+        "required": [
+          "free",
+          "occupied",
+          "ready",
+          "calls",
+          "bill_requests",
+          "commercial_pending"
+        ],
+        "properties": {
+          "free": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "occupied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "calls": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bill_requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "commercial_pending": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SalonBoardResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "summary"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalonTable"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SalonSummary"
+          }
+        }
+      },
+      "TimelineEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "occurred_at",
+          "quantity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "order_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "item_description": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actor_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "terminal": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "to_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "ProductionPendingResolutionRequest": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "cancel",
+              "keep_charge"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 140
           }
         }
       }

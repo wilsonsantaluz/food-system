@@ -117,6 +117,9 @@ class ProductionApiTests(unittest.TestCase):
         events = self.ok("GET", path + "/events")[1]["data"]
         self.assertEqual(["created", "started", "ready", "delivered", "delivered"],
                          [event["event_type"] for event in events])
+        # Ações Web registram a sessão responsável; nenhum IP ou terminal fictício.
+        self.assertTrue(all(event["terminal"].startswith("session:")
+                            for event in events if event["event_type"] != "created"))
 
     def test_commercial_cancel_after_delivery_preserves_production_record(self):
         fixture = self.fixture()
@@ -167,6 +170,64 @@ class ProductionApiTests(unittest.TestCase):
         events = self.ok("GET", path + "/events")[1]["data"]
         self.assertEqual(["created", "cancel_requested", "cancel_authorized"],
                          [event["event_type"] for event in events])
+
+    def test_salon_board_timeline_and_commercial_regularization(self):
+        fixture = self.fixture()
+        order_id, order_path, board = self.order_with_items(fixture, ["K"])
+        item = board[0]
+        path = fixture["ebase"] + f"/production/items/{item['id']}"
+        started = self.ok("POST", path + "/start", headers={"If-Match": '"%d"' % item["version"]})[1]
+        self.ok("POST", path + "/ready", headers={"If-Match": '"%d"' % started["version"]})
+        salon = self.ok("GET", fixture["ebase"] + "/salon/board")[1]
+        table = next(row for row in salon["data"] if row["table_id"] == fixture["table"])
+        self.assertEqual(("occupied", 1), (table["occupancy"], table["ready_count"]))
+        self.assertEqual(1, salon["summary"]["ready"])
+        order = self.ok("GET", order_path)[1]
+        timeline = self.ok("GET", order_path + "/timeline")[1]["data"]
+        types = [entry["type"] for entry in timeline]
+        self.assertIn("order_opened", types)
+        self.assertIn("created", types)
+        self.assertIn("ready", types)
+        self.assertTrue(all(entry["occurred_at"] for entry in timeline))
+        self.assertEqual(order["id"], order_id)
+
+    def test_cancelled_production_requires_commercial_resolution(self):
+        fixture = self.fixture()
+        _, order_path, board = self.order_with_items(fixture, ["K"])
+        item = board[0]
+        path = fixture["ebase"] + f"/production/items/{item['id']}"
+        requested = self.ok("POST", path + "/cancel-request", {"reason": "acabou o ingrediente"},
+                            headers={"If-Match": '"%d"' % item["version"]})[1]
+        self.ok("POST", path + "/cancel-authorize", headers={"If-Match": '"%d"' % requested["version"]})
+        order = self.ok("GET", order_path)[1]
+        self.assertEqual(1, order["commercial_pending_count"])
+        self.ok("POST", order_path + "/close", {}, headers={"If-Match": '"%d"' % order["version"]}, status=409)
+        resolved = self.ok("POST", order_path + f"/production-pending/{item['id']}/resolve",
+                           {"decision": "keep_charge", "reason": "cortesia autorizada pela gerência"},
+                           headers={"If-Match": '"%d"' % order["version"]})[1]
+        self.assertEqual(0, resolved["commercial_pending_count"])
+        timeline = self.ok("GET", order_path + "/timeline")[1]["data"]
+        self.assertIn("commercial_kept", [entry["type"] for entry in timeline])
+        closed = self.ok("POST", order_path + "/close", {}, headers={"If-Match": '"%d"' % resolved["version"]})[1]
+        self.assertEqual("closing", closed["status"])
+
+    def test_commercial_cancel_resolution_removes_charge(self):
+        fixture = self.fixture()
+        _, order_path, board = self.order_with_items(fixture, ["K"])
+        item = board[0]
+        path = fixture["ebase"] + f"/production/items/{item['id']}"
+        requested = self.ok("POST", path + "/cancel-request", {"reason": "cliente desistiu"},
+                            headers={"If-Match": '"%d"' % item["version"]})[1]
+        self.ok("POST", path + "/cancel-authorize", headers={"If-Match": '"%d"' % requested["version"]})
+        order = self.ok("GET", order_path)[1]
+        resolved = self.ok("POST", order_path + f"/production-pending/{item['id']}/resolve",
+                           {"decision": "cancel", "reason": "cliente desistiu no salão"},
+                           headers={"If-Match": '"%d"' % order["version"]})[1]
+        commercial = next(line for line in resolved["items"] if line["id"] == item["order_item_id"])
+        self.assertEqual(("cancelled", 0), (commercial["status"], resolved["commercial_pending_count"]))
+        self.assertEqual(0, resolved["total_cents"])
+        events = self.ok("GET", path + "/events")[1]["data"]
+        self.assertEqual("commercial_cancelled", events[-1]["event_type"])
 
     def test_paid_order_stays_in_production_and_blocks_cancel(self):
         fixture = self.fixture()

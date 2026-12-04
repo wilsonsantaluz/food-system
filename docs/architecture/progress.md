@@ -785,3 +785,39 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
   serviço instalado, paginação) permanecem.
 - **Sem release automático.** Alterações Android alheias à fase foram preservadas e não commitadas.
 - ADR: [`docs/adr/0020-production-and-kds.md`](../adr/0020-production-and-kds.md).
+
+## Evolução operacional Web — Fase E: pedidos e salão (2026-12-04)
+
+- **E.1 — Migração e terminal:** `scripts/test-migration-upgrade.py` cria banco populado, remove
+  apenas as estruturas/histórico 024/025, reinicia e confirma que empresas, produtos, comandas,
+  pagamentos e permissões anteriores permanecem; o segundo reinício confirma reexecução segura.
+  Eventos Web passam a gravar `session:<hash>`, sem IP nem terminal físico inventado. Procedimento
+  de backup/atualização/recuperação documentado em `docs/deployment.md`.
+- **E.2 — APIs:** quadro agregado do salão, timeline da comanda e regularização comercial de
+  produção cancelada. A timeline inclui abertura, itens, envios, produção, chamados,
+  cancelamentos, fechamento e pagamento (pagamentos/valores somente com permissão financeira).
+- **E.3 — Dashboard e atendimento:** `/pedidos` com resumo de mesas, filtros por ambiente/
+  ocupação/pendências, detalhe lateral no desktop e abas Itens/Histórico/Chamados/Consumo. Abrir
+  atendimento, adicionar produtos com complementos, alterar quantidade transacional, enviar,
+  acompanhar produção, entregar e solicitar fechamento.
+- **E.4 — Registro de pedidos:** reutiliza catálogo e complementos do PDV; o envio do salão cria
+  produção pelo mesmo caminho dos outros canais e aparece no KDS. Sem cálculo comercial no React.
+- **E.5 — Entregas e chamados:** fila de itens prontos por tempo, entrega total/parcial e central
+  de chamados com assumir/concluir; concorrência permanece no servidor.
+- **E.6 — Timeline e regularização:** migração 025 adiciona `commercial_resolution` e o bloqueio
+  de fechamento com pendência. O salão cancela o item ou mantém a cobrança com justificativa
+  autorizada; a decisão gera evento e auditoria. Timeline somente leitura com filtros.
+- **Permissões:** `orders.read/write/cancel_item/close`, `floor.read`, `production.read/start/
+  complete/delivery.confirm`, `service_requests.read/write` e `payments.read`; o salão não exige
+  as permissões financeiras do PDV para operar.
+- **Contratos:** OpenAPI `0.6.0-salon` com quadro, timeline, regularização e campos de pendência.
+- **Validação:** TypeScript e build; Vitest 89/89; Playwright 28/28; atualização de banco populado
+  1/1; produção 9/9; comandas 5/5; caixa 2/2; segurança 8/8; contratos 7/7. Evidências em
+  `build/evidence/operational-web/phase-e/` (390/768/1024/1440, claro/escuro, dashboard, detalhe,
+  catálogo, entregas, chamados, timeline, pendência, vazio e desconexão).
+- **Limitações:** chamados continuam sendo criados pelo tablet; atribuição nominal usa
+  `acknowledged_by/resolved_by`; sem cursor incremental na fila; timeline é leitura de marcos, não
+  Event Sourcing; pagamento/estorno/fiscal permanecem no PDV/Desktop; preparo parcial no backlog.
+- **Sem release automático.** Alterações Android alheias à fase foram preservadas e não commitadas.
+- ADRs: [`0020`](../adr/0020-production-and-kds.md) e
+  [`0021`](../adr/0021-salon-board-commercial-pending.md).

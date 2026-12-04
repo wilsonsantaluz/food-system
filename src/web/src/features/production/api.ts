@@ -16,7 +16,10 @@ export type ProductionItem = {
   cancel_request_status: "none" | "pending" | "authorized" | "denied"; cancel_requested_by: string | null;
   cancel_requested_at: string | null; cancel_reason: string | null; cancel_authorized_by: string | null;
   cancel_authorized_at: string | null; cancel_denied_by: string | null; cancel_denied_at: string | null;
-  cancel_denied_reason: string | null; opened_at: string; sent_at: string | null; started_at: string | null;
+  cancel_denied_reason: string | null; commercial_resolution: "none" | "pending" | "cancelled" | "kept";
+  commercial_resolved_by: string | null; commercial_resolved_at: string | null;
+  commercial_resolution_reason: string | null;
+  opened_at: string; sent_at: string | null; started_at: string | null;
   ready_at: string | null; delivered_at: string | null; cancelled_at: string | null; updated_at: string;
   version: number; children: ProductionChild[];
 };
