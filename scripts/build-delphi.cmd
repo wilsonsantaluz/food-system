@@ -134,7 +134,7 @@ if exist "%PROJECT_ROOT%\styles\*.vsf" copy /Y "%PROJECT_ROOT%\styles\*.vsf" "%O
 pushd "%PROJECT_ROOT%\tests\delphi"
 "%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%TRYSIL_UNITS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Tests.dpr
 if errorlevel 1 goto :compileFailed
-"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
+"%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -DVCL -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%DUNITX_SOURCE%;%VTV_SOURCE%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -I"%PROJECT_ROOT%\src\delphi\desktop;%VTV_SOURCE%;%ACBR_PATHS%;%FORTES%" -R"%OUTPUT_DIR%;%PROJECT_ROOT%\src\delphi\desktop;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%;%ACBR_PATHS%;%FORTES%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Desktop.TestRunner.dpr
 if errorlevel 1 goto :compileFailed
 "%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%VTV_SOURCE%;%COMPONENTS%" -I"%VTV_SOURCE%" -R"%OUTPUT_DIR%;%VTV_SOURCE%;%VTV_DESIGN%;%COMPONENTS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.ComponentGallery.dpr
 if errorlevel 1 goto :compileFailed

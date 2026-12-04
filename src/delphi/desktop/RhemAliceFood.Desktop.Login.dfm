@@ -6,7 +6,7 @@
   ClientHeight = 720
   ClientWidth = 1000
   Color = clBtnFace
-  Constraints.MinHeight = 640
+  Constraints.MinHeight = 680
   Constraints.MinWidth = 720
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -35,7 +35,7 @@
       Left = 280
       Top = 40
       Width = 440
-      Height = 640
+      Height = 660
       TabOrder = 0
       BevelOuter = bvNone
       ShowCaption = False
@@ -47,7 +47,6 @@
         Width = 64
         Height = 64
         Color = $006E760F
-        StyleElements = []
         TabOrder = 1
         BevelOuter = bvNone
         ShowCaption = False
@@ -123,7 +122,7 @@
           StyleElements = [seFont, seBorder]
           object LabelCardTitle: TLabel
             Left = 24
-            Top = 20
+            Top = 24
             Width = 300
             Height = 25
             Caption = 'Acesso ao sistema'
@@ -136,7 +135,7 @@
           end
           object LabelCardHint: TLabel
             Left = 24
-            Top = 52
+            Top = 57
             Width = 390
             Height = 20
             Caption = 'Informe suas credenciais para continuar.'
@@ -149,7 +148,7 @@
           end
           object LabelLogin: TLabel
             Left = 24
-            Top = 88
+            Top = 93
             Width = 200
             Height = 20
             Caption = 'Usu'#225'rio'
@@ -163,7 +162,7 @@
           end
           object EditLogin: TEdit
             Left = 24
-            Top = 112
+            Top = 117
             Width = 390
             Height = 32
             AutoSize = False
@@ -173,7 +172,7 @@
           end
           object LabelPassword: TLabel
             Left = 24
-            Top = 158
+            Top = 165
             Width = 200
             Height = 20
             Caption = 'Senha'
@@ -187,7 +186,7 @@
           end
           object EditPassword: TEdit
             Left = 24
-            Top = 182
+            Top = 189
             Width = 390
             Height = 32
             AutoSize = False
@@ -198,7 +197,7 @@
           end
           object ButtonSignIn: TButton
             Left = 24
-            Top = 236
+            Top = 241
             Width = 390
             Height = 48
             Hint = 'Autenticar na API local'
@@ -215,7 +214,7 @@
           end
           object LabelForgot: TLabel
             Left = 24
-            Top = 274
+            Top = 299
             Width = 390
             Height = 20
             Cursor = crHandPoint
@@ -230,7 +229,7 @@
           end
           object LabelMessage: TLabel
             Left = 24
-            Top = 292
+            Top = 327
             Width = 390
             Height = 40
             Caption = ''
@@ -245,14 +244,14 @@
           end
           object BevelSeparator: TBevel
             Left = 24
-            Top = 344
+            Top = 379
             Width = 390
             Height = 2
             Shape = bsTopLine
           end
           object VirtualImageStatus: TVirtualImage
             Left = 24
-            Top = 362
+            Top = 393
             Width = 20
             Height = 20
             ImageCollection = IconsModule.ImageCollectionAccent
@@ -263,7 +262,7 @@
           end
           object LabelServerStatus: TLabel
             Left = 52
-            Top = 362
+            Top = 393
             Width = 360
             Height = 20
             Caption = 'Verificando servidor local...'
@@ -278,9 +277,9 @@
       end
       object LabelStation: TLabel
         Left = 0
-        Top = 588
+        Top = 608
         Width = 440
-        Height = 17
+        Height = 20
         Cursor = crHandPoint
         Hint = 'Endere'#231'o do servidor na rede e impressora do caixa deste computador'
         Alignment = taCenter
@@ -296,7 +295,7 @@
       end
       object LabelVersion: TLabel
         Left = 0
-        Top = 612
+        Top = 636
         Width = 440
         Height = 17
         Caption = 'RhemAlice-Food '#183' Vers'#227'o 0.1.0'
