@@ -655,6 +655,26 @@ begin
       '(''production'',''bill'',''receipt'',''fiscal'',''tracking''))'];
 end;
 
+function Migration028: TArray<string>;
+begin
+  Result := [
+    // Fase H: validade absoluta da credencial do painel. Tablets legados permanecem sem prazo;
+    // displays existentes recebem 90 dias a partir da atualização para não quebrar na hora.
+    'ALTER TABLE table_terminal_credentials ADD expires_at VARCHAR(24)',
+    // O token do comprovante não fica em texto puro no conteúdo do trabalho.
+    'ALTER TABLE print_jobs ADD tracking_token_protected BLOB SUB_TYPE BINARY',
+    'CREATE INDEX ix_terminal_credentials_expiry ON table_terminal_credentials (expires_at)',
+    'UPDATE table_terminal_credentials c SET expires_at = ' +
+      'SUBSTRING(REPLACE(CAST(DATEADD(DAY, 90, CURRENT_TIMESTAMP AT TIME ZONE ''UTC'') ' +
+      'AS VARCHAR(64)), '' '', ''T'') FROM 1 FOR 19) || ''Z'' ' +
+      'WHERE c.revoked_at IS NULL AND EXISTS (SELECT 1 FROM table_terminals t ' +
+      'WHERE t.id = c.terminal_id AND t.kind = ''display'')',
+    // Permissões separadas do rastreio; não são herdadas de orders.read.
+    'INSERT INTO permissions(code, scope_kind) VALUES (''tracking.issue'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''tracking.revoke'', ''establishment'')',
+    GrantToInstallationRole(['tracking.issue', 'tracking.revoke'])];
+end;
+
 function Migration023: TArray<string>;
 begin
   Result := [
@@ -1140,7 +1160,8 @@ begin
     TMigration.New(24, '024_production', Migration024),
     TMigration.New(25, '025_production_commercial_pending', Migration025),
     TMigration.New(26, '026_public_panel_and_tracking', Migration026),
-    TMigration.New(27, '027_tracking_receipt', Migration027)];
+    TMigration.New(27, '027_tracking_receipt', Migration027),
+    TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028)];
 end;
 
 end.

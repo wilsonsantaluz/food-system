@@ -91,6 +91,18 @@ begin
   Result := TTerminalRules.CookieValue(Header(ARequest, 'Cookie'), AName);
 end;
 
+// A validade absoluta da credencial limita o Max-Age; renovar o cookie nunca a estende.
+function CredentialMaxAge(const AExpiresAt: string; const ADays: Integer): Integer;
+var Expires, UtcNow_: TDateTime; Remaining: Integer;
+begin
+  Result := ADays * 86400;
+  if (AExpiresAt = '') or not TryISO8601ToDate(AExpiresAt, Expires, True) then Exit;
+  UtcNow_ := TTimeZone.Local.ToUniversalTime(Now);
+  Remaining := SecondsBetween(Expires, UtcNow_);
+  if Remaining < Result then Result := Remaining;
+  if Result < 1 then Result := 1;
+end;
+
 function IsHttps(const ARequest: THorseRequest): Boolean;
 begin
   Result := TApiRequestContext.Current(ARequest).Secure;
@@ -102,6 +114,18 @@ var
 begin
   if IsHttps(ARequest) or
     SameText(GetEnvironmentVariable('RHEMALICE_FOOD_TABLET_ALLOW_HTTP'), 'true') then Exit;
+  Ip := TApiRequestContext.Current(ARequest).RemoteIp;
+  if (Ip = '127.0.0.1') or (Ip = '::1') then Exit;
+  raise EApiForbidden.Create('https_required');
+end;
+
+// Fase H: TV em HTTP só com opt-in explícito; nunca há downgrade silencioso em produção.
+procedure RequirePanelTransport(const ARequest: THorseRequest);
+var
+  Ip: string;
+begin
+  if IsHttps(ARequest) or
+    SameText(GetEnvironmentVariable('RHEMALICE_FOOD_PANEL_ALLOW_HTTP'), 'true') then Exit;
   Ip := TApiRequestContext.Current(ARequest).RemoteIp;
   if (Ip = '127.0.0.1') or (Ip = '::1') then Exit;
   raise EApiForbidden.Create('https_required');
@@ -283,6 +307,7 @@ var
   Panel: TPublicPanelSnapshot;
 begin
   Context := TApiRequestContext.Current(Req);
+  RequirePanelTransport(Req);
   RequirePanelCsrf(Req);
   Body := ReadJsonObject(Req);
   try
@@ -295,7 +320,7 @@ begin
   Panel := PanelService(Req).Panel(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
     TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Set-Cookie', CookieText(Req, PanelCookie, PanelPath, Secret,
-    Panel.Settings.CredentialDays * 86400));
+    CredentialMaxAge(Identity.CredentialExpiresAt, Panel.Settings.CredentialDays)));
   WriteJson(Res, 201, PanelJson(Panel));
 end;
 
@@ -306,12 +331,13 @@ var
   Panel: TPublicPanelSnapshot;
 begin
   Context := TApiRequestContext.Current(Req);
+  RequirePanelTransport(Req);
   Identity := TerminalService(Req).CurrentDisplay(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
   Panel := PanelService(Req).Panel(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
     TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Cache-Control', 'no-store');
   Res.AddHeader('Set-Cookie', CookieText(Req, PanelCookie, PanelPath, CookieValue(Req, PanelCookie),
-    Panel.Settings.CredentialDays * 86400));
+    CredentialMaxAge(Identity.CredentialExpiresAt, Panel.Settings.CredentialDays)));
   WriteJson(Res, 200, PanelJson(Panel));
 end;
 
@@ -323,6 +349,7 @@ var
   Content: TBytes;
 begin
   Context := TApiRequestContext.Current(Req);
+  RequirePanelTransport(Req);
   Identity := TerminalService(Req).CurrentDisplay(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
   Content := PanelService(Req).Logo(Identity.CompanyId, MediaType);
   Res.AddHeader('X-Content-Type-Options', 'nosniff');

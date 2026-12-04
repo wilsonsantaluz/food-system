@@ -31,8 +31,9 @@ type
     procedure InsertCode(const AId, ATerminalId, AHash, AExpiresAt, AUserId, ANow: string);
     function FindCode(const AHash: string; out ARow: TPairingCodeRow): Boolean;
     function ConsumeCode(const ACodeId, ANow: string): Boolean;
-    procedure InsertCredential(const AId, ATerminalId, AHash, ANow: string);
-    function Identify(const ASecretHash, AKind: string; out AIdentity: TTerminalIdentity): Boolean;
+    procedure InsertCredential(const AId, ATerminalId, AHash, ANow, AExpiresAt: string);
+    function PanelCredentialDays(const ATerminalId: string): Integer;
+    function Identify(const ASecretHash, AKind, ANow: string; out AIdentity: TTerminalIdentity): Boolean;
     function PairingBlocker(const ATerminalId, AKind: string): string;
     procedure Touch(const ATerminalId, ANow: string);
     function ReadAttempt(const AKey, AOrigin: string): TLoginAttempt;
@@ -431,13 +432,23 @@ begin
     'WHERE id = :id AND consumed_at IS NULL AND cancelled_at IS NULL', [ANow, ACodeId]) = 1;
 end;
 
-procedure TTableTerminalRepository.InsertCredential(const AId, ATerminalId, AHash, ANow: string);
+procedure TTableTerminalRepository.InsertCredential(const AId, ATerminalId, AHash, ANow, AExpiresAt: string);
 begin
-  FConnection.ExecSQL('INSERT INTO table_terminal_credentials (id, terminal_id, secret_hash, created_at) ' +
-    'VALUES (:id, :t, :h, :now)', [AId, ATerminalId, AHash, ANow]);
+  FConnection.ExecSQL('INSERT INTO table_terminal_credentials (id, terminal_id, secret_hash, created_at, expires_at) ' +
+    'VALUES (:id, :t, :h, :now, :expires)',
+    [AId, ATerminalId, AHash, ANow, Nullable(AExpiresAt)]);
 end;
 
-function TTableTerminalRepository.Identify(const ASecretHash, AKind: string;
+function TTableTerminalRepository.PanelCredentialDays(const ATerminalId: string): Integer;
+begin
+  Result := FConnection.ExecSQLScalar(
+    'SELECT COALESCE(s.credential_days, 90) FROM table_terminals t ' +
+    'LEFT JOIN public_panel_settings s ON s.establishment_id = t.establishment_id WHERE t.id = :id',
+    [ATerminalId]);
+  if Result < 1 then Result := 90;
+end;
+
+function TTableTerminalRepository.Identify(const ASecretHash, AKind, ANow: string;
   out AIdentity: TTerminalIdentity): Boolean;
 var
   Q: TFDQuery;
@@ -453,15 +464,18 @@ begin
   HasLogo := False;
   Q := NewQuery('SELECT t.id, t.name, t.company_id, co.name AS company_name, t.establishment_id, ' +
     'e.name AS establishment_name, t.table_id, d.identification, r.name AS room_name, t.last_seen_at, ' +
+    'c.expires_at, ' +
     '(SELECT COUNT(*) FROM company_logos l WHERE l.company_id = t.company_id) AS logos ' +
     'FROM table_terminal_credentials c JOIN table_terminals t ON t.id = c.terminal_id ' +
     'LEFT JOIN dining_tables d ON d.id = t.table_id LEFT JOIN rooms r ON r.id = d.room_id ' +
     'JOIN establishments e ON e.id = t.establishment_id JOIN companies co ON co.id = t.company_id ' +
     'WHERE c.secret_hash = :h AND c.revoked_at IS NULL AND t.active = 1 AND e.active = 1 AND co.active = 1 ' +
+    'AND (c.expires_at IS NULL OR c.expires_at > :now) ' +
     'AND t.kind = :kind AND (t.table_id IS NULL OR (d.active = 1 AND r.active = 1))');
   try
     Q.ParamByName('h').AsString := ASecretHash;
     Q.ParamByName('kind').AsString := AKind;
+    Q.ParamByName('now').AsString := ANow;
     Q.Open;
     Result := not Q.Eof;
     if Result then
@@ -472,6 +486,7 @@ begin
       AIdentity.CompanyName := Q.FieldByName('company_name').AsString;
       AIdentity.EstablishmentId := Q.FieldByName('establishment_id').AsString;
       AIdentity.EstablishmentName := Q.FieldByName('establishment_name').AsString;
+      AIdentity.CredentialExpiresAt := Q.FieldByName('expires_at').AsString;
       // Fase 9.9: a mesa fixa legada não autoriza mais nenhuma operação; a mesa efetiva vem
       // exclusivamente da sessão iniciada pelo garçom (bloco abaixo).
       AIdentity.FixedTableId := Q.FieldByName('table_id').AsString;

@@ -87,9 +87,16 @@ class ContractTests(unittest.TestCase):
         panel = SPEC["paths"]["/v1/establishments/{establishment_id}/public-panel/settings"]["put"]
         self.assertEqual("terminals.write", panel["x-permission"])
         self.assertTrue(any(parameter["name"] == "If-Match" for parameter in panel["parameters"]))
+        issue = SPEC["paths"][
+            "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-token"]["post"]
+        self.assertEqual("tracking.issue", issue["x-permission"])
+        revoke = SPEC["paths"][
+            "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-token"]["delete"]
+        self.assertEqual("tracking.revoke", revoke["x-permission"])
         receipt = SPEC["paths"][
             "/v1/establishments/{establishment_id}/orders/{order_id}/tracking-receipt"]["post"]
         self.assertEqual("print_jobs.write", receipt["x-permission"])
+        self.assertEqual(["tracking.issue"], receipt["x-additional-permissions"])
         self.assertIn("base_url", receipt["requestBody"]["content"]["application/json"]["schema"]["properties"])
 
     def test_business_operations_require_authentication_and_permission(self):

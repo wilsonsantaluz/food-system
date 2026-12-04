@@ -117,7 +117,8 @@ class WebOperationalE2E(unittest.TestCase):
                                            "company_id": company["id"],
                                            "permissions": ["orders.read", "orders.write", "orders.close",
                                                            "payments.write", "cash.operate", "menus.read",
-                                                           "catalog.read", "floor.read", "customers.read"]})
+                                                           "catalog.read", "floor.read", "customers.read",
+                                                           "tracking.issue"]})
         pdv_company_role = self.post("/v1/roles", {"name": "Formas PDV Web", "scope_kind": "company",
                                                    "company_id": company["id"],
                                                    "permissions": ["payment_methods.read"]})
@@ -143,7 +144,7 @@ class WebOperationalE2E(unittest.TestCase):
                                                              "catalog.read", "prices.read", "production.read",
                                                              "production.delivery.confirm", "production.start",
                                                              "production.complete", "service_requests.read",
-                                                             "service_requests.write"]})
+                                                             "service_requests.write", "tracking.issue"]})
         self.post("/v1/role-bindings", {"user_id": salon_user["id"], "role_id": salon_role["id"],
                                         "establishment_id": unit["id"]})
         status, _, body = self.request("PUT", f"/v1/users/{employee['id']}/pin", {"pin": "246810"},

@@ -59,6 +59,8 @@ type
     FixedTableId: string;
     SessionId, EmployeeId, EmployeeName, AttendanceId: string;
     HasLogo: Boolean;
+    // Fase H: validade absoluta da credencial do display ( = legado/sem validade).
+    CredentialExpiresAt: string;
   end;
 
   // Sessão temporária de mesa iniciada pelo garçom (Fase 9.7): terminal + funcionário + comanda.
@@ -153,9 +155,11 @@ type
     // Trava a linha do código (uso único sob concorrência).
     function FindCode(const AHash: string; out ARow: TPairingCodeRow): Boolean;
     function ConsumeCode(const ACodeId, ANow: string): Boolean;
-    procedure InsertCredential(const AId, ATerminalId, AHash, ANow: string);
+    procedure InsertCredential(const AId, ATerminalId, AHash, ANow, AExpiresAt: string);
+    // Dias de validade configurados para a credencial do display (90 quando não configurado).
+    function PanelCredentialDays(const ATerminalId: string): Integer;
     // Credencial válida com terminal, mesa, ambiente, filial e empresa ativos.
-    function Identify(const ASecretHash, AKind: string; out AIdentity: TTerminalIdentity): Boolean;
+    function Identify(const ASecretHash, AKind, ANow: string; out AIdentity: TTerminalIdentity): Boolean;
     // Situação do terminal para o pareamento: '' (pode parear), terminal_inactive, table_inactive.
     function PairingBlocker(const ATerminalId, AKind: string): string;
     procedure Touch(const ATerminalId, ANow: string);
@@ -332,7 +336,7 @@ function SecretHash(const ASecret: string): string;
 implementation
 
 uses
-  System.Hash, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
 const
   PairingKey = 'tablet.pair';
@@ -363,7 +367,7 @@ var
 begin
   AActor := Default(TTabletActor);
   Result := TTerminalRules.ValidSecret(ASecret) and
-    FRepository.Identify(SecretHash(ASecret), 'tablet', Identity);
+    FRepository.Identify(SecretHash(ASecret), 'tablet', UtcNowText, Identity);
   if Result then
   begin
     AActor.TerminalId := Identity.TerminalId;
@@ -969,10 +973,18 @@ begin
   Result := PairAs(ACode, APlatform, AModel, ARequestId, AOrigin, 'display', ASecret);
 end;
 
+function AddDaysText(const AAt: string; const ADays: Integer): string;
+var Value: TDateTime;
+begin
+  Result := AAt;
+  if (ADays > 0) and TryISO8601ToDate(AAt, Value, True) then
+    Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', IncDay(Value, ADays));
+end;
+
 function TTableTerminalService.PairAs(const ACode, APlatform, AModel, ARequestId, AOrigin, AKind: string;
   out ASecret: string): TTerminalIdentity;
 var
-  Code, Now, Rejection, Blocker, CleanPlatform, CleanModel: string;
+  Code, Now, Rejection, Blocker, CleanPlatform, CleanModel, ExpiresAt: string;
   Unix: Int64;
   Attempt: TLoginAttempt;
   Row: TPairingCodeRow;
@@ -1036,14 +1048,17 @@ begin
     // Reparear: a credencial anterior (outro aparelho ou reinstalação) deixa de valer.
     FRepository.RevokeCredentials(Row.TerminalId, Now, '', 'repaired');
     ASecret := FTokens.NewToken;
-    FRepository.InsertCredential(NewId, Row.TerminalId, SecretHash(ASecret), Now);
+    ExpiresAt := '';
+    if AKind = 'display' then
+      ExpiresAt := AddDaysText(Now, FRepository.PanelCredentialDays(Row.TerminalId));
+    FRepository.InsertCredential(NewId, Row.TerminalId, SecretHash(ASecret), Now, ExpiresAt);
     FRepository.Touch(Row.TerminalId, Now);
     // O pareamento não altera o nome escolhido no gerenciamento, inclusive em cadastros legados.
     CleanPlatform := Sanitized(APlatform, 40);
     CleanModel := Sanitized(AModel, 80);
     FRepository.SaveDeviceMetadata(Row.TerminalId, CleanPlatform, CleanModel);
     FRepository.ClearAttempt(PairingKey, AOrigin);
-    if not FRepository.Identify(SecretHash(ASecret), AKind, Result) then
+    if not FRepository.Identify(SecretHash(ASecret), AKind, UtcNowText, Result) then
       raise EPairingRejected.Create('terminal_inactive');
     FRepository.AuditTablet('tablet.pair', 'success', Result.CompanyId, Result.EstablishmentId, Result.TerminalId,
       ARequestId, AOrigin, Unix);
@@ -1213,7 +1228,7 @@ function TTableTerminalService.IdentityKind(const ASecret, AKind: string;
   out AIdentity: TTerminalIdentity): Boolean;
 begin
   Result := TTerminalRules.ValidSecret(ASecret) and
-    FRepository.Identify(SecretHash(ASecret), AKind, AIdentity);
+    FRepository.Identify(SecretHash(ASecret), AKind, UtcNowText, AIdentity);
 end;
 
 function TTableTerminalService.Identity(const ASecret: string; out AIdentity: TTerminalIdentity): Boolean;

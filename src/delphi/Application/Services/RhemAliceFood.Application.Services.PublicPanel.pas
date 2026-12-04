@@ -458,7 +458,7 @@ var
   HasLogo: Boolean;
   Raw: string;
 begin
-  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  Context := Start(AToken, AEstablishmentId, 'tracking.issue', ARequestId, AOrigin);
   try
     if not IsCanonicalId(LowerCase(AOrderId)) or
       not FRepository.OrderForTracking(Context.Scope.EstablishmentId, LowerCase(AOrderId), CompanyId,
@@ -491,7 +491,7 @@ procedure TPublicPanelService.RevokeTracking(const AToken, AEstablishmentId, AOr
 var
   Context: TAccessContext;
 begin
-  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  Context := Start(AToken, AEstablishmentId, 'tracking.revoke', ARequestId, AOrigin);
   try
     FRepository.RevokeTracking(Context.Scope.EstablishmentId, LowerCase(AOrderId),
       Context.Identity.UserId, 'revoked', ANow);

@@ -2,7 +2,9 @@
 import http.cookiejar
 import importlib.util
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 import subprocess
 import time
 import urllib.error
@@ -15,6 +17,9 @@ import fbdb
 _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
 security = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(security)
+_spec = importlib.util.spec_from_file_location("test_terminals_api", Path(__file__).with_name("test-terminals-api.py"))
+terminals = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(terminals)
 
 
 class CookieClient:
@@ -237,19 +242,31 @@ class PublicPanelTests(unittest.TestCase):
         status, panel = client.request("POST", "/v1/public/panel/pairing", {"code": code["code"]})
         self.assertEqual(201, status, panel)
         cookie = client.last_headers.get("Set-Cookie", "")
-        for flag in ("HttpOnly", "SameSite=Strict", "Path=/v1/public/panel", "Max-Age=86400"):
+        for flag in ("HttpOnly", "SameSite=Strict", "Path=/v1/public/panel"):
             self.assertIn(flag, cookie)
+        max_age = int(re.search(r"Max-Age=(\d+)", cookie).group(1))
+        self.assertTrue(86000 <= max_age <= 86400, cookie)
         secret = self.cookie(client, "rf_panel")
         self.assertRegex(secret, "^[0-9a-f]{64}$")
-        status, _ = client.request("GET", "/v1/public/panel")
-        self.assertEqual(200, status)
-        self.assertIn("Max-Age=86400", client.last_headers.get("Set-Cookie", ""))
         with self.db() as database:
-            stored = [row[0] for row in database.execute(
-                "SELECT secret_hash FROM table_terminal_credentials WHERE terminal_id=? AND revoked_at IS NULL",
-                [terminal["id"]])]
+            stored = database.execute(
+                "SELECT secret_hash, expires_at FROM table_terminal_credentials "
+                "WHERE terminal_id=? AND revoked_at IS NULL", [terminal["id"]]).fetchall()
         self.assertEqual(1, len(stored))
-        self.assertNotEqual(secret, stored[0])
+        self.assertNotEqual(secret, stored[0][0])
+        # A validade absoluta configura a credencial e não é estendida pela leitura do cookie.
+        expires_at = stored[0][1]
+        self.assertIsNotNone(expires_at)
+        expected = datetime.now(timezone.utc) + timedelta(days=1)
+        actual = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+        self.assertLess(abs((actual - expected).total_seconds()), 300, expires_at)
+        self.assertEqual(200, client.request("GET", "/v1/public/panel")[0])
+        renewed_age = int(re.search(r"Max-Age=(\d+)", client.last_headers.get("Set-Cookie", "")).group(1))
+        self.assertTrue(0 < renewed_age <= max_age)
+        with self.db() as database:
+            after = database.execute("SELECT expires_at FROM table_terminal_credentials "
+                                     "WHERE terminal_id=? AND revoked_at IS NULL", [terminal["id"]]).fetchone()[0]
+        self.assertEqual(expires_at, after)
 
         # Renovação = novo pareamento do mesmo display; a credencial anterior deixa de valer.
         renewal = self.ok("POST", fixture["ebase"] + f"/table-terminals/{terminal['id']}/pairing-code",
@@ -303,6 +320,35 @@ class PublicPanelTests(unittest.TestCase):
         status, body = tracking.request("GET", "/v1/public/tracking")
         self.assertEqual((404, "not_found"), (status, body["error"]))
 
+    def test_panel_credential_absolute_expiry_and_tracking_permissions(self):
+        self.token = self.sign_in()
+        fixture = self.fixture()
+        terminal, client = self.panel_terminal(fixture)
+        self.assertEqual(200, client.request("GET", "/v1/public/panel")[0])
+        with self.db() as database:
+            database.execute("UPDATE table_terminal_credentials SET expires_at='2020-01-01T00:00:00Z' "
+                             "WHERE terminal_id=? AND revoked_at IS NULL", [terminal["id"]])
+        self.assertEqual(401, client.request("GET", "/v1/public/panel")[0])
+        # Pareamento administrativo renova a credencial absoluta.
+        code = self.ok("POST", fixture["ebase"] + f"/table-terminals/{terminal['id']}/pairing-code",
+                       status=201)[1]
+        renewed = CookieClient(type(self).url)
+        self.assertEqual(201, renewed.request("POST", "/v1/public/panel/pairing", {"code": code["code"]})[0])
+        self.assertEqual(200, renewed.request("GET", "/v1/public/panel")[0])
+        # Emissão e revogação do rastreio exigem permissões próprias, não orders.read.
+        order, path, _ = self.order(fixture)
+        reader = terminals.TerminalsApiTests.member(self, fixture["company"]["id"], fixture["unit"]["id"],
+                                                  ["orders.read"])
+        self.assertEqual(403, self.request("POST", path + "/tracking-token", token=reader)[0])
+        issuer = terminals.TerminalsApiTests.member(self, fixture["company"]["id"], fixture["unit"]["id"],
+                                                  ["tracking.issue"])
+        issued = self.request("POST", path + "/tracking-token", token=issuer)
+        self.assertEqual(201, issued[0], issued[2])
+        self.assertEqual(403, self.request("DELETE", path + "/tracking-token", token=issuer)[0])
+        revoker = terminals.TerminalsApiTests.member(self, fixture["company"]["id"], fixture["unit"]["id"],
+                                                   ["tracking.revoke"])
+        self.assertEqual(204, self.request("DELETE", path + "/tracking-token", token=revoker)[0])
+
     def test_non_fiscal_tracking_receipt_uses_print_queue_and_revokes_previous_link(self):
         self.token = self.sign_in()
         fixture = self.fixture()
@@ -327,11 +373,40 @@ class PublicPanelTests(unittest.TestCase):
         # Não é XML fiscal nem carrega dados fiscais.
         self.assertNotIn("<NFe", content)
         self.assertNotIn("xmlns", content)
+        # Em repouso o token está cifrado por DPAPI; o conteúdo guardado não o expõe.
+        with self.db() as database:
+            protected, stored_content = database.execute(
+                "SELECT tracking_token_protected, content FROM print_jobs WHERE id=?",
+                [printed["job"]["id"]]).fetchone()
+        self.assertIsNotNone(protected)
+        self.assertNotIn(printed["tracking"]["token"], stored_content)
+        self.assertIn("{{TRACKING_TOKEN}}", stored_content)
+        # Reimpressão segura: o mesmo token volta somente na leitura autorizada e é cifrado de novo.
+        reprint = self.ok("POST", fixture["ebase"] + f"/print-jobs/{printed['job']['id']}/reprint",
+                          status=201)[1]
+        self.assertIn(printed["tracking"]["token"], reprint["content"])
+        with self.db() as database:
+            protected_reprint, content_reprint = database.execute(
+                "SELECT tracking_token_protected, content FROM print_jobs WHERE id=?", [reprint["id"]]).fetchone()
+        self.assertIsNotNone(protected_reprint)
+        self.assertNotIn(printed["tracking"]["token"], content_reprint)
         # O novo comprovante revoga o link anterior; o QR impresso é o válido.
         self.assertEqual(404, old_tracking.request("GET", "/v1/public/tracking")[0])
         current = CookieClient(type(self).url)
         self.assertEqual(200, current.request("POST", "/v1/public/tracking/session",
                                               {"token": printed["tracking"]["token"]})[0])
+        # Retenção: após 30 dias, comprovantes impressos saem, exceto o original de uma reimpressão.
+        with self.db() as database:
+            database.execute("UPDATE print_jobs SET status='printed', created_at='2020-01-01T00:00:00Z' "
+                             "WHERE id IN (?, ?)", [printed["job"]["id"], reprint["id"]])
+        third = self.ok("POST", path + "/tracking-receipt",
+                        {"base_url": "http://192.168.1.10:8090"}, status=201)[1]
+        with self.db() as database:
+            ids = [row[0] for row in database.execute(
+                "SELECT id FROM print_jobs WHERE order_id=?", [order["id"]])]
+        self.assertIn(printed["job"]["id"], ids)
+        self.assertNotIn(reprint["id"], ids)
+        self.assertIn(third["job"]["id"], ids)
         # Endereço inválido e canal de salão não geram comprovante.
         self.ok("POST", path + "/tracking-receipt", {"base_url": "ftp://x"}, status=422)
         room = self.ok("POST", fixture["ebase"] + "/rooms", {"name": "Salão"}, status=201)[1]

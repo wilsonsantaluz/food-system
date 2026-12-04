@@ -42,7 +42,7 @@ describe("PDV money and channel policy", () => {
   });
   it("renders the order totals and the action bar", () => {
     const html = renderToStaticMarkup(<ThemeProvider theme={createAppTheme("light")}>
-      <OrderPanel order={order} busy={false} onNewSale={() => {}} onOpenOrders={() => {}} onRefresh={() => {}}
+      <OrderPanel order={order} busy={false} canTrack onNewSale={() => {}} onOpenOrders={() => {}} onRefresh={() => {}}
         onSend={() => {}} onRemove={() => {}} onQuantity={() => {}} onPay={() => {}} onSplit={() => {}} onTracking={() => {}} />
     </ThemeProvider>);
     expect(html).toContain("Comanda 14");

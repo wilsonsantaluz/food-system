@@ -380,7 +380,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
             onRemove={item => void removeItem(item)} onClose={() => void closeOrder()}
             onDeliver={item => { setDeliveryItem(item); setDeliveryQuantity(item.quantity - item.delivered_quantity); }}
             onRegularize={item => { setRegularizeItem(item); setRegularizeDecision("cancel"); setRegularizeReason(""); }}
-            onTracking={() => void issueTracking()}
+            canTrack={can("tracking.issue")} onTracking={() => void issueTracking()}
             onRequestAck={request => requestAction(request, "ack")}
             onRequestResolve={request => requestAction(request, "resolve")} />}
         </Box>
@@ -524,13 +524,13 @@ function TableCard({ table, selected, now, onClick }: {
 }
 
 function TableDetail({ table, order, orderLoading, production, requests, timeline, timelineLoading, tab, onTab,
-  canMoney, canOperate, canDeliver, canClose, canCancelItem, busy, itemsFilter, typesFilter, onItemsFilter,
+  canMoney, canOperate, canDeliver, canClose, canCancelItem, canTrack, busy, itemsFilter, typesFilter, onItemsFilter,
   onTypesFilter, onOpen, onComposer, onSend, onQuantity, onRemove, onClose, onDeliver, onRegularize, onTracking,
   onRequestAck, onRequestResolve }: {
   table: SalonTable; order: Order | null; orderLoading: boolean; production: ProductionItem[];
   requests: ServiceRequest[]; timeline: TimelineEntry[]; timelineLoading: boolean; tab: DetailTab;
   onTab: (tab: DetailTab) => void; canMoney: boolean; canOperate: boolean; canDeliver: boolean;
-  canClose: boolean; canCancelItem: boolean; busy: boolean; itemsFilter: string; typesFilter: string;
+  canClose: boolean; canCancelItem: boolean; canTrack: boolean; busy: boolean; itemsFilter: string; typesFilter: string;
   onItemsFilter: (value: string) => void; onTypesFilter: (value: string) => void;
   onOpen: () => void; onComposer: () => void; onSend: () => void;
   onQuantity: (item: OrderItem, quantity: number) => void; onRemove: (item: OrderItem) => void;
@@ -633,7 +633,7 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button variant="contained" disabled={!canClose || busy || order.status !== "open" ||
             order.commercial_pending_count > 0} onClick={onClose} sx={{ minHeight: 44 }}>Solicitar fechamento</Button>
-          {order.channel !== "salon" && <Button variant="outlined" disabled={busy} onClick={onTracking}
+          {order.channel !== "salon" && canTrack && <Button variant="outlined" disabled={busy} onClick={onTracking}
             sx={{ minHeight: 44 }}>Link de rastreio</Button>}
           {!canClose && <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
             Fechamento exige permissão do caixa.</Typography>}

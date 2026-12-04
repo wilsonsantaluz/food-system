@@ -23,6 +23,8 @@ type
     // Fase 8: DANFE NFC-e (kind fiscal), impresso pelo Desktop a partir do XML da nota.
     FiscalDocumentId: string;
     Content, LastError, CreatedBy, CreatedAt, PrintedBy, PrintedAt: string;
+    // Fase H: token de rastreio apenas em memória; persistido cifrado pelo repositório.
+    TrackingToken: string;
     // Fase 9.4: comanda gerada por envio do tablet (CreatedBy vazio).
     TerminalId: string;
     OrderNumber, PrinterPort, Columns, Attempts: Integer;
@@ -46,6 +48,7 @@ type
     function UserName(const AUserId: string): string;
     function CompanyName(const ACompanyId: string): string;
     procedure InsertJob(const AJob: TPrintJob);
+    procedure PurgeTracking(const AEstablishmentId, ABefore: string);
     function FindJob(const AEstablishmentId, AId: string; out AJob: TPrintJob): Boolean;
     // Trava o trabalho até o fim da transação; False se não existir na filial.
     function LockJob(const AEstablishmentId, AId: string): Boolean;
@@ -441,10 +444,13 @@ begin
     Result.PrintedAt := '';
     Result.CreatedBy := Context.Identity.UserId;
     // O texto é o mesmo do original (o pedido pode ter mudado), com a marca no topo.
+    // Trabalho de rastreio: volta ao marcador antes de persistir; o token é cifrado de novo.
+    if Source.TrackingToken <> '' then
+      Result.Content := Result.Content.Replace(Source.TrackingToken, '{{TRACKING_TOKEN}}');
     if Pos(Mark, Source.Content) = 0 then
     begin
       Width := Source.Columns;
-      Result.Content := StringOfChar(' ', (Width - Length(Mark)) div 2) + Mark + sLineBreak + Source.Content;
+      Result.Content := StringOfChar(' ', (Width - Length(Mark)) div 2) + Mark + sLineBreak + Result.Content;
     end;
     FRepository.InsertJob(Result);
     FRecords.Audit('print_jobs.reprint', Result.Id, Context);
@@ -530,6 +536,18 @@ begin
   end;
 end;
 
+function UtcNowText: string;
+begin
+  Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
+    TTimeZone.Local.ToUniversalTime(Now));
+end;
+
+function HoursAgoText(const AHours: Integer): string;
+begin
+  Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
+    TTimeZone.Local.ToUniversalTime(IncHour(Now, -AHours)));
+end;
+
 function TPrintService.TrackingReceipt(const AToken, AEstablishmentId, AOrderId, ABaseUrl, ATrackingToken,
   ARequestId, AOrigin: string): TPrintJob;
 var
@@ -555,11 +573,12 @@ begin
       (not (Base.StartsWith('http://', True) or Base.StartsWith('https://', True))) or
       (Pos(' ', Base) > 0) or (Pos(#9, Base) > 0) then
       raise EDomainValidation.Create('invalid_field:base_url');
-    Url := Base + '/rastreio#t=' + ATrackingToken;
+    Url := Base + '/rastreio#t={{TRACKING_TOKEN}}';
     if Order.CallNumber <> '' then Code := Order.CallNumber
     else Code := IntToStr(Order.Number);
     Company := FRepository.CompanyName(Order.CompanyId);
     Job := NewJob(Order, 'tracking', 'manual', Context.Identity.UserId, False);
+    Job.TrackingToken := ATrackingToken;
     Job.Columns := 48;
     Job.Content :=
       'COMPROVANTE NAO FISCAL' + sLineBreak +
@@ -573,6 +592,7 @@ begin
       'Use a camera do celular na rede do restaurante.' + sLineBreak +
       'Este comprovante nao e documento fiscal.' + sLineBreak +
       'Nao substitui a NFC-e.' + sLineBreak;
+    FRepository.PurgeTracking(Order.EstablishmentId, HoursAgoText(30 * 24));
     FRepository.InsertJob(Job);
     FRecords.Audit('print_jobs.tracking', Order.Id, Context);
     Result := LoadJob(Context, Job.Id);

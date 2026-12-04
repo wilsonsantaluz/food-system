@@ -256,7 +256,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
             }} />}
         </Box>}
         {(!mobile || mobileView === "order") && <Box>
-          <OrderPanel order={order} busy={busy} onNewSale={() => void openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
+          <OrderPanel order={order} busy={busy} canTrack={permissions.includes("tracking.issue")} onNewSale={() => void openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
             onRefresh={() => void refreshOrder()} onSend={() => void sendOrder()} onRemove={item => void removeItem(item)}
             onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
             onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)}
