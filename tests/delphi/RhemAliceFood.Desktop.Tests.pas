@@ -65,7 +65,8 @@ uses
   RhemAliceFood.Desktop.ServiceRequests, RhemAliceFood.Desktop.Network,
   RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
   RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
-  RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.AccessCenter;
+  RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.AccessCenter,
+  RhemAliceFood.Desktop.EmailSettings, RhemAliceFood.Desktop.PasswordRecovery, RhemAliceFood.Desktop.InviteUser;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin
@@ -410,6 +411,17 @@ begin
     with TOrderFeesForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
     with TCashCloseForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonClose.OnClick)); finally Free; end;
     with TStationForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
+    // Administração de e-mail, recuperação e convite: DFM carrega e ações estão ligadas.
+    with TEmailSettingsForm.Create(nil) do try
+      Assert.IsTrue(Assigned(ButtonSave.OnClick) and Assigned(ButtonTest.OnClick));
+      Assert.AreEqual(3, ComboSecurity.Items.Count);
+    finally Free; end;
+    with TPasswordRecoveryForm.Create(nil) do try
+      Assert.IsTrue(Assigned(ButtonRequest.OnClick) and Assigned(ButtonReset.OnClick));
+    finally Free; end;
+    with TInviteUserForm.Create(nil) do try
+      Assert.IsTrue(Assigned(ButtonInvite.OnClick));
+    finally Free; end;
     with TCashMovementForm.Create(nil) do try Assert.AreEqual(2, ComboKind.Items.Count); finally Free; end;
     with TFirstAdminForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonCreate.OnClick)); finally Free; end;
     with TNewOrderForm.Create(nil) do try Assert.AreEqual(4, ComboChannel.Items.Count); finally Free; end;

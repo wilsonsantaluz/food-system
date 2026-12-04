@@ -537,66 +537,87 @@ begin
   end;
 end;
 
-procedure ProcessQueue;
+procedure UpdateQueued(const AId, AStatus, AError: string; const AAttempts: Integer);
 var
   Queue: TJSONArray;
+  I: Integer;
   Item: TJSONObject;
-  Settings: TSmtpSettings;
-  Message: TMailMessage;
-  Error, Status: string;
-  Attempts, I: Integer;
-  Changed: Boolean;
 begin
-  Settings := TMailQueue.LoadSettings;
-  if not Settings.Enabled then Exit;
   GLock.Enter;
   try
     Queue := LoadQueue;
-    Changed := False;
     try
       for I := 0 to Queue.Count - 1 do
-      begin
-        if not (Queue.Items[I] is TJSONObject) then Continue;
-        Item := TJSONObject(Queue.Items[I]);
-        Status := JsonText(Item, 'status');
-        Attempts := JsonInt(Item, 'attempts', 0);
-        if (Status <> 'pending') and not ((Status = 'failed') and (Attempts < MaxAttempts)) then Continue;
-        if Attempts >= MaxAttempts then Continue;
-        Message.ToEmail := JsonText(Item, 'to_email');
-        Message.ToName := JsonText(Item, 'to_name');
-        Message.Subject := JsonText(Item, 'subject');
-        Message.Body := JsonText(Item, 'body');
-        Message.Kind := JsonText(Item, 'kind');
-        if TMailQueue.SendDirect(Settings, Message, Error) then
+        if Queue.Items[I] is TJSONObject then
         begin
+          Item := TJSONObject(Queue.Items[I]);
+          if not SameText(JsonText(Item, 'id'), AId) then Continue;
           Item.RemovePair('status').Free;
-          Item.AddPair('status', 'sent');
-          Item.RemovePair('sent_at').Free;
-          Item.AddPair('sent_at', NowText);
-          Item.RemovePair('last_error').Free;
-          Item.AddPair('last_error', '');
-        end
-        else
-        begin
-          Inc(Attempts);
+          Item.AddPair('status', AStatus);
           Item.RemovePair('attempts').Free;
-          Item.AddPair('attempts', TJSONNumber.Create(Attempts));
+          Item.AddPair('attempts', TJSONNumber.Create(AAttempts));
           Item.RemovePair('last_error').Free;
-          Item.AddPair('last_error', Error);
-          if Attempts >= MaxAttempts then
+          Item.AddPair('last_error', AError);
+          if AStatus = 'sent' then
           begin
-            Item.RemovePair('status').Free;
-            Item.AddPair('status', 'failed');
+            Item.RemovePair('sent_at').Free;
+            Item.AddPair('sent_at', NowText);
           end;
+          SaveQueue(Queue);
+          Break;
         end;
-        Changed := True;
-      end;
-      if Changed then SaveQueue(Queue);
     finally
       Queue.Free;
     end;
   finally
     GLock.Leave;
+  end;
+end;
+
+procedure ProcessQueue;
+var
+  Snapshot: TJSONArray;
+  Item, Source: TJSONObject;
+  Settings: TSmtpSettings;
+  Message: TMailMessage;
+  Error, Status, Id: string;
+  Attempts, I: Integer;
+begin
+  Settings := TMailQueue.LoadSettings;
+  if not Settings.Enabled then Exit;
+  Snapshot := nil;
+  GLock.Enter;
+  try
+    Snapshot := LoadQueue;
+  finally
+    GLock.Leave;
+  end;
+  try
+    for I := 0 to Snapshot.Count - 1 do
+    begin
+      if not (Snapshot.Items[I] is TJSONObject) then Continue;
+      Source := TJSONObject(Snapshot.Items[I]);
+      Status := JsonText(Source, 'status');
+      Attempts := JsonInt(Source, 'attempts', 0);
+      if (Status <> 'pending') and not ((Status = 'failed') and (Attempts < MaxAttempts)) then Continue;
+      if Attempts >= MaxAttempts then Continue;
+      Id := JsonText(Source, 'id');
+      Message.ToEmail := JsonText(Source, 'to_email');
+      Message.ToName := JsonText(Source, 'to_name');
+      Message.Subject := JsonText(Source, 'subject');
+      Message.Body := JsonText(Source, 'body');
+      Message.Kind := JsonText(Source, 'kind');
+      if TMailQueue.SendDirect(Settings, Message, Error) then
+        UpdateQueued(Id, 'sent', '', Attempts)
+      else
+      begin
+        Inc(Attempts);
+        if Attempts >= MaxAttempts then UpdateQueued(Id, 'failed', Error, Attempts)
+        else UpdateQueued(Id, 'pending', Error, Attempts);
+      end;
+    end;
+  finally
+    Snapshot.Free;
   end;
 end;
 

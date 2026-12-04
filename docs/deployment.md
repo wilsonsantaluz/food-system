@@ -1,4 +1,4 @@
-# Implantação do RhemAlice-Food Server
+﻿# Implantação do RhemAlice-Food Server
 
 O servidor é independente dos clientes. Desktop, React/PWA, tablets e integrações acessam
 só a API REST. O banco (Firebird Embedded) fica no servidor e nunca é exposto na rede.
@@ -295,10 +295,13 @@ Não é necessário. Quem já usa mantém `Bind=127.0.0.1`, `TrustProxy=true` e 
 HTTPS o Android não instala o app nem registra o Service Worker. O assistente mostra a pendência
 `tablet_http_allowed`. Não use em produção.
 
-## Backup
+## Backup e e-mail
 
-Online: `firebird\gbak.exe -b C:\ProgramData\RhemAliceFood\rhemalice-food.fdb backup.fbk -user SYSDBA`.
-Também copie `<DataDir>\images`. Restauração: `gbak -c` com o serviço parado.
+Use a tela **Backup** do Desktop: diretório, agendamento diário/semanal no serviço, retenção,
+execução manual, histórico e restauração validada com cópia preventiva. A configuração SMTP
+(convite, recuperação de senha e avisos) fica em **Backup > E-mail**.
+
+Detalhes e procedimento de restauração: [backup-email.md](backup-email.md).
 
 ## Atualização de banco com atendimento aberto (Fases D/E)
 
