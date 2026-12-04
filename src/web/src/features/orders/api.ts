@@ -46,7 +46,7 @@ export type SalonTable = {
   order_status: OrderStatus | null; channel: OrderChannel | null; opened_at: string | null;
   opened_by_name: string | null; people: number | null; ready_count: number; preparing_count: number;
   waiting_count: number; service_pending_count: number; bill_requested: boolean;
-  commercial_pending_count: number;
+  commercial_pending_count: number; legacy_without_production: boolean;
 };
 export type SalonSummary = {
   free: number; occupied: number; ready: number; calls: number; bill_requests: number;

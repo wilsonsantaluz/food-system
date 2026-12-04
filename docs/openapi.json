@@ -17230,7 +17230,8 @@
           "waiting_count",
           "service_pending_count",
           "bill_requested",
-          "commercial_pending_count"
+          "commercial_pending_count",
+          "legacy_without_production"
         ],
         "properties": {
           "table_id": {
@@ -17319,6 +17320,9 @@
           "commercial_pending_count": {
             "type": "integer",
             "minimum": 0
+          },
+          "legacy_without_production": {
+            "type": "boolean"
           }
         }
       },

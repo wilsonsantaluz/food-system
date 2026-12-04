@@ -1041,7 +1041,10 @@ begin
     '(SELECT COUNT(*) FROM service_requests sr WHERE sr.table_id = t.id AND sr.kind = ''bill'' ' +
     'AND sr.status IN (''pending'',''acknowledged'')) AS bill_requested, ' +
     '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
-    'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count ' +
+    'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count, ' +
+    'CASE WHEN o.id IS NOT NULL AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id ' +
+    'AND oi.kind = ''product'' AND oi.status = ''sent'') AND NOT EXISTS ' +
+    '(SELECT 1 FROM production_items pi WHERE pi.order_id = o.id) THEN 1 ELSE 0 END AS legacy_production ' +
     'FROM dining_tables t JOIN rooms rm ON rm.id = t.room_id ' +
     'LEFT JOIN orders o ON o.id = (SELECT FIRST 1 o2.id FROM orders o2 WHERE o2.table_id = t.id ' +
     'AND o2.status IN (''open'',''closing'') ORDER BY o2.opened_at DESC) ' +
@@ -1077,6 +1080,7 @@ begin
       Row.ServicePendingCount := Q.FieldByName('service_pending_count').AsInteger;
       Row.BillRequested := Q.FieldByName('bill_requested').AsInteger > 0;
       Row.CommercialPendingCount := Q.FieldByName('commercial_pending_count').AsInteger;
+      Row.LegacyWithoutProduction := Q.FieldByName('legacy_production').AsInteger = 1;
       Result.Tables := Result.Tables + [Row];
       if Row.Occupancy = 'free' then Inc(Result.Summary.Free) else Inc(Result.Summary.Occupied);
       if Row.ReadyCount > 0 then Inc(Result.Summary.Ready);

@@ -104,7 +104,7 @@ type
     OpenedAt, OpenedByName: string;
     OrderNumber, People, ReadyCount, PreparingCount, WaitingCount, ServicePendingCount,
     CommercialPendingCount: Integer;
-    BillRequested: Boolean;
+    BillRequested, LegacyWithoutProduction: Boolean;
   end;
 
   TSalonSummary = record

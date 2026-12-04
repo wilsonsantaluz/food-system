@@ -779,6 +779,7 @@ begin
   Result.AddPair('service_pending_count', TJSONNumber.Create(ATable.ServicePendingCount));
   Result.AddPair('bill_requested', TJSONBool.Create(ATable.BillRequested));
   Result.AddPair('commercial_pending_count', TJSONNumber.Create(ATable.CommercialPendingCount));
+  Result.AddPair('legacy_without_production', TJSONBool.Create(ATable.LegacyWithoutProduction));
 end;
 
 function TimelineJson(const AEntry: TTimelineEntry): TJSONObject;

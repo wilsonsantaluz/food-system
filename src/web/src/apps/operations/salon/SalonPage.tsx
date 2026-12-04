@@ -155,14 +155,14 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   const rooms = [...new Map(tables.map(table => [table.room_id, table.room_name])).entries()];
   const tablePriority = (table: SalonTable) => {
     if (table.ready_count > 0 || table.service_pending_count > 0 || table.bill_requested ||
-      table.commercial_pending_count > 0) return 0;
+      table.commercial_pending_count > 0 || table.legacy_without_production) return 0;
     return table.occupancy === "occupied" ? 1 : 2;
   };
   const filteredTables = tables.filter(table => {
     if (roomFilter && table.room_id !== roomFilter) return false;
     if (occupancy !== "all" && table.occupancy !== occupancy) return false;
     if (pendingOnly && !(table.ready_count > 0 || table.service_pending_count > 0 || table.bill_requested ||
-      table.commercial_pending_count > 0)) return false;
+      table.commercial_pending_count > 0 || table.legacy_without_production)) return false;
     return true;
   }).sort((a, b) => tablePriority(a) - tablePriority(b) ||
     a.room_name.localeCompare(b.room_name, "pt-BR") || a.identification.localeCompare(b.identification, "pt-BR"));
@@ -468,7 +468,7 @@ function TableCard({ table, selected, now, onClick }: {
   table: SalonTable; selected: boolean; now: number; onClick: () => void;
 }) {
   const pending = table.ready_count > 0 || table.service_pending_count > 0 || table.bill_requested ||
-    table.commercial_pending_count > 0;
+    table.commercial_pending_count > 0 || table.legacy_without_production;
   return <Paper variant="outlined" sx={{ borderLeft: 5, borderLeftColor: table.occupancy === "free" ? "divider"
     : pending ? "warning.main" : "success.main", bgcolor: selected ? "action.selected" : undefined }}>
     <ButtonBase onClick={onClick} sx={{ p: 1.5, width: "100%", textAlign: "left", display: "block", minHeight: 140 }}>
@@ -488,6 +488,8 @@ function TableCard({ table, selected, now, onClick }: {
             {table.bill_requested && <Chip size="small" color="info" label="Conta" />}
             {table.commercial_pending_count > 0 && <Chip size="small" color="error"
               icon={<WarningAmber />} label="Pendência" />}
+            {table.legacy_without_production && <Chip size="small" color="warning" variant="outlined"
+              label="Sem projeção no KDS" />}
             {table.preparing_count > 0 && <Chip size="small" variant="outlined" label={`${table.preparing_count} em preparo`} />}
           </Stack>
         </> : <Typography variant="body2" color="text.secondary">Toque para abrir o atendimento.</Typography>}
@@ -537,6 +539,10 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
       <StateView state="error" title="Comanda indisponível" /> : <Stack spacing={1.5} sx={{ mt: 2 }}>
       {commercialPending.length > 0 && <Alert severity="error" icon={<WarningAmber />}>
         Produção cancelada com cobrança pendente. Resolva antes de fechar a comanda.
+      </Alert>}
+      {table.legacy_without_production && <Alert severity="warning">
+        Comanda anterior à projeção de produção: os itens enviados não aparecem no KDS.
+        Acompanhe pelo salão/Desktop e não reenvie os itens antigos automaticamente.
       </Alert>}
       {order.status === "closing" && <Alert severity="info">Comanda em fechamento.</Alert>}
       {order.status === "paid" && <Alert severity="success">Comanda paga.</Alert>}

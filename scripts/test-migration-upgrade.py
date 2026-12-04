@@ -95,6 +95,8 @@ class MigrationUpgradeTests(unittest.TestCase):
                                                        "production_sector_id": sector["id"]}, status=201)
         room = self.ok("POST", ebase + "/rooms", {"name": "Salão"}, status=201)[1]
         table = self.ok("POST", ebase + "/tables", {"room_id": room["id"], "identification": "U1"}, status=201)[1]
+        legacy_table = self.ok("POST", ebase + "/tables", {"room_id": room["id"], "identification": "U2"},
+                               status=201)[1]
         order = self.ok("POST", ebase + "/orders", {"channel": "salon", "table_id": table["id"]}, status=201)[1]
         order_path = f"{ebase}/orders/{order['id']}"
         self.ok("POST", order_path + "/items", {"product_id": product["id"], "quantity": 2}, status=201)
@@ -112,6 +114,13 @@ class MigrationUpgradeTests(unittest.TestCase):
         self.assertEqual("paid", before["status"])
         self.assertEqual(order["total_cents"], before["paid_cents"])
         self.assertEqual(2, next(item["quantity"] for item in before["items"] if item["kind"] == "product"))
+        # Comanda ativa enviada antes da atualização: a projeção some no downgrade e não é
+        # recriada retroativamente, mas o salão precisa sinalizá-la como legada.
+        legacy_order = self.ok("POST", ebase + "/orders", {"channel": "salon", "table_id": legacy_table["id"]},
+                               status=201)[1]
+        legacy_path = f"{ebase}/orders/{legacy_order['id']}"
+        self.ok("POST", legacy_path + "/items", {"product_id": product["id"], "quantity": 1}, status=201)
+        self.ok("POST", legacy_path + "/send")
 
         self.stop_server()
         self.downgrade_to_023()
@@ -122,6 +131,10 @@ class MigrationUpgradeTests(unittest.TestCase):
                          (after["paid_cents"], after["total_cents"], after["status"]))
         self.assertEqual(2, next(item["quantity"] for item in after["items"] if item["kind"] == "product"))
         self.assertEqual([], self.ok("GET", ebase + "/production/board")[1]["data"])
+        salon = self.ok("GET", ebase + "/salon/board")[1]["data"]
+        legacy_row = next(row for row in salon if row["table_id"] == legacy_table["id"])
+        self.assertTrue(legacy_row["legacy_without_production"])
+        self.assertEqual(legacy_order["id"], legacy_row["order_id"])
 
         # A reaplicação criou as tabelas/colunas e um novo envio volta a gerar produção.
         new_order = self.ok("POST", ebase + "/orders", {"channel": "salon", "table_id": table["id"]},
