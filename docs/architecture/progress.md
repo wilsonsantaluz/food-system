@@ -846,7 +846,7 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
 - **QR:** geração local no navegador, sem serviço externo; aviso quando o endereço é localhost.
 - **Migração 026:** tipo do terminal, configuração pública e tokens; upgrade 023→026 ensaiado em
   banco populado.
-- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3;
+- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3; DUnitX 129/129 e 48/48;
   atualização de banco populado 1/1; contratos 7/7; regressão das suítes anteriores. Evidências em
   `build/evidence/operational-web/phase-f/` (painel 1280/1920/3840, claro/escuro, vazio, muitos
   pedidos, desconexão, revogação; rastreio 390/768/1440 e estados).

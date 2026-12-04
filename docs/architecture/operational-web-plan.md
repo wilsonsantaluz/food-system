@@ -999,7 +999,7 @@ uma fatia por vez, com validação proporcional e sem release automático.
   ensaiado sobre banco populado junto de 024/025.
 - **Contratos:** OpenAPI `0.7.0-public-panel`, com rotas administrativas do painel e rotas públicas
   de painel/rastreio; teste de contratos exige as operações e aceita `/v1/public/` sem sessão.
-- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3;
+- **Validação:** TypeScript e build; Vitest 90/90; Playwright 29/29; painel/rastreamento 3/3; DUnitX 129/129 e 48/48;
   atualização de banco populado 1/1; produção 9/9; comandas 5/5; caixa 2/2; segurança 8/8;
   contratos 7/7. Evidências em `build/evidence/operational-web/phase-f/`.
 - **Limitações:** a tela Desktop dedicada para editar a configuração pública ainda não foi criada;
