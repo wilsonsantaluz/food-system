@@ -20,3 +20,6 @@ Rastreio: timeline com horário do servidor, ator autorizado, item, transição 
 Estados carregando/vazio/erro/desconectado explícitos; manter última leitura sinalizada como desatualizada; não confirmar escrita sem resposta persistida. Reconectar e recarregar snapshot. Operações críticas com confirmação, foco restaurado e prevenção de duplicidade. Permissões no servidor, isolamento empresa/estabelecimento. Sem credenciais em mockups. Sem dados pessoais reais.
 ## Gate
 Comparar capturas Playwright claro/escuro em 390/768/1440 e painel 1920; verificar teclado, foco, toque, contraste, estados vazios/erro/desconexão e ausência de overflow. Vitest e build; testes API/DUnitX quando domínio mudar. Registrar desvios. Mockups são dados fictícios e não implementam negócio. Não alterar desktop, publicar release ou migrar banco nesta etapa de design.
+
+## Identidade Web vigente — Sage Hospitality
+A referência aprovada em `docs/standards/sage-hospitality.md` e `docs/ui-mockups/sage-login.html` prevalece sobre paletas, mockups e gates visuais Web anteriores. Não modificar DFMs nesta reformulação. Validação visual manual pelo proprietário; não executar automação visual ou regressão completa para esta tarefa.

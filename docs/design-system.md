@@ -122,3 +122,6 @@ Na Fase B (2026-12-04) os tokens compartilhados do React passaram a usar a palet
 aprovada (vermelho/creme/grafite), com estados semânticos e contraste AA; a paleta provisória
 verde-azulada acima fica apenas como histórico. A revisão completa do tablet continua prevista
 para a Fase G; o plano está em [operational-web-plan.md](architecture/operational-web-plan.md).
+
+## Identidade Web vigente — Sage Hospitality
+A referência aprovada em `docs/standards/sage-hospitality.md` e `docs/ui-mockups/sage-login.html` prevalece sobre paletas, mockups e gates visuais Web anteriores. Não modificar DFMs nesta reformulação. Validação visual manual pelo proprietário; não executar automação visual ou regressão completa para esta tarefa.
