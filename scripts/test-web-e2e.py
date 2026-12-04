@@ -77,8 +77,20 @@ class WebOperationalE2E(unittest.TestCase):
         self.post(est + "/menu-items", {"menu_id": menu["id"], "product_id": kds_product["id"]})
         self.post(est + "/prices", {"product_id": kds_product["id"], "channel": "salon",
                                     "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 1500})
+        # Fase D: uma bebida em outro setor comprova o quadro multi-setor no KDS. Categoria própria
+        # para não alterar o mapeamento usado pelos testes existentes de impressão por setor.
+        kds_bar = self.post(base + "/categories", {"name": "KDS Bar"})
+        kds_drink = self.post(base + "/products", {"code": "KDSB", "description": "Bebida KDS",
+                                                    "category_id": kds_bar["id"], "unit_id": un["id"]})
+        self.post(est + "/menu-items", {"menu_id": menu["id"], "product_id": kds_drink["id"]})
+        self.post(est + "/prices", {"product_id": kds_drink["id"], "channel": "salon",
+                                    "valid_from": "2026-01-01T00:00:00Z", "amount_cents": 700})
         kitchen = self.post(est + "/production-sectors", {"name": "Cozinha"})
+        bar = self.post(est + "/production-sectors", {"name": "Bar"})
+        # Setor sem itens para a evidência de fila vazia; não é associado a nenhuma categoria.
+        self.post(est + "/production-sectors", {"name": "Sobremesas"})
         self.post(est + "/sector-categories", {"category_id": dishes["id"], "production_sector_id": kitchen["id"]})
+        self.post(est + "/sector-categories", {"category_id": kds_bar["id"], "production_sector_id": bar["id"]})
         hall = self.post(est + "/rooms", {"name": "Salão principal"})
         tables = [self.post(est + "/tables", {"room_id": hall["id"], "identification": "M%02d" % n, "capacity": 4,
                                                "position": n}) for n in range(1, 7)]
@@ -136,6 +148,7 @@ class WebOperationalE2E(unittest.TestCase):
                     "RHEMALICE_FOOD_E2E_KDS_LOGIN": "kds.web",
                     "RHEMALICE_FOOD_E2E_KDS_PASSWORD": security.PUBLIC_PASSWORD,
                     "RHEMALICE_FOOD_E2E_KDS_PRODUCT": kds_product["id"],
+                    "RHEMALICE_FOOD_E2E_KDS_DRINK": kds_drink["id"],
                     "RHEMALICE_FOOD_E2E_API": self.url,
                     "RHEMALICE_FOOD_E2E_TERMINAL": est + "/table-terminals/" + terminal["id"],
                     "RHEMALICE_FOOD_E2E_ORDER_TERMINAL": est + "/table-terminals/" + ordering["id"],

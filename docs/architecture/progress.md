@@ -777,7 +777,7 @@ alterado. Plano completo em [`operational-web-plan.md`](operational-web-plan.md)
 - **Validação:** TypeScript e build; Vitest 89/89; Playwright 27/27; produção 6/6, comandas 5/5,
   caixa 2/2, segurança 8/8; contratos 7/7; DUnitX 129/129 e 48/48. Evidências em
   `build/evidence/operational-web/phase-d/` (390, 768, 1024, 1440 e 1920; claro/escuro; atraso;
-  visualização; entrega).
+  vazio; desconectado; multi-setor; visualização; entrega).
 - **Limitações:** o cancelamento autorizado no KDS é de produção, não estorna o comercial/fiscal;
   sem preparo parcial (só entrega parcial); sem cursor incremental na fila; `terminal` vazio nas
   ações Web; configuração de setores/limites continua no Desktop; comandas antigas não têm

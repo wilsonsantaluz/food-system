@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiBaseUrl } from "../../../shared/api/client";
 import { createProductionApi } from "../../../features/production/api";
 import type { ProductionApi, ProductionEvent, ProductionItem, ProductionSector, ProductionStatus } from "../../../features/production/api";
-import { useOnlineStatus } from "../../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../../shared/theme/preference";
 import { useOperationsAuth } from "../AuthContext";
 import { OperationsShell } from "../OperationsShell";
@@ -50,7 +49,6 @@ export function KdsPage({ module, theme, onToggleTheme }: {
   const auth = useOperationsAuth();
   const muiTheme = useTheme();
   const mobile = useMediaQuery(muiTheme.breakpoints.down("md"));
-  const online = useOnlineStatus();
   const token = auth.token ?? "";
   const establishmentId = auth.establishmentId;
   const permissions = auth.contexts?.permissions ?? [];
@@ -159,7 +157,6 @@ export function KdsPage({ module, theme, onToggleTheme }: {
         </IconButton>
       </Stack>
       {error && <Alert severity="error" role="alert" onClose={() => setError("")}>{error}</Alert>}
-      {!online && <Alert severity="warning">Sem conexão. A última leitura permanece visível e será atualizada ao reconectar.</Alert>}
       <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 1 }} role="group" aria-label="Setores">
         <Chip label="Todos os setores" clickable color={sector === "" ? "primary" : "default"}
           onClick={() => setSector("")} />

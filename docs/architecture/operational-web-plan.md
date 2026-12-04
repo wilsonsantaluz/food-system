@@ -908,7 +908,7 @@ proporcional e sem release automático.
 - **Validação:** TypeScript e build React; Vitest 89/89; Playwright 27/27; APIs de produção 6/6,
   comandas 5/5, caixa 2/2 e segurança 8/8; contratos 7/7; DUnitX 129/129 e 48/48. Evidências em
   `build/evidence/operational-web/phase-d/` (390/768/1024/1440/1920, claro/escuro, atraso,
-  visualização e entrega).
+  vazio, desconectado, multi-setor, visualização e entrega).
 - **Limitações da fase:** o cancelamento autorizado no KDS não estorna pagamento/fiscal nem altera
   o estado comercial (isso permanece no PDV/Desktop); não há preparo parcial, apenas entrega
   parcial; a sincronização é snapshot, sem cursor `updated_since`; `terminal` dos eventos de ações

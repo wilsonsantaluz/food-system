@@ -9,8 +9,9 @@ const kdsLogin = process.env.RHEMALICE_FOOD_E2E_KDS_LOGIN ?? "";
 const kdsPassword = process.env.RHEMALICE_FOOD_E2E_KDS_PASSWORD ?? "";
 const establishment = process.env.RHEMALICE_FOOD_E2E_ESTABLISHMENT ?? "";
 const productId = process.env.RHEMALICE_FOOD_E2E_KDS_PRODUCT ?? "";
+const drinkId = process.env.RHEMALICE_FOOD_E2E_KDS_DRINK ?? "";
 const evidence = resolve("../../build/evidence/operational-web/phase-d");
-test.skip(!api || !kdsLogin || !productId, "Requer API local semeada (scripts/test-web-e2e.py).");
+test.skip(!api || !kdsLogin || !productId || !drinkId, "Requer API local semeada (scripts/test-web-e2e.py).");
 mkdirSync(evidence, { recursive: true });
 
 async function createProductionOrder(): Promise<string> {
@@ -23,9 +24,11 @@ async function createProductionOrder(): Promise<string> {
     const order = await context.post(establishment + "/orders", { headers, data: { channel: "counter" } });
     expect(order.status()).toBe(201);
     const id = ((await order.json()) as { id: string }).id;
-    expect((await context.post(`${establishment}/orders/${id}/items`, {
-      headers, data: { product_id: productId, quantity: 2 },
-    })).status()).toBe(201);
+    for (const product of [productId, drinkId]) {
+      expect((await context.post(`${establishment}/orders/${id}/items`, {
+        headers, data: { product_id: product, quantity: 2 },
+      })).status()).toBe(201);
+    }
     expect((await context.post(`${establishment}/orders/${id}/send`, { headers })).status()).toBe(200);
     return id;
   } finally {
@@ -46,7 +49,28 @@ test("KDS shows production, changes state, displays history and hides actions in
   const card = page.locator("[data-kds-item]").filter({ hasText: "Prato KDS" });
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.getByRole("button", { name: "Iniciar preparo" })).toBeVisible();
+  const drinkCard = page.locator("[data-kds-item]").filter({ hasText: "Bebida KDS" });
+  await expect(drinkCard).toBeVisible();
+  await expect(drinkCard.getByText("Bar", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Sobremesas", { exact: true })).toBeVisible();
+  await page.screenshot({ path: resolve(evidence, "kds-multisector-light.png"), fullPage: true });
   await page.screenshot({ path: resolve(evidence, "kds-1440-light.png"), fullPage: true });
+
+  // Fila vazia: setor configurado sem itens ativos.
+  await page.getByText("Sobremesas", { exact: true }).click();
+  await expect(page.getByText("Novos pedidos aparecerão aqui.").first()).toBeVisible();
+  await page.screenshot({ path: resolve(evidence, "kds-empty-light.png"), fullPage: true });
+  await page.getByText("Todos os setores", { exact: true }).click();
+  await expect(card).toBeVisible();
+
+  // Queda de conexão: a última leitura permanece visível e o aviso aparece.
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "Atualizar produção" }).click();
+  await expect(page.getByText(/Sem conexão/).first()).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: resolve(evidence, "kds-disconnected-light.png"), fullPage: true });
+  await page.context().setOffline(false);
+  await page.getByRole("button", { name: "Atualizar produção" }).click();
+  await expect(page.getByText(/Sem conexão/)).toHaveCount(0, { timeout: 15_000 });
 
   // Tempo do servidor + relógio controlado: demonstra o estado de atraso sem esperar 25 minutos.
   await page.clock.setSystemTime(new Date(Date.now() + 26 * 60_000));
