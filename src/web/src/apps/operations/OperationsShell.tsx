@@ -1,10 +1,12 @@
 import { Box, Button, FormControl, IconButton, InputLabel, MenuItem, Select, Stack, Toolbar, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { DarkMode, LightMode, Logout, PointOfSale, ReceiptLong, SoupKitchen } from "@mui/icons-material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import type { ReactNode } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import type { Theme } from "../../shared/theme/preference";
+import { palettes, typography } from "../../shared/theme/tokens";
 import { useOperationsAuth } from "./AuthContext";
 import { visibleModules } from "./moduleAccess";
 import type { ModuleId, OperationalModule } from "./moduleAccess";
@@ -35,14 +37,25 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
       "&:focus": { top: 8 },
     }}>Ir ao conteúdo</Box>
     <Box component="header" sx={{
-      position: "sticky", top: 0, zIndex: 1100, bgcolor: "background.paper",
+      position: "sticky", top: 0, zIndex: 1100,
+      bgcolor: alpha(theme === "light" ? "#fffdf7" : "#17231d", 0.86),
+      backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
       borderBottom: 1, borderColor: "divider",
+      boxShadow: "0 10px 30px -26px rgba(16,38,29,0.6)",
+      "&::before": {
+        content: '""', position: "absolute", inset: "0 0 auto", height: 3,
+        background: `linear-gradient(90deg, ${palettes[theme].primary}, ${palettes[theme].sage} 58%, ${palettes[theme].champagne})`,
+      },
     }}>
       <Toolbar disableGutters sx={{ maxWidth: 1440, mx: "auto", width: "100%", minHeight: 64,
         px: { xs: 2, md: 3 }, py: 1, gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-        <Typography component="span" sx={{ fontSize: 20, fontWeight: 800, color: "primary.main",
+        <Typography component="span" sx={{ fontSize: 21, fontWeight: 400,
+          fontFamily: typography.headingFamily, letterSpacing: "0.01em", color: "primary.main",
           whiteSpace: "nowrap" }}>RhemAlice-Food</Typography>
-        <Typography component="span" sx={{ fontSize: 16, fontWeight: 700, whiteSpace: "nowrap" }}>
+        <Box component="span" sx={{ width: 4, height: 4, borderRadius: "50%", bgcolor: "secondary.main",
+          display: { xs: "none", sm: "inline-block" } }} aria-hidden="true" />
+        <Typography component="span" sx={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap",
+          color: "text.secondary" }}>
           {module.label}
         </Typography>
         <Box component="span" sx={{ display: { xs: "none", sm: "inline" }, color: "text.secondary" }}>

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 const dir = resolve("public/icons");
 const svg = await readFile(resolve(dir, "icon.svg"), "utf8");
 // Maskable: fundo cheio e desenho dentro da zona segura (80% central).
-const maskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0f766e"/>` +
+const maskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#1e4a3b"/>` +
   `<g transform="translate(51.2 51.2) scale(0.8)">${svg.replace(/<\/?svg[^>]*>/g, "")}</g></svg>`;
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage();

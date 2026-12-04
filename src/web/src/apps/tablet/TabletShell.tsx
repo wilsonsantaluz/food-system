@@ -19,9 +19,11 @@ import RoomServiceIcon from "@mui/icons-material/RoomService";
 import ShoppingBagIcon from "@mui/icons-material/ShoppingBag";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
 import Button from "@mui/material/Button";
+import { alpha } from "@mui/material/styles";
 import type { ReactNode } from "react";
 import type { TerminalIdentity } from "../../features/terminals/api";
 import type { Theme } from "../../shared/theme/preference";
+import { palettes } from "../../shared/theme/tokens";
 
 export const tabletNavigation = [
   { path: "/tablet/menu", label: "Cardápio", icon: <RestaurantMenuIcon /> },
@@ -43,10 +45,20 @@ export function TabletShell({ identity, table, employeeName = "", path, online, 
   // Um único chip no DOM: no cabeçalho em telas largas e na segunda linha no celular.
   const compact = useMediaQuery("(max-width:599.95px)");
   return <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
-    <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: "divider" }}>
+    <AppBar position="sticky" color="inherit" elevation={0} sx={{
+      borderBottom: 1, borderColor: "divider",
+      bgcolor: alpha(palettes[theme].surface, 0.9),
+      backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
+      boxShadow: "0 10px 30px -26px rgba(16,38,29,0.6)",
+      "&::before": {
+        content: '""', position: "absolute", inset: "0 0 auto", height: 3,
+        background: `linear-gradient(90deg, ${palettes[theme].primary}, ${palettes[theme].sage} 58%, ${palettes[theme].champagne})`,
+      },
+    }}>
       <Toolbar sx={{ gap: { xs: 1, sm: 2 }, minHeight: { xs: 72 }, px: { xs: 1.5, sm: 2 } }}>
         <Avatar src={identity.company.logo_url ?? undefined} alt="" variant="rounded"
-          sx={{ width: 48, height: 48, bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700 }}>
+          sx={{ width: 48, height: 48, bgcolor: "primary.main", color: "primary.contrastText",
+            fontWeight: 700, border: `1px solid ${palettes[theme].champagne}` }}>
           {identity.company.name.slice(0, 1).toUpperCase()}
         </Avatar>
         <Box sx={{ minWidth: 0, flex: 1 }}>

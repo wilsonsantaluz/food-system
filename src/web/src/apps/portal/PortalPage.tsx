@@ -35,6 +35,10 @@ const modules: readonly PortalModule[] = [
     note: "O link é individual e gerado em cada pedido; o QR vai no comprovante." },
 ] as const;
 
+type Palette = (typeof palettes)[keyof typeof palettes];
+const frost = (palette: Palette) => `color-mix(in srgb, ${palette.surface} 82%, transparent)`;
+const cardShadow = "0 1px 2px rgba(16,38,29,.05), 0 16px 38px -26px rgba(16,38,29,.55)";
+
 /** Raiz do servidor: portal de módulos. O antigo atalho "/#laboratorio" continua indo ao admin. */
 export function PortalPage() {
   const { hash } = useLocation();
@@ -52,34 +56,70 @@ function PortalContent() {
   return <div style={{
     minHeight: "100vh", margin: 0, background: palette.background, color: palette.text,
     fontFamily: typography.fontFamily, fontSize: typography.sizes.body,
+    backgroundImage: `radial-gradient(circle at 8% 0%, ${palette.sage}26, transparent 40%),` +
+      ` radial-gradient(circle at 94% 6%, ${palette.champagne}21, transparent 36%)`,
+    backgroundAttachment: "fixed",
   }}>
+    <style>{`
+      .portal-card { transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+      .portal-card:hover { transform: translateY(-3px); box-shadow: 0 22px 44px -28px #10261d99; }
+      .portal-card:focus-visible { outline: 3px solid ${palette.primary}; outline-offset: 3px; }
+    `}</style>
     <header style={{
-      borderBottom: `1px solid ${palette.border}`, background: palette.surface,
+      borderBottom: `1px solid ${palette.border}`,
+      background: frost(palette), backdropFilter: "blur(16px)",
+      position: "relative",
     }}>
+      <div aria-hidden="true" style={{
+        height: 3, background: `linear-gradient(90deg, ${palette.primary}, ${palette.sage} 58%, ${palette.champagne})`,
+      }} />
       <div style={{
-        maxWidth: 1180, margin: "0 auto", padding: `${spacing.section}px ${spacing.gutter}px`,
+        maxWidth: 1180, margin: "0 auto", padding: `${spacing.section - 4}px ${spacing.gutter}px`,
         display: "flex", alignItems: "center", justifyContent: "space-between", gap: spacing.gutter,
         flexWrap: "wrap",
       }}>
-        <div>
-          <div style={{ color: palette.primary, fontWeight: typography.weights.bold,
-            fontSize: typography.sizes.headline, letterSpacing: -0.4 }}>RhemAlice-Food</div>
-          <div style={{ color: palette.textSecondary, marginTop: spacing.unit,
-            fontSize: typography.sizes.bodyLarge }}>Central de acesso do servidor</div>
+        <div style={{ display: "flex", alignItems: "center", gap: spacing.gutter - 4 }}>
+          <span aria-hidden="true" style={{
+            width: 46, height: 46, borderRadius: "50%", display: "inline-grid", placeItems: "center",
+            border: `1px solid ${palette.champagne}`, color: palette.champagne,
+            fontFamily: typography.headingFamily, fontSize: 23, flex: "none",
+            background: `${palette.champagne}14`,
+          }}>R</span>
+          <div>
+            <div style={{ color: palette.text, fontFamily: typography.headingFamily,
+              fontSize: typography.sizes.headline, lineHeight: 1.1, letterSpacing: "-0.01em" }}>
+              RhemAlice<span style={{ color: palette.champagne }}>·</span>Food
+            </div>
+            <div style={{ color: palette.textSecondary, marginTop: 4,
+              fontSize: 11, letterSpacing: typography.tracking.brand, textTransform: "uppercase" }}>
+              Central de acesso do servidor
+            </div>
+          </div>
         </div>
         <button type="button" onClick={toggleTheme} aria-label="Alternar tema" style={{
-          border: `1px solid ${palette.border}`, background: palette.surfaceSecondary,
-          color: palette.text, borderRadius: radius.small, padding: "10px 16px",
-          font: "inherit", fontWeight: typography.weights.medium, cursor: "pointer",
+          border: `1px solid ${palette.border}`, background: palette.surface,
+          color: palette.text, borderRadius: radius.pill, padding: "10px 18px",
+          font: "inherit", fontSize: 14, fontWeight: typography.weights.medium, cursor: "pointer",
+          minHeight: 44,
         }}>{theme === "dark" ? "Tema claro" : "Tema escuro"}</button>
       </div>
     </header>
 
-    <main style={{ maxWidth: 1180, margin: "0 auto", padding: `${spacing.section}px ${spacing.gutter}px 48px` }}>
+    <main style={{ maxWidth: 1180, margin: "0 auto",
+      padding: `${spacing.section + 8}px ${spacing.gutter}px 48px` }}>
+      <p style={{ margin: 0, color: palette.champagne, fontSize: 11, fontWeight: 700,
+        letterSpacing: typography.tracking.brand, textTransform: "uppercase" }}>
+        Hospitalidade, organizada
+      </p>
+      <h1 style={{ margin: "10px 0 12px", fontFamily: typography.headingFamily, fontWeight: 400,
+        fontSize: "clamp(30px, 4vw, 44px)", lineHeight: 1.12, letterSpacing: "-0.015em",
+        color: palette.text }}>
+        Escolha por onde começar.
+      </h1>
       <p style={{ margin: `0 0 ${spacing.section}px`, color: palette.textSecondary,
-        fontSize: typography.sizes.bodyLarge, maxWidth: 760, lineHeight: 1.55 }}>
-        Escolha o módulo. Cada área mantém a própria autenticação e permissões; o pareamento do
-        tablet continua sendo feito no próprio aparelho.
+        fontSize: typography.sizes.bodyLarge, maxWidth: 760, lineHeight: 1.6 }}>
+        Cada área mantém a própria autenticação e permissões; o pareamento do tablet continua
+        sendo feito no próprio aparelho.
       </p>
 
       <div style={{
@@ -102,7 +142,7 @@ function PortalContent() {
   </div>;
 }
 
-function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof palettes] }) {
+function RecoveryPanel({ palette }: { palette: Palette }) {
   const base = apiBaseUrl(import.meta.env.VITE_API_BASE_URL);
   const [login, setLogin] = useState("");
   const [token, setToken] = useState("");
@@ -145,16 +185,24 @@ function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof pa
   }
 
   const field = {
-    width: "100%", boxSizing: "border-box" as const, padding: "10px 12px", font: "inherit",
+    width: "100%", boxSizing: "border-box" as const, padding: "11px 13px", font: "inherit",
     color: palette.text, background: palette.surface, border: `1px solid ${palette.border}`,
     borderRadius: radius.small,
   };
+  const action = {
+    border: 0, borderRadius: radius.small, padding: "10px 18px", font: "inherit", cursor: "pointer",
+    background: palette.primary, color: palette.onPrimary, fontWeight: typography.weights.bold,
+    minHeight: 44,
+  };
   return <section style={{
-    marginTop: spacing.section, background: palette.surface, border: `1px solid ${palette.border}`,
-    borderRadius: radius.medium, padding: spacing.gutter + 4,
+    marginTop: spacing.section, background: frost(palette),
+    backdropFilter: "blur(14px)", border: `1px solid ${palette.border}`,
+    borderTop: `3px solid ${palette.sage}`,
+    borderRadius: radius.large, padding: spacing.section - 8, boxShadow: cardShadow,
   }}>
-    <strong style={{ fontSize: typography.sizes.title }}>Recuperar senha</strong>
-    <p style={{ color: palette.textSecondary, lineHeight: 1.5 }}>
+    <strong style={{ fontFamily: typography.headingFamily, fontWeight: 400,
+      fontSize: typography.sizes.title }}>Recuperar senha</strong>
+    <p style={{ color: palette.textSecondary, lineHeight: 1.55 }}>
       Receba um código por e-mail e defina uma nova senha. O código vale 30 minutos e só pode
       ser usado uma vez. Sem e-mail cadastrado, use a redefinição assistida no Desktop.
     </p>
@@ -162,10 +210,8 @@ function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof pa
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input aria-label="Login para recuperação" placeholder="Seu login" value={login}
           onChange={event => setLogin(event.target.value)} style={{ ...field, flex: "1 1 240px" }} />
-        <button type="button" disabled={busy} onClick={() => void requestCode()} style={{
-          border: 0, borderRadius: radius.small, padding: "10px 16px", font: "inherit", cursor: "pointer",
-          background: palette.primary, color: palette.onPrimary, fontWeight: typography.weights.bold,
-        }}>Enviar código</button>
+        <button type="button" disabled={busy} onClick={() => void requestCode()} style={action}>
+          Enviar código</button>
       </div>
       <input aria-label="Código de recuperação" placeholder="Código recebido por e-mail" value={token}
         onChange={event => setToken(event.target.value)} style={field} />
@@ -174,10 +220,8 @@ function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof pa
           onChange={event => setPassword(event.target.value)} style={{ ...field, flex: "1 1 200px" }} />
         <input aria-label="Confirmar nova senha" type="password" placeholder="Confirmar nova senha" value={confirm}
           onChange={event => setConfirm(event.target.value)} style={{ ...field, flex: "1 1 200px" }} />
-        <button type="button" disabled={busy} onClick={() => void resetPassword()} style={{
-          border: 0, borderRadius: radius.small, padding: "10px 16px", font: "inherit", cursor: "pointer",
-          background: palette.primary, color: palette.onPrimary, fontWeight: typography.weights.bold,
-        }}>Alterar senha</button>
+        <button type="button" disabled={busy} onClick={() => void resetPassword()} style={action}>
+          Alterar senha</button>
       </div>
       {message && <div role="status" style={{ color: palette.textSecondary, lineHeight: 1.5 }}>{message}</div>}
     </div>
@@ -186,27 +230,31 @@ function RecoveryPanel({ palette }: { palette: (typeof palettes)[keyof typeof pa
 
 function ModuleCard({ module, palette, origin }: {
   module: PortalModule;
-  palette: (typeof palettes)[keyof typeof palettes];
+  palette: Palette;
   origin: string;
 }) {
-  return <a href={module.path} style={{
+  return <a href={module.path} className="portal-card" style={{
     display: "flex", flexDirection: "column", gap: spacing.unit + 4,
-    background: palette.surface, border: `1px solid ${palette.border}`,
-    borderRadius: radius.medium, padding: spacing.gutter + 4,
-    color: palette.text, textDecoration: "none",
+    background: frost(palette), backdropFilter: "blur(12px)",
+    border: `1px solid ${palette.border}`,
+    borderRadius: radius.large, padding: spacing.gutter + 8,
+    color: palette.text, textDecoration: "none", boxShadow: cardShadow,
   }}>
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
       <span aria-hidden="true" style={{
-        display: "inline-grid", placeItems: "center", minWidth: 44, height: 44,
-        borderRadius: radius.small, background: palette.surfaceSecondary, color: palette.primary,
-        fontWeight: typography.weights.bold, fontSize: 14, letterSpacing: 0.5,
+        display: "inline-grid", placeItems: "center", minWidth: 42, height: 42,
+        borderRadius: "50%", background: `${palette.champagne}1f`, color: palette.primary,
+        border: `1px solid ${palette.champagne}66`,
+        fontWeight: typography.weights.bold, fontSize: 12, letterSpacing: 0.5,
       }}>{module.badge}</span>
-      <strong style={{ fontSize: typography.sizes.title }}>{module.title}</strong>
+      <strong style={{ fontFamily: typography.headingFamily, fontWeight: 400,
+        fontSize: typography.sizes.title }}>{module.title}</strong>
     </div>
-    <span style={{ color: palette.textSecondary, lineHeight: 1.5 }}>{module.description}</span>
+    <span style={{ color: palette.textSecondary, lineHeight: 1.55 }}>{module.description}</span>
     <code style={{
       color: palette.textSecondary, fontSize: 13, overflowWrap: "anywhere",
       background: palette.surfaceSecondary, borderRadius: radius.small, padding: "6px 8px",
+      border: `1px solid ${palette.border}`,
     }}>{origin}{module.path}</code>
     {module.note && <span style={{ color: palette.warning, fontSize: typography.sizes.caption }}>
       {module.note}

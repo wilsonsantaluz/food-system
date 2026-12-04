@@ -18,7 +18,9 @@ function ProtectedModule({ module, theme, onToggleTheme }: {
   onToggleTheme: () => void;
 }) {
   const auth = useOperationsAuth();
-  if (auth.status !== "ready" || !auth.contexts) return <LoginPage />;
+  if (auth.status !== "ready" || !auth.contexts) {
+    return <LoginPage theme={theme} onToggleTheme={onToggleTheme} />;
+  }
   if (!canAccess(module, auth.contexts.permissions)) {
     return <AccessDeniedPage module={module} theme={theme} onToggleTheme={onToggleTheme} />;
   }
