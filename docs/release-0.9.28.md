@@ -1,7 +1,12 @@
-# Release candidata 0.9.28 — homologação integrada
+﻿# Release candidata 0.9.28 — homologação integrada
 
 **Estado:** candidata local, **não publicada** e **não homologada comercialmente**. Base aprovada:
 Fase G (`a460b59`, `0bf055b`, `ee6c5fd`, `c479d43`, `cca0069`).
+
+**Entrega funcional posterior à candidata:** Central de acesso, portal Web na raiz, backup local
+com agendamento/histórico, restauração validada, SMTP/fila de e-mails, recuperação de senha e
+convite de primeiro acesso (migração 029). Os artefatos de instalação em `build/releases` foram
+gerados antes dessas alterações e não devem ser publicados como esta entrega.
 
 ## Funcionalidades consolidadas (A–G)
 
