@@ -1,0 +1,333 @@
+// Cadastros declarativos exibidos no console. O contrato vem do servidor
+// (TResourceCatalog); aqui só descrevemos rótulos, campos e colunas.
+import type { ResourceScope } from "../../shared/api/admin";
+
+export type FieldKind =
+  | "text" | "digits" | "integer" | "money" | "quantity" | "boolean" | "choice" | "reference";
+
+export type FieldDef = {
+  name: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  options?: Array<{ value: string; label: string }>;
+  reference?: { route: string; scope: ResourceScope; labelField?: string };
+  helper?: string;
+  placeholder?: string;
+};
+
+export type ResourceDef = {
+  key: string;
+  route: string;
+  scope: ResourceScope;
+  title: string;
+  singular: string;
+  description: string;
+  permission: string;
+  searchPlaceholder?: string;
+  sort?: string;
+  fields: FieldDef[];
+  /** Campos exibidos na grade, na ordem. */
+  columns: string[];
+};
+
+const channels = [
+  { value: "salon", label: "Salão" },
+  { value: "delivery", label: "Delivery" },
+];
+
+const stockModes = [
+  { value: "none", label: "Sem controle" },
+  { value: "direct", label: "Baixa direta" },
+  { value: "recipe", label: "Por ficha técnica" },
+  { value: "batch", label: "Produção em lote" },
+];
+
+function reference(route: string, scope: ResourceScope = "company"): FieldDef["reference"] {
+  return { route, scope };
+}
+
+export const resourceDefs: ResourceDef[] = [
+  {
+    key: "products", route: "products", scope: "company", permission: "catalog",
+    title: "Produtos", singular: "produto",
+    description: "Itens vendidos e insumos da empresa, compartilhados pelas filiais.",
+    searchPlaceholder: "Buscar por código ou descrição…", sort: "code",
+    fields: [
+      { name: "code", label: "Código", kind: "text", required: true, maxLength: 30 },
+      { name: "description", label: "Descrição", kind: "text", required: true, maxLength: 160 },
+      { name: "category_id", label: "Categoria", kind: "reference", required: true,
+        reference: reference("categories") },
+      { name: "unit_id", label: "Unidade", kind: "reference", required: true,
+        reference: reference("units") },
+      { name: "requires_preparation", label: "Exige preparo", kind: "boolean",
+        helper: "Envia o item à produção mesmo sem setor mapeado." },
+    ],
+    columns: ["code", "description", "category_id", "unit_id", "requires_preparation"],
+  },
+  {
+    key: "categories", route: "categories", scope: "company", permission: "catalog",
+    title: "Categorias", singular: "categoria",
+    description: "Agrupam produtos no cardápio e direcionam a produção por setor.",
+    searchPlaceholder: "Buscar categoria…", sort: "position",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["name", "position"],
+  },
+  {
+    key: "units", route: "units", scope: "company", permission: "catalog",
+    title: "Unidades", singular: "unidade",
+    description: "Unidades de medida usadas por produtos, conversões e fichas técnicas.",
+    searchPlaceholder: "Buscar unidade…", sort: "code",
+    fields: [
+      { name: "code", label: "Código", kind: "text", required: true, maxLength: 10,
+        placeholder: "UN, KG, L…" },
+      { name: "description", label: "Descrição", kind: "text", required: true, maxLength: 60 },
+    ],
+    columns: ["code", "description"],
+  },
+  {
+    key: "option-groups", route: "option-groups", scope: "company", permission: "catalog",
+    title: "Complementos", singular: "pergunta",
+    description: "Perguntas e grupos de opções apresentados ao montar um item.",
+    searchPlaceholder: "Buscar pergunta…", sort: "question",
+    fields: [
+      { name: "question", label: "Pergunta", kind: "text", required: true, maxLength: 160 },
+      { name: "min_answers", label: "Mínimo de respostas", kind: "integer", min: 0, max: 100 },
+      { name: "max_answers", label: "Máximo de respostas", kind: "integer", required: true,
+        min: 1, max: 100 },
+      { name: "min_quantity", label: "Quantidade mínima", kind: "integer", min: 0, max: 9999 },
+      { name: "max_quantity", label: "Quantidade máxima", kind: "integer", required: true,
+        min: 1, max: 9999 },
+      { name: "pricing", label: "Cálculo do preço", kind: "choice", required: true,
+        options: [{ value: "additional", label: "Soma os adicionais" },
+          { value: "average", label: "Média dos escolhidos" }] },
+    ],
+    columns: ["question", "min_answers", "max_answers", "pricing"],
+  },
+  {
+    key: "option-group-items", route: "option-group-items", scope: "company", permission: "catalog",
+    title: "Opções", singular: "opção",
+    description: "Alternativas de cada pergunta de complemento.",
+    searchPlaceholder: "Buscar opção…", sort: "description",
+    fields: [
+      { name: "option_group_id", label: "Pergunta", kind: "reference", required: true,
+        reference: reference("option-groups") },
+      { name: "product_id", label: "Produto vinculado", kind: "reference",
+        reference: reference("products") },
+      { name: "description", label: "Descrição", kind: "text", required: true, maxLength: 160 },
+      { name: "additional_cents", label: "Adicional", kind: "money" },
+      { name: "included", label: "Incluída por padrão", kind: "boolean" },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["description", "option_group_id", "additional_cents", "included"],
+  },
+  {
+    key: "prices", route: "prices", scope: "establishment", permission: "prices",
+    title: "Preços", singular: "preço",
+    description: "Preço vigente por produto, canal e período.",
+    searchPlaceholder: "Buscar preço…", sort: "product_id",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "channel", label: "Canal", kind: "choice", required: true, options: channels },
+      { name: "valid_from", label: "Vigente desde", kind: "text", required: true,
+        helper: "Data e hora no formato ISO, como 2026-12-01T00:00." },
+      { name: "valid_until", label: "Vigente até", kind: "text",
+        helper: "Opcional. Ao vencer, o preço deixa de valer." },
+      { name: "amount_cents", label: "Valor", kind: "money", required: true },
+    ],
+    columns: ["product_id", "channel", "amount_cents", "valid_from", "valid_until"],
+  },
+  {
+    key: "menus", route: "menus", scope: "establishment", permission: "menus",
+    title: "Cardápios", singular: "cardápio",
+    description: "Cardápios do salão e do delivery por filial.",
+    searchPlaceholder: "Buscar cardápio…", sort: "name",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "channel", label: "Canal", kind: "choice", required: true, options: channels },
+    ],
+    columns: ["name", "channel"],
+  },
+  {
+    key: "product-availability", route: "product-availability", scope: "establishment",
+    permission: "availability",
+    title: "Disponibilidade", singular: "disponibilidade",
+    description: "Liga ou desliga um produto nesta filial sem alterar o cadastro.",
+    searchPlaceholder: "Buscar disponibilidade…", sort: "product_id",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "available", label: "Disponível", kind: "boolean", required: true },
+    ],
+    columns: ["product_id", "available"],
+  },
+  {
+    key: "rooms", route: "rooms", scope: "establishment", permission: "floor",
+    title: "Ambientes", singular: "ambiente",
+    description: "Salões e áreas físicas onde as mesas ficam.",
+    searchPlaceholder: "Buscar ambiente…", sort: "position",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["name", "position"],
+  },
+  {
+    key: "tables", route: "tables", scope: "establishment", permission: "floor",
+    title: "Mesas", singular: "mesa",
+    description: "Mesas e identificadores usados no salão e no QR Code.",
+    searchPlaceholder: "Buscar mesa…", sort: "identification",
+    fields: [
+      { name: "room_id", label: "Ambiente", kind: "reference", required: true,
+        reference: reference("rooms", "establishment") },
+      { name: "identification", label: "Identificação", kind: "text", required: true, maxLength: 20,
+        placeholder: "M01" },
+      { name: "capacity", label: "Lugares", kind: "integer", min: 1, max: 999 },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["identification", "room_id", "capacity"],
+  },
+  {
+    key: "customers", route: "customers", scope: "company", permission: "customers",
+    title: "Clientes", singular: "cliente",
+    description: "Clientes da empresa; o documento é validado e único.",
+    searchPlaceholder: "Buscar por nome, telefone ou documento…", sort: "name",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 160 },
+      { name: "phone", label: "Telefone", kind: "digits", maxLength: 13 },
+      { name: "phone2", label: "Telefone alternativo", kind: "digits", maxLength: 13 },
+      { name: "document", label: "CPF/CNPJ", kind: "digits", maxLength: 14,
+        helper: "Somente dígitos, com dígitos verificadores válidos." },
+      { name: "email", label: "E-mail", kind: "text", maxLength: 120 },
+      { name: "credit_limit_cents", label: "Limite de crédito", kind: "money" },
+      { name: "note", label: "Observação", kind: "text", maxLength: 250 },
+    ],
+    columns: ["name", "phone", "document", "credit_limit_cents"],
+  },
+  {
+    key: "customer-addresses", route: "customer-addresses", scope: "company",
+    permission: "customers",
+    title: "Endereços de clientes", singular: "endereço",
+    description: "Endereços de entrega vinculados aos clientes da empresa.",
+    searchPlaceholder: "Buscar por rua…", sort: "street",
+    fields: [
+      { name: "customer_id", label: "Cliente", kind: "reference", required: true,
+        reference: reference("customers") },
+      { name: "zip_code", label: "CEP", kind: "digits", maxLength: 8 },
+      { name: "street", label: "Rua", kind: "text", required: true, maxLength: 120 },
+      { name: "number", label: "Número", kind: "text", maxLength: 10 },
+      { name: "complement", label: "Complemento", kind: "text", maxLength: 60 },
+      { name: "district", label: "Bairro", kind: "text", maxLength: 60 },
+      { name: "city", label: "Cidade", kind: "text", required: true, maxLength: 60 },
+      { name: "state", label: "UF", kind: "text", required: true, maxLength: 2 },
+      { name: "reference", label: "Referência", kind: "text", maxLength: 120 },
+      { name: "is_primary", label: "Endereço principal", kind: "boolean" },
+    ],
+    columns: ["street", "customer_id", "city", "is_primary"],
+  },
+  {
+    key: "production-sectors", route: "production-sectors", scope: "establishment",
+    permission: "production_sectors",
+    title: "Setores de produção", singular: "setor",
+    description: "Setores do KDS e impressoras de produção.",
+    searchPlaceholder: "Buscar setor…", sort: "name",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 60 },
+      { name: "printer_name", label: "Impressora (Windows)", kind: "text", maxLength: 120 },
+      { name: "printer_host", label: "Host da impressora", kind: "text", maxLength: 120 },
+      { name: "printer_port", label: "Porta", kind: "integer", min: 0, max: 65535 },
+      { name: "paper_columns", label: "Colunas do papel", kind: "integer", min: 32, max: 64 },
+      { name: "attention_minutes", label: "Atenção (min)", kind: "integer", min: 1, max: 1440 },
+      { name: "critical_minutes", label: "Atraso crítico (min)", kind: "integer", min: 1, max: 1440 },
+    ],
+    columns: ["name", "printer_name", "paper_columns", "attention_minutes"],
+  },
+  {
+    key: "stock-warehouses", route: "stock-warehouses", scope: "establishment",
+    permission: "stock",
+    title: "Depósitos", singular: "depósito",
+    description: "Depósitos da filial; exatamente um é o padrão dos recebimentos.",
+    searchPlaceholder: "Buscar depósito…", sort: "code",
+    fields: [
+      { name: "code", label: "Código", kind: "text", required: true, maxLength: 20 },
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "is_default", label: "Depósito padrão", kind: "boolean" },
+    ],
+    columns: ["code", "name", "is_default"],
+  },
+  {
+    key: "stock-policies", route: "stock-policies", scope: "establishment", permission: "stock",
+    title: "Políticas de estoque", singular: "política",
+    description: "Como cada produto baixa do estoque e qual o mínimo de reposição.",
+    searchPlaceholder: "Buscar política…", sort: "product_id",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "mode", label: "Comportamento", kind: "choice", required: true, options: stockModes },
+      { name: "base_unit_id", label: "Unidade base", kind: "reference", required: true,
+        reference: reference("units") },
+      { name: "minimum_milli", label: "Estoque mínimo", kind: "quantity" },
+      { name: "allow_negative", label: "Permitir saldo negativo", kind: "boolean" },
+    ],
+    columns: ["product_id", "mode", "minimum_milli", "allow_negative"],
+  },
+  {
+    key: "stock-conversions", route: "stock-conversions", scope: "establishment",
+    permission: "stock",
+    title: "Conversões", singular: "conversão",
+    description: "Fatores de conversão entre a unidade de compra e a unidade base.",
+    searchPlaceholder: "Buscar conversão…", sort: "product_id",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "unit_id", label: "Unidade", kind: "reference", required: true,
+        reference: reference("units") },
+      { name: "factor_milli", label: "Fator (quantos milésimos da base por unidade)",
+        kind: "quantity", required: true },
+    ],
+    columns: ["product_id", "unit_id", "factor_milli"],
+  },
+  {
+    key: "stock-recipes", route: "stock-recipes", scope: "establishment", permission: "stock",
+    title: "Fichas técnicas", singular: "ficha",
+    description: "Receitas que explicam o consumo de um produto vendido.",
+    searchPlaceholder: "Buscar ficha…", sort: "name",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "yield_milli", label: "Rendimento", kind: "quantity" },
+      { name: "notes", label: "Observações", kind: "text", maxLength: 255 },
+    ],
+    columns: ["name", "product_id", "yield_milli"],
+  },
+  {
+    key: "stock-recipe-lines", route: "stock-recipe-lines", scope: "establishment",
+    permission: "stock",
+    title: "Insumos da ficha", singular: "insumo",
+    description: "Componentes consumidos por cada ficha técnica.",
+    searchPlaceholder: "Buscar insumo…", sort: "recipe_id",
+    fields: [
+      { name: "recipe_id", label: "Ficha", kind: "reference", required: true,
+        reference: reference("stock-recipes", "establishment") },
+      { name: "component_product_id", label: "Produto componente", kind: "reference",
+        required: true, reference: reference("products") },
+      { name: "quantity_milli", label: "Quantidade", kind: "quantity", required: true },
+      { name: "loss_milli", label: "Perda estimada", kind: "quantity" },
+    ],
+    columns: ["recipe_id", "component_product_id", "quantity_milli", "loss_milli"],
+  },
+];
+
+export function findResource(key: string): ResourceDef {
+  const found = resourceDefs.find(def => def.key === key);
+  if (!found) throw new Error(`Recurso desconhecido: ${key}`);
+  return found;
+}

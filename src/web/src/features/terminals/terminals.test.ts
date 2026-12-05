@@ -72,14 +72,47 @@ describe("Vite proxy rules (development only)", () => {
     expect(proxyKeepsCookie("/v1/public/tracking")).toBe(true);
     expect(proxyAllows("POST", "/v1/public/panel/other")).toBe(false);
   });
-  it("keeps the administrative API read-only and cookie-free in the web client", () => {
-    expect(proxyAllows("POST", "/v1/economic-groups")).toBe(false);
+  it("allows the administrative console to write its resources without cookies", () => {
+    const company = "/v1/companies/11111111-1111-1111-1111-111111111111";
+    const est = "/v1/establishments/22222222-2222-2222-2222-222222222222";
+    expect(proxyAllows("POST", `${company}/customers`)).toBe(true);
+    expect(proxyAllows("PUT", `${company}/products/33333333-3333-3333-3333-333333333333`)).toBe(true);
+    expect(proxyAllows("POST", `${est}/stock-receipts`)).toBe(false);
+    expect(proxyAllows("POST", `${est}/stock/receipts`)).toBe(true);
+    expect(proxyAllows("PUT", `${est}/stock-warehouses/44444444-4444-4444-4444-444444444444`)).toBe(true);
+    expect(proxyAllows("DELETE", `${est}/table-terminals/55555555-5555-5555-5555-555555555555`)).toBe(true);
+    expect(proxyAllows("POST", `${est}/table-terminals`)).toBe(true);
+    expect(proxyKeepsCookie(`${est}/products`)).toBe(false);
+    expect(proxyAllows("POST", "/v1/economic-groups")).toBe(true);
+    expect(proxyAllows("POST", `${company}/users`)).toBe(false);
     expect(proxyAllows("POST", "/v1/establishments/x/table-terminals")).toBe(false);
     expect(proxyAllows("PUT", "/v1/tablet")).toBe(false);
     expect(proxyAllows("GET", "/v1/me/contexts")).toBe(true);
     expect(proxyAllows("POST", "/v1/sessions")).toBe(true);
     expect(proxyKeepsCookie("/v1/establishments/x/orders")).toBe(false);
     expect(proxyKeepsCookie("/v1/tabletx")).toBe(false);
+  });
+  it("allows the installation console (companies, users, roles) without cookies", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    for (const [method, path] of [
+      ["POST", "/v1/companies"], ["PUT", `/v1/companies/${id}`],
+      ["POST", "/v1/establishments"], ["PUT", `/v1/establishments/${id}`],
+      ["POST", "/v1/economic-groups"], ["PUT", `/v1/economic-groups/${id}`],
+      ["POST", "/v1/users"], ["POST", "/v1/users/invite"], ["PUT", `/v1/users/${id}`],
+      ["DELETE", `/v1/users/${id}`], ["PUT", `/v1/users/${id}/password`],
+      ["POST", `/v1/users/${id}/pin`], ["PUT", `/v1/users/${id}/pin`],
+      ["DELETE", `/v1/users/${id}/pin`],
+      ["POST", "/v1/roles"], ["PUT", `/v1/roles/${id}`],
+      ["POST", "/v1/role-bindings"], ["DELETE", `/v1/role-bindings/${id}`],
+    ] as const) {
+      expect(proxyAllows(method, path), `${method} ${path}`).toBe(true);
+      expect(proxyKeepsCookie(path), `${method} ${path}`).toBe(false);
+    }
+    expect(proxyAllows("POST", "/v1/users/not-a-uuid")).toBe(false);
+    expect(proxyAllows("POST", "/v1/users/../roles")).toBe(false);
+    expect(proxyAllows("POST", "/v1/roles/%2e%2e/users")).toBe(false);
+    expect(proxyAllows("DELETE", "/v1/companies")).toBe(false);
+    expect(proxyAllows("POST", "/v1/permissions")).toBe(false);
   });
   it("allows only the operational write prefixes without cookies", () => {
     const est = "/v1/establishments/11111111-1111-1111-1111-111111111111";

@@ -1,0 +1,76 @@
+import type { ComponentType } from "react";
+import { Route, Routes } from "react-router-dom";
+import type { Theme } from "../../shared/theme/preference";
+import { useOperationsAuth } from "../operations/AuthContext";
+import { LoginPage } from "../operations/LoginPage";
+import { AdminShell } from "./AdminShell";
+import { DashboardPage } from "./DashboardPage";
+import { CompaniesPage, EconomicGroupsPage, EstablishmentsPage } from "./OrganizationsPage";
+import { ResourcePage } from "./ResourcePage";
+import { RolesPage } from "./RolesPage";
+import { StockBalancesPage } from "./StockBalancesPage";
+import { StockIssuesPage } from "./StockIssuesPage";
+import { StockMovementsPage } from "./StockMovementsPage";
+import { StockReceiptsPage } from "./StockReceiptsPage";
+import { StockTransfersPage } from "./StockTransfersPage";
+import { TerminalsPage } from "./TerminalsPage";
+import { UsersPage } from "./UsersPage";
+import { adminNavigation } from "./navigation";
+import { findResource } from "./resources";
+import { EmptyState, PageHeader } from "../../shared/components/admin/primitives";
+
+const stockCommandPages: Record<string, ComponentType> = {
+  "/admin/estoque/saldos": StockBalancesPage,
+  "/admin/estoque/movimentacoes": StockMovementsPage,
+  "/admin/estoque/entradas": StockReceiptsPage,
+  "/admin/estoque/perdas": StockIssuesPage,
+  "/admin/estoque/transferencias": StockTransfersPage,
+  "/admin/salao/terminais": TerminalsPage,
+  "/admin/administracao/empresas": CompaniesPage,
+  "/admin/administracao/filiais": EstablishmentsPage,
+  "/admin/administracao/grupos": EconomicGroupsPage,
+  "/admin/administracao/usuarios": UsersPage,
+  "/admin/administracao/perfis": RolesPage,
+};
+
+function NotFoundPage() {
+  return <>
+    <PageHeader title="Página não encontrada"
+      description="O endereço acessado não corresponde a uma tela do console administrativo." />
+    <EmptyState title="Nada por aqui"
+      description="Use o menu lateral para voltar a uma tela disponível." />
+  </>;
+}
+
+function AdminRoutesContent() {
+  const items = adminNavigation.flatMap(group => group.items);
+  return <Routes>
+    <Route index element={<DashboardPage />} />
+    {items.map(item => {
+      const CommandPage = stockCommandPages[item.path];
+      if (CommandPage) return <Route key={item.path} path={item.path.replace(/^\/admin\/?/, "")}
+        element={<CommandPage />} />;
+      if (item.resource) {
+        const def = findResource(item.resource);
+        return <Route key={item.path} path={item.path.replace(/^\/admin\/?/, "")}
+          element={<ResourcePage def={def} />} />;
+      }
+      return null;
+    })}
+    <Route path="*" element={<NotFoundPage />} />
+  </Routes>;
+}
+
+/** Console administrativo: exige sessão com filial selecionada e permissões do contexto. */
+export function AdminRoutes({ theme, onToggleTheme }: {
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {
+  const auth = useOperationsAuth();
+  if (auth.status !== "ready" || !auth.contexts || !auth.establishmentId) {
+    return <LoginPage theme={theme} onToggleTheme={onToggleTheme} />;
+  }
+  return <AdminShell theme={theme} onToggleTheme={onToggleTheme}>
+    <AdminRoutesContent />
+  </AdminShell>;
+}

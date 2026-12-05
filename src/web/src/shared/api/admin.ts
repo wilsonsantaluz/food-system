@@ -1,0 +1,456 @@
+// Cliente administrativo autenticado (console React). O token continua só em memória.
+// As regras de negócio são do servidor: aqui só montamos a chamada, o tenant vem da URL
+// autenticada e nunca do corpo. Escopo (empresa/filial) é decidido pelo contexto da sessão.
+import { ApiError } from "./client";
+import type { FetchLike } from "./client";
+
+export type ResourceScope = "company" | "establishment";
+
+export type ResourceRow = {
+  id: string;
+  active?: boolean;
+  version?: number;
+  created_at?: string;
+  updated_at?: string;
+  [field: string]: unknown;
+};
+
+export type Page<T> = { data: T[]; meta: { page: number; page_size: number; total: number } };
+
+export type ListQuery = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  active?: boolean | "all";
+  sort?: string;
+  filters?: Record<string, string | undefined>;
+};
+
+export type ResourceInput = Record<string, unknown>;
+
+export type StockBalance = {
+  product_id: string;
+  product_code: string;
+  product_description: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  quantity_milli: number;
+  reserved_milli: number;
+  available_milli: number;
+  cost_cents: number;
+  has_policy: boolean;
+  minimum_milli: number;
+  below_minimum: boolean;
+  version: number;
+  updated_at: string;
+};
+
+export type StockMovement = {
+  id: string;
+  warehouse_id: string;
+  warehouse_name: string | null;
+  product_id: string;
+  product_code: string | null;
+  product_description: string | null;
+  kind: string;
+  quantity_milli: number;
+  unit_cost_cents: number;
+  balance_after_milli: number;
+  reason: string | null;
+  origin_type: string | null;
+  origin_id: string | null;
+  actor_id: string | null;
+  actor_name: string | null;
+  reverses_movement_id: string | null;
+  occurred_at: string;
+};
+
+export type StockReceiptLineInput = {
+  product_id: string;
+  unit_id: string;
+  quantity_milli: number;
+  unit_cost_cents: number;
+};
+
+export type StockReceipt = {
+  id: string;
+  warehouse_id: string;
+  supplier_name: string | null;
+  document: string | null;
+  nfe_key?: string | null;
+  total_cents: number;
+  confirmed_at: string | null;
+  lines: Array<StockReceiptLineInput & {
+    factor_milli: number; base_quantity_milli: number; base_cost_cents: number; movement_id: string | null;
+  }>;
+};
+
+export type StockTransferInput = { product_id: string; quantity_milli: number };
+
+export type StockTransfer = {
+  id: string;
+  from_warehouse_id: string;
+  to_warehouse_id: string;
+  reason: string | null;
+  occurred_at: string;
+  lines: Array<{ product_id: string; quantity_milli: number; movement_out_id: string | null; movement_in_id: string | null }>;
+};
+
+export type OrganizationKind = "companies" | "establishments" | "economic-groups";
+
+export type OrganizationRow = {
+  id: string;
+  name: string;
+  active: boolean;
+  version: number;
+  economic_group_id?: string | null;
+  company_id?: string | null;
+  cnpj?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type UserRow = {
+  id: string;
+  login: string;
+  display_name: string;
+  email: string | null;
+  active: boolean;
+  has_pin: boolean;
+  version: number;
+};
+
+export type RoleRow = {
+  id: string;
+  name: string;
+  scope_kind: string;
+  company_id: string | null;
+  active: boolean;
+  protected: boolean;
+  version: number;
+  permissions: string[];
+};
+
+export type RoleBinding = {
+  id: string;
+  user_id: string;
+  role_id: string;
+  role_name: string;
+  scope_kind: string;
+  company_id: string | null;
+  establishment_id: string | null;
+};
+
+export type PermissionCode = { code: string; scope_kind: string };
+
+export type ProductImage = { id: string; media_type: string; created_at?: string };
+
+const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function requireId(id: string, what = "identificador"): string {
+  if (!idPattern.test(id)) throw new ApiError(400, `invalid_${what}`);
+  return id;
+}
+
+function queryString(query: ListQuery): string {
+  const params = new URLSearchParams();
+  if (query.page) params.set("page", String(query.page));
+  if (query.pageSize) params.set("page_size", String(query.pageSize));
+  if (query.search?.trim()) params.set("q", query.search.trim());
+  if (query.active === true) params.set("active", "true");
+  if (query.active === false) params.set("active", "false");
+  if (query.sort) params.set("sort", query.sort);
+  for (const [key, value] of Object.entries(query.filters ?? {})) {
+    if (value !== undefined && value !== "") params.set(key, value);
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
+  async function call<T>(method: string, path: string, token: string, body?: unknown,
+    expected = 200, version?: number): Promise<T> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    // PUT/DELETE exigem If-Match: o servidor recusa se outra pessoa alterou o registro antes.
+    if (version !== undefined) headers["If-Match"] = `"${version}"`;
+    let response: Response;
+    try {
+      response = await fetchFn(baseUrl + path, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "omit", cache: "no-store", redirect: "error",
+      });
+    } catch {
+      throw new ApiError(0, "offline");
+    }
+    if (response.status !== expected) {
+      let code = `http_${response.status}`;
+      try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
+      throw new ApiError(response.status, code);
+    }
+    return (expected === 204 ? undefined : await response.json()) as T;
+  }
+
+  function base(scope: ResourceScope, ownerId: string): string {
+    return scope === "company"
+      ? `/v1/companies/${requireId(ownerId, "company")}`
+      : `/v1/establishments/${requireId(ownerId, "establishment")}`;
+  }
+
+  function resource(scope: ResourceScope, ownerId: string, route: string): string {
+    if (!/^[a-z0-9-]+$/.test(route)) throw new ApiError(400, "invalid_resource");
+    return `${base(scope, ownerId)}/${route}`;
+  }
+
+  return {
+    list<T = ResourceRow>(token: string, scope: ResourceScope, ownerId: string, route: string,
+      query: ListQuery = {}): Promise<Page<T>> {
+      return call<Page<T>>("GET", resource(scope, ownerId, route) + queryString(query), token);
+    },
+    read<T = ResourceRow>(token: string, scope: ResourceScope, ownerId: string, route: string,
+      id: string): Promise<T> {
+      return call<T>("GET", `${resource(scope, ownerId, route)}/${requireId(id)}`, token);
+    },
+    create<T = ResourceRow>(token: string, scope: ResourceScope, ownerId: string, route: string,
+      input: ResourceInput): Promise<T> {
+      return call<T>("POST", resource(scope, ownerId, route), token, input, 201);
+    },
+    update<T = ResourceRow>(token: string, scope: ResourceScope, ownerId: string, route: string,
+      id: string, input: ResourceInput, version: number): Promise<T> {
+      return call<T>("PUT", `${resource(scope, ownerId, route)}/${requireId(id)}`, token, input,
+        200, version);
+    },
+    remove(token: string, scope: ResourceScope, ownerId: string, route: string, id: string,
+      version: number): Promise<void> {
+      return call<void>("DELETE", `${resource(scope, ownerId, route)}/${requireId(id)}`, token,
+        undefined, 204, version);
+    },
+    /** Lista de apoio para selects de referência (ativo, primeiros 200). */
+    async lookup(token: string, scope: ResourceScope, ownerId: string, route: string): Promise<ResourceRow[]> {
+      const page = await call<Page<ResourceRow>>("GET",
+        resource(scope, ownerId, route) + queryString({ pageSize: 200, active: true }), token);
+      return page.data;
+    },
+
+    balances(token: string, establishmentId: string, filters: {
+      warehouseId?: string; search?: string; belowMinimum?: boolean; limit?: number;
+    } = {}): Promise<StockBalance[]> {
+      const params = new URLSearchParams();
+      if (filters.warehouseId) params.set("warehouse_id", requireId(filters.warehouseId));
+      if (filters.search?.trim()) params.set("search", filters.search.trim());
+      if (filters.belowMinimum) params.set("below_minimum", "true");
+      if (filters.limit) params.set("limit", String(filters.limit));
+      const text = params.toString();
+      return call<{ data: StockBalance[] }>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/balances${text ? `?${text}` : ""}`,
+        token).then(result => result.data);
+    },
+    movements(token: string, establishmentId: string, filters: {
+      productId?: string; warehouseId?: string; kind?: string; limit?: number;
+    } = {}): Promise<StockMovement[]> {
+      const params = new URLSearchParams();
+      if (filters.productId) params.set("product_id", requireId(filters.productId));
+      if (filters.warehouseId) params.set("warehouse_id", requireId(filters.warehouseId));
+      if (filters.kind) params.set("kind", filters.kind);
+      if (filters.limit) params.set("limit", String(filters.limit));
+      const text = params.toString();
+      return call<{ data: StockMovement[] }>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/movements${text ? `?${text}` : ""}`,
+        token).then(result => result.data);
+    },
+    receive(token: string, establishmentId: string, input: {
+      warehouseId: string; supplierName?: string; document?: string; idempotencyKey: string;
+      lines: StockReceiptLineInput[];
+    }): Promise<StockReceipt> {
+      return call<StockReceipt>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/receipts`, token, {
+          warehouse_id: input.warehouseId,
+          supplier_name: input.supplierName ?? "",
+          document: input.document ?? "",
+          idempotency_key: input.idempotencyKey,
+          lines: input.lines,
+        }, 201);
+    },
+    /** Importa XML NF-e; o servidor extrai fornecedor, chave e itens e grava como entrada. */
+    receiveNfe(token: string, establishmentId: string, input: {
+      warehouseId: string; idempotencyKey: string; xml: string;
+    }): Promise<StockReceipt> {
+      return call<StockReceipt>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/receipts/nfe`,
+        token, {
+          warehouse_id: input.warehouseId,
+          idempotency_key: input.idempotencyKey,
+          xml: input.xml,
+        }, 201);
+    },
+    issue(token: string, establishmentId: string, input: {
+      warehouseId: string; productId: string; reason: string; idempotencyKey: string;
+      quantityMilli: number; unitCostCents: number;
+    }): Promise<StockMovement> {
+      return call<StockMovement>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/issues`, token, {
+          warehouse_id: input.warehouseId,
+          product_id: input.productId,
+          reason: input.reason,
+          idempotency_key: input.idempotencyKey,
+          quantity_milli: input.quantityMilli,
+          unit_cost_cents: input.unitCostCents,
+        }, 201);
+    },
+    transfer(token: string, establishmentId: string, input: {
+      fromWarehouseId: string; toWarehouseId: string; reason: string; idempotencyKey: string;
+      lines: StockTransferInput[];
+    }): Promise<StockTransfer> {
+      return call<StockTransfer>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/transfers`, token, {
+          from_warehouse_id: input.fromWarehouseId,
+          to_warehouse_id: input.toWarehouseId,
+          reason: input.reason,
+          idempotency_key: input.idempotencyKey,
+          lines: input.lines,
+        }, 201);
+    },
+    reverse(token: string, establishmentId: string, movementId: string, input: {
+      reason: string; idempotencyKey: string;
+    }): Promise<StockMovement> {
+      return call<StockMovement>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/movements/${requireId(movementId)}/reverse`,
+        token, { reason: input.reason, idempotency_key: input.idempotencyKey }, 201);
+    },
+
+    /** Gera um código de pareamento de uso único (10 min) para o terminal. */
+    pairingCode(token: string, establishmentId: string, terminalId: string): Promise<{
+      code: string; code_display: string; expires_at: string; expires_in: number;
+      terminal: ResourceRow;
+    }> {
+      return call("POST",
+        `${terminalPath(establishmentId)}/${requireId(terminalId)}/pairing-code`, token,
+        undefined, 201);
+    },
+    /** Revoga a credencial do aparelho; o terminal precisa ser pareado novamente. */
+    revokeTerminal(token: string, establishmentId: string, terminalId: string): Promise<ResourceRow> {
+      return call<ResourceRow>("POST",
+        `${terminalPath(establishmentId)}/${requireId(terminalId)}/revoke`, token);
+    },
+    readTabletSettings(token: string, establishmentId: string): Promise<{ self_open: boolean }> {
+      return call("GET", `${base("establishment", establishmentId)}/tablet-settings`, token);
+    },
+    saveTabletSettings(token: string, establishmentId: string,
+      selfOpen: boolean): Promise<void> {
+      return call<void>("PUT", `${base("establishment", establishmentId)}/tablet-settings`,
+        token, { self_open: selfOpen }, 200);
+    },
+
+    // Organização da instalação: empresas, filiais e grupos econômicos. Não são declarativos;
+    // o campo do pai é obrigatório na criação e não muda na alteração (contrato do servidor).
+    organizations(token: string, kind: OrganizationKind, query: ListQuery = {}): Promise<Page<OrganizationRow>> {
+      return call<Page<OrganizationRow>>("GET", `/v1/${kind}${queryString(query)}`, token);
+    },
+    createOrganization(token: string, kind: OrganizationKind,
+      input: { name: string; parentId?: string; cnpj?: string }): Promise<OrganizationRow> {
+      const body: Record<string, unknown> = { name: input.name };
+      const parentField = kind === "companies" ? "economic_group_id"
+        : kind === "establishments" ? "company_id" : "";
+      if (parentField && input.parentId) body[parentField] = input.parentId;
+      if (kind === "establishments" && input.cnpj) body.cnpj = input.cnpj;
+      return call<OrganizationRow>("POST", `/v1/${kind}`, token, body, 201);
+    },
+    updateOrganization(token: string, kind: OrganizationKind, id: string,
+      input: { name: string; active: boolean; cnpj?: string }, version: number): Promise<OrganizationRow> {
+      const body: Record<string, unknown> = { name: input.name, active: input.active };
+      if (kind === "establishments" && input.cnpj !== undefined) body.cnpj = input.cnpj;
+      return call<OrganizationRow>("PUT", `/v1/${kind}/${requireId(id)}`, token, body, 200, version);
+    },
+
+    // Usuários, perfis e vínculos: instalação inteira, não a filial selecionada.
+    users(token: string, query: ListQuery = {}): Promise<Page<UserRow>> {
+      return call<Page<UserRow>>("GET", `/v1/users${queryString(query)}`, token);
+    },
+    createUser(token: string, input: {
+      login: string; displayName: string; password: string; email?: string;
+    }): Promise<UserRow> {
+      return call<UserRow>("POST", "/v1/users", token, {
+        login: input.login.trim(), display_name: input.displayName.trim(),
+        password: input.password, email: input.email?.trim() ?? "",
+      }, 201);
+    },
+    inviteUser(token: string, input: {
+      login: string; displayName: string; email: string;
+    }): Promise<UserRow> {
+      return call<UserRow>("POST", "/v1/users/invite", token, {
+        login: input.login.trim(), display_name: input.displayName.trim(), email: input.email.trim(),
+      }, 201);
+    },
+    updateUser(token: string, id: string, input: {
+      displayName: string; active: boolean;
+    }, version: number): Promise<UserRow> {
+      return call<UserRow>("PUT", `/v1/users/${requireId(id)}`, token,
+        { display_name: input.displayName.trim(), active: input.active }, 200, version);
+    },
+    removeUser(token: string, id: string): Promise<void> {
+      return call<void>("DELETE", `/v1/users/${requireId(id)}`, token, undefined, 204);
+    },
+    resetUserPassword(token: string, id: string, password: string): Promise<void> {
+      return call<void>("PUT", `/v1/users/${requireId(id)}/password`, token, { password }, 204);
+    },
+    generateUserPin(token: string, id: string): Promise<{ pin: string }> {
+      return call<{ pin: string }>("POST", `/v1/users/${requireId(id)}/pin`, token, undefined, 201);
+    },
+    setUserPin(token: string, id: string, pin: string): Promise<void> {
+      return call<void>("PUT", `/v1/users/${requireId(id)}/pin`, token, { pin }, 204);
+    },
+    clearUserPin(token: string, id: string): Promise<void> {
+      return call<void>("DELETE", `/v1/users/${requireId(id)}/pin`, token, undefined, 204);
+    },
+    userBindings(token: string, userId: string): Promise<RoleBinding[]> {
+      return call<Page<RoleBinding>>("GET", `/v1/users/${requireId(userId)}/bindings`, token)
+        .then(page => page.data);
+    },
+    createBinding(token: string, input: {
+      userId: string; roleId: string; establishmentId?: string;
+    }): Promise<RoleBinding> {
+      return call<RoleBinding>("POST", "/v1/role-bindings", token, {
+        user_id: requireId(input.userId), role_id: requireId(input.roleId),
+        establishment_id: input.establishmentId ? requireId(input.establishmentId) : "",
+      }, 201);
+    },
+    removeBinding(token: string, id: string): Promise<void> {
+      return call<void>("DELETE", `/v1/role-bindings/${requireId(id)}`, token, undefined, 204);
+    },
+    roles(token: string, companyId?: string): Promise<RoleRow[]> {
+      const query = companyId ? `?company_id=${encodeURIComponent(requireId(companyId))}` : "";
+      return call<Page<RoleRow>>("GET", `/v1/roles${query}`, token).then(page => page.data);
+    },
+    createRole(token: string, input: {
+      name: string; scopeKind: string; companyId?: string; permissions: string[];
+    }): Promise<RoleRow> {
+      return call<RoleRow>("POST", "/v1/roles", token, {
+        name: input.name.trim(), scope_kind: input.scopeKind,
+        company_id: input.companyId ?? "", permissions: input.permissions,
+      }, 201);
+    },
+    updateRole(token: string, id: string, input: {
+      name: string; active: boolean; permissions: string[];
+    }, version: number): Promise<RoleRow> {
+      return call<RoleRow>("PUT", `/v1/roles/${requireId(id)}`, token,
+        { name: input.name.trim(), active: input.active, permissions: input.permissions },
+        200, version);
+    },
+    permissions(token: string): Promise<PermissionCode[]> {
+      return call<Page<PermissionCode>>("GET", "/v1/permissions", token).then(page => page.data);
+    },
+  };
+
+  function terminalPath(establishmentId: string): string {
+    return `${base("establishment", establishmentId)}/table-terminals`;
+  }
+}
+
+export type AdminApi = ReturnType<typeof createAdminApi>;
+
+/** Chave de idempotência do comando atual; o servidor devolve o mesmo documento se repetir. */
+export function newIdempotencyKey(): string {
+  const values = crypto.getRandomValues(new Uint8Array(16));
+  return [...values].map(value => value.toString(16).padStart(2, "0")).join("");
+}
