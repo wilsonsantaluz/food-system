@@ -50,8 +50,11 @@
   responses.
 - Never add credentials, local database files, generated build outputs, or
   customer data to version control.
-- Run `npm test` and `npm run build` in `src/web`; run
-  `scripts\test-delphi.cmd` for Delphi changes when Delphi is installed.
+- Validate by impact, per `docs/standards/web-visual-validation.md`: visual/CSS changes use HMR
+  plus `npm run visual` on the affected route; React components add targeted Vitest; business
+  rules use related unit tests; API contracts use related integration tests; Delphi UI uses the
+  targeted desktop harness. Run `npm run build` only for delivery/regression, never per visual
+  tweak. Run `scripts\test-delphi.cmd` for Delphi changes when Delphi is installed.
 
 ## Current implementation phase and UI conventions
 
@@ -88,4 +91,4 @@ Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrat
 Antes de alterar PDV, salão, tablet, KDS, painel ou rastreio, ler `docs/standards/web-operational-design-rules.md` e abrir `docs/ui-mockups/operational-web.html`. Aplicar os tokens e gate visual ali definidos; preservar contratos e VCL. A referência operacional prevalece sobre a paleta web provisória anterior, sem alterar regras de negócio.
 
 ## Identidade Web vigente — Sage Hospitality
-A referência aprovada em `docs/standards/sage-hospitality.md` e `docs/ui-mockups/sage-login.html` prevalece sobre paletas, mockups e gates visuais Web anteriores. Não modificar DFMs nesta reformulação. Validação visual manual pelo proprietário; não executar automação visual ou regressão completa para esta tarefa.
+A referência aprovada em `docs/standards/sage-hospitality.md` e `docs/ui-mockups/sage-login.html` prevalece sobre paletas, mockups e gates visuais Web anteriores. Não modificar DFMs nesta reformulação. Validação visual manual pelo proprietário; não executar regressão completa para esta tarefa. A inspeção localizada de `docs/standards/web-visual-validation.md` não é regressão e pode ser usada quando pedida.

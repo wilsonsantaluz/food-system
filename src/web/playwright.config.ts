@@ -14,6 +14,9 @@ export default defineConfig({
   webServer: {
     command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
     url: "http://127.0.0.1:4173",
-    reuseExistingServer: false,
+    // Reaproveita o preview já no ar: `vite preview` serve o `dist` do disco, então um build
+    // novo é visto sem reiniciar o processo — reiniciar por hábito só gasta tempo e cria
+    // colisão de porta entre execuções.
+    reuseExistingServer: true,
   },
 });

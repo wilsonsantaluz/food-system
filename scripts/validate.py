@@ -1,13 +1,19 @@
-"""Validação por perfis (Fast, Regression, Full) com tempos, isolamento e paralelismo.
+"""Validação por perfis (Web-Visual, Fast, Regression, Full) com tempos, isolamento e paralelismo.
 
 Uso (a partir da raiz do repositório):
+  python scripts/validate.py --profile web-visual [--visual-route /admin]
   python scripts/validate.py --profile fast [--changed]
   python scripts/validate.py --profile regression [--changed]
   python scripts/validate.py --profile full
 
-- Fast: compilação incremental (-M) e suítes diretamente ligadas aos arquivos alterados.
+- Web-Visual: só o front-end contra o ambiente de desenvolvimento já no ar. Não compila Delphi,
+  não prepara banco, não roda suítes Python nem Playwright operacional: Vitest + inspeção
+  localizada (DOM/estilo/hover/foco/transbordo) e captura recortada quando pedida.
+- Fast: compilação incremental (-M) e suítes diretamente ligadas aos arquivos alterados. Quando
+  só o front mudou, faz checagem de tipos em vez do build de produção.
 - Regression: as suítes do Fast + dependências dos módulos afetados (sem infraestrutura pesada,
-  salvo quando o próprio módulo de infraestrutura mudou).
+  salvo quando o próprio módulo de infraestrutura mudou). O roteiro operacional completo só entra
+  quando há alteração de API/Delphi ou do fluxo de tablet — nunca por ajuste visual administrativo.
 - Full: compilação completa, DUnitX, todas as suítes Python, Vitest, Playwright, HTTPS e infraestrutura.
 
 Cada suíte roda em processo próprio, com diretório de dados/porta/log temporários e configuração
@@ -262,6 +268,10 @@ def plan(profile: str, files: list[str], forced_modules: set[str], forced_suites
         infra = {n for n, m in SUITES.items() if m["group"] == "infra"}
         return {"suites": suites, "web": True, "delphi": True, "full": True,
                 "desktop": desktop, "infra": infra, "e2e": "test-web-e2e.py" in suites}
+    if profile == "web-visual":
+        # Nada de banco, Delphi, DUnitX, Pywinauto ou roteiro operacional: só o front.
+        return {"suites": set(), "web": True, "web_build": False, "delphi": False, "full": False,
+                "desktop": set(), "infra": set(), "e2e": False, "tags": sorted(tags)}
     if profile == "fast":
         suites = set(script_suites) | forced_suites | {"test-contracts.py"}
         for tag in tags:
@@ -269,15 +279,20 @@ def plan(profile: str, files: list[str], forced_modules: set[str], forced_suites
         e2e = False
         desktop = set()
         infra = set()
+        # Build de produção só quando o Delphi for compilado (ele copia src/web/dist). Front puro
+        # passa por checagem de tipos + Vitest; o build completo fica para Regression/Full.
         return {"suites": suites, "web": web or bool(tags & {"web-tablet", "web-admin"}),
-                "delphi": delphi, "full": False, "desktop": desktop, "infra": infra, "e2e": e2e,
-                "tags": sorted(tags)}
+                "web_build": delphi, "delphi": delphi, "full": False, "desktop": desktop,
+                "infra": infra, "e2e": e2e, "tags": sorted(tags)}
     # regression
     suites = set(script_suites) | forced_suites | {"test-contracts.py"}
     for tag in tags:
         suites |= REGRESSION_TAGS.get(tag, FAST_TAGS.get(tag, set()))
     suites = expand(suites)
-    e2e = bool(tags & {"web-tablet", "web-admin", "terminals", "orders", "migrations"}) or delphi
+    # Roteiro operacional completo: só quando o contrato/fluxo pode ter mudado. Alteração de
+    # interface administrativa usa o perfil web-visual e o Vitest; o E2E não é a rede de proteção
+    # de um ajuste de cor, espaçamento ou componente.
+    e2e = delphi or bool(tags & {"web-tablet", "terminals", "orders", "migrations"})
     desktop: set[str] = set()
     if any(path.startswith(("src/delphi/desktop/", "src/web/")) for path in files):
         for tag in tags:
@@ -352,7 +367,8 @@ def npm_command() -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validação por perfis (Fast/Regression/Full).")
-    parser.add_argument("--profile", choices=["fast", "regression", "full"], required=True)
+    parser.add_argument("--profile", choices=["web-visual", "fast", "regression", "full"],
+                        required=True)
     parser.add_argument("--changed", action="store_true",
                         help="seleciona módulos pelo git status (padrão em fast/regression)")
     parser.add_argument("--modules", action="append", default=[],
@@ -364,6 +380,18 @@ def main() -> int:
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--no-build", action="store_true", help="usa os binários já existentes")
     parser.add_argument("--no-web-build", action="store_true")
+    parser.add_argument("--visual-route", action="append", default=[],
+                        help="rota do console a inspecionar no perfil web-visual (repetível)")
+    parser.add_argument("--visual-url", default="http://127.0.0.1:5173",
+                        help="Vite dev já em execução (o perfil não sobe servidor)")
+    parser.add_argument("--visual-component", help="seletor CSS do componente a medir/recortar")
+    parser.add_argument("--visual-theme", choices=["light", "dark", "both"], default="light")
+    parser.add_argument("--visual-viewport", action="append", default=[],
+                        help="LARGURAxALTURA (repetível); padrão 1366x768")
+    parser.add_argument("--visual-hover", help="seletor cujo estado de hover será comparado")
+    parser.add_argument("--visual-focus", help="seletor cujo estado de foco será comparado")
+    parser.add_argument("--visual-screenshot", action="store_true",
+                        help="captura recortada do componente/rota (somente quando pedida)")
     parser.add_argument("--list", action="store_true", help="apenas mostra o plano")
     args = parser.parse_args()
 
@@ -411,13 +439,21 @@ def main() -> int:
     try:
         # Web antes do Delphi: o build Delphi copia src/web/dist para <build>/web.
         if selection["web"] and not args.no_web_build:
-            print("[build] web (npm run build)...", flush=True)
-            result = run_command("web-build", npm_command() + ["run", "build"], ROOT / "src" / "web",
-                                 os.environ.copy(), report / "logs" / "web-build.log", 600)
+            # Front puro no Fast não precisa empacotar: `tsc -b` já pega erro de tipo em segundos.
+            web_build = selection.get("web_build", selection["web"])
+            label = "web-build" if web_build else "web-typecheck"
+            command = npm_command() + ["run", "build" if web_build else "typecheck"]
+            print(f"[build] web ({'npm run build' if web_build else 'npm run typecheck'})...",
+                  flush=True)
+            result = run_command(label, command, ROOT / "src" / "web",
+                                 os.environ.copy(), report / "logs" / f"{label}.log",
+                                 600 if web_build else 180)
             run["builds"].append(result)
-            print(f"  web build: {result['status']} em {result['seconds']}s", flush=True)
+            print(f"  {label}: {result['status']} em {result['seconds']}s", flush=True)
             if result["status"] != "ok":
-                failures.append("web-build")
+                failures.append(label)
+            if not web_build:
+                selection["web-build-skipped"] = True
         if selection["delphi"] and not args.no_build:
             print(f"[build] Delphi ({'incremental -M' if args.profile != 'full' else 'completo'})...", flush=True)
             env = os.environ.copy()
@@ -478,6 +514,26 @@ def main() -> int:
                              SUITES[script].get("timeout", 900)))
         if selection["web"]:
             parallel.append(("vitest", npm_command() + ["test"], ROOT / "src" / "web", 900))
+        if args.visual_route:
+            # Inspeção contra o Vite dev já no ar. O próprio runner impõe o teto de 60 s.
+            for route in args.visual_route:
+                command = npm_command() + ["run", "visual", "--", "--route", route,
+                                           "--url", args.visual_url, "--theme", args.visual_theme]
+                if args.visual_component:
+                    command += ["--component", args.visual_component]
+                for viewport in args.visual_viewport:
+                    command += ["--viewport", viewport]
+                if args.visual_hover:
+                    command += ["--hover", args.visual_hover]
+                if args.visual_focus:
+                    command += ["--focus", args.visual_focus]
+                if args.visual_screenshot:
+                    command += ["--screenshot", str(report / "visual")]
+                label = "visual" + re.sub(r"[^a-z0-9]+", "-", route.lower()).strip("-")
+                parallel.append((label or "visual", command, ROOT / "src" / "web", 75))
+        elif args.profile == "web-visual":
+            print("  web-visual sem --visual-route: só Vitest. Informe a rota para inspecionar "
+                  "DOM/estilo (ex.: --visual-route /admin).", flush=True)
         if selection["e2e"]:
             parallel.append(("test-web-e2e.py", [sys.executable, str(SCRIPTS / "test-web-e2e.py")], ROOT, 1200))
 
