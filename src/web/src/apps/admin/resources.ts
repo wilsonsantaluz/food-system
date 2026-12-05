@@ -128,6 +128,21 @@ export const resourceDefs: ResourceDef[] = [
     columns: ["description", "option_group_id", "additional_cents", "included"],
   },
   {
+    key: "product-option-groups", route: "product-option-groups", scope: "company",
+    permission: "catalog",
+    title: "Perguntas do produto", singular: "pergunta",
+    description: "Perguntas de complemento vinculadas a cada produto.",
+    searchPlaceholder: "Buscar vínculo…", sort: "product_id",
+    fields: [
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "option_group_id", label: "Pergunta", kind: "reference", required: true,
+        reference: reference("option-groups") },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["product_id", "option_group_id", "position"],
+  },
+  {
     key: "prices", route: "prices", scope: "establishment", permission: "prices",
     title: "Preços", singular: "preço",
     description: "Preço vigente por produto, canal e período.",

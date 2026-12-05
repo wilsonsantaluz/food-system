@@ -31,6 +31,7 @@ import PrecisionManufacturingRounded from "@mui/icons-material/PrecisionManufact
 import InsightsRounded from "@mui/icons-material/InsightsRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
+import HelpOutlineRounded from "@mui/icons-material/HelpOutlineRounded";
 import SettingsRounded from "@mui/icons-material/SettingsRounded";
 import PhotoLibraryRounded from "@mui/icons-material/PhotoLibraryRounded";
 import AccountBalanceWalletRounded from "@mui/icons-material/AccountBalanceWalletRounded";
@@ -109,6 +110,9 @@ export const adminNavigation: AdminNavGroup[] = [
       { label: "Opções", path: "/admin/catalogo/opcoes",
         icon: <AddCircleOutlineRounded fontSize="small" />, permission: "catalog",
         resource: "option-group-items" },
+      { label: "Perguntas do produto", path: "/admin/catalogo/perguntas",
+        icon: <HelpOutlineRounded fontSize="small" />, permission: "catalog",
+        resource: "product-option-groups" },
       { label: "Preços", path: "/admin/catalogo/precos",
         icon: <SellRounded fontSize="small" />, permission: "prices",
         resource: "prices" },
