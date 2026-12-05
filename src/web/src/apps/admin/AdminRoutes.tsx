@@ -5,7 +5,9 @@ import { useOperationsAuth } from "../operations/AuthContext";
 import { LoginPage } from "../operations/LoginPage";
 import { AdminShell } from "./AdminShell";
 import { DashboardPage } from "./DashboardPage";
+import { FloorMapPage } from "./FloorMapPage";
 import { CompaniesPage, EconomicGroupsPage, EstablishmentsPage } from "./OrganizationsPage";
+import { ServiceBoardPage } from "./ServiceBoardPage";
 import { ResourcePage } from "./ResourcePage";
 import { RolesPage } from "./RolesPage";
 import { StockBalancesPage } from "./StockBalancesPage";
@@ -25,6 +27,8 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/estoque/entradas": StockReceiptsPage,
   "/admin/estoque/perdas": StockIssuesPage,
   "/admin/estoque/transferencias": StockTransfersPage,
+  "/admin/salao/mapa": FloorMapPage,
+  "/admin/salao/atendimentos": ServiceBoardPage,
   "/admin/salao/terminais": TerminalsPage,
   "/admin/administracao/empresas": CompaniesPage,
   "/admin/administracao/filiais": EstablishmentsPage,
