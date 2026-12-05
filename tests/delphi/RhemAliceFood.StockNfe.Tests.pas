@@ -29,6 +29,7 @@ implementation
 uses
   System.SysUtils,
   RhemAliceFood.Domain.Rules.Nfe,
+  RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
@@ -103,6 +104,29 @@ type
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
       const ALimit: Integer): TArray<TStockMovement>;
     function ReversalExists(const AEstablishmentId, AMovementId: string): Boolean;
+    // Métodos de ST04/ST05/ST07 não exercitados pelos testes de NF-e.
+    function DefaultWarehouseId(const AEstablishmentId: string): string;
+    function PolicyMode(const AEstablishmentId, AProductId: string): string;
+    function ProductUnit(const ACompanyId, AProductId: string; out AUnitId: string): Boolean;
+    function LoadRecipeByProduct(const AEstablishmentId, AProductId: string;
+      out ALines: TArray<TStockRecipeLine>; out AYieldMilli: Int64): Boolean;
+    function LoadRecipeById(const AEstablishmentId, ARecipeId: string;
+      out AProductId: string; out ALines: TArray<TStockRecipeLine>;
+      out AYieldMilli: Int64): Boolean;
+    function CountIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadCount(const AEstablishmentId, AId: string; out ACount: TStockCount): Boolean;
+    procedure InsertCount(const ACount: TStockCount; const ACompanyId, AEstablishmentId,
+      AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
+      const ALine: TStockCountLine);
+    function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadProduction(const AEstablishmentId, AId: string;
+      out AProduction: TStockProduction): Boolean;
+    procedure InsertProduction(const AProduction: TStockProduction; const ACompanyId,
+      AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertProductionLine(const ACompanyId, AEstablishmentId, AProductionId: string;
+      const ALine: TStockProductionLine);
   end;
 
 function TestContext: TAccessContext;
@@ -319,6 +343,91 @@ end;
 function TFakeStockRepository.ReversalExists(const AEstablishmentId, AMovementId: string): Boolean;
 begin
   Result := False;
+end;
+
+function TFakeStockRepository.DefaultWarehouseId(const AEstablishmentId: string): string;
+begin
+  Result := '';
+end;
+
+function TFakeStockRepository.PolicyMode(const AEstablishmentId, AProductId: string): string;
+begin
+  Result := '';
+end;
+
+function TFakeStockRepository.ProductUnit(const ACompanyId, AProductId: string;
+  out AUnitId: string): Boolean;
+begin
+  AUnitId := '';
+  Result := False;
+end;
+
+function TFakeStockRepository.LoadRecipeByProduct(const AEstablishmentId, AProductId: string;
+  out ALines: TArray<TStockRecipeLine>; out AYieldMilli: Int64): Boolean;
+begin
+  ALines := nil;
+  AYieldMilli := 0;
+  Result := False;
+end;
+
+function TFakeStockRepository.LoadRecipeById(const AEstablishmentId, ARecipeId: string;
+  out AProductId: string; out ALines: TArray<TStockRecipeLine>;
+  out AYieldMilli: Int64): Boolean;
+begin
+  AProductId := '';
+  ALines := nil;
+  AYieldMilli := 0;
+  Result := False;
+end;
+
+function TFakeStockRepository.CountIdByKey(const AEstablishmentId, AKey: string): string;
+begin
+  Result := '';
+end;
+
+function TFakeStockRepository.LoadCount(const AEstablishmentId, AId: string;
+  out ACount: TStockCount): Boolean;
+begin
+  ACount := Default(TStockCount);
+  Result := False;
+end;
+
+procedure TFakeStockRepository.InsertCount(const ACount: TStockCount; const ACompanyId,
+  AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+begin
+end;
+
+procedure TFakeStockRepository.InsertCountLine(const ACompanyId, AEstablishmentId,
+  ACountId: string; const ALine: TStockCountLine);
+begin
+end;
+
+function TFakeStockRepository.ListCounts(const AEstablishmentId: string;
+  const ALimit: Integer): TArray<TStockCount>;
+begin
+  Result := nil;
+end;
+
+function TFakeStockRepository.ProductionIdByKey(const AEstablishmentId, AKey: string): string;
+begin
+  Result := '';
+end;
+
+function TFakeStockRepository.LoadProduction(const AEstablishmentId, AId: string;
+  out AProduction: TStockProduction): Boolean;
+begin
+  AProduction := Default(TStockProduction);
+  Result := False;
+end;
+
+procedure TFakeStockRepository.InsertProduction(const AProduction: TStockProduction;
+  const ACompanyId, AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+begin
+end;
+
+procedure TFakeStockRepository.InsertProductionLine(const ACompanyId, AEstablishmentId,
+  AProductionId: string; const ALine: TStockProductionLine);
+begin
 end;
 
 { TStockNfeTests }

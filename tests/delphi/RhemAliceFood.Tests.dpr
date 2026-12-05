@@ -64,6 +64,7 @@ uses
   RhemAliceFood.Production.Tests in 'RhemAliceFood.Production.Tests.pas',
   RhemAliceFood.Stock.Tests in 'RhemAliceFood.Stock.Tests.pas',
   RhemAliceFood.StockNfe.Tests in 'RhemAliceFood.StockNfe.Tests.pas',
+  RhemAliceFood.StockInventory.Tests in 'RhemAliceFood.StockInventory.Tests.pas',
   RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas',
   RhemAliceFood.FiscalRules.Tests in 'RhemAliceFood.FiscalRules.Tests.pas',
   RhemAliceFood.Setup.Release in '..\..\src\delphi\setup\RhemAliceFood.Setup.Release.pas',

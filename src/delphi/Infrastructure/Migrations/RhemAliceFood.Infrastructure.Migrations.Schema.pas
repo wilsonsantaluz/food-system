@@ -958,6 +958,65 @@ begin
       'stock.transfer', 'stock.cost', 'stock.reverse', 'stock.configure'])];
 end;
 
+function Migration031: TArray<string>;
+begin
+  Result := [
+    // Inventário/contagem (ST05): documento com as linhas conferidas contra o saldo. O ajuste
+    // de cada diferença é um movimento 'count_adjust' do razão, gravado na mesma transação.
+    'CREATE TABLE stock_counts (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, warehouse_id VARCHAR(36) NOT NULL, ' +
+      'notes VARCHAR(255), status VARCHAR(12) DEFAULT ''confirmed'' NOT NULL ' +
+      'CHECK (status IN (''draft'',''confirmed'')), idempotency_key VARCHAR(80), ' +
+      'confirmed_at VARCHAR(24) NOT NULL, actor_id VARCHAR(36) REFERENCES users(id), ' +
+      Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id))',
+    StampTrigger('stock_counts'),
+    'CREATE UNIQUE INDEX ux_stock_counts_idempotency ON stock_counts COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE TABLE stock_count_lines (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, count_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, ' +
+      'balance_milli BIGINT NOT NULL, ' +
+      'counted_milli BIGINT NOT NULL CHECK (counted_milli >= 0), ' +
+      'difference_milli BIGINT NOT NULL, ' +
+      'movement_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (count_id) REFERENCES stock_counts(id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_count_lines', False),
+    'CREATE INDEX ix_stock_count_lines_count ON stock_count_lines (count_id)',
+    // Produção (ST07): lote produzido e insumos consumidos, com custo apurado dos insumos.
+    'CREATE TABLE stock_productions (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, warehouse_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli > 0), ' +
+      'unit_cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (unit_cost_cents >= 0), ' +
+      'notes VARCHAR(255), status VARCHAR(12) DEFAULT ''confirmed'' NOT NULL ' +
+      'CHECK (status IN (''draft'',''confirmed'')), idempotency_key VARCHAR(80), ' +
+      'produced_at VARCHAR(24) NOT NULL, actor_id VARCHAR(36) REFERENCES users(id), ' +
+      Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_productions'),
+    'CREATE UNIQUE INDEX ux_stock_productions_idempotency ON stock_productions COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE TABLE stock_production_lines (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, production_id VARCHAR(36) NOT NULL, ' +
+      'component_product_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli > 0), ' +
+      'unit_cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (unit_cost_cents >= 0), ' +
+      'movement_out_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (production_id) REFERENCES stock_productions(id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (component_product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_production_lines', False),
+    'CREATE INDEX ix_stock_production_lines_production ON stock_production_lines (production_id)'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1343,7 +1402,8 @@ begin
     TMigration.New(27, '027_tracking_receipt', Migration027),
     TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028),
     TMigration.New(29, '029_user_email', Migration029),
-    TMigration.New(30, '030_stock', Migration030)];
+    TMigration.New(30, '030_stock', Migration030),
+    TMigration.New(31, '031_stock_inventory', Migration031)];
 end;
 
 end.

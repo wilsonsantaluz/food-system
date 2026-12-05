@@ -10,11 +10,15 @@ unit RhemAliceFood.Api.Controllers.Stock;
 //   POST /v1/establishments/{e}/stock/issues
 //   POST /v1/establishments/{e}/stock/transfers
 //   POST /v1/establishments/{e}/stock/movements/{id}/reverse
+//   POST /v1/establishments/{e}/stock/counts
+//   GET  /v1/establishments/{e}/stock/counts
+//   POST /v1/establishments/{e}/stock/production
+//   GET  /v1/establishments/{e}/stock/recipes/{recipe_id}/explosion
 
 interface
 
 uses
-  Horse, RhemAliceFood.Api.Controllers.Base;
+  Horse, RhemAliceFood.Api.Controllers.Base, RhemAliceFood.Domain.Rules.Stock;
 
 type
   TStockController = class(TApiController)
@@ -26,6 +30,10 @@ type
     procedure Issue(Req: THorseRequest; Res: THorseResponse);
     procedure Transfer(Req: THorseRequest; Res: THorseResponse);
     procedure Reverse(Req: THorseRequest; Res: THorseResponse);
+    procedure CreateCount(Req: THorseRequest; Res: THorseResponse);
+    procedure ListCounts(Req: THorseRequest; Res: THorseResponse);
+    procedure Produce(Req: THorseRequest; Res: THorseResponse);
+    procedure RecipeExplosion(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -215,6 +223,91 @@ begin
   end;
 end;
 
+function ParseCountLines(const ABody: TJSONObject): TArray<TStockCountInput>;
+var
+  Value: TJSONValue;
+  ArrayValue: TJSONArray;
+  Item: TJSONValue;
+  Line: TStockCountInput;
+  I: Integer;
+begin
+  Value := ABody.GetValue('lines');
+  if (Value = nil) or not (Value is TJSONArray) then
+    raise EResourceValidation.Create('required_field:lines');
+  ArrayValue := TJSONArray(Value);
+  if ArrayValue.Count = 0 then raise EResourceValidation.Create('required_field:lines');
+  if ArrayValue.Count > 200 then raise EResourceValidation.Create('invalid_field:lines');
+  Result := nil;
+  for I := 0 to ArrayValue.Count - 1 do
+  begin
+    Item := ArrayValue.Items[I];
+    if not (Item is TJSONObject) then raise EResourceValidation.Create('invalid_field:lines');
+    Line := Default(TStockCountInput);
+    Line.ProductId := RequiredText(TJSONObject(Item), 'product_id');
+    Line.CountedMilli := OptionalInt64(TJSONObject(Item), 'counted_milli', 0);
+    if Line.CountedMilli < 0 then raise EResourceValidation.Create('invalid_quantity');
+    Result := Result + [Line];
+  end;
+end;
+
+function CountJson(const ACount: TStockCount): TJSONObject;
+var
+  Lines: TJSONArray;
+  Line: TStockCountLine;
+  Row: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', ACount.Id);
+  Result.AddPair('warehouse_id', ACount.WarehouseId);
+  Result.AddPair('notes', Nullable(ACount.Notes));
+  Result.AddPair('confirmed_at', ACount.ConfirmedAt);
+  Lines := TJSONArray.Create;
+  Result.AddPair('lines', Lines);
+  for Line in ACount.Lines do
+  begin
+    Row := TJSONObject.Create;
+    Row.AddPair('product_id', Line.ProductId);
+    Row.AddPair('product_code', Nullable(Line.ProductCode));
+    Row.AddPair('product_description', Nullable(Line.ProductDescription));
+    Row.AddPair('balance_milli', TJSONNumber.Create(Line.BalanceMilli));
+    Row.AddPair('counted_milli', TJSONNumber.Create(Line.CountedMilli));
+    Row.AddPair('difference_milli', TJSONNumber.Create(Line.DifferenceMilli));
+    Row.AddPair('movement_id', Nullable(Line.MovementId));
+    Lines.AddElement(Row);
+  end;
+end;
+
+function ProductionJson(const AProduction: TStockProduction): TJSONObject;
+var
+  Lines: TJSONArray;
+  Line: TStockProductionLine;
+  Row: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', AProduction.Id);
+  Result.AddPair('warehouse_id', AProduction.WarehouseId);
+  Result.AddPair('product_id', AProduction.ProductId);
+  Result.AddPair('product_code', Nullable(AProduction.ProductCode));
+  Result.AddPair('product_description', Nullable(AProduction.ProductDescription));
+  Result.AddPair('quantity_milli', TJSONNumber.Create(AProduction.QuantityMilli));
+  Result.AddPair('unit_cost_cents', TJSONNumber.Create(AProduction.UnitCostCents));
+  Result.AddPair('notes', Nullable(AProduction.Notes));
+  Result.AddPair('produced_at', AProduction.ProducedAt);
+  Lines := TJSONArray.Create;
+  Result.AddPair('lines', Lines);
+  for Line in AProduction.Lines do
+  begin
+    Row := TJSONObject.Create;
+    Row.AddPair('component_product_id', Line.ComponentProductId);
+    Row.AddPair('component_code', Nullable(Line.ComponentCode));
+    Row.AddPair('component_description', Nullable(Line.ComponentDescription));
+    Row.AddPair('quantity_milli', TJSONNumber.Create(Line.QuantityMilli));
+    Row.AddPair('unit_cost_cents', TJSONNumber.Create(Line.UnitCostCents));
+    Row.AddPair('movement_out_id', Nullable(Line.MovementOutId));
+    Lines.AddElement(Row);
+  end;
+end;
+
 procedure TStockController.RegisterRoutes;
 begin
   THorse.Get(Base + '/balances', Balances);
@@ -224,6 +317,10 @@ begin
   THorse.Post(Base + '/issues', Issue);
   THorse.Post(Base + '/transfers', Transfer);
   THorse.Post(Base + '/movements/:movement_id/reverse', Reverse);
+  THorse.Post(Base + '/counts', CreateCount);
+  THorse.Get(Base + '/counts', ListCounts);
+  THorse.Post(Base + '/production', Produce);
+  THorse.Get(Base + '/recipes/:recipe_id/explosion', RecipeExplosion);
 end;
 
 procedure TStockController.Balances(Req: THorseRequest; Res: THorseResponse);
@@ -361,6 +458,93 @@ begin
   finally
     Body.Free;
   end;
+end;
+
+procedure TStockController.CreateCount(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['warehouse_id', 'idempotency_key', 'notes', 'lines']);
+    WriteJson(Res, 201, CountJson(Service(Req).CreateCount(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
+      OptionalText(Body, 'notes'), RequiredText(Body, 'idempotency_key'), ParseCountLines(Body),
+      Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.ListCounts(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Items: TArray<TStockCount>;
+  Item: TStockCount;
+  Data: TJSONArray;
+  LimitText: string;
+  Limit: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  LimitText := QueryValue(Req, 'limit');
+  if LimitText = '' then Limit := 100
+  else if not TryStrToInt(LimitText, Limit) then
+    raise EResourceValidation.Create('invalid_field:limit');
+  Items := Service(Req).Counts(BearerToken(Req), Req.Params['establishment_id'], Limit,
+    Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Item in Items do Data.AddElement(CountJson(Item));
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
+end;
+
+procedure TStockController.Produce(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['warehouse_id', 'product_id', 'quantity_milli',
+      'idempotency_key', 'notes']);
+    WriteJson(Res, 201, ProductionJson(Service(Req).Produce(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
+      RequiredText(Body, 'product_id'), OptionalText(Body, 'notes'),
+      RequiredText(Body, 'idempotency_key'), OptionalInt64(Body, 'quantity_milli', 0),
+      Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.RecipeExplosion(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Items: TArray<TStockExplosionLine>;
+  Item: TStockExplosionLine;
+  Data: TJSONArray;
+  Row: TJSONObject;
+  Quantity: Int64;
+  QuantityText: string;
+begin
+  Context := TApiRequestContext.Current(Req);
+  QuantityText := QueryValue(Req, 'quantity_milli');
+  if QuantityText = '' then Quantity := 0
+  else if not TryStrToInt64(QuantityText, Quantity) then
+    raise EResourceValidation.Create('invalid_field:quantity_milli');
+  Items := Service(Req).RecipeExplosion(BearerToken(Req), Req.Params['establishment_id'],
+    Req.Params['recipe_id'], Quantity, Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Item in Items do
+  begin
+    Row := TJSONObject.Create;
+    Row.AddPair('product_id', Item.ProductId);
+    Row.AddPair('quantity_milli', TJSONNumber.Create(Item.QuantityMilli));
+    Data.AddElement(Row);
+  end;
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
 end;
 
 end.

@@ -17,7 +17,8 @@ uses
   System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
-  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery;
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery,
+  RhemAliceFood.Application.Services.Stock;
 
 type
   TOrderItem = record
@@ -333,6 +334,7 @@ type
     FAuthorizer: IAuthorizer;
     FSecurity: TSecurityService;
     FTablet: ITabletAuthenticator;
+    FStockConsumer: IOrderStockConsumer;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     function StartTablet(const ASecret: string): TTabletActor;
     function OpenTabletOrder(const AActor: TTabletActor): string;
@@ -356,11 +358,14 @@ type
     // Confere os itens de um pagamento por item e calcula a parte de cada um (Fase 7).
     function PriceItems(const AOrder: TOrder; const AItems: TArray<TPaymentItem>;
       out AItemsCents: Int64): TArray<TPaymentItem>;
+    // ST04: baixa os itens vendidos no estoque na MESMA transação, quando a comanda é quitada.
+    procedure ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
       const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
-      const AProductionQueue: IOrderProductionQueue = nil);
+      const AProductionQueue: IOrderProductionQueue = nil;
+      const AStockConsumer: IOrderStockConsumer = nil);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId, AChannel, ATableId: string; const APeople: Integer;
       const ADetails: TOrderDetails; const ARequestId, AOrigin: string): TOrder;
@@ -495,7 +500,7 @@ end;
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
   const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator;
-  const AProductionQueue: IOrderProductionQueue);
+  const AProductionQueue: IOrderProductionQueue; const AStockConsumer: IOrderStockConsumer);
 begin
   inherited Create;
   FTablet := ATablet;
@@ -506,6 +511,7 @@ begin
   FRecords := ARecords;
   FAuthorizer := AAuthorizer;
   FSecurity := ASecurity;
+  FStockConsumer := AStockConsumer;
 end;
 
 destructor TOrderService.Destroy;
@@ -1533,6 +1539,10 @@ begin
       if Order.FinishOnPayment and TDeliveryRules.HasStages(Order.Channel) and
         (Order.Stage <> TDeliveryRules.StageText(TDeliveryRules.FinalStage(Order.Channel))) then
         AddStage(Order, TDeliveryRules.FinalStage(Order.Channel), Context.Identity.UserId);
+      // ST04: baixa de estoque uma única vez, na transição para pago e na mesma transação.
+      // O cancelamento financeiro posterior NÃO devolve o produto consumido (invariante do
+      // domínio: o insumo já saiu; devolução exige comando explícito de estoque).
+      ConsumeStock(Context, Order);
     end;
     Result := Finish(Context, Order, 'payments.register');
   except
@@ -1588,6 +1598,33 @@ begin
       raise EDomainValidation.Create('invalid_reference:items');
     Result[I] := Wanted;
   end;
+end;
+
+procedure TOrderService.ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
+var
+  Lines: TArray<TOrderStockLine>;
+  Item: TOrderItem;
+  Line: TOrderStockLine;
+begin
+  if FStockConsumer = nil then Exit;
+  Lines := nil;
+  for Item in AOrder.Items do
+  begin
+    // Só o item principal vendido baixa estoque; adicionais/inclusos são parte do principal e
+    // itens cancelados não foram vendidos.
+    if (Item.Kind <> 'product') or (Item.ParentItemId <> '') or (Item.Status = isCancelled) then
+      Continue;
+    if (Item.ProductId = '') or (Item.Quantity <= 0) then Continue;
+    Line := Default(TOrderStockLine);
+    Line.ItemId := Item.Id;
+    Line.ProductId := Item.ProductId;
+    Line.UnitCode := Item.UnitCode;
+    Line.Quantity := Item.Quantity;
+    Lines := Lines + [Line];
+  end;
+  if Length(Lines) = 0 then Exit;
+  // Mesma transação do pagamento: se a baixa falhar, o pagamento também é desfeito.
+  FStockConsumer.ConsumeOrder(AContext, AOrder.Id, Lines);
 end;
 
 function TOrderService.Split(const AToken, AEstablishmentId, AId: string; const AParts: Integer;

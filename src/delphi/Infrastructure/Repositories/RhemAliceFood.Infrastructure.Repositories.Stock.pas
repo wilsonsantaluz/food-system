@@ -8,6 +8,7 @@ interface
 
 uses
   System.SysUtils, System.Variants, FireDAC.Comp.Client, FireDAC.Stan.Param,
+  RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Application.Services.Stock,
   RhemAliceFood.Domain.Exceptions;
 
@@ -25,6 +26,9 @@ type
     function ResolveUnitByCode(const ACompanyId, ACode: string; out AUnitId: string): Boolean;
     function UnitExists(const ACompanyId, AUnitId: string): Boolean;
     function WarehouseExists(const AEstablishmentId, AWarehouseId: string): Boolean;
+    function DefaultWarehouseId(const AEstablishmentId: string): string;
+    function PolicyMode(const AEstablishmentId, AProductId: string): string;
+    function ProductUnit(const ACompanyId, AProductId: string; out AUnitId: string): Boolean;
     function ConversionFactor(const AEstablishmentId, AProductId, AUnitId: string): Int64;
     function AllowNegative(const AEstablishmentId, AProductId: string): Boolean;
     procedure LockBalance(const ACompanyId, AEstablishmentId, AWarehouseId, AProductId: string;
@@ -47,6 +51,25 @@ type
       AIdempotencyKey, AActorId: string);
     procedure InsertTransferLine(const ACompanyId, AEstablishmentId, ATransferId: string;
       const ALine: TStockTransferLine);
+    function LoadRecipeByProduct(const AEstablishmentId, AProductId: string;
+      out ALines: TArray<TStockRecipeLine>; out AYieldMilli: Int64): Boolean;
+    function LoadRecipeById(const AEstablishmentId, ARecipeId: string;
+      out AProductId: string; out ALines: TArray<TStockRecipeLine>;
+      out AYieldMilli: Int64): Boolean;
+    function CountIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadCount(const AEstablishmentId, AId: string; out ACount: TStockCount): Boolean;
+    procedure InsertCount(const ACount: TStockCount; const ACompanyId, AEstablishmentId,
+      AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
+      const ALine: TStockCountLine);
+    function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadProduction(const AEstablishmentId, AId: string;
+      out AProduction: TStockProduction): Boolean;
+    procedure InsertProduction(const AProduction: TStockProduction; const ACompanyId,
+      AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertProductionLine(const ACompanyId, AEstablishmentId, AProductionId: string;
+      const ALine: TStockProductionLine);
     function ListBalances(const AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
@@ -768,6 +791,427 @@ begin
     Q.ParamByName('id').AsString := AMovementId;
     Q.Open;
     Result := not Q.Eof;
+  finally
+    Q.Free;
+  end;
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST04 — insumos da baixa de venda.
+// ---------------------------------------------------------------------------------------------
+
+function TStockRepository.DefaultWarehouseId(const AEstablishmentId: string): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  Q := NewQuery('SELECT id FROM stock_warehouses WHERE establishment_id = :e AND active = 1 ' +
+    'ORDER BY is_default DESC, code ROWS 1');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    if not Q.Eof then Result := LowerCase(Q.FieldByName('id').AsString);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.PolicyMode(const AEstablishmentId, AProductId: string): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  Q := NewQuery('SELECT mode FROM stock_policies WHERE establishment_id = :e AND ' +
+    'product_id = :p AND active = 1');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('p').AsString := AProductId;
+    Q.Open;
+    if not Q.Eof then Result := LowerCase(Q.FieldByName('mode').AsString);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.ProductUnit(const ACompanyId, AProductId: string;
+  out AUnitId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AUnitId := '';
+  Q := NewQuery('SELECT unit_id FROM products WHERE id = :id AND company_id = :c AND active = 1');
+  try
+    Q.ParamByName('id').AsString := AProductId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.Open;
+    Result := (not Q.Eof) and (not Q.FieldByName('unit_id').IsNull);
+    if Result then AUnitId := LowerCase(Q.FieldByName('unit_id').AsString);
+  finally
+    Q.Free;
+  end;
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST05 — inventário/contagem.
+// ---------------------------------------------------------------------------------------------
+
+function TStockRepository.CountIdByKey(const AEstablishmentId, AKey: string): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  if AKey = '' then Exit;
+  Q := NewQuery('SELECT id FROM stock_counts WHERE establishment_id = :e AND idempotency_key = :k');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('k').AsString := AKey;
+    Q.Open;
+    if not Q.Eof then Result := Q.FieldByName('id').AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStockRepository.InsertCount(const ACount: TStockCount; const ACompanyId,
+  AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO stock_counts (id, company_id, establishment_id, warehouse_id, ' +
+    'notes, status, idempotency_key, confirmed_at, actor_id) VALUES (:id, :c, :e, :w, :notes, ' +
+    '''confirmed'', :key, :at, :actor)');
+  try
+    Q.ParamByName('id').AsString := ACount.Id;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('w').AsString := AWarehouseId;
+    Q.ParamByName('notes').Value := Nullable(ACount.Notes);
+    Q.ParamByName('key').Value := Nullable(AIdempotencyKey);
+    Q.ParamByName('at').AsString := ACount.ConfirmedAt;
+    Q.ParamByName('actor').Value := Nullable(AActorId);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStockRepository.InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
+  const ALine: TStockCountLine);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO stock_count_lines (id, company_id, establishment_id, count_id, ' +
+    'product_id, balance_milli, counted_milli, difference_milli, movement_id) ' +
+    'VALUES (:id, :c, :e, :count, :p, :balance, :counted, :diff, :movement)');
+  try
+    Q.ParamByName('id').AsString := NewId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('count').AsString := ACountId;
+    Q.ParamByName('p').AsString := ALine.ProductId;
+    Q.ParamByName('balance').AsLargeInt := ALine.BalanceMilli;
+    Q.ParamByName('counted').AsLargeInt := ALine.CountedMilli;
+    Q.ParamByName('diff').AsLargeInt := ALine.DifferenceMilli;
+    Q.ParamByName('movement').Value := Nullable(ALine.MovementId);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.LoadCount(const AEstablishmentId, AId: string;
+  out ACount: TStockCount): Boolean;
+var
+  Q: TFDQuery;
+  Line: TStockCountLine;
+begin
+  ACount := Default(TStockCount);
+  Q := NewQuery('SELECT id, warehouse_id, notes, confirmed_at FROM stock_counts ' +
+    'WHERE establishment_id = :e AND id = :id');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AId;
+    Q.Open;
+    Result := not Q.Eof;
+    if not Result then Exit;
+    ACount.Id := Q.FieldByName('id').AsString;
+    ACount.WarehouseId := Q.FieldByName('warehouse_id').AsString;
+    ACount.Notes := Q.FieldByName('notes').AsString;
+    ACount.ConfirmedAt := Q.FieldByName('confirmed_at').AsString;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT l.product_id, p.code AS product_code, p.description, l.balance_milli, ' +
+    'l.counted_milli, l.difference_milli, l.movement_id FROM stock_count_lines l ' +
+    'JOIN products p ON p.id = l.product_id WHERE l.count_id = :id ORDER BY l.created_at');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Line := Default(TStockCountLine);
+      Line.ProductId := Q.FieldByName('product_id').AsString;
+      Line.ProductCode := Q.FieldByName('product_code').AsString;
+      Line.ProductDescription := Q.FieldByName('description').AsString;
+      Line.BalanceMilli := Q.FieldByName('balance_milli').AsLargeInt;
+      Line.CountedMilli := Q.FieldByName('counted_milli').AsLargeInt;
+      Line.DifferenceMilli := Q.FieldByName('difference_milli').AsLargeInt;
+      Line.MovementId := Q.FieldByName('movement_id').AsString;
+      ACount.Lines := ACount.Lines + [Line];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.ListCounts(const AEstablishmentId: string;
+  const ALimit: Integer): TArray<TStockCount>;
+var
+  Q: TFDQuery;
+  Ids: TArray<string>;
+  Item: TStockCount;
+  I: Integer;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT id FROM stock_counts WHERE establishment_id = :e ' +
+    'ORDER BY confirmed_at DESC, created_at DESC ROWS :limit');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('limit').AsInteger := ALimit;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Ids := Ids + [Q.FieldByName('id').AsString];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+  for I := 0 to High(Ids) do
+    if LoadCount(AEstablishmentId, Ids[I], Item) then
+      Result := Result + [Item];
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST07 — fichas e produção.
+// ---------------------------------------------------------------------------------------------
+
+function TStockRepository.LoadRecipeByProduct(const AEstablishmentId, AProductId: string;
+  out ALines: TArray<TStockRecipeLine>; out AYieldMilli: Int64): Boolean;
+var
+  Q: TFDQuery;
+  RecipeId: string;
+  Line: TStockRecipeLine;
+begin
+  ALines := nil;
+  AYieldMilli := 0;
+  RecipeId := '';
+  Q := NewQuery('SELECT id, yield_milli FROM stock_recipes WHERE establishment_id = :e AND ' +
+    'product_id = :p AND active = 1');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('p').AsString := AProductId;
+    Q.Open;
+    Result := not Q.Eof;
+    if not Result then Exit;
+    RecipeId := Q.FieldByName('id').AsString;
+    AYieldMilli := Q.FieldByName('yield_milli').AsLargeInt;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT component_product_id, quantity_milli, loss_milli FROM stock_recipe_lines ' +
+    'WHERE recipe_id = :id AND active = 1 ORDER BY created_at');
+  try
+    Q.ParamByName('id').AsString := RecipeId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Line := Default(TStockRecipeLine);
+      Line.ComponentProductId := LowerCase(Q.FieldByName('component_product_id').AsString);
+      Line.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+      Line.LossMilli := Q.FieldByName('loss_milli').AsLargeInt;
+      ALines := ALines + [Line];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.LoadRecipeById(const AEstablishmentId, ARecipeId: string;
+  out AProductId: string; out ALines: TArray<TStockRecipeLine>;
+  out AYieldMilli: Int64): Boolean;
+var
+  Q: TFDQuery;
+  RecipeId: string;
+  Line: TStockRecipeLine;
+begin
+  AProductId := '';
+  ALines := nil;
+  AYieldMilli := 0;
+  RecipeId := '';
+  Q := NewQuery('SELECT id, product_id, yield_milli FROM stock_recipes ' +
+    'WHERE establishment_id = :e AND id = :id AND active = 1');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := ARecipeId;
+    Q.Open;
+    Result := not Q.Eof;
+    if not Result then Exit;
+    RecipeId := Q.FieldByName('id').AsString;
+    AProductId := LowerCase(Q.FieldByName('product_id').AsString);
+    AYieldMilli := Q.FieldByName('yield_milli').AsLargeInt;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT component_product_id, quantity_milli, loss_milli FROM stock_recipe_lines ' +
+    'WHERE recipe_id = :id AND active = 1 ORDER BY created_at');
+  try
+    Q.ParamByName('id').AsString := RecipeId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Line := Default(TStockRecipeLine);
+      Line.ComponentProductId := LowerCase(Q.FieldByName('component_product_id').AsString);
+      Line.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+      Line.LossMilli := Q.FieldByName('loss_milli').AsLargeInt;
+      ALines := ALines + [Line];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.ProductionIdByKey(const AEstablishmentId, AKey: string): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  if AKey = '' then Exit;
+  Q := NewQuery('SELECT id FROM stock_productions WHERE establishment_id = :e AND idempotency_key = :k');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('k').AsString := AKey;
+    Q.Open;
+    if not Q.Eof then Result := Q.FieldByName('id').AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStockRepository.InsertProduction(const AProduction: TStockProduction; const ACompanyId,
+  AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO stock_productions (id, company_id, establishment_id, warehouse_id, ' +
+    'product_id, quantity_milli, unit_cost_cents, notes, status, idempotency_key, produced_at, ' +
+    'actor_id) VALUES (:id, :c, :e, :w, :p, :qty, :cost, :notes, ''confirmed'', :key, :at, :actor)');
+  try
+    Q.ParamByName('id').AsString := AProduction.Id;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('w').AsString := AWarehouseId;
+    Q.ParamByName('p').AsString := AProduction.ProductId;
+    Q.ParamByName('qty').AsLargeInt := AProduction.QuantityMilli;
+    Q.ParamByName('cost').AsLargeInt := AProduction.UnitCostCents;
+    Q.ParamByName('notes').Value := Nullable(AProduction.Notes);
+    Q.ParamByName('key').Value := Nullable(AIdempotencyKey);
+    Q.ParamByName('at').AsString := AProduction.ProducedAt;
+    Q.ParamByName('actor').Value := Nullable(AActorId);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStockRepository.InsertProductionLine(const ACompanyId, AEstablishmentId,
+  AProductionId: string; const ALine: TStockProductionLine);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('INSERT INTO stock_production_lines (id, company_id, establishment_id, ' +
+    'production_id, component_product_id, quantity_milli, unit_cost_cents, movement_out_id) ' +
+    'VALUES (:id, :c, :e, :production, :p, :qty, :cost, :movement)');
+  try
+    Q.ParamByName('id').AsString := NewId;
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('production').AsString := AProductionId;
+    Q.ParamByName('p').AsString := ALine.ComponentProductId;
+    Q.ParamByName('qty').AsLargeInt := ALine.QuantityMilli;
+    Q.ParamByName('cost').AsLargeInt := ALine.UnitCostCents;
+    Q.ParamByName('movement').Value := Nullable(ALine.MovementOutId);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.LoadProduction(const AEstablishmentId, AId: string;
+  out AProduction: TStockProduction): Boolean;
+var
+  Q: TFDQuery;
+  Line: TStockProductionLine;
+begin
+  AProduction := Default(TStockProduction);
+  Q := NewQuery('SELECT id, warehouse_id, product_id, quantity_milli, unit_cost_cents, notes, ' +
+    'produced_at FROM stock_productions WHERE establishment_id = :e AND id = :id');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('id').AsString := AId;
+    Q.Open;
+    Result := not Q.Eof;
+    if not Result then Exit;
+    AProduction.Id := Q.FieldByName('id').AsString;
+    AProduction.WarehouseId := Q.FieldByName('warehouse_id').AsString;
+    AProduction.ProductId := Q.FieldByName('product_id').AsString;
+    AProduction.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+    AProduction.UnitCostCents := Q.FieldByName('unit_cost_cents').AsLargeInt;
+    AProduction.Notes := Q.FieldByName('notes').AsString;
+    AProduction.ProducedAt := Q.FieldByName('produced_at').AsString;
+  finally
+    Q.Free;
+  end;
+
+  Q := NewQuery('SELECT l.component_product_id, p.code AS product_code, p.description, ' +
+    'l.quantity_milli, l.unit_cost_cents, l.movement_out_id FROM stock_production_lines l ' +
+    'JOIN products p ON p.id = l.component_product_id WHERE l.production_id = :id ' +
+    'ORDER BY l.created_at');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Line := Default(TStockProductionLine);
+      Line.ComponentProductId := Q.FieldByName('component_product_id').AsString;
+      Line.ComponentCode := Q.FieldByName('product_code').AsString;
+      Line.ComponentDescription := Q.FieldByName('description').AsString;
+      Line.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+      Line.UnitCostCents := Q.FieldByName('unit_cost_cents').AsLargeInt;
+      Line.MovementOutId := Q.FieldByName('movement_out_id').AsString;
+      AProduction.Lines := AProduction.Lines + [Line];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  // Código/descrição do produto acabado não são persistidos como snapshot; resolve no cadastro.
+  Q := NewQuery('SELECT code, description FROM products WHERE id = :id');
+  try
+    Q.ParamByName('id').AsString := AProduction.ProductId;
+    Q.Open;
+    if not Q.Eof then
+    begin
+      AProduction.ProductCode := Q.FieldByName('code').AsString;
+      AProduction.ProductDescription := Q.FieldByName('description').AsString;
+    end;
   finally
     Q.Free;
   end;

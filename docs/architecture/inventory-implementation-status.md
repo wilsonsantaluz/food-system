@@ -26,10 +26,10 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
 | ST01 | Políticas, depósitos, migração | concluído |
 | ST02 | Razão, saldo, conversões e custo | concluído |
 | ST03 | Entrada manual/XML | concluído |
-| ST04 | Integração pedido/venda | pendente |
-| ST05 | Perdas, inventário e estorno | parcial — estorno e perdas por saída concluídos; inventário pendente |
+| ST04 | Integração pedido/venda | concluído |
+| ST05 | Perdas, inventário e estorno | concluído |
 | ST06 | Transferências | concluído |
-| ST07 | Fichas e produção | parcial — fichas e linhas como cadastro; explosão/produção pendentes |
+| ST07 | Fichas e produção | concluído |
 | ST08 | React e permissões | parcial — telas de estoque e administração no console; inventário e indicadores sem tela |
 | ST09 | Indicadores e regressão | pendente |
 
@@ -80,12 +80,38 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
   `RhemAliceFood.Tests.dpr`): leitura do fixture, conversão milésimos/centavos, XML malformado,
   XML com entidade externa, produto desconhecido, repetição idempotente e chave NF-e duplicada.
 
-### ST05 — Estorno e perdas (parcial)
+### ST04 — Integração pedido/venda
+
+- `TOrderService.Pay` chama `ConsumeStock` na transição para pago (`BalanceCents <= 0`), antes de
+  `Finish` (que faz o commit), portanto a baixa e o pagamento estão na **mesma transação**: falha
+  na baixa desfaz o pagamento e vice-versa.
+- `IOrderStockConsumer` (em `Services.Stock.pas`) é injetado em `TOrderService` pelo bootstrap com
+  a **mesma** `IUnitOfWork`/conexão; `TStockService` interno não reautentica — o contexto já veio
+  autorizado pela comanda.
+- Modos por produto: `NONE`/sem política não movimenta (padrão dos produtos existentes, sem baixa
+  retroativa); `DIRECT` debita o próprio produto; `BATCH` debita o acabado (o lote precisa existir
+  e a falta de saldo controla o bloqueio); `RECIPE` explode a ficha e debita os insumos folha.
+- Quantidade convertida da unidade comercial do item para milésimos da unidade base via conversão
+  cadastrada (`OrderLineBaseMilli`, aritmética inteira).
+- Idempotência: chave determinística `sale-<SHA-256(comanda|item|insumo)>` no razão e checagem
+  prévia (`MovementIdByKey`); reenvio do pagamento não baixa duas vezes.
+- Só itens principais (`kind = product`, sem `parent_item_id`, não cancelados) baixam estoque.
+- Cancelamento financeiro posterior **não** devolve o produto: devolução exige comando explícito
+  de estoque, conforme o invariante do domínio.
+
+### ST05 — Estorno, perdas e inventário
 
 - `POST .../stock/movements/{id}/reverse`: movimento compensatório rastreável, bloqueio de
   estorno de estorno e de estorno duplicado.
 - Saídas manuais (`POST .../stock/issues`) atendem perdas com motivo obrigatório.
-- Falta: inventário/contagem com ajuste reconciliado.
+- Inventário: `POST .../stock/counts` (permissão `stock.adjust`, `idempotency_key`) confere cada
+  produto contra o saldo bloqueado e gera, por diferença, um movimento `count_adjust` rastreável
+  (`origin_type = count`, `origin_id` = documento, `origin_line_id` = produto); contagem igual ao
+  saldo não movimenta; contagem negativa é recusada (`invalid_quantity`).
+- Documento e linhas (`stock_counts`/`stock_count_lines`, migração 031) gravados na mesma
+  transação dos ajustes; `GET .../stock/counts?limit=` lista as contagens confirmadas.
+- Teste de regra `CountDifferenceMilli` (sobra, falta e igualdade) em
+  `tests/delphi/RhemAliceFood.StockInventory.Tests.pas`.
 
 ### ST06 — Transferências
 
@@ -93,10 +119,24 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
   saída na origem e entrada no destino na mesma transação, preservando o custo de origem;
   idempotente por `idempotency_key`.
 
-### ST07 — Fichas (parcial)
+### ST07 — Fichas e produção
 
 - Tabelas `stock_recipes`/`stock_recipe_lines` e cadastros declarativos prontos.
-- Falta: explosão de ficha, detecção de ciclo, produção em lote e baixa dos componentes.
+- Explosão pura em `TStockRules.ExplodeRecipe`: escala por rendimento, agrega folhas iguais,
+  permite diamante e trata produto sem ficha como folha; ciclo no caminho corrente falha com
+  `recipe_cycle` (convertido a `EDomainValidation`).
+- `GET .../stock/recipes/{recipe_id}/explosion?quantity_milli=` (permissão `stock.read`) devolve os
+  insumos folha; sem quantidade, usa um rendimento da ficha.
+- `POST .../stock/production` (permissão `stock.write`, `idempotency_key`): explode a ficha **antes
+  de qualquer escrita**, baixa cada insumo (`production_out`) e dá entrada do acabado
+  (`production_in`) com custo médio dos insumos rateado pela quantidade produzida — tudo em
+  milésimos de centavo/centavos inteiros (`ProductionTotalCostCents`/`ProductionUnitCostCents`,
+  arredondamento meio para cima) e na mesma transação.
+- Documento e linhas (`stock_productions`/`stock_production_lines`, migração 031) referenciam os
+  movimentos de saída de cada insumo; repetir a `idempotency_key` devolve a produção existente
+  sem novo movimento.
+- 7 testes DUnitX em `tests/delphi/RhemAliceFood.StockInventory.Tests.pas`: escala por rendimento,
+  diamante/folha, ciclo, custo total/unitário e validações. Execução do servidor: 149/149.
 
 ### ST08 — React e permissões (parcial)
 
@@ -112,4 +152,6 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
   produto desconhecido) aparecem no próprio modal.
 - Console administrativo passou a cobrir Empresas, Filiais, Grupos, Usuários (senha, PIN,
   vínculos) e Perfis/permissões, reaproveitando o mesmo cliente e padrão de grid + modal.
-- Falta: inventário/contagem e indicadores.
+  Salão ganhou mapa de mesas (SalonBoard com valor em aberto quando há `orders.read`) e lista
+  somente leitura de atendimentos abertos.
+- Falta: telas de inventário/contagem e de produção no console; indicadores (ST09).

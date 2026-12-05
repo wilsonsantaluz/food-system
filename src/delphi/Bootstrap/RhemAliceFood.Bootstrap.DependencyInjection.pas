@@ -489,7 +489,13 @@ begin
       TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
       Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
       TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
-      TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)));
+      TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)),
+      // ST04: o consumidor de estoque compartilha a MESMA unidade de trabalho e conexão, então a
+      // baixa da venda roda dentro da transação do pagamento (rollback do pedido desfaz a baixa).
+      TOrderStockConsumer.Create(TStockService.Create(Work,
+        TStockRepository.Create(Database.Connection),
+        TRecordRepository.Create(Database.Connection),
+        TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), nil)));
   except
     Security.Free;
     raise;

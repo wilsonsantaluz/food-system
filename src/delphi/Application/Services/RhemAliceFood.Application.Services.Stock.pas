@@ -8,7 +8,7 @@ unit RhemAliceFood.Application.Services.Stock;
 interface
 
 uses
-  System.SysUtils, System.DateUtils,
+  System.SysUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Application.Interfaces.UnitOfWork,
@@ -60,6 +60,48 @@ type
     Lines: TArray<TStockTransferLine>;
   end;
 
+  // Inventário/contagem (ST05): linha informada pelo cliente e linha conferida contra o saldo.
+  TStockCountInput = record
+    ProductId: string;
+    CountedMilli: Int64;
+  end;
+
+  TStockCountLine = record
+    ProductId, ProductCode, ProductDescription, MovementId: string;
+    BalanceMilli, CountedMilli, DifferenceMilli: Int64;
+  end;
+
+  TStockCount = record
+    Id, WarehouseId, Notes, ConfirmedAt: string;
+    Lines: TArray<TStockCountLine>;
+  end;
+
+  // Produção (ST07): insumos consumidos e o lote produzido.
+  TStockProductionLine = record
+    ComponentProductId, ComponentCode, ComponentDescription, MovementOutId: string;
+    QuantityMilli, UnitCostCents: Int64;
+  end;
+
+  TStockProduction = record
+    Id, WarehouseId, ProductId, ProductCode, ProductDescription, Notes, ProducedAt: string;
+    QuantityMilli, UnitCostCents: Int64;
+    Lines: TArray<TStockProductionLine>;
+  end;
+
+  // Linha da comanda que será baixada na venda. Quantidade na unidade comercial do item.
+  TOrderStockLine = record
+    ItemId, ProductId, UnitCode: string;
+    Quantity: Integer;
+  end;
+
+  // Contrato entre Pedidos e Estoque: a baixa da venda roda na MESMA transação do pagamento.
+  // Implementado por TOrderStockConsumer, que reutiliza o TStockService na conexão do pedido.
+  IOrderStockConsumer = interface
+    ['{5D1F8B27-3C64-4E9A-B2F7-8A6C0D4E9B51}']
+    procedure ConsumeOrder(const AContext: TAccessContext; const AOrderId: string;
+      const ALines: TArray<TOrderStockLine>);
+  end;
+
   IStockRepository = interface
     ['{9E2C7A41-6B3D-4F58-8C1A-7D4E0B2F9A63}']
     function ResolveProduct(const ACompanyId, AProductId: string; out ACode, ADescription: string): Boolean;
@@ -70,8 +112,20 @@ type
     function ResolveUnitByCode(const ACompanyId, ACode: string; out AUnitId: string): Boolean;
     function UnitExists(const ACompanyId, AUnitId: string): Boolean;
     function WarehouseExists(const AEstablishmentId, AWarehouseId: string): Boolean;
+    // Depósito padrão da filial; na ausência de marcação, o primeiro ativo por código.
+    function DefaultWarehouseId(const AEstablishmentId: string): string;
+    // Modo da política do produto (none/direct/recipe/batch) ou '' quando não há política.
+    function PolicyMode(const AEstablishmentId, AProductId: string): string;
+    // Unidade padrão de cadastro do produto (base para a conversão da venda).
+    function ProductUnit(const ACompanyId, AProductId: string; out AUnitId: string): Boolean;
     function ConversionFactor(const AEstablishmentId, AProductId, AUnitId: string): Int64;
     function AllowNegative(const AEstablishmentId, AProductId: string): Boolean;
+    // Ficha do produto e suas linhas (insumos em milésimos da unidade base).
+    function LoadRecipeByProduct(const AEstablishmentId, AProductId: string;
+      out ALines: TArray<TStockRecipeLine>; out AYieldMilli: Int64): Boolean;
+    function LoadRecipeById(const AEstablishmentId, ARecipeId: string;
+      out AProductId: string; out ALines: TArray<TStockRecipeLine>;
+      out AYieldMilli: Int64): Boolean;
     procedure LockBalance(const ACompanyId, AEstablishmentId, AWarehouseId, AProductId: string;
       out ABalanceId: string; out AQuantity, AReserved, ACost: Int64; out AVersion: Integer);
     procedure UpdateBalance(const ABalanceId: string; const AExpectedVersion: Integer;
@@ -92,6 +146,20 @@ type
       AIdempotencyKey, AActorId: string);
     procedure InsertTransferLine(const ACompanyId, AEstablishmentId, ATransferId: string;
       const ALine: TStockTransferLine);
+    function CountIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadCount(const AEstablishmentId, AId: string; out ACount: TStockCount): Boolean;
+    procedure InsertCount(const ACount: TStockCount; const ACompanyId, AEstablishmentId,
+      AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
+      const ALine: TStockCountLine);
+    function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
+    function LoadProduction(const AEstablishmentId, AId: string;
+      out AProduction: TStockProduction): Boolean;
+    procedure InsertProduction(const AProduction: TStockProduction; const ACompanyId,
+      AEstablishmentId, AWarehouseId, AIdempotencyKey, AActorId: string);
+    procedure InsertProductionLine(const ACompanyId, AEstablishmentId, AProductionId: string;
+      const ALine: TStockProductionLine);
     function ListBalances(const AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
@@ -119,6 +187,20 @@ type
     function ReceiveWithin(const AContext: TAccessContext; const AWarehouseId, ASupplierName,
       ADocument, ANfeKey, AIdempotencyKey: string;
       const ALines: TArray<TStockLineInput>): TStockReceipt;
+    // Converte a quantidade comercial do item da comanda para milésimos da unidade base do
+    // produto, usando a conversão cadastrada (ou a própria unidade base da política).
+    function OrderLineBaseMilli(const AContext: TAccessContext; const AProductId,
+      AUnitCode: string; const AQuantity: Integer): Int64;
+    // Explode a ficha (com detecção de ciclo) devolvendo os insumos folha na unidade base.
+    function Explode(const AContext: TAccessContext; const AProductId: string;
+      const AQuantityMilli: Int64): TArray<TStockExplosionLine>;
+    // Baixa um insumo folha da venda, idempotente por item + insumo. Reaproveita ApplyMovement.
+    procedure ConsumeLeaf(const AContext: TAccessContext; const AWarehouseId, AOrderId,
+      AItemId, AProductId: string; const AQuantityMilli: Int64; const AAt: string);
+    // Baixa de venda na transação corrente: uma única vez por comanda/itens, conforme a
+    // política de cada produto (NONE/DIRECT/RECIPE/BATCH). Não abre transação nem autoriza.
+    procedure ConsumeOrderWithin(const AContext: TAccessContext; const AOrderId: string;
+      const ALines: TArray<TOrderStockLine>);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
@@ -146,6 +228,34 @@ type
       const ARequestId, AOrigin: string): TStockTransfer;
     function Reverse(const AToken, AEstablishmentId, AMovementId, AReason,
       AIdempotencyKey: string; const ARequestId, AOrigin: string): TStockMovement;
+    // Inventário (ST05): confere cada produto contra o saldo e gera um ajuste por diferença,
+    // gravando o documento e as linhas na mesma transação. Idempotente pela chave.
+    function CreateCount(const AToken, AEstablishmentId, AWarehouseId, ANotes,
+      AIdempotencyKey: string; const ALines: TArray<TStockCountInput>;
+      const ARequestId, AOrigin: string): TStockCount;
+    function Counts(const AToken, AEstablishmentId: string; const ALimit: Integer;
+      const ARequestId, AOrigin: string): TArray<TStockCount>;
+    // Produção (ST07): explode a ficha, baixa os insumos e dá entrada no produto acabado com
+    // o custo médio apurado dos insumos. Tudo na mesma transação; idempotente pela chave.
+    function Produce(const AToken, AEstablishmentId, AWarehouseId, AProductId, ANotes,
+      AIdempotencyKey: string; const AQuantityMilli: Int64;
+      const ARequestId, AOrigin: string): TStockProduction;
+    // Consulta somente leitura da explosão da ficha (quantidade padrão = rendimento).
+    function RecipeExplosion(const AToken, AEstablishmentId, ARecipeId: string;
+      const AQuantityMilli: Int64; const ARequestId, AOrigin: string): TArray<TStockExplosionLine>;
+  end;
+
+  // Adaptador injetado em TOrderService. Compartilha a MESMA unidade de trabalho/conexão do
+  // pedido: a baixa roda dentro da transação do pagamento e o rollback do pagamento desfaz a
+  // baixa. O serviço interno não autentica de novo (o contexto já veio autorizado pelo pedido).
+  TOrderStockConsumer = class(TInterfacedObject, IOrderStockConsumer)
+  private
+    FService: TStockService;
+  public
+    constructor Create(const AService: TStockService);
+    destructor Destroy; override;
+    procedure ConsumeOrder(const AContext: TAccessContext; const AOrderId: string;
+      const ALines: TArray<TOrderStockLine>);
   end;
 
   IStockServiceFactory = interface
@@ -167,6 +277,13 @@ end;
 function NewId: string;
 begin
   Result := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+end;
+
+// Chave determinística por comanda/item/insumo. Cabe em 80 caracteres (prefixo + SHA-256)
+// e garante que um reenvio do pagamento não baixe o mesmo item duas vezes.
+function SaleKey(const AOrderId, AItemId, AProductId: string): string;
+begin
+  Result := 'sale-' + THashSHA2.GetHashString(AOrderId + '|' + AItemId + '|' + AProductId);
 end;
 
 constructor TStockService.Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
@@ -641,6 +758,384 @@ begin
     Result := ApplyMovement(Context, Original.WarehouseId, Original.ProductId, 'reversal',
       -Original.QuantityMilli, Original.UnitCostCents, Trim(AReason), 'reversal', Original.Id, '',
       AIdempotencyKey, Original.Id, UtcNowText);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST04 — baixa de venda dentro da transação do pagamento.
+// ---------------------------------------------------------------------------------------------
+
+function TStockService.OrderLineBaseMilli(const AContext: TAccessContext; const AProductId,
+  AUnitCode: string; const AQuantity: Integer): Int64;
+var
+  UnitId, SoldUnitId: string;
+  Factor: Int64;
+begin
+  if AQuantity <= 0 then raise EDomainValidation.Create('invalid_quantity');
+  if not FRepository.ProductUnit(AContext.Scope.CompanyId, AProductId, UnitId) then
+    raise EDomainValidation.Create('invalid_field:product_id');
+  // A unidade vendida pode diferir da unidade base do produto (ex.: dose x unidade). A conversão
+  // cadastrada é obrigatória; sem ela o repositório devolve 'missing_conversion'.
+  if AUnitCode <> '' then
+  begin
+    if not FRepository.ResolveUnitByCode(AContext.Scope.CompanyId, AUnitCode, SoldUnitId) then
+      raise EDomainValidation.Create('invalid_field:unit_code');
+    UnitId := SoldUnitId;
+  end;
+  Factor := FRepository.ConversionFactor(AContext.Scope.EstablishmentId, AProductId, UnitId);
+  Result := TStockRules.BaseQuantityMilli(Int64(AQuantity) * 1000, Factor);
+  if (Result <= 0) or (Result > MaxQuantityMilli) then
+    raise EDomainValidation.Create('invalid_quantity');
+end;
+
+function TStockService.Explode(const AContext: TAccessContext; const AProductId: string;
+  const AQuantityMilli: Int64): TArray<TStockExplosionLine>;
+begin
+  try
+    Result := TStockRules.ExplodeRecipe(AProductId, AQuantityMilli,
+      function(const AProduct: string; out ARecipeLines: TArray<TStockRecipeLine>;
+        out AYieldMilli: Int64): Boolean
+      begin
+        Result := FRepository.LoadRecipeByProduct(AContext.Scope.EstablishmentId, AProduct,
+          ARecipeLines, AYieldMilli);
+      end);
+  except
+    on E: EStockRule do raise EDomainValidation.Create(E.Message);
+  end;
+end;
+
+procedure TStockService.ConsumeLeaf(const AContext: TAccessContext; const AWarehouseId, AOrderId,
+  AItemId, AProductId: string; const AQuantityMilli: Int64; const AAt: string);
+var
+  Key: string;
+begin
+  if AQuantityMilli <= 0 then Exit;
+  Key := SaleKey(AOrderId, AItemId, AProductId);
+  // Reenvio do pagamento: o movimento daquele item/insumo já existe, não baixa de novo.
+  if FRepository.MovementIdByKey(AContext.Scope.EstablishmentId, Key) <> '' then Exit;
+  // Saída de venda com origem rastreável (order/origin_line). O saldo controla o bloqueio por
+  // falta de estoque; saldo negativo só ocorre se a política permitir explicitamente.
+  ApplyMovement(AContext, AWarehouseId, AProductId, 'sale', -AQuantityMilli, 0,
+    'Baixa por venda', 'order', AOrderId, AItemId, Key, '', AAt);
+end;
+
+procedure TStockService.ConsumeOrderWithin(const AContext: TAccessContext; const AOrderId: string;
+  const ALines: TArray<TOrderStockLine>);
+var
+  WarehouseId, Mode, ProductId: string;
+  Resolved: Boolean;
+  Line: TOrderStockLine;
+  BaseMilli: Int64;
+  Leaves: TArray<TStockExplosionLine>;
+  Leaf: TStockExplosionLine;
+  RecipeLines: TArray<TStockRecipeLine>;
+  YieldMilli: Int64;
+  At: string;
+begin
+  if Length(ALines) = 0 then Exit;
+  At := UtcNowText;
+  WarehouseId := '';
+  Resolved := False;
+  for Line in ALines do
+  begin
+    ProductId := LowerCase(Line.ProductId);
+    if (ProductId = '') or (Line.Quantity <= 0) then Continue;
+    Mode := LowerCase(FRepository.PolicyMode(AContext.Scope.EstablishmentId, ProductId));
+    // Produto sem política (ou NONE) não movimenta estoque: é o padrão dos produtos existentes.
+    if (Mode = '') or (Mode = 'none') then Continue;
+    if not Resolved then
+    begin
+      WarehouseId := FRepository.DefaultWarehouseId(AContext.Scope.EstablishmentId);
+      Resolved := True;
+    end;
+    // Filial sem depósito padrão não opera estoque; a venda não é bloqueada por configuração
+    // ausente (não há base documental para bloquear a venda).
+    if WarehouseId = '' then Exit;
+    BaseMilli := OrderLineBaseMilli(AContext, ProductId, Line.UnitCode, Line.Quantity);
+    if Mode = 'recipe' then
+    begin
+      if not FRepository.LoadRecipeByProduct(AContext.Scope.EstablishmentId, ProductId,
+        RecipeLines, YieldMilli) or (Length(RecipeLines) = 0) then
+        raise EDomainValidation.Create('missing_recipe');
+      Leaves := Explode(AContext, ProductId, BaseMilli);
+      for Leaf in Leaves do
+        ConsumeLeaf(AContext, WarehouseId, AOrderId, Line.ItemId, LowerCase(Leaf.ProductId),
+          Leaf.QuantityMilli, At);
+    end
+    else if (Mode = 'direct') or (Mode = 'batch') then
+      // BATCH é produzido em lote; a venda debita o produto acabado como uma saída direta e só
+      // pode ocorrer depois que o lote existir (a falta de saldo controla isso).
+      ConsumeLeaf(AContext, WarehouseId, AOrderId, Line.ItemId, ProductId, BaseMilli, At)
+    else
+      raise EDomainValidation.Create('invalid_stock_policy');
+  end;
+end;
+
+constructor TOrderStockConsumer.Create(const AService: TStockService);
+begin
+  inherited Create;
+  FService := AService;
+end;
+
+destructor TOrderStockConsumer.Destroy;
+begin
+  FService.Free;
+  inherited;
+end;
+
+procedure TOrderStockConsumer.ConsumeOrder(const AContext: TAccessContext; const AOrderId: string;
+  const ALines: TArray<TOrderStockLine>);
+begin
+  if FService = nil then Exit;
+  FService.ConsumeOrderWithin(AContext, AOrderId, ALines);
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST05 — inventário/contagem.
+// ---------------------------------------------------------------------------------------------
+
+function TStockService.CreateCount(const AToken, AEstablishmentId, AWarehouseId, ANotes,
+  AIdempotencyKey: string; const ALines: TArray<TStockCountInput>;
+  const ARequestId, AOrigin: string): TStockCount;
+var
+  Context: TAccessContext;
+  Existing: TStockCount;
+  ExistingId, At, Notes, WarehouseId, ProductId, Code, Description, BalanceId, Reason: string;
+  I, J: Integer;
+  Balance, Reserved, Cost, Difference: Int64;
+  Version: Integer;
+  Applied: TStockMovement;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.adjust', ARequestId, AOrigin);
+  try
+    if AIdempotencyKey = '' then raise EDomainValidation.Create('required_field:idempotency_key');
+    if Length(AIdempotencyKey) > 80 then
+      raise EDomainValidation.Create('invalid_field:idempotency_key');
+    WarehouseId := LowerCase(AWarehouseId);
+    RequireWarehouse(Context, WarehouseId);
+    Notes := Trim(ANotes);
+    if Length(Notes) > 255 then raise EDomainValidation.Create('invalid_field:notes');
+    if Length(ALines) = 0 then raise EDomainValidation.Create('required_field:lines');
+    if Length(ALines) > 200 then raise EDomainValidation.Create('invalid_field:lines');
+
+    ExistingId := FRepository.CountIdByKey(Context.Scope.EstablishmentId, AIdempotencyKey);
+    if ExistingId <> '' then
+    begin
+      if not FRepository.LoadCount(Context.Scope.EstablishmentId, ExistingId, Existing) then
+        raise ERecordNotFound.Create('not_found');
+      FWork.Commit;
+      Exit(Existing);
+    end;
+
+    // Valida tudo antes de gravar qualquer linha: produto existente, quantidade plausível e
+    // sem produto repetido na mesma contagem.
+    for I := 0 to High(ALines) do
+    begin
+      ProductId := LowerCase(ALines[I].ProductId);
+      if not IsCanonicalId(ProductId) or
+        not FRepository.ResolveProduct(Context.Scope.CompanyId, ProductId, Code, Description) then
+        raise EDomainValidation.Create('invalid_field:product_id');
+      if (ALines[I].CountedMilli < 0) or (ALines[I].CountedMilli > MaxQuantityMilli) then
+        raise EDomainValidation.Create('invalid_quantity');
+      for J := 0 to I - 1 do
+        if LowerCase(ALines[J].ProductId) = ProductId then
+          raise EDomainValidation.Create('invalid_field:lines');
+    end;
+
+    At := UtcNowText;
+    Result := Default(TStockCount);
+    Result.Id := NewId;
+    Result.WarehouseId := WarehouseId;
+    Result.Notes := Notes;
+    Result.ConfirmedAt := At;
+    FRepository.InsertCount(Result, Context.Scope.CompanyId, Context.Scope.EstablishmentId,
+      WarehouseId, AIdempotencyKey, Context.Identity.UserId);
+
+    SetLength(Result.Lines, Length(ALines));
+    for I := 0 to High(ALines) do
+    begin
+      ProductId := LowerCase(ALines[I].ProductId);
+      FRepository.ResolveProduct(Context.Scope.CompanyId, ProductId, Code, Description);
+      FRepository.LockBalance(Context.Scope.CompanyId, Context.Scope.EstablishmentId,
+        WarehouseId, ProductId, BalanceId, Balance, Reserved, Cost, Version);
+      Difference := TStockRules.CountDifferenceMilli(ALines[I].CountedMilli, Balance);
+      Result.Lines[I] := Default(TStockCountLine);
+      Result.Lines[I].ProductId := ProductId;
+      Result.Lines[I].ProductCode := Code;
+      Result.Lines[I].ProductDescription := Description;
+      Result.Lines[I].BalanceMilli := Balance;
+      Result.Lines[I].CountedMilli := ALines[I].CountedMilli;
+      Result.Lines[I].DifferenceMilli := Difference;
+      if Difference <> 0 then
+      begin
+        Reason := 'Inventário';
+        if Notes <> '' then Reason := 'Inventário: ' + Notes;
+        // Ajuste pela diferença no MESMO comando de escrita; entrada usa o custo médio vigente.
+        Applied := ApplyMovement(Context, WarehouseId, ProductId, 'count_adjust', Difference,
+          Cost, Copy(Reason, 1, 255), 'count', Result.Id, ProductId, '', '', At);
+        Result.Lines[I].MovementId := Applied.Id;
+      end;
+      FRepository.InsertCountLine(Context.Scope.CompanyId, Context.Scope.EstablishmentId,
+        Result.Id, Result.Lines[I]);
+    end;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TStockService.Counts(const AToken, AEstablishmentId: string; const ALimit: Integer;
+  const ARequestId, AOrigin: string): TArray<TStockCount>;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.read', ARequestId, AOrigin);
+  try
+    if (ALimit < 1) or (ALimit > 200) then raise EDomainValidation.Create('invalid_field:limit');
+    Result := FRepository.ListCounts(Context.Scope.EstablishmentId, ALimit);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+// ---------------------------------------------------------------------------------------------
+// ST07 — fichas e produção.
+// ---------------------------------------------------------------------------------------------
+
+function TStockService.Produce(const AToken, AEstablishmentId, AWarehouseId, AProductId, ANotes,
+  AIdempotencyKey: string; const AQuantityMilli: Int64;
+  const ARequestId, AOrigin: string): TStockProduction;
+var
+  Context: TAccessContext;
+  Existing: TStockProduction;
+  ExistingId, At, Notes, WarehouseId, ProductId, Code, Description: string;
+  Leaves: TArray<TStockExplosionLine>;
+  Leaf: TStockExplosionLine;
+  RecipeLines: TArray<TStockRecipeLine>;
+  YieldMilli, CostMilliCents, TotalCostCents: Int64;
+  Applied: TStockMovement;
+  I: Integer;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.write', ARequestId, AOrigin);
+  try
+    if AIdempotencyKey = '' then raise EDomainValidation.Create('required_field:idempotency_key');
+    if Length(AIdempotencyKey) > 80 then
+      raise EDomainValidation.Create('invalid_field:idempotency_key');
+    WarehouseId := LowerCase(AWarehouseId);
+    RequireWarehouse(Context, WarehouseId);
+    Notes := Trim(ANotes);
+    if Length(Notes) > 255 then raise EDomainValidation.Create('invalid_field:notes');
+    if (AQuantityMilli <= 0) or (AQuantityMilli > MaxQuantityMilli) then
+      raise EDomainValidation.Create('invalid_quantity');
+    ProductId := LowerCase(AProductId);
+    if not IsCanonicalId(ProductId) or
+      not FRepository.ResolveProduct(Context.Scope.CompanyId, ProductId, Code, Description) then
+      raise EDomainValidation.Create('invalid_field:product_id');
+
+    ExistingId := FRepository.ProductionIdByKey(Context.Scope.EstablishmentId, AIdempotencyKey);
+    if ExistingId <> '' then
+    begin
+      if not FRepository.LoadProduction(Context.Scope.EstablishmentId, ExistingId, Existing) then
+        raise ERecordNotFound.Create('not_found');
+      FWork.Commit;
+      Exit(Existing);
+    end;
+
+    if not FRepository.LoadRecipeByProduct(Context.Scope.EstablishmentId, ProductId,
+      RecipeLines, YieldMilli) or (Length(RecipeLines) = 0) then
+      raise EDomainValidation.Create('missing_recipe');
+    // Explode antes de qualquer escrita: ciclo ou quantidade inválida falham sem efeito.
+    Leaves := Explode(Context, ProductId, AQuantityMilli);
+    if Length(Leaves) = 0 then raise EDomainValidation.Create('missing_recipe');
+
+    At := UtcNowText;
+    Result := Default(TStockProduction);
+    Result.Id := NewId;
+    Result.WarehouseId := WarehouseId;
+    Result.ProductId := ProductId;
+    Result.ProductCode := Code;
+    Result.ProductDescription := Description;
+    Result.Notes := Notes;
+    Result.ProducedAt := At;
+    Result.QuantityMilli := AQuantityMilli;
+
+    SetLength(Result.Lines, Length(Leaves));
+    CostMilliCents := 0;
+    for I := 0 to High(Leaves) do
+    begin
+      Leaf := Leaves[I];
+      Applied := ApplyMovement(Context, WarehouseId, LowerCase(Leaf.ProductId), 'production_out',
+        -Leaf.QuantityMilli, 0, 'Produção', 'production', Result.Id, LowerCase(Leaf.ProductId),
+        '', '', At);
+      Result.Lines[I] := Default(TStockProductionLine);
+      Result.Lines[I].ComponentProductId := LowerCase(Leaf.ProductId);
+      Result.Lines[I].ComponentCode := Applied.ProductCode;
+      Result.Lines[I].ComponentDescription := Applied.ProductDescription;
+      Result.Lines[I].QuantityMilli := Leaf.QuantityMilli;
+      Result.Lines[I].UnitCostCents := Applied.UnitCostCents;
+      Result.Lines[I].MovementOutId := Applied.Id;
+      Inc(CostMilliCents, Leaf.QuantityMilli * Applied.UnitCostCents);
+    end;
+
+    // Custo do lote = insumos consumidos (milésimos de centavo -> centavos), rateado pela
+    // quantidade produzida. Tudo inteiro; nenhuma conversão para ponto flutuante.
+    TotalCostCents := TStockRules.ProductionTotalCostCents(CostMilliCents);
+    Result.UnitCostCents := TStockRules.ProductionUnitCostCents(TotalCostCents, AQuantityMilli);
+    ApplyMovement(Context, WarehouseId, ProductId, 'production_in', AQuantityMilli,
+      Result.UnitCostCents, 'Produção', 'production', Result.Id, ProductId, '', '', At);
+
+    FRepository.InsertProduction(Result, Context.Scope.CompanyId, Context.Scope.EstablishmentId,
+      WarehouseId, AIdempotencyKey, Context.Identity.UserId);
+    for I := 0 to High(Result.Lines) do
+      FRepository.InsertProductionLine(Context.Scope.CompanyId, Context.Scope.EstablishmentId,
+        Result.Id, Result.Lines[I]);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TStockService.RecipeExplosion(const AToken, AEstablishmentId, ARecipeId: string;
+  const AQuantityMilli: Int64; const ARequestId, AOrigin: string): TArray<TStockExplosionLine>;
+var
+  Context: TAccessContext;
+  ProductId, RecipeId: string;
+  RecipeLines: TArray<TStockRecipeLine>;
+  YieldMilli, Quantity: Int64;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.read', ARequestId, AOrigin);
+  try
+    RecipeId := LowerCase(ARecipeId);
+    if not FRepository.LoadRecipeById(Context.Scope.EstablishmentId, RecipeId, ProductId,
+      RecipeLines, YieldMilli) then
+      raise ERecordNotFound.Create('not_found');
+    if Length(RecipeLines) = 0 then raise EDomainValidation.Create('missing_recipe');
+    Quantity := AQuantityMilli;
+    // Sem quantidade informada, explode um rendimento da ficha (quantidade padrão da consulta).
+    if Quantity = 0 then Quantity := YieldMilli;
+    if (Quantity <= 0) or (Quantity > MaxQuantityMilli) then
+      raise EDomainValidation.Create('invalid_quantity');
+    Result := Explode(Context, ProductId, Quantity);
     FWork.Commit;
   except
     on E: Exception do
