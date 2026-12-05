@@ -45,6 +45,15 @@ export type StockBalance = {
   updated_at: string;
 };
 
+/** Indicadores agregados do estoque da filial (ST09). */
+export type StockIndicators = {
+  products_tracked: number;
+  below_minimum: number;
+  out_of_stock: number;
+  total_value_cents: number;
+  reconciliation_mismatches: number;
+};
+
 export type StockMovement = {
   id: string;
   warehouse_id: string;
@@ -289,6 +298,16 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<{ data: StockBalance[] }>("GET",
         `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/balances${text ? `?${text}` : ""}`,
         token).then(result => result.data);
+    },
+    /** Indicadores do estoque; o depósito é opcional (sem ele, soma a filial inteira). */
+    indicators(token: string, establishmentId: string,
+      options: { warehouseId?: string } = {}): Promise<StockIndicators> {
+      const params = new URLSearchParams();
+      if (options.warehouseId) params.set("warehouse_id", requireId(options.warehouseId));
+      const text = params.toString();
+      return call<StockIndicators>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/indicators${text ? `?${text}` : ""}`,
+        token);
     },
     movements(token: string, establishmentId: string, filters: {
       productId?: string; warehouseId?: string; kind?: string; limit?: number;

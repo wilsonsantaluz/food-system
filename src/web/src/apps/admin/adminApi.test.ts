@@ -281,6 +281,48 @@ describe("admin stock commands", () => {
   });
 });
 
+describe("admin stock indicators", () => {
+  const indicators = {
+    products_tracked: 12, below_minimum: 3, out_of_stock: 1,
+    total_value_cents: 12345, reconciliation_mismatches: 0,
+  };
+
+  it("reads the establishment indicators object", async () => {
+    const { fetchFn, api } = recording(json(200, indicators));
+
+    const result = await api.indicators("tok", establishmentId);
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/stock/indicators`);
+    expect(init?.method).toBe("GET");
+    expect(headersOf(init).Authorization).toBe("Bearer tok");
+    expect(result).toEqual(indicators);
+  });
+
+  it("emits warehouse_id as a snake_case query only when informed", async () => {
+    const { fetchFn, api } = recording(json(200, indicators));
+
+    await api.indicators("tok", establishmentId, { warehouseId });
+    await api.indicators("tok", establishmentId, { warehouseId: "" });
+
+    expect(fetchFn.mock.calls.map(call => call[0])).toEqual([
+      `/v1/establishments/${establishmentId}/stock/indicators?warehouse_id=${warehouseId}`,
+      `/v1/establishments/${establishmentId}/stock/indicators`,
+    ]);
+  });
+
+  it("validates the establishment and warehouse identifiers", async () => {
+    const { fetchFn, api } = recording(json(200, indicators));
+
+    await expect(rejection(() => api.indicators("tok", "bad")))
+      .rejects.toMatchObject({ status: 400, code: "invalid_establishment" });
+    await expect(rejection(() => api.indicators("tok", establishmentId, { warehouseId: "bad" })))
+      .rejects.toMatchObject({ status: 400, code: "invalid_identificador" });
+
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("admin stock counts and production", () => {
   it("lists counts with the optional limit query", async () => {
     const data = [{ id: itemId, warehouse_id: warehouseId, lines: [] }];

@@ -101,6 +101,7 @@ type
       const ALine: TStockTransferLine);
     function ListBalances(const AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
+    function Indicators(const AEstablishmentId, AWarehouseId: string): TStockIndicators;
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
       const ALimit: Integer): TArray<TStockMovement>;
     function ReversalExists(const AEstablishmentId, AMovementId: string): Boolean;
@@ -333,6 +334,12 @@ function TFakeStockRepository.ListBalances(const AEstablishmentId, AWarehouseId,
   const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
 begin
   Result := nil;
+end;
+
+function TFakeStockRepository.Indicators(const AEstablishmentId,
+  AWarehouseId: string): TStockIndicators;
+begin
+  Result := Default(TStockIndicators);
 end;
 
 function TFakeStockRepository.ListMovements(const AEstablishmentId, AProductId, AWarehouseId,

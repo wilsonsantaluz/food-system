@@ -14,6 +14,7 @@ import { StockBalancesPage } from "./StockBalancesPage";
 import { StockCountsPage } from "./StockCountsPage";
 import { StockIssuesPage } from "./StockIssuesPage";
 import { StockMovementsPage } from "./StockMovementsPage";
+import { StockOverviewPage } from "./StockOverviewPage";
 import { StockProductionPage } from "./StockProductionPage";
 import { StockReceiptsPage } from "./StockReceiptsPage";
 import { StockTransfersPage } from "./StockTransfersPage";
@@ -24,6 +25,7 @@ import { findResource } from "./resources";
 import { EmptyState, PageHeader } from "../../shared/components/admin/primitives";
 
 const stockCommandPages: Record<string, ComponentType> = {
+  "/admin/estoque/visao-geral": StockOverviewPage,
   "/admin/estoque/saldos": StockBalancesPage,
   "/admin/estoque/movimentacoes": StockMovementsPage,
   "/admin/estoque/entradas": StockReceiptsPage,

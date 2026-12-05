@@ -18,6 +18,10 @@ type
     FConnection: TFDConnection;
     function NewQuery(const ASql: string): TFDQuery;
     function ScalarInt64(const ASql, AParam: string; const AValue: string): Int64;
+    // Executa um contador de indicador. Vincula :e sempre e :w apenas quando o SQL filtra
+    // depósito (AHasWarehouse); assim o mesmo helper serve aos contadores por filial.
+    function IndicatorsScalar(const ASql, AEstablishmentId, AWarehouseId: string;
+      const AHasWarehouse: Boolean): Int64;
   public
     constructor Create(const AConnection: TFDConnection);
     function ResolveProduct(const ACompanyId, AProductId: string; out ACode, ADescription: string): Boolean;
@@ -73,6 +77,7 @@ type
       const ALine: TStockProductionLine);
     function ListBalances(const AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
+    function Indicators(const AEstablishmentId, AWarehouseId: string): TStockIndicators;
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
       const ALimit: Integer): TArray<TStockMovement>;
     function ReversalExists(const AEstablishmentId, AMovementId: string): Boolean;
@@ -123,6 +128,23 @@ begin
   Q := NewQuery(ASql);
   try
     Q.ParamByName(AParam).AsString := AValue;
+    Q.Open;
+    if not Q.Eof then Result := Q.Fields[0].AsLargeInt;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.IndicatorsScalar(const ASql, AEstablishmentId,
+  AWarehouseId: string; const AHasWarehouse: Boolean): Int64;
+var
+  Q: TFDQuery;
+begin
+  Result := 0;
+  Q := NewQuery(ASql);
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    if AHasWarehouse then Q.ParamByName('w').AsString := AWarehouseId;
     Q.Open;
     if not Q.Eof then Result := Q.Fields[0].AsLargeInt;
   finally
@@ -747,6 +769,63 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+function TStockRepository.Indicators(const AEstablishmentId,
+  AWarehouseId: string): TStockIndicators;
+var
+  Sql: string;
+  FilterWarehouse: Boolean;
+begin
+  Result := Default(TStockIndicators);
+  FilterWarehouse := AWarehouseId <> '';
+
+  // Política é por empresa/filial, não por depósito: o filtro de depósito não se aplica aqui
+  // (ele só restringe os contadores derivados de saldo). Conta políticas ativas da filial.
+  Result.ProductsTracked := IndicatorsScalar(
+    'SELECT COUNT(*) FROM stock_policies pol ' +
+    'WHERE pol.establishment_id = :e AND pol.active = 1',
+    AEstablishmentId, '', False);
+
+  // Abaixo do mínimo: mesma comparação de ListBalances (quantity_milli < minimum_milli),
+  // porém exigindo mínimo positivo para não contar saldo negativo de política sem mínimo.
+  Sql := 'SELECT COUNT(*) FROM stock_balances b ' +
+    'JOIN stock_warehouses w ON w.id = b.warehouse_id ' +
+    'JOIN stock_policies pol ON pol.establishment_id = b.establishment_id ' +
+    'AND pol.product_id = b.product_id AND pol.active = 1 ' +
+    'WHERE b.establishment_id = :e AND w.active = 1 ' +
+    'AND pol.minimum_milli > 0 AND b.quantity_milli < pol.minimum_milli';
+  if FilterWarehouse then Sql := Sql + ' AND b.warehouse_id = :w';
+  Result.BelowMinimum := IndicatorsScalar(Sql, AEstablishmentId, AWarehouseId, FilterWarehouse);
+
+  // Sem estoque: saldo <= 0 entre os produtos rastreados (que têm política ativa).
+  Sql := 'SELECT COUNT(*) FROM stock_balances b ' +
+    'JOIN stock_warehouses w ON w.id = b.warehouse_id ' +
+    'JOIN stock_policies pol ON pol.establishment_id = b.establishment_id ' +
+    'AND pol.product_id = b.product_id AND pol.active = 1 ' +
+    'WHERE b.establishment_id = :e AND w.active = 1 AND b.quantity_milli <= 0';
+  if FilterWarehouse then Sql := Sql + ' AND b.warehouse_id = :w';
+  Result.OutOfStock := IndicatorsScalar(Sql, AEstablishmentId, AWarehouseId, FilterWarehouse);
+
+  // Valor do estoque: milésimos x centavos -> centavos, divisão inteira por 1000 (BIGINT).
+  // Só saldos positivos; sem linhas, o SUM é NULL e o COALESCE devolve 0.
+  Sql := 'SELECT COALESCE(SUM(b.quantity_milli * b.cost_cents) / 1000, 0) ' +
+    'FROM stock_balances b ' +
+    'WHERE b.establishment_id = :e AND b.quantity_milli > 0';
+  if FilterWarehouse then Sql := Sql + ' AND b.warehouse_id = :w';
+  Result.TotalValueCents := IndicatorsScalar(Sql, AEstablishmentId, AWarehouseId, FilterWarehouse);
+
+  // Reconciliação: cada saldo deve ser igual à soma do razão do mesmo depósito/produto.
+  // Divergência indica projeção corrompida; base consistente devolve 0.
+  Sql := 'SELECT COUNT(*) FROM stock_balances b LEFT JOIN (' +
+    'SELECT establishment_id, warehouse_id, product_id, SUM(quantity_milli) AS total_milli ' +
+    'FROM stock_movements GROUP BY establishment_id, warehouse_id, product_id) m ' +
+    'ON m.establishment_id = b.establishment_id AND m.warehouse_id = b.warehouse_id ' +
+    'AND m.product_id = b.product_id ' +
+    'WHERE b.establishment_id = :e AND b.quantity_milli <> COALESCE(m.total_milli, 0)';
+  if FilterWarehouse then Sql := Sql + ' AND b.warehouse_id = :w';
+  Result.ReconciliationMismatches :=
+    IndicatorsScalar(Sql, AEstablishmentId, AWarehouseId, FilterWarehouse);
 end;
 
 function TStockRepository.ListMovements(const AEstablishmentId, AProductId, AWarehouseId,

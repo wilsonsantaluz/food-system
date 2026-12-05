@@ -30,6 +30,14 @@ type
     UpdatedAt: string;
   end;
 
+  // Indicadores operacionais (ST09): contadores agregados, todos inteiros. TotalValueCents é
+  // apurado em centavos a partir do saldo positivo; ReconciliationMismatches é a prova de que
+  // cada saldo é a projeção do razão (0 em base consistente).
+  TStockIndicators = record
+    ProductsTracked, BelowMinimum, OutOfStock, ReconciliationMismatches: Integer;
+    TotalValueCents: Int64;
+  end;
+
   TStockMovement = record
     Id, CompanyId, EstablishmentId, WarehouseId, WarehouseName, ProductId, ProductCode,
     ProductDescription, Kind, Reason, OriginType, OriginId, OriginLineId, ActorId, ActorName,
@@ -163,6 +171,8 @@ type
       const ALine: TStockProductionLine);
     function ListBalances(const AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer): TArray<TStockBalance>;
+    // Contadores agregados do estoque. AWarehouseId vazio considera todos os depósitos ativos.
+    function Indicators(const AEstablishmentId, AWarehouseId: string): TStockIndicators;
     function ListMovements(const AEstablishmentId, AProductId, AWarehouseId, AKind: string;
       const ALimit: Integer): TArray<TStockMovement>;
     function ReversalExists(const AEstablishmentId, AMovementId: string): Boolean;
@@ -208,6 +218,10 @@ type
     destructor Destroy; override;
     function Balances(const AToken, AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer; const ARequestId, AOrigin: string): TArray<TStockBalance>;
+    // ST09: indicadores para o painel. Somente leitura; depósito opcional restringe os
+    // contadores derivados de saldo (a política/produtos rastreados é por filial).
+    function Indicators(const AToken, AEstablishmentId, AWarehouseId: string;
+      const ARequestId, AOrigin: string): TStockIndicators;
     function Movements(const AToken, AEstablishmentId, AProductId, AWarehouseId, AKind: string;
       const ALimit: Integer; const ARequestId, AOrigin: string): TArray<TStockMovement>;
     function Receive(const AToken, AEstablishmentId, AWarehouseId, ASupplierName, ADocument,
@@ -427,6 +441,28 @@ begin
     if (ALimit < 1) or (ALimit > 1000) then raise EDomainValidation.Create('invalid_field:limit');
     Result := FRepository.ListBalances(Context.Scope.EstablishmentId, LowerCase(AWarehouseId),
       Trim(ASearch), ABelowMinimum, ALimit);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+// Indicadores agregados (ST09). Depósito é opcional; quando informado, precisa ser canônico e
+// restringe os contadores de saldo no repositório.
+function TStockService.Indicators(const AToken, AEstablishmentId, AWarehouseId: string;
+  const ARequestId, AOrigin: string): TStockIndicators;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.read', ARequestId, AOrigin);
+  try
+    if (AWarehouseId <> '') and not IsCanonicalId(LowerCase(AWarehouseId)) then
+      raise EDomainValidation.Create('invalid_field:warehouse_id');
+    Result := FRepository.Indicators(Context.Scope.EstablishmentId, LowerCase(AWarehouseId));
     FWork.Commit;
   except
     on E: Exception do

@@ -30,8 +30,8 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
 | ST05 | Perdas, inventário e estorno | concluído |
 | ST06 | Transferências | concluído |
 | ST07 | Fichas e produção | concluído |
-| ST08 | React e permissões | parcial — telas de estoque e administração no console; inventário e indicadores sem tela |
-| ST09 | Indicadores e regressão | pendente |
+| ST08 | React e permissões | concluído — saldos, movimentações, entradas, perdas, transferências, inventários, produção, visão geral e cadastros no console |
+| ST09 | Indicadores e regressão | concluído |
 
 ## Evidências por entrega
 
@@ -138,7 +138,7 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
 - 7 testes DUnitX em `tests/delphi/RhemAliceFood.StockInventory.Tests.pas`: escala por rendimento,
   diamante/folha, ciclo, custo total/unitário e validações. Execução do servidor: 149/149.
 
-### ST08 — React e permissões (parcial)
+### ST08 — React e permissões
 
 - Menu Estoque no console: Saldos, Movimentações (somente leitura), Entradas (conferência
   manual), Perdas e ajustes, Transferências, além dos cadastros declarativos de Depósitos,
@@ -160,4 +160,22 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
 - Produção (`StockProductionPage`): grid do histórico com custo unitário, “Produzir” sob
   `stock.write` e prévia da explosão da ficha (`GET .../recipes/:id/explosion`) antes de
   confirmar. Ambas invalidam saldos, movimentações e a própria listagem após a gravação.
-- Falta: indicadores/reconciliação (ST09).
+- Visão geral (`StockOverviewPage`): cartões de produtos controlados, abaixo do mínimo, ruptura,
+  valor em estoque e reconciliação, com filtro opcional por depósito e lista dos produtos abaixo
+  do mínimo levando a Saldos com o depósito já filtrado (`?warehouse_id=`).
+
+### ST09 — Indicadores e reconciliação
+
+- `GET .../stock/indicators?warehouse_id=` (permissão `stock.read`) devolve objeto plano:
+  `products_tracked`, `below_minimum`, `out_of_stock`, `total_value_cents`,
+  `reconciliation_mismatches`. Sem `warehouse_id`, agrega todos os depósitos ativos da filial.
+- Semântica verificada no SQL (`TStockRepository.Indicators`): controlados = políticas ativas por
+  estabelecimento; abaixo do mínimo/ruptura = políticas com mínimo > 0 e saldo abaixo dele (ou
+  `<= 0`) nos depósitos ativos; valor = custo médio × saldo positivo (divisão inteira por 1000);
+  reconciliação = saldos cuja `quantity_milli` diverge da soma dos movimentos do mesmo
+  estabelecimento/depósito/produto.
+- Consistência sob concorrência: a contagem de inventário lê o saldo já com `WITH LOCK`
+  (`LockBalance`) antes de calcular a diferença, portanto um movimento concorrente bloqueia e é
+  lido na sequência; não há janela em que o ajuste seja calculado sobre saldo obsoleto.
+- Testes: `adminApi.test.ts` cobre URL, query opcional e validação de ids. Validação executada:
+  servidor DUnitX 149/149, `tsc -b` limpo, Vitest admin 81/81.

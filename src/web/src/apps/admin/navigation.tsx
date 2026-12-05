@@ -28,6 +28,7 @@ import RuleRounded from "@mui/icons-material/RuleRounded";
 import ScaleRounded from "@mui/icons-material/ScaleRounded";
 import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
 import PrecisionManufacturingRounded from "@mui/icons-material/PrecisionManufacturingRounded";
+import InsightsRounded from "@mui/icons-material/InsightsRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 
 export type AdminNavItem = {
@@ -122,6 +123,8 @@ export const adminNavigation: AdminNavGroup[] = [
   {
     label: "Estoque",
     items: [
+      { label: "Visão geral", path: "/admin/estoque/visao-geral",
+        icon: <InsightsRounded fontSize="small" />, permission: "stock" },
       { label: "Saldos", path: "/admin/estoque/saldos",
         icon: <BalanceRounded fontSize="small" />, permission: "stock" },
       { label: "Movimentações", path: "/admin/estoque/movimentacoes",

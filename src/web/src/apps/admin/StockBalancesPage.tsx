@@ -3,6 +3,7 @@ import {
   Box, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import type { StockBalance } from "../../shared/api/admin";
 import { adminApi } from "./adminApi";
 import { DataGrid, type Column } from "../../shared/components/admin/DataGrid";
@@ -21,8 +22,9 @@ export function StockBalancesPage() {
   const canRead = permissions.includes("stock.read");
   const canCost = permissions.includes("stock.cost");
   const token = auth.token;
+  const [searchParams] = useSearchParams();
 
-  const [warehouseId, setWarehouseId] = useState("");
+  const [warehouseId, setWarehouseId] = useState(searchParams.get("warehouse_id") ?? "");
   const [search, setSearch] = useState("");
   const [below, setBelow] = useState(false);
 

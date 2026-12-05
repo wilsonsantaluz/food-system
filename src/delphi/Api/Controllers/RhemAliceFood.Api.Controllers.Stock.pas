@@ -4,6 +4,7 @@ unit RhemAliceFood.Api.Controllers.Stock;
 // genérico porque o razão é imutável. Escopo empresa/filial vem da rota autenticada e é autorizado
 // no serviço. Cadastros simples (depósitos, políticas, conversões, fichas) usam o CRUD declarativo.
 //   GET  /v1/establishments/{e}/stock/balances
+//   GET  /v1/establishments/{e}/stock/indicators
 //   GET  /v1/establishments/{e}/stock/movements
 //   POST /v1/establishments/{e}/stock/receipts
 //   POST /v1/establishments/{e}/stock/receipts/nfe
@@ -25,6 +26,7 @@ type
   TStockController = class(TApiController)
   private
     procedure Balances(Req: THorseRequest; Res: THorseResponse);
+    procedure Indicators(Req: THorseRequest; Res: THorseResponse);
     procedure Movements(Req: THorseRequest; Res: THorseResponse);
     procedure Receive(Req: THorseRequest; Res: THorseResponse);
     procedure ReceiveNfe(Req: THorseRequest; Res: THorseResponse);
@@ -313,6 +315,7 @@ end;
 procedure TStockController.RegisterRoutes;
 begin
   THorse.Get(Base + '/balances', Balances);
+  THorse.Get(Base + '/indicators', Indicators);
   THorse.Get(Base + '/movements', Movements);
   THorse.Post(Base + '/receipts', Receive);
   THorse.Post(Base + '/receipts/nfe', ReceiveNfe);
@@ -347,6 +350,26 @@ begin
   Data := TJSONArray.Create;
   for Item in Items do Data.AddElement(BalanceJson(Item));
   WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
+end;
+
+// Painel de indicadores (ST09): resposta plana, sem paginação. `warehouse_id` é opcional e
+// restringe os contadores derivados de saldo.
+procedure TStockController.Indicators(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Item: TStockIndicators;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Item := Service(Req).Indicators(BearerToken(Req), Req.Params['establishment_id'],
+    QueryValue(Req, 'warehouse_id'), Context.RequestId, Context.RemoteIp);
+  Body := TJSONObject.Create;
+  Body.AddPair('products_tracked', TJSONNumber.Create(Item.ProductsTracked));
+  Body.AddPair('below_minimum', TJSONNumber.Create(Item.BelowMinimum));
+  Body.AddPair('out_of_stock', TJSONNumber.Create(Item.OutOfStock));
+  Body.AddPair('total_value_cents', TJSONNumber.Create(Item.TotalValueCents));
+  Body.AddPair('reconciliation_mismatches', TJSONNumber.Create(Item.ReconciliationMismatches));
+  WriteJson(Res, 200, Body);
 end;
 
 procedure TStockController.Movements(Req: THorseRequest; Res: THorseResponse);
