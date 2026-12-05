@@ -44,7 +44,9 @@ var
   Channel: TSalesChannelTotal;
   Payment: TSalesPaymentTotal;
   Product: TSalesProductTotal;
-  ChannelData, PaymentData, ProductData: TJSONArray;
+  Daily: TSalesDailyTotal;
+  Category: TSalesCategoryTotal;
+  ChannelData, PaymentData, ProductData, DailyData, CategoryData: TJSONArray;
   Node, Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
@@ -71,6 +73,30 @@ begin
     ChannelData.AddElement(Node);
   end;
   Body.AddPair('by_channel', ChannelData);
+
+  // Série diária e faturamento por categoria: alimentam os gráficos do painel administrativo.
+  DailyData := TJSONArray.Create;
+  for Daily in Item.ByDay do
+  begin
+    Node := TJSONObject.Create;
+    Node.AddPair('business_date', Daily.BusinessDate);
+    Node.AddPair('orders', TJSONNumber.Create(Daily.Orders));
+    Node.AddPair('total_cents', TJSONNumber.Create(Daily.TotalCents));
+    DailyData.AddElement(Node);
+  end;
+  Body.AddPair('daily', DailyData);
+
+  CategoryData := TJSONArray.Create;
+  for Category in Item.ByCategory do
+  begin
+    Node := TJSONObject.Create;
+    Node.AddPair('category_id', Category.CategoryId);
+    Node.AddPair('category_name', Category.CategoryName);
+    Node.AddPair('quantity_milli', TJSONNumber.Create(Category.QuantityMilli));
+    Node.AddPair('total_cents', TJSONNumber.Create(Category.TotalCents));
+    CategoryData.AddElement(Node);
+  end;
+  Body.AddPair('by_category', CategoryData);
 
   PaymentData := TJSONArray.Create;
   for Payment in Item.ByPayment do

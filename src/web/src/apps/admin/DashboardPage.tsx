@@ -1,66 +1,62 @@
-import { useMemo } from "react";
-import { Box, Button, Stack, Tooltip, Typography } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+// Painel administrativo: leitura analítica da operação. A primeira linha é financeira e segue o
+// período escolhido; a faixa compacta mostra o cadastro; os gráficos usam apenas dados da API.
+import { useMemo, useState } from "react";
+import {
+  Box, Button, IconButton, MenuItem, Select, Skeleton, Stack, TextField, Tooltip, Typography,
+} from "@mui/material";
 import Grid from "@mui/material/Grid";
-import RestaurantMenuRounded from "@mui/icons-material/RestaurantMenuRounded";
-import HandshakeRounded from "@mui/icons-material/HandshakeRounded";
-import TableRestaurantRounded from "@mui/icons-material/TableRestaurantRounded";
-import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
-import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
-import TodayRounded from "@mui/icons-material/TodayRounded";
-import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
-import ConfirmationNumberRounded from "@mui/icons-material/ConfirmationNumberRounded";
-import HourglassBottomRounded from "@mui/icons-material/HourglassBottomRounded";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
+import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
+import CategoryRounded from "@mui/icons-material/CategoryRounded";
+import ConfirmationNumberRounded from "@mui/icons-material/ConfirmationNumberRounded";
+import HandshakeRounded from "@mui/icons-material/HandshakeRounded";
+import HourglassBottomRounded from "@mui/icons-material/HourglassBottomRounded";
+import Inventory2Rounded from "@mui/icons-material/Inventory2Rounded";
+import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
+import QueryStatsRounded from "@mui/icons-material/QueryStatsRounded";
+import RefreshRounded from "@mui/icons-material/RefreshRounded";
+import RestaurantMenuRounded from "@mui/icons-material/RestaurantMenuRounded";
+import ShowChartRounded from "@mui/icons-material/ShowChartRounded";
+import TableRestaurantRounded from "@mui/icons-material/TableRestaurantRounded";
+import TodayRounded from "@mui/icons-material/TodayRounded";
+import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import { apiBaseUrl, formatCents } from "../../shared/api/client";
 import { createOrdersApi } from "../../features/orders/api";
 import { adminApi } from "./adminApi";
 import {
-  DashboardCard, EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge,
+  EmptyState, ErrorState, PageHeader, SectionCard, StatusBadge,
 } from "../../shared/components/admin/primitives";
+import {
+  CountUpCents, CountUpNumber, MetricCard, type MetricTrend,
+} from "../../shared/components/admin/MetricCard";
 import {
   formatDateTime, formatMilli, movementKindLabel, movementTone,
 } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
+import {
+  CategoryDonut, EvolutionChart, OccupancyDonut, PaymentDonut, TopProductsChart,
+} from "./dashboard/charts";
+import {
+  fillDaily, percentChange, periodOptions, previousRange, rangeLabel, resolvePeriod,
+  shiftDays, isoDate, type DateRange, type PeriodKey,
+} from "./dashboard/period";
 
-/** Data comercial local no formato AAAA-MM-DD, sem deslocamento de fuso. */
-function isoDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+const stamp = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+function ChartSkeleton({ height = 224 }: { height?: number }) {
+  return <Stack spacing={1} sx={{ p: 2.25 }} aria-busy="true" aria-label="Carregando gráfico">
+    <Skeleton variant="rounded" height={height - 40} />
+    <Stack direction="row" spacing={1}>
+      {[0, 1, 2, 3].map(index => <Skeleton key={index} variant="text" sx={{ flex: 1 }} />)}
+    </Stack>
+  </Stack>;
 }
 
-function shiftDays(date: Date, days: number): Date {
-  const copy = new Date(date);
-  copy.setDate(copy.getDate() + days);
-  return copy;
-}
-
-const weekDay = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
-const dayMonth = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
-
-/** Gráfico de barras compacto para a evolução diária de vendas. */
-function DailyBars({ data }: { data: Array<{ date: string; cents: number }> }) {
-  const max = Math.max(1, ...data.map(item => item.cents));
-  return <Box sx={{ display: "flex", alignItems: "flex-end", gap: 1, px: 2.5, pb: 1.5,
-    pt: 2, height: 168 }}>
-    {data.map(item => {
-      const height = Math.max(4, Math.round((item.cents / max) * 112));
-      const date = new Date(`${item.date}T12:00:00`);
-      return <Tooltip key={item.date} arrow
-        title={`${dayMonth.format(date)} · ${formatCents(item.cents)}`}>
-        <Stack alignItems="center" spacing={0.5} sx={{ flex: 1, minWidth: 0, height: "100%",
-          justifyContent: "flex-end", cursor: "default" }}>
-          <Box sx={{ width: "100%", maxWidth: 34, height, borderRadius: "4px 4px 0 0",
-            backgroundColor: theme => alpha(theme.palette.primary.main, 0.78),
-            transition: "height .2s ease",
-            "&:hover": { backgroundColor: "primary.main" } }} />
-          <Typography sx={{ fontSize: 10.5, color: "text.secondary", textTransform: "capitalize",
-            lineHeight: 1.2 }} noWrap>{weekDay.format(date).replace(".", "")}</Typography>
-        </Stack>
-      </Tooltip>;
-    })}
+/** Cartão de seção que ocupa a altura disponível na linha do grid. */
+function ChartCard(props: Parameters<typeof SectionCard>[0]) {
+  return <Box sx={{ width: "100%", height: "100%", "& > section": { height: "100%" } }}>
+    <SectionCard {...props} />
   </Box>;
 }
 
@@ -85,6 +81,18 @@ export function DashboardPage() {
   const permissions = auth.contexts?.permissions ?? [];
   const enabled = Boolean(token) && Boolean(companyId) && Boolean(establishmentId);
   const can = (permission: string) => permissions.includes(`${permission}.read`);
+  const canOrders = can("orders");
+  const queryClient = useQueryClient();
+
+  const [periodKey, setPeriodKey] = useState<PeriodKey>("7");
+  const today = isoDate(new Date());
+  const [custom, setCustom] = useState<DateRange>({ from: isoDate(shiftDays(new Date(), -6)),
+    to: today });
+
+  const range = useMemo(() => resolvePeriod(periodKey, new Date(), custom), [periodKey, custom]);
+  const previous = useMemo(() => previousRange(range), [range]);
+  const rangeKey = `${range.from}:${range.to}`;
+  const yesterday = isoDate(shiftDays(new Date(), -1));
 
   const baseUrl = apiBaseUrl(import.meta.env.VITE_BASE_API_URL);
   const ordersApi = useMemo(() => createOrdersApi(window.fetch.bind(window),
@@ -108,6 +116,12 @@ export function DashboardPage() {
       { pageSize: 1, active: true }),
     enabled: enabled && can("floor"),
   });
+  const stock = useQuery({
+    queryKey: ["admin-dash", "stock-indicators", establishmentId],
+    queryFn: () => adminApi.indicators(token!, establishmentId),
+    enabled: enabled && can("stock"),
+    staleTime: 60_000,
+  });
   const lowStock = useQuery({
     queryKey: ["admin-dash", "low-stock", establishmentId],
     queryFn: () => adminApi.balances(token!, establishmentId, { belowMinimum: true, limit: 50 }),
@@ -125,221 +139,350 @@ export function DashboardPage() {
     refetchInterval: 60_000,
   });
 
-  const today = isoDate(new Date());
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const canOrders = can("orders");
+  const sales = useQuery({
+    queryKey: ["admin-dash", "sales", establishmentId, rangeKey],
+    queryFn: () => adminApi.salesReport(token!, establishmentId, range),
+    enabled: enabled && canOrders,
+    refetchInterval: 120_000,
+  });
+  const salesPrevious = useQuery({
+    queryKey: ["admin-dash", "sales-previous", establishmentId, previous.from, previous.to],
+    queryFn: () => adminApi.salesReport(token!, establishmentId, previous),
+    enabled: enabled && canOrders,
+    staleTime: 300_000,
+  });
   const salesToday = useQuery({
     queryKey: ["admin-dash", "sales-today", establishmentId, today],
     queryFn: () => adminApi.salesReport(token!, establishmentId, { from: today, to: today }),
     enabled: enabled && canOrders,
+    refetchInterval: 120_000,
   });
-  const salesMonth = useQuery({
-    queryKey: ["admin-dash", "sales-month", establishmentId, monthStart, today],
-    queryFn: () => adminApi.salesReport(token!, establishmentId,
-      { from: monthStart, to: today }),
+  const salesYesterday = useQuery({
+    queryKey: ["admin-dash", "sales-yesterday", establishmentId, yesterday],
+    queryFn: () => adminApi.salesReport(token!, establishmentId, { from: yesterday, to: yesterday }),
     enabled: enabled && canOrders,
+    staleTime: 300_000,
   });
 
-  const days = useMemo(() => {
-    const base = new Date();
-    return Array.from({ length: 7 }, (_, index) => shiftDays(base, index - 6));
-  }, []);
-  const dailyQueries = useQueries({
-    queries: days.map(date => {
-      const key = isoDate(date);
-      return {
-        queryKey: ["admin-dash", "sales-day", establishmentId, key],
-        queryFn: () => adminApi.salesReport(token!, establishmentId, { from: key, to: key }),
-        enabled: enabled && canOrders,
-        staleTime: 120_000,
-      };
-    }),
-  });
-  const daily = days.map((date, index) => ({
-    date: isoDate(date),
-    cents: dailyQueries[index]?.data?.gross_cents ?? 0,
-  }));
+  const daily = useMemo(
+    () => fillDaily(sales.data?.daily ?? [], range), [sales.data, range]);
+  const dailyCents = useMemo(() => daily.map(point => point.cents), [daily]);
 
   const productTotal = products.data?.meta.total;
   const customerTotal = customers.data?.meta.total;
   const tableTotal = tables.data?.meta.total;
+  const indicators = stock.data;
   const low = lowStock.data ?? [];
+  const tracked = indicators?.products_tracked;
+  const belowMinimum = indicators?.below_minimum ?? low.length;
 
   const summary = board.data?.summary;
   const occupancyTotal = (summary?.free ?? 0) + (summary?.occupied ?? 0);
   const occupancyRate = occupancyTotal === 0 ? 0
     : Math.round(((summary?.occupied ?? 0) / occupancyTotal) * 100);
-  const yesterdayCents = dailyQueries[5]?.data?.gross_cents ?? 0;
-  const todayCents = salesToday.data?.gross_cents ?? 0;
-  const growth = yesterdayCents > 0
-    ? Math.round(((todayCents - yesterdayCents) / yesterdayCents) * 100) : null;
+
+  const report = sales.data;
+  const previousReport = salesPrevious.data;
+  const gross = report?.gross_cents ?? null;
+  const open = report?.open_cents ?? null;
+  const ticket = report?.average_ticket_cents ?? null;
+
+  const todayCents = salesToday.data?.gross_cents ?? null;
+  const yesterdayCents = salesYesterday.data?.gross_cents ?? null;
+  const todayTrend: MetricTrend = {
+    percent: percentChange(todayCents, yesterdayCents),
+    label: `Comparado a ontem (${formatCents(yesterdayCents ?? 0)}).`,
+  };
+  const periodTrend: MetricTrend = {
+    percent: percentChange(gross, previousReport?.gross_cents ?? null),
+    label: `Comparado ao período anterior (${rangeLabel(previous)}).`,
+  };
+  const ticketTrend: MetricTrend = {
+    percent: percentChange(ticket, previousReport?.average_ticket_cents ?? null),
+    label: "Ticket médio do período anterior como base.",
+  };
+  const openTrend: MetricTrend = {
+    percent: percentChange(open, previousReport?.open_cents ?? null),
+    label: "Valores em aberto do período anterior como base.",
+    invert: true,
+  };
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin-dash"] });
+  };
+  const fetching = sales.isFetching || board.isFetching || stock.isFetching;
+  const updatedAt = sales.dataUpdatedAt ? stamp.format(new Date(sales.dataUpdatedAt)) : null;
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0,
-    gap: 1.75, overflowY: "auto" }}>
-    <PageHeader title={`Olá, ${auth.contexts?.display_name ?? auth.contexts?.login}`}
-      description={`Resumo operacional de ${auth.selected?.company.name} · ${auth.selected?.unit.name}.`}
-      actions={<Button component={RouterLink} to="/admin/estoque/saldos" size="small"
-        endIcon={<ArrowForwardRounded fontSize="small" />}>Ver saldos</Button>} />
+    gap: 1.5, overflowY: "auto", pb: 1,
+    "@keyframes dash-enter": {
+      from: { opacity: 0, transform: "translateY(12px)" },
+      to: { opacity: 1, transform: "translateY(0)" },
+    },
+    "& > *": { animation: "dash-enter 480ms cubic-bezier(.22,.61,.36,1) both" },
+    "& > *:nth-of-type(2)": { animationDelay: "70ms" },
+    "& > *:nth-of-type(3)": { animationDelay: "140ms" },
+    "& > *:nth-of-type(4)": { animationDelay: "210ms" },
+    "& > *:nth-of-type(5)": { animationDelay: "280ms" },
+    "& > *:nth-of-type(n+6)": { animationDelay: "320ms" },
+    "@media (prefers-reduced-motion: reduce)": { "& > *": { animation: "none" } } }}>
 
+    <PageHeader title={`Olá, ${auth.contexts?.display_name ?? auth.contexts?.login}`}
+      description={`${auth.selected?.company.name} · ${auth.selected?.unit.name}. Indicadores de tempo real estão identificados nos cartões.`}
+      actions={<Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: "wrap",
+        rowGap: 1, justifyContent: "flex-end" }}>
+        <Select size="small" value={periodKey} aria-label="Período do painel"
+          onChange={event => setPeriodKey(event.target.value as PeriodKey)}
+          sx={{ height: 34, minWidth: 176, fontSize: 13 }}>
+          {periodOptions.map(option => <MenuItem key={option.key} value={option.key}
+            sx={{ fontSize: 13 }}>{option.label}</MenuItem>)}
+        </Select>
+        {periodKey === "custom" && <>
+          <TextField size="small" type="date" label="De" value={custom.from}
+            onChange={event => setCustom(current => ({ ...current, from: event.target.value }))}
+            sx={{ width: 148, "& input": { fontSize: 13, py: 0.7 } }} />
+          <TextField size="small" type="date" label="Até" value={custom.to}
+            onChange={event => setCustom(current => ({ ...current, to: event.target.value }))}
+            sx={{ width: 148, "& input": { fontSize: 13, py: 0.7 } }} />
+        </>}
+        <Tooltip title={updatedAt ? `Atualizado às ${updatedAt}` : "Atualizar indicadores"}>
+          <span><IconButton size="small" onClick={refresh} disabled={fetching}
+            aria-label="Atualizar painel"
+            sx={{ width: 34, height: 34, border: 1, borderColor: "divider",
+              animation: fetching ? "none" : undefined }}>
+            <RefreshRounded fontSize="small" sx={{ transition: "transform .25s ease",
+              transform: fetching ? "rotate(180deg)" : "none" }} />
+          </IconButton></span>
+        </Tooltip>
+      </Stack>} />
+
+    {/* Linha 1 — indicadores financeiros do período. */}
+    {canOrders && <Grid container spacing={1.5}>
+      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+        <MetricCard title="Vendas hoje" tone="finance" icon={<TodayRounded />}
+          loading={salesToday.isLoading}
+          value={<CountUpCents cents={todayCents} />}
+          trend={salesToday.isLoading ? undefined : todayTrend}
+          description={`${salesToday.data?.orders_count ?? 0} pedidos hoje.`}
+          tooltip="Receita bruta dos pedidos não cancelados com data comercial de hoje."
+          to="/admin/gestao/vendas" />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+        <MetricCard title="Vendas no período" tone="sales" icon={<ShowChartRounded />}
+          loading={sales.isLoading}
+          value={<CountUpCents cents={gross} />}
+          trend={sales.isLoading ? undefined : periodTrend}
+          sparkline={dailyCents}
+          description={`${report?.orders_count ?? 0} pedidos · ${rangeLabel(range)}.`}
+          tooltip="Receita bruta (total dos pedidos) do período selecionado."
+          to="/admin/gestao/vendas" />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+        <MetricCard title="Ticket médio" tone="customers" icon={<ConfirmationNumberRounded />}
+          loading={sales.isLoading}
+          value={<CountUpCents cents={ticket} />}
+          trend={sales.isLoading ? undefined : ticketTrend}
+          description={`Recebido por pedido · ${rangeLabel(range)}.`}
+          tooltip="Valor efetivamente recebido dividido pelo número de pedidos do período." />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+        <MetricCard title="Valores em aberto" tone="pending" icon={<HourglassBottomRounded />}
+          loading={sales.isLoading}
+          value={<CountUpCents cents={open} />}
+          trend={sales.isLoading ? undefined : openTrend}
+          description={`Saldo ainda não recebido · ${rangeLabel(range)}.`}
+          tooltip="Total dos pedidos menos o valor efetivamente recebido (já descontado o troco)." />
+      </Grid>
+    </Grid>}
+
+    {/* Faixa compacta — situação do cadastro e da posição atual. */}
     <Grid container spacing={1.5}>
-      {canOrders && <>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <DashboardCard label="Vendas hoje" icon={<TodayRounded />} tone="success"
-            value={salesToday.data ? formatCents(todayCents) : "—"}
-            hint={<>{salesToday.data?.orders_count ?? 0} pedidos hoje{growth !== null
-              ? ` · ${growth >= 0 ? "+" : ""}${growth}% vs. ontem` : ""}</>} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <DashboardCard label="Vendas no mês" icon={<CalendarMonthRounded />} tone="success"
-            value={salesMonth.data ? formatCents(salesMonth.data.gross_cents) : "—"}
-            hint={`${salesMonth.data?.orders_count ?? 0} pedidos no mês.`} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <DashboardCard label="Ticket médio (mês)" icon={<ConfirmationNumberRounded />}
-            tone="info"
-            value={salesMonth.data ? formatCents(salesMonth.data.average_ticket_cents) : "—"}
-            hint="Média por pedido no mês corrente." />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <DashboardCard label="Em aberto (mês)" icon={<HourglassBottomRounded />}
-            tone={(salesMonth.data?.open_cents ?? 0) > 0 ? "warning" : "neutral"}
-            value={salesMonth.data ? formatCents(salesMonth.data.open_cents) : "—"}
-            hint="Saldo ainda não recebido no mês." />
-        </Grid>
-      </>}
-      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-        <DashboardCard label="Produtos ativos" icon={<RestaurantMenuRounded />} tone="info"
-          value={productTotal ?? "—"} hint="Itens disponíveis no catálogo da empresa." />
+      <Grid size={{ xs: 6, md: 3 }}>
+        <MetricCard compact title="Produtos ativos" tone="stock" icon={<RestaurantMenuRounded />}
+          loading={products.isLoading} value={<CountUpNumber value={productTotal ?? null} />}
+          description="Disponíveis no catálogo" />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-        <DashboardCard label="Clientes" icon={<HandshakeRounded />} tone="success"
-          value={customerTotal ?? "—"} hint="Cadastros ativos usados no salão e na entrega." />
+      <Grid size={{ xs: 6, md: 3 }}>
+        <MetricCard compact title="Clientes" tone="customers" icon={<HandshakeRounded />}
+          loading={customers.isLoading} value={<CountUpNumber value={customerTotal ?? null} />}
+          description="Cadastros ativos" />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-        <DashboardCard label="Mesas ativas" icon={<TableRestaurantRounded />}
-          value={tableTotal ?? "—"} hint="Mesas disponíveis nesta filial." />
+      <Grid size={{ xs: 6, md: 3 }}>
+        <MetricCard compact title="Mesas ativas" tone="sales" icon={<TableRestaurantRounded />}
+          loading={tables.isLoading} value={<CountUpNumber value={tableTotal ?? null} />}
+          description="Nesta filial" badge="Cadastro" />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-        <DashboardCard label="Abaixo do mínimo" icon={<WarningAmberRounded />}
-          value={lowStock.isLoading ? "…" : low.length}
-          tone={low.length > 0 ? "warning" : "success"}
-          hint={low.length > 0 ? "Produtos que precisam de reposição."
-            : "Nenhum produto abaixo do estoque mínimo."} />
+      <Grid size={{ xs: 6, md: 3 }}>
+        <MetricCard compact title="Abaixo do mínimo" tone={belowMinimum > 0 ? "alert" : "stock"}
+          icon={<WarningAmberRounded />} loading={stock.isLoading}
+          value={<CountUpNumber value={stock.isLoading ? null : belowMinimum} />}
+          description={tracked === 0 ? "Nenhum produto controlado"
+            : belowMinimum > 0 ? "Precisam de reposição" : "Nenhum alerta"}
+          tooltip={tracked === null ? "Consultando a posição atual dos saldos."
+            : tracked === 0 ? "Nenhum produto desta filial usa controle de estoque."
+              : `${belowMinimum} de ${tracked} produtos controlados abaixo do mínimo.`}
+          badge="Tempo real" to="/admin/estoque/saldos" />
       </Grid>
     </Grid>
 
+    {/* Linha 2 — evolução do período e ocupação do salão em tempo real. */}
     <Grid container spacing={1.5}>
-      {canOrders && <Grid size={{ xs: 12, lg: 8 }}>
-        <SectionCard title="Evolução de vendas" description="Receita bruta dos últimos 7 dias."
+      {canOrders && <Grid size={{ xs: 12, lg: 8 }} sx={{ display: "flex" }}>
+        <ChartCard title="Evolução de vendas"
+          description={`Receita bruta por dia comercial · ${rangeLabel(range)}.`}
           actions={<Button component={RouterLink} to="/admin/gestao/vendas" size="small"
             endIcon={<ArrowForwardRounded fontSize="small" />}>Relatório</Button>}>
-          {dailyQueries.some(query => query.isLoading) ? <LoadingState rows={3} />
-            : dailyQueries.some(query => query.error) ? <ErrorState
-              message="Não foi possível consultar a evolução de vendas."
-              onRetry={() => dailyQueries.forEach(query => void query.refetch())} />
-              : <DailyBars data={daily} />}
-        </SectionCard>
+          {sales.isLoading ? <ChartSkeleton />
+            : sales.error ? <ErrorState message="Não foi possível consultar a evolução de vendas."
+              onRetry={() => void sales.refetch()} />
+              : (report?.gross_cents ?? 0) === 0 ? <EmptyState icon={<ShowChartRounded />}
+                title="Sem vendas no período"
+                description={`Nenhum pedido não cancelado em ${rangeLabel(range)}. Dias sem venda aparecem como zero.`} />
+                : <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
+                  <EvolutionChart points={daily} entranceKey={rangeKey} />
+                </Box>}
+        </ChartCard>
       </Grid>}
 
-      <Grid size={{ xs: 12, lg: canOrders ? 4 : 12 }}>
-        <SectionCard title="Ocupação do salão"
-          description="Situação atual das mesas desta filial."
+      <Grid size={{ xs: 12, lg: canOrders ? 4 : 12 }} sx={{ display: "flex" }}>
+        <ChartCard title="Ocupação do salão"
+          description="Tempo real · atualiza a cada 60 s."
           actions={<Button component={RouterLink} to="/admin/salao/mapa" size="small"
             endIcon={<ArrowForwardRounded fontSize="small" />}>Mapa</Button>}>
-          {!can("floor") ? <EmptyState title="Salão indisponível"
+          {!can("floor") ? <EmptyState icon={<TableRestaurantRounded />}
+            title="Salão indisponível"
             description="Seu perfil não tem acesso ao mapa de mesas." />
-            : board.isLoading ? <LoadingState rows={2} />
+            : board.isLoading ? <ChartSkeleton height={200} />
               : board.error ? <ErrorState message="Não foi possível consultar o salão."
                 onRetry={() => void board.refetch()} />
-                : <Box sx={{ px: 2.25, py: 1.75 }}>
-                  <Stack direction="row" alignItems="baseline" spacing={1}>
-                    <Typography sx={{ fontSize: 26, fontWeight: 600, lineHeight: 1.1 }}>
-                      {occupancyRate}%
+                : occupancyTotal === 0 ? <EmptyState icon={<TableRestaurantRounded />}
+                  title="Nenhuma mesa ativa" description="Cadastre mesas para acompanhar a ocupação." />
+                  : <Box sx={{ px: 2, pt: 1, pb: 1.5 }}>
+                    <OccupancyDonut occupied={summary?.occupied ?? 0} free={summary?.free ?? 0}
+                      rate={occupancyRate} />
+                    <Typography sx={{ textAlign: "center", fontSize: 12, color: "text.secondary",
+                      mt: -0.5 }}>
+                      {(summary?.occupied ?? 0)} de {occupancyTotal} mesas ocupadas
                     </Typography>
-                    <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
-                      {summary?.occupied ?? 0} de {occupancyTotal} mesas ocupadas
-                    </Typography>
-                  </Stack>
-                  <Box sx={{ mt: 1, height: 8, borderRadius: 99, overflow: "hidden",
-                    backgroundColor: "action.hover" }}>
-                    <Box sx={{ width: `${occupancyRate}%`, height: "100%",
-                      backgroundColor: "primary.main", transition: "width .3s ease" }} />
-                  </Box>
-                  <Stack direction="row" spacing={2} sx={{ mt: 1.5, flexWrap: "wrap", gap: 1 }}>
-                    <StatusBadge tone="success" label={`${summary?.free ?? 0} livres`} />
-                    <StatusBadge tone="info" label={`${summary?.ready ?? 0} prontos`} />
-                    <StatusBadge tone={(summary?.calls ?? 0) > 0 ? "warning" : "neutral"}
-                      label={`${summary?.calls ?? 0} chamadas`} />
-                    <StatusBadge tone={(summary?.bill_requests ?? 0) > 0 ? "warning" : "neutral"}
-                      label={`${summary?.bill_requests ?? 0} pedidos de conta`} />
-                  </Stack>
-                </Box>}
-        </SectionCard>
+                    <Stack direction="row" spacing={1} justifyContent="center" sx={{ mt: 1.25,
+                      flexWrap: "wrap", rowGap: 1 }}>
+                      <StatusBadge tone="success" label={`${summary?.free ?? 0} livres`} />
+                      <StatusBadge tone="info" label={`${summary?.ready ?? 0} prontos`} />
+                      <StatusBadge tone={(summary?.calls ?? 0) > 0 ? "warning" : "neutral"}
+                        label={`${summary?.calls ?? 0} chamadas`} />
+                      <StatusBadge tone={(summary?.bill_requests ?? 0) > 0 ? "warning" : "neutral"}
+                        label={`${summary?.bill_requests ?? 0} contas`} />
+                    </Stack>
+                  </Box>}
+        </ChartCard>
       </Grid>
     </Grid>
 
-    <Grid container spacing={1.5}>
+    {/* Linha 3 — composição do faturamento. */}
+    {canOrders && <Grid container spacing={1.5}>
       <Grid size={{ xs: 12, md: 6, xl: 4 }} sx={{ display: "flex" }}>
-        <SectionCard title="Reposição recomendada"
-          description="Saldos abaixo do mínimo definido na política do produto."
-          actions={<Button component={RouterLink} to="/admin/estoque/saldos" size="small"
-            endIcon={<ArrowForwardRounded fontSize="small" />}>Saldos</Button>}>
-          {lowStock.isLoading ? <LoadingState rows={4} />
-            : lowStock.error ? <ErrorState
-              message={lowStock.error instanceof Error ? lowStock.error.message
-                : "Falha ao consultar."}
-              onRetry={() => void lowStock.refetch()} />
-              : low.length === 0 ? <EmptyState title="Estoque em dia"
-                description="Nenhum produto atingiu o mínimo configurado." />
-                : <Box>
-                  {low.slice(0, 6).map(item => <MiniRow
-                    key={`${item.warehouse_id}:${item.product_id}`}
-                    title={item.product_description}
-                    detail={`${item.product_code} · ${item.warehouse_name}`}
-                    right={<StatusBadge tone="warning"
-                      label={`${formatMilli(item.available_milli)} / ${formatMilli(item.minimum_milli)}`} />} />)}
+        <ChartCard title="Vendas por categoria"
+          description={`Faturamento dos itens · ${rangeLabel(range)}.`}
+          actions={<Tooltip title="Categoria atual do produto no catálogo; linhas canceladas ficam fora.">
+            <Box component="span"><CategoryRounded fontSize="small"
+              sx={{ color: "text.secondary" }} /></Box></Tooltip>}>
+          {sales.isLoading ? <ChartSkeleton height={220} />
+            : sales.error ? <ErrorState message="Falha ao consultar categorias."
+              onRetry={() => void sales.refetch()} />
+              : (report?.by_category ?? []).length === 0 ? <EmptyState icon={<CategoryRounded />}
+                title="Sem categorias no período"
+                description="Os produtos vendidos ainda não têm categoria ou não houve venda." />
+                : <Box sx={{ px: 2.25, py: 2 }}>
+                  <CategoryDonut categories={report?.by_category ?? []} />
                 </Box>}
-        </SectionCard>
+        </ChartCard>
       </Grid>
 
       <Grid size={{ xs: 12, md: 6, xl: 4 }} sx={{ display: "flex" }}>
-        <SectionCard title="Top produtos do mês"
-          description="Produtos com maior receita no mês corrente."
+        <ChartCard title="Produtos com maior participação"
+          description={`Top 6 do período · ${rangeLabel(range)}.`}
           actions={<Button component={RouterLink} to="/admin/gestao/vendas" size="small"
             endIcon={<ArrowForwardRounded fontSize="small" />}>Vendas</Button>}>
-          {!canOrders ? null
-            : salesMonth.isLoading ? <LoadingState rows={4} />
-              : salesMonth.error ? <ErrorState
-                message={salesMonth.error instanceof Error ? salesMonth.error.message
-                  : "Falha ao consultar."}
-                onRetry={() => void salesMonth.refetch()} />
-                : (salesMonth.data?.top_products ?? []).length === 0
-                  ? <EmptyState title="Sem vendas no mês"
-                    description="Os produtos mais vendidos aparecerão aqui." />
-                  : <Box>
-                    {(salesMonth.data?.top_products ?? []).slice(0, 6).map(item => <MiniRow
-                      key={item.product_id} title={item.product_description}
-                      detail={`${item.product_code} · ${formatMilli(item.quantity_milli)} un.`}
-                      right={<Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-                        {formatCents(item.total_cents)}</Typography>} />)}
-                  </Box>}
-        </SectionCard>
+          {sales.isLoading ? <ChartSkeleton height={220} />
+            : sales.error ? <ErrorState message="Falha ao consultar produtos."
+              onRetry={() => void sales.refetch()} />
+              : (report?.top_products ?? []).length === 0 ? <EmptyState
+                icon={<RestaurantMenuRounded />} title="Sem produtos vendidos no período"
+                description="Os produtos mais vendidos aparecerão aqui." />
+                : <Box sx={{ px: 2, py: 1.5, flex: 1 }}>
+                  <TopProductsChart products={report?.top_products ?? []} />
+                </Box>}
+        </ChartCard>
       </Grid>
 
-      <Grid size={{ xs: 12, xl: 4 }} sx={{ display: "flex" }}>
-        <SectionCard title="Últimas movimentações"
+      {(!sales.isLoading && (report?.by_payment ?? []).length === 0) ? null
+        : <Grid size={{ xs: 12, xl: 4 }} sx={{ display: "flex" }}>
+          <ChartCard title="Formas de pagamento"
+            description={`Recebimentos confirmados · ${rangeLabel(range)}.`}
+            actions={<PaymentsRounded fontSize="small" sx={{ color: "text.secondary" }} />}>
+            {sales.isLoading ? <ChartSkeleton height={220} />
+              : sales.error ? <ErrorState message="Falha ao consultar pagamentos."
+                onRetry={() => void sales.refetch()} />
+                : (report?.by_payment ?? []).length === 0 ? <EmptyState icon={<PaymentsRounded />}
+                  title="Sem recebimentos no período"
+                  description="Nenhum pagamento confirmado para os pedidos do período." />
+                  : <Box sx={{ px: 2.25, py: 2 }}>
+                    <PaymentDonut payments={report?.by_payment ?? []} />
+                  </Box>}
+          </ChartCard>
+        </Grid>}
+    </Grid>}
+
+    {/* Linha 4 — posição de estoque e movimentações recentes. */}
+    <Grid container spacing={1.5}>
+      <Grid size={{ xs: 12, lg: 7 }} sx={{ display: "flex" }}>
+        <ChartCard title="Alertas de estoque"
+          description="Posição atual dos saldos abaixo do mínimo definido no produto."
+          actions={<Button component={RouterLink} to="/admin/estoque/saldos" size="small"
+            endIcon={<ArrowForwardRounded fontSize="small" />}>Saldos</Button>}>
+          {!can("stock") ? <EmptyState icon={<Inventory2Rounded />} title="Estoque indisponível"
+            description="Seu perfil não tem acesso ao estoque." />
+            : stock.isLoading || lowStock.isLoading ? <ChartSkeleton height={170} />
+              : stock.error || lowStock.error ? <ErrorState
+                message="Não foi possível consultar os alertas de estoque."
+                onRetry={() => { void stock.refetch(); void lowStock.refetch(); }} />
+                : tracked === 0 ? <EmptyState icon={<Inventory2Rounded />}
+                  title="Nenhum produto controlado"
+                  description="Nenhum produto desta filial usa controle de estoque, então não há posição de saldo a avaliar." />
+                  : low.length === 0 ? <EmptyState icon={<Inventory2Rounded />}
+                    title="Estoque em dia"
+                    description={`Os ${tracked} produtos controlados estão no mínimo configurado ou acima dele.`} />
+                    : <Box sx={{ py: 0.75 }}>
+                      {low.slice(0, 6).map(item => <MiniRow
+                        key={`${item.warehouse_id}:${item.product_id}`}
+                        title={item.product_description}
+                        detail={`${item.product_code} · ${item.warehouse_name}`}
+                        right={<StatusBadge tone="warning"
+                          label={`${formatMilli(item.available_milli)} / ${formatMilli(item.minimum_milli)}`} />} />)}
+                      {belowMinimum > low.length && <Typography sx={{ px: 2.25, pt: 0.75,
+                        fontSize: 11.5, color: "text.secondary" }}>
+                        + {belowMinimum - low.length} outros produtos abaixo do mínimo.
+                      </Typography>}
+                    </Box>}
+        </ChartCard>
+      </Grid>
+
+      <Grid size={{ xs: 12, lg: 5 }} sx={{ display: "flex" }}>
+        <ChartCard title="Últimas movimentações"
           description="Entradas, saídas e transferências registradas na filial."
           actions={<Button component={RouterLink} to="/admin/estoque/movimentacoes" size="small"
             endIcon={<ArrowForwardRounded fontSize="small" />}>Histórico</Button>}>
-          {!can("stock") ? null
-            : movements.isLoading ? <LoadingState rows={4} />
+          {!can("stock") ? <EmptyState icon={<Inventory2Rounded />} title="Estoque indisponível"
+            description="Seu perfil não tem acesso ao estoque." />
+            : movements.isLoading ? <ChartSkeleton height={170} />
               : movements.error ? <ErrorState
                 message={movements.error instanceof Error ? movements.error.message
                   : "Falha ao consultar."}
                 onRetry={() => void movements.refetch()} />
-                : (movements.data ?? []).length === 0 ? <EmptyState title="Sem movimentações"
+                : (movements.data ?? []).length === 0 ? <EmptyState icon={<QueryStatsRounded />}
+                  title="Sem movimentações"
                   description="As entradas e saídas de estoque aparecerão aqui." />
-                  : <Box>
+                  : <Box sx={{ py: 0.75 }}>
                     {(movements.data ?? []).slice(0, 6).map(movement => <MiniRow
                       key={movement.id}
                       title={movement.product_description ?? movement.product_code
@@ -353,7 +496,7 @@ export function DashboardPage() {
                         </Typography>
                       </>} />)}
                   </Box>}
-        </SectionCard>
+        </ChartCard>
       </Grid>
     </Grid>
   </Box>;

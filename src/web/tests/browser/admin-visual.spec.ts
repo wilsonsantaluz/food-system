@@ -197,6 +197,11 @@ for (const viewport of viewports) {
           .toBeVisible({ timeout: 20_000 });
         // Espera o carregamento terminar: sem esqueletos e sem UUID cru em coluna de referência.
         await expect(page.locator(".MuiSkeleton-root")).toHaveCount(0, { timeout: 20_000 });
+        if (screen.key === "dashboard") {
+          // Entrada dos cartões e dos gráficos termina em menos de 1,4 s: a captura registra o
+          // estado final, não um quadro intermediário da animação.
+          await page.waitForTimeout(1400);
+        }
         if (screen.key !== "dashboard") {
           await expect(page.locator(".MuiDataGrid-root").first()).not.toContainText(
             /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i, { timeout: 20_000 });

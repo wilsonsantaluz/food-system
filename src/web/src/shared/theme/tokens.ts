@@ -92,6 +92,43 @@ export const operationalStates: Record<Theme, Record<OperationalState, string>> 
 };
 
 /**
+ * Paleta semântica dos indicadores do painel: superfícies suaves em gradiente e um acento por
+ * domínio (financeiro, vendas, clientes, pendências, estoque e alertas). Os tons escuros são
+ * próprios para o grafite, não uma inversão dos claros.
+ */
+export type DashboardTone = "finance" | "sales" | "customers" | "pending" | "stock" | "alert";
+
+export const dashboardPalettes: Record<Theme, Record<DashboardTone,
+  { accent: string; tint: string }>> = {
+  light: {
+    finance: { accent: "#347B60", tint: "#E1F1E7" },
+    sales: { accent: "#497DA8", tint: "#E1EDF8" },
+    customers: { accent: "#8666AC", tint: "#ECE4F7" },
+    pending: { accent: "#AA7937", tint: "#F7ECD6" },
+    stock: { accent: "#348C92", tint: "#E0F1F1" },
+    alert: { accent: "#B76060", tint: "#F8E7E7" },
+  },
+  dark: {
+    finance: { accent: "#7FC79A", tint: "#1C2B23" },
+    sales: { accent: "#8FB6EC", tint: "#1B2530" },
+    customers: { accent: "#C3B4EC", tint: "#262033" },
+    pending: { accent: "#E0B45C", tint: "#2E2718" },
+    stock: { accent: "#6CC7CC", tint: "#17302F" },
+    alert: { accent: "#F08A82", tint: "#301F1E" },
+  },
+};
+
+/**
+ * Série categórica dos gráficos, em ordem fixa e validadas para daltonismo e contraste nos dois
+ * temas (os acentos dos cartões não formam uma série categórica: tons vizinhos se confundem).
+ * Nunca gerar cor por índice além do fim da lista: a 7ª categoria entra como "Outras".
+ */
+export const chartPalettes: Record<Theme, readonly string[]> = {
+  light: ["#2F6BA8", "#C07A1E", "#007B43", "#7E4FB0", "#C24B4B", "#00879B"],
+  dark: ["#609AE8", "#C08F3C", "#37B07A", "#9E7FDC", "#DE6E64", "#28A8BA"],
+};
+
+/**
  * Paleta semântica do mapa de mesas: superfícies suaves (nunca saturadas em áreas grandes) e um
  * destaque por situação. O texto e o ícone acompanham a cor, então a leitura não depende dela.
  */

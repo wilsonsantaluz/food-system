@@ -379,6 +379,14 @@ export type SalesProductTotal = {
   quantity_milli: number; total_cents: number;
 };
 
+export type SalesDailyTotal = {
+  business_date: string; orders: number; total_cents: number;
+};
+
+export type SalesCategoryTotal = {
+  category_id: string; category_name: string; quantity_milli: number; total_cents: number;
+};
+
 /** Relatório agregado de vendas (GET .../reports/sales). Sem datas, últimos 30 dias. */
 export type SalesReport = {
   from: string;
@@ -392,6 +400,10 @@ export type SalesReport = {
   by_channel: SalesChannelTotal[];
   by_payment: SalesPaymentTotal[];
   top_products: SalesProductTotal[];
+  // Dias sem venda ficam fora da série; o painel completa o eixo com zero.
+  daily: SalesDailyTotal[];
+  // Faturamento dos itens pela categoria atual do produto no catálogo.
+  by_category: SalesCategoryTotal[];
 };
 
 export type CashSessionMovement = {

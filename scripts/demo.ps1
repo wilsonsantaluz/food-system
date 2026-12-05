@@ -68,8 +68,12 @@ function New-DemoProcess([string]$exe, [string]$arguments = '', [switch]$Hidden,
 
 function Invoke-AdminTool([string]$mode, [string[]]$lines) {
     $p = New-DemoProcess 'RhemAliceFood.AdminTool.exe' $mode -Hidden -WithInput
-    foreach ($line in $lines) { $p.StandardInput.WriteLine($line) }
-    $p.StandardInput.Close()
+    # O AdminTool lê o stdin redirecionado com a página ANSI do sistema (sem console próprio).
+    # Escrever em UTF-8 aqui corromperia acentos ("demonstração" vira "demonstraÃ§Ã£o").
+    $ansi = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
+    $writer = [IO.StreamWriter]::new($p.StandardInput.BaseStream, $ansi)
+    foreach ($line in $lines) { $writer.WriteLine($line) }
+    $writer.Close()
     $out = $p.StandardOutput.ReadToEnd(); $err = $p.StandardError.ReadToEnd()
     if (!$p.WaitForExit(60000)) { $p.Kill(); throw "AdminTool $mode excedeu o tempo." }
     if ($p.ExitCode -ne 0) { throw "AdminTool $mode falhou: $err" }

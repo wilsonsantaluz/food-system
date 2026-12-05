@@ -83,15 +83,15 @@ export function GridToolbar({ search, onSearch, children, actions }: {
   </Toolbar>;
 }
 
-export function EmptyState({ title, description, action }: {
-  title: string; description?: ReactNode; action?: ReactNode;
+export function EmptyState({ title, description, action, icon }: {
+  title: string; description?: ReactNode; action?: ReactNode; icon?: ReactNode;
 }) {
   return <Stack alignItems="center" justifyContent="center" spacing={0.75} sx={{
     px: 3, py: 5, textAlign: "center", color: "text.secondary" }}>
     <Box aria-hidden="true" sx={{ width: 38, height: 38, mb: 0.5, borderRadius: "50%",
       border: 1, borderColor: "divider", display: "grid", placeItems: "center",
-      fontSize: 17, color: "text.secondary" }}>
-      ⌂
+      fontSize: 17, color: "text.secondary", "& svg": { fontSize: 20 } }}>
+      {icon ?? "⌂"}
     </Box>
     <Typography sx={{ color: "text.primary", fontWeight: 600, fontSize: 14 }}>{title}</Typography>
     {description && <Typography sx={{ fontSize: 12.5, maxWidth: 420, lineHeight: 1.5 }}>

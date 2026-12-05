@@ -57,6 +57,8 @@ var
   ChannelItem: TSalesChannelTotal;
   PaymentItem: TSalesPaymentTotal;
   ProductItem: TSalesProductTotal;
+  DailyItem: TSalesDailyTotal;
+  CategoryItem: TSalesCategoryTotal;
 begin
   Result := Default(TSalesReport);
 
@@ -91,6 +93,55 @@ begin
     BindPeriod(Q, AEstablishmentId, AFrom, ATo);
     Q.Open;
     if not Q.Eof then Result.ItemsCount := Q.FieldByName('items_count').AsInteger;
+  finally
+    Q.Free;
+  end;
+
+  // Série diária: mesma base e mesmo total bruto dos totais do período. Dias sem pedido ficam
+  // ausentes da série (o cliente completa o eixo com zero, sem inventar venda).
+  Q := NewQuery('SELECT o.business_date, COUNT(*) AS orders_count, ' +
+    'COALESCE(SUM(o.total_cents), 0) AS total_cents FROM orders o ' + OrdersFilter +
+    'GROUP BY o.business_date ORDER BY o.business_date');
+  try
+    BindPeriod(Q, AEstablishmentId, AFrom, ATo);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      DailyItem := Default(TSalesDailyTotal);
+      DailyItem.BusinessDate := Q.FieldByName('business_date').AsString;
+      DailyItem.Orders := Q.FieldByName('orders_count').AsInteger;
+      DailyItem.TotalCents := Q.FieldByName('total_cents').AsLargeInt;
+      Result.ByDay := Result.ByDay + [DailyItem];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  // Faturamento por categoria do catálogo. A categoria é a atual do produto; pedidos antigos de
+  // produtos removidos do catálogo não entram porque a associação depende do produto existente.
+  Q := NewQuery('SELECT c.id AS category_id, c.name AS category_name, ' +
+    'SUM(i.quantity) * 1000 AS quantity_milli, ' +
+    'COALESCE(SUM(i.total_cents), 0) AS total_cents ' +
+    'FROM order_items i JOIN orders o ON o.id = i.order_id ' +
+    'JOIN products p ON p.id = i.product_id AND p.company_id = i.company_id ' +
+    'JOIN categories c ON c.id = p.category_id AND c.company_id = p.company_id ' + OrdersFilter +
+    'AND i.status <> ''cancelled'' ' +
+    'GROUP BY c.id, c.name ' +
+    'ORDER BY COALESCE(SUM(i.total_cents), 0) DESC, c.name');
+  try
+    BindPeriod(Q, AEstablishmentId, AFrom, ATo);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      CategoryItem := Default(TSalesCategoryTotal);
+      CategoryItem.CategoryId := Q.FieldByName('category_id').AsString;
+      CategoryItem.CategoryName := Q.FieldByName('category_name').AsString;
+      CategoryItem.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+      CategoryItem.TotalCents := Q.FieldByName('total_cents').AsLargeInt;
+      Result.ByCategory := Result.ByCategory + [CategoryItem];
+      Q.Next;
+    end;
   finally
     Q.Free;
   end;
