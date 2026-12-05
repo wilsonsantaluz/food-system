@@ -786,6 +786,178 @@ begin
       'updated_at VARCHAR(24) NOT NULL)'];
 end;
 
+function Migration030: TArray<string>;
+begin
+  Result := [
+    // Domínio de estoque (docs/architecture/inventory-domain.md). Quantidades em milésimos
+    // da unidade base (*_milli, BIGINT) e custos em centavos por unidade base (BIGINT):
+    // nenhum ponto flutuante. Escopo sempre por filial.
+    'CREATE TABLE stock_warehouses (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, ' +
+      'code VARCHAR(20) NOT NULL CHECK (CHAR_LENGTH(TRIM(code)) BETWEEN 1 AND 20), ' +
+      'name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 80), ' +
+      'is_default SMALLINT DEFAULT 0 NOT NULL CHECK (is_default IN (0,1)), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'CONSTRAINT uq_stock_warehouses_establishment UNIQUE (id, establishment_id))',
+    StampTrigger('stock_warehouses'),
+    'CREATE UNIQUE INDEX ux_stock_warehouses_code ON stock_warehouses COMPUTED BY ' +
+      '(establishment_id || ''|'' || LOWER(code))',
+    'CREATE UNIQUE INDEX ux_stock_warehouses_default ON stock_warehouses COMPUTED BY ' +
+      '(IIF(is_default = 1 AND active = 1, establishment_id, NULL))',
+    // Política por produto/filial: NONE (padrão do legado), DIRECT, RECIPE ou BATCH.
+    'CREATE TABLE stock_policies (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, product_id VARCHAR(36) NOT NULL, ' +
+      'mode VARCHAR(8) DEFAULT ''none'' NOT NULL ' +
+      'CHECK (mode IN (''none'',''direct'',''recipe'',''batch'')), ' +
+      'base_unit_id VARCHAR(36) NOT NULL, ' +
+      'minimum_milli BIGINT DEFAULT 0 NOT NULL CHECK (minimum_milli >= 0), ' +
+      'allow_negative SMALLINT DEFAULT 0 NOT NULL CHECK (allow_negative IN (0,1)), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'FOREIGN KEY (base_unit_id, company_id) REFERENCES units(id, company_id), ' +
+      'CONSTRAINT uq_stock_policies_product UNIQUE (establishment_id, product_id))',
+    StampTrigger('stock_policies'),
+    // Conversão da unidade comercial para a unidade base, com fator positivo e snapshot na entrada.
+    'CREATE TABLE stock_conversions (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, product_id VARCHAR(36) NOT NULL, ' +
+      'unit_id VARCHAR(36) NOT NULL, ' +
+      'factor_milli BIGINT NOT NULL CHECK (factor_milli > 0 AND factor_milli <= 1000000000), ' +
+      Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'FOREIGN KEY (unit_id, company_id) REFERENCES units(id, company_id), ' +
+      'CONSTRAINT uq_stock_conversions UNIQUE (establishment_id, product_id, unit_id))',
+    StampTrigger('stock_conversions'),
+    // Saldo: projeção transacional do razão por depósito/produto.
+    'CREATE TABLE stock_balances (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, warehouse_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT DEFAULT 0 NOT NULL, ' +
+      'reserved_milli BIGINT DEFAULT 0 NOT NULL CHECK (reserved_milli >= 0), ' +
+      'cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (cost_cents >= 0), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_stock_balances UNIQUE (warehouse_id, product_id))',
+    StampTrigger('stock_balances'),
+    // Razão imutável. Estorno é um novo movimento compensatório, nunca edição.
+    'CREATE TABLE stock_movements (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, warehouse_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, ' +
+      'kind VARCHAR(20) NOT NULL CHECK (kind IN (''receipt'',''issue'',''transfer_out'',''transfer_in'',' +
+      '''count_adjust'',''production_in'',''production_out'',''sale'',''reversal'')), ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli <> 0), ' +
+      'unit_cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (unit_cost_cents >= 0), ' +
+      'balance_after_milli BIGINT NOT NULL, ' +
+      'effective_at VARCHAR(24) NOT NULL, occurred_at VARCHAR(24) NOT NULL, ' +
+      'actor_id VARCHAR(36) REFERENCES users(id), reason VARCHAR(255), ' +
+      'origin_type VARCHAR(20), origin_id VARCHAR(36), origin_line_id VARCHAR(36), ' +
+      'idempotency_key VARCHAR(80), ' +
+      'reverses_movement_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_movements', False),
+    'CREATE INDEX ix_stock_movements_product ON stock_movements (establishment_id, product_id, occurred_at)',
+    'CREATE INDEX ix_stock_movements_warehouse ON stock_movements (establishment_id, warehouse_id, occurred_at)',
+    'CREATE UNIQUE INDEX ux_stock_movements_idempotency ON stock_movements COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE UNIQUE INDEX ux_stock_movements_reversal ON stock_movements COMPUTED BY ' +
+      '(IIF(reverses_movement_id IS NULL, NULL, reverses_movement_id))',
+    'CREATE EXCEPTION stock_movement_immutable ''stock_movement_immutable''',
+    'CREATE TRIGGER stock_movements_immutable FOR stock_movements ACTIVE BEFORE UPDATE OR DELETE AS BEGIN ' +
+      'EXCEPTION stock_movement_immutable; END',
+    // Documentos de entrada (manual agora; XML NF-e em versão seguinte).
+    'CREATE TABLE stock_receipts (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, warehouse_id VARCHAR(36) NOT NULL, ' +
+      'supplier_name VARCHAR(160), document VARCHAR(60), nfe_key VARCHAR(44), ' +
+      'status VARCHAR(12) DEFAULT ''confirmed'' NOT NULL CHECK (status IN (''draft'',''confirmed'')), ' +
+      'total_cents BIGINT DEFAULT 0 NOT NULL CHECK (total_cents >= 0), ' +
+      'idempotency_key VARCHAR(80), confirmed_at VARCHAR(24), ' +
+      'actor_id VARCHAR(36) REFERENCES users(id), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id))',
+    StampTrigger('stock_receipts'),
+    'CREATE UNIQUE INDEX ux_stock_receipts_idempotency ON stock_receipts COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE UNIQUE INDEX ux_stock_receipts_nfe ON stock_receipts COMPUTED BY ' +
+      '(IIF(nfe_key IS NULL, NULL, establishment_id || ''|'' || nfe_key))',
+    'CREATE TABLE stock_receipt_lines (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, receipt_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, unit_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli > 0), ' +
+      'factor_milli BIGINT NOT NULL CHECK (factor_milli > 0), ' +
+      'base_quantity_milli BIGINT NOT NULL CHECK (base_quantity_milli > 0), ' +
+      'unit_cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (unit_cost_cents >= 0), ' +
+      'base_cost_cents BIGINT DEFAULT 0 NOT NULL CHECK (base_cost_cents >= 0), ' +
+      'movement_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (receipt_id) REFERENCES stock_receipts(id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_receipt_lines', False),
+    'CREATE INDEX ix_stock_receipt_lines_receipt ON stock_receipt_lines (receipt_id)',
+    // Transferência local: duas pernas na mesma transação.
+    'CREATE TABLE stock_transfers (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, ' +
+      'from_warehouse_id VARCHAR(36) NOT NULL, to_warehouse_id VARCHAR(36) NOT NULL, ' +
+      'status VARCHAR(12) DEFAULT ''confirmed'' NOT NULL CHECK (status IN (''draft'',''confirmed'')), ' +
+      'reason VARCHAR(255), idempotency_key VARCHAR(80), occurred_at VARCHAR(24) NOT NULL, ' +
+      'actor_id VARCHAR(36) REFERENCES users(id), ' + Common + ', ' +
+      'CHECK (from_warehouse_id <> to_warehouse_id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (from_warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id), ' +
+      'FOREIGN KEY (to_warehouse_id, establishment_id) REFERENCES stock_warehouses(id, establishment_id))',
+    StampTrigger('stock_transfers'),
+    'CREATE UNIQUE INDEX ux_stock_transfers_idempotency ON stock_transfers COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE TABLE stock_transfer_lines (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, transfer_id VARCHAR(36) NOT NULL, ' +
+      'product_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli > 0), ' +
+      'movement_out_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'movement_in_id VARCHAR(36) REFERENCES stock_movements(id), ' +
+      'created_at VARCHAR(24) NOT NULL, ' +
+      'FOREIGN KEY (transfer_id) REFERENCES stock_transfers(id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id))',
+    StampTrigger('stock_transfer_lines', False),
+    'CREATE INDEX ix_stock_transfer_lines_transfer ON stock_transfer_lines (transfer_id)',
+    // Ficha técnica versionada (ST07). O rendimento é em unidades base do produto acabado.
+    'CREATE TABLE stock_recipes (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, product_id VARCHAR(36) NOT NULL, ' +
+      'name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 80), ' +
+      'yield_milli BIGINT DEFAULT 1000 NOT NULL CHECK (yield_milli > 0), ' +
+      'notes VARCHAR(255), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_stock_recipes_product UNIQUE (establishment_id, product_id))',
+    StampTrigger('stock_recipes'),
+    'CREATE TABLE stock_recipe_lines (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, recipe_id VARCHAR(36) NOT NULL, ' +
+      'component_product_id VARCHAR(36) NOT NULL, ' +
+      'quantity_milli BIGINT NOT NULL CHECK (quantity_milli > 0), ' +
+      'loss_milli BIGINT DEFAULT 0 NOT NULL CHECK (loss_milli >= 0), ' + Common + ', ' +
+      'FOREIGN KEY (recipe_id) REFERENCES stock_recipes(id), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (component_product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_stock_recipe_lines UNIQUE (recipe_id, component_product_id))',
+    StampTrigger('stock_recipe_lines'),
+    'CREATE INDEX ix_stock_recipe_lines_recipe ON stock_recipe_lines (recipe_id)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.write'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.receive'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.adjust'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.transfer'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.cost'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.reverse'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''stock.configure'', ''establishment'')',
+    GrantToInstallationRole(['stock.read', 'stock.write', 'stock.receive', 'stock.adjust',
+      'stock.transfer', 'stock.cost', 'stock.reverse', 'stock.configure'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1170,7 +1342,8 @@ begin
     TMigration.New(26, '026_public_panel_and_tracking', Migration026),
     TMigration.New(27, '027_tracking_receipt', Migration027),
     TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028),
-    TMigration.New(29, '029_user_email', Migration029)];
+    TMigration.New(29, '029_user_email', Migration029),
+    TMigration.New(30, '030_stock', Migration030)];
 end;
 
 end.

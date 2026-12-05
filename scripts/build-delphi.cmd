@@ -13,7 +13,7 @@ set "BUILD_FLAG=-B"
 if defined RHEMALICE_FOOD_INCREMENTAL set "BUILD_FLAG=-M"
 rem DCUs antigos ao lado dos fontes (gerados pelo IDE) fariam o -M reutilizar unidades velhas.
 if defined RHEMALICE_FOOD_INCREMENTAL for /r "%PROJECT_ROOT%\src\delphi" %%D in (*.dcu) do del /q "%%D" >nul 2>nul
-if defined RHEMALICE_FOOD_BUILD_DIR set "OUTPUT_DIR=%RHEMALICE_FOOD_BUILD_DIR%"
+if defined RHEMALICE_FOOD_BUILD_DIR for %%A in ("%RHEMALICE_FOOD_BUILD_DIR%") do set "OUTPUT_DIR=%%~fA"
 set "DUNITX_SOURCE=%DELPHI_ROOT%\source\DUnitX"
 set "VTV_SOURCE=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Source"
 set "VTV_DESIGN=%PROJECT_ROOT%\build\deps\Virtual-TreeView\Design"

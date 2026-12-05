@@ -293,7 +293,37 @@ begin
     R('sector-categories', 'sector_categories', 'production_sectors', 'categoria do setor', rsEstablishment, '',
       'production_sector_id, category_id', [
       F('category_id', fkReference, True, 0, 0, 0, 0, 'categories', '', True),
-      F('production_sector_id', fkReference, True, 0, 0, 0, 0, 'production-sectors', '', True)])];
+      F('production_sector_id', fkReference, True, 0, 0, 0, 0, 'production-sectors', '', True)]),
+    // Estoque (Frente B): cadastros simples por filial. Movimentos e saldos NÃO são CRUD
+    // declarativo — passam pelos comandos do serviço de estoque para preservar o razão.
+    R('stock-warehouses', 'stock_warehouses', 'stock', 'depósito', rsEstablishment, 'code,name',
+      'is_default DESC, code', [
+      F('code', fkCode, True, 20),
+      F('name', fkText, True, 80),
+      F('is_default', fkBoolean, False, 0, 0, 0, 0)]),
+    R('stock-policies', 'stock_policies', 'stock', 'política de estoque', rsEstablishment, '',
+      'product_id', [
+      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('mode', fkChoice, True, 0, 0, 0, 0, '', 'none,direct,recipe,batch'),
+      F('base_unit_id', fkReference, True, 0, 0, 0, 0, 'units', '', True),
+      F('minimum_milli', fkInteger, False, 0, 0, 1000000000, 0),
+      F('allow_negative', fkBoolean, False, 0, 0, 0, 0)]),
+    R('stock-conversions', 'stock_conversions', 'stock', 'conversão de unidade', rsEstablishment, '',
+      'product_id, unit_id', [
+      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('unit_id', fkReference, True, 0, 0, 0, 0, 'units', '', True),
+      F('factor_milli', fkInteger, True, 0, 1, 1000000000)]),
+    R('stock-recipes', 'stock_recipes', 'stock', 'ficha técnica', rsEstablishment, 'name', 'name', [
+      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('name', fkText, True, 80),
+      F('yield_milli', fkInteger, False, 0, 1, 1000000000, 1000),
+      F('notes', fkText, False, 255)]),
+    R('stock-recipe-lines', 'stock_recipe_lines', 'stock', 'insumo da ficha', rsEstablishment, '',
+      'recipe_id', [
+      F('recipe_id', fkReference, True, 0, 0, 0, 0, 'stock-recipes', '', True),
+      F('component_product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
+      F('quantity_milli', fkInteger, True, 0, 1, 1000000000),
+      F('loss_milli', fkInteger, False, 0, 0, 1000000000, 0)])];
 end;
 
 class function TResourceCatalog.Find(const AScope: TResourceScope; const ARoute: string;

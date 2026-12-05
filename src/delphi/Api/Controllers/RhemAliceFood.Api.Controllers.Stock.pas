@@ -1,0 +1,344 @@
+unit RhemAliceFood.Api.Controllers.Stock;
+
+// Estoque (Frente B). Rotas de leitura e de comandos explícitos; a movimentação nunca é CRUD
+// genérico porque o razão é imutável. Escopo empresa/filial vem da rota autenticada e é autorizado
+// no serviço. Cadastros simples (depósitos, políticas, conversões, fichas) usam o CRUD declarativo.
+//   GET  /v1/establishments/{e}/stock/balances
+//   GET  /v1/establishments/{e}/stock/movements
+//   POST /v1/establishments/{e}/stock/receipts
+//   POST /v1/establishments/{e}/stock/issues
+//   POST /v1/establishments/{e}/stock/transfers
+//   POST /v1/establishments/{e}/stock/movements/{id}/reverse
+
+interface
+
+uses
+  Horse, RhemAliceFood.Api.Controllers.Base;
+
+type
+  TStockController = class(TApiController)
+  private
+    procedure Balances(Req: THorseRequest; Res: THorseResponse);
+    procedure Movements(Req: THorseRequest; Res: THorseResponse);
+    procedure Receive(Req: THorseRequest; Res: THorseResponse);
+    procedure Issue(Req: THorseRequest; Res: THorseResponse);
+    procedure Transfer(Req: THorseRequest; Res: THorseResponse);
+    procedure Reverse(Req: THorseRequest; Res: THorseResponse);
+  public
+    procedure RegisterRoutes; override;
+  end;
+
+implementation
+
+uses
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Api.Common,
+  RhemAliceFood.Api.RequestContext, RhemAliceFood.Application.Services.Stock;
+
+const
+  Base = '/v1/establishments/:establishment_id/stock';
+
+function Service(const ARequest: THorseRequest): TStockService;
+begin
+  Result := TApiScope.Resolve<TStockService>(ARequest);
+end;
+
+function Nullable(const AText: string): TJSONValue;
+begin
+  if AText = '' then Result := TJSONNull.Create else Result := TJSONString.Create(AText);
+end;
+
+function OptionalText(const ABody: TJSONObject; const AName: string): string;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then Exit('');
+  if not (Value is TJSONString) then raise EResourceValidation.Create('invalid_field:' + AName);
+  Result := Trim(Value.Value);
+end;
+
+function RequiredText(const ABody: TJSONObject; const AName: string): string;
+begin
+  Result := OptionalText(ABody, AName);
+  if Result = '' then raise EResourceValidation.Create('required_field:' + AName);
+end;
+
+function OptionalInt64(const ABody: TJSONObject; const AName: string; const ADefault: Int64): Int64;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then Exit(ADefault);
+  if not (Value is TJSONNumber) or not TryStrToInt64(Value.ToString, Result) then
+    raise EResourceValidation.Create('invalid_field:' + AName);
+end;
+
+function OptionalBool(const ABody: TJSONObject; const AName: string; const ADefault: Boolean): Boolean;
+var
+  Value: TJSONValue;
+begin
+  Value := ABody.GetValue(AName);
+  if (Value = nil) or (Value is TJSONNull) then Exit(ADefault);
+  if not (Value is TJSONBool) then raise EResourceValidation.Create('invalid_field:' + AName);
+  Result := TJSONBool(Value).AsBoolean;
+end;
+
+function ParseLines(const ABody: TJSONObject): TArray<TStockLineInput>;
+var
+  Value: TJSONValue;
+  ArrayValue: TJSONArray;
+  Item: TJSONValue;
+  Line: TStockLineInput;
+  I: Integer;
+begin
+  Value := ABody.GetValue('lines');
+  if (Value = nil) or not (Value is TJSONArray) then
+    raise EResourceValidation.Create('required_field:lines');
+  ArrayValue := TJSONArray(Value);
+  if ArrayValue.Count = 0 then raise EResourceValidation.Create('required_field:lines');
+  if ArrayValue.Count > 200 then raise EResourceValidation.Create('invalid_field:lines');
+  Result := nil;
+  for I := 0 to ArrayValue.Count - 1 do
+  begin
+    Item := ArrayValue.Items[I];
+    if not (Item is TJSONObject) then raise EResourceValidation.Create('invalid_field:lines');
+    Line := Default(TStockLineInput);
+    Line.ProductId := RequiredText(TJSONObject(Item), 'product_id');
+    Line.UnitId := RequiredText(TJSONObject(Item), 'unit_id');
+    Line.QuantityMilli := OptionalInt64(TJSONObject(Item), 'quantity_milli', 0);
+    Line.UnitCostCents := OptionalInt64(TJSONObject(Item), 'unit_cost_cents', 0);
+    if Line.QuantityMilli <= 0 then raise EResourceValidation.Create('invalid_quantity');
+    if Line.UnitCostCents < 0 then raise EResourceValidation.Create('invalid_field:unit_cost_cents');
+    Result := Result + [Line];
+  end;
+end;
+
+function BalanceJson(const ABalance: TStockBalance): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('product_id', ABalance.ProductId);
+  Result.AddPair('product_code', ABalance.ProductCode);
+  Result.AddPair('product_description', ABalance.ProductDescription);
+  Result.AddPair('warehouse_id', ABalance.WarehouseId);
+  Result.AddPair('warehouse_name', ABalance.WarehouseName);
+  Result.AddPair('quantity_milli', TJSONNumber.Create(ABalance.QuantityMilli));
+  Result.AddPair('reserved_milli', TJSONNumber.Create(ABalance.ReservedMilli));
+  Result.AddPair('available_milli',
+    TJSONNumber.Create(ABalance.QuantityMilli - ABalance.ReservedMilli));
+  Result.AddPair('cost_cents', TJSONNumber.Create(ABalance.CostCents));
+  Result.AddPair('has_policy', TJSONBool.Create(ABalance.HasPolicy));
+  Result.AddPair('minimum_milli', TJSONNumber.Create(ABalance.MinimumMilli));
+  Result.AddPair('below_minimum', TJSONBool.Create(ABalance.HasPolicy and
+    (ABalance.QuantityMilli < ABalance.MinimumMilli)));
+  Result.AddPair('version', TJSONNumber.Create(ABalance.Version));
+  Result.AddPair('updated_at', ABalance.UpdatedAt);
+end;
+
+function MovementJson(const AMovement: TStockMovement): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', AMovement.Id);
+  Result.AddPair('warehouse_id', AMovement.WarehouseId);
+  Result.AddPair('warehouse_name', Nullable(AMovement.WarehouseName));
+  Result.AddPair('product_id', AMovement.ProductId);
+  Result.AddPair('product_code', Nullable(AMovement.ProductCode));
+  Result.AddPair('product_description', Nullable(AMovement.ProductDescription));
+  Result.AddPair('kind', AMovement.Kind);
+  Result.AddPair('quantity_milli', TJSONNumber.Create(AMovement.QuantityMilli));
+  Result.AddPair('unit_cost_cents', TJSONNumber.Create(AMovement.UnitCostCents));
+  Result.AddPair('balance_after_milli', TJSONNumber.Create(AMovement.BalanceAfterMilli));
+  Result.AddPair('reason', Nullable(AMovement.Reason));
+  Result.AddPair('origin_type', Nullable(AMovement.OriginType));
+  Result.AddPair('origin_id', Nullable(AMovement.OriginId));
+  Result.AddPair('actor_id', Nullable(AMovement.ActorId));
+  Result.AddPair('actor_name', Nullable(AMovement.ActorName));
+  Result.AddPair('reverses_movement_id', Nullable(AMovement.ReversesMovementId));
+  Result.AddPair('occurred_at', AMovement.OccurredAt);
+end;
+
+function ReceiptLineJson(const ALine: TStockReceiptLine): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('product_id', ALine.ProductId);
+  Result.AddPair('unit_id', ALine.UnitId);
+  Result.AddPair('quantity_milli', TJSONNumber.Create(ALine.QuantityMilli));
+  Result.AddPair('factor_milli', TJSONNumber.Create(ALine.FactorMilli));
+  Result.AddPair('base_quantity_milli', TJSONNumber.Create(ALine.BaseQuantityMilli));
+  Result.AddPair('unit_cost_cents', TJSONNumber.Create(ALine.UnitCostCents));
+  Result.AddPair('base_cost_cents', TJSONNumber.Create(ALine.BaseCostCents));
+  Result.AddPair('movement_id', Nullable(ALine.MovementId));
+end;
+
+function ReceiptJson(const AReceipt: TStockReceipt): TJSONObject;
+var
+  Lines: TJSONArray;
+  Line: TStockReceiptLine;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', AReceipt.Id);
+  Result.AddPair('warehouse_id', AReceipt.WarehouseId);
+  Result.AddPair('supplier_name', Nullable(AReceipt.SupplierName));
+  Result.AddPair('document', Nullable(AReceipt.Document));
+  Result.AddPair('total_cents', TJSONNumber.Create(AReceipt.TotalCents));
+  Result.AddPair('confirmed_at', Nullable(AReceipt.ConfirmedAt));
+  Lines := TJSONArray.Create;
+  Result.AddPair('lines', Lines);
+  for Line in AReceipt.Lines do Lines.AddElement(ReceiptLineJson(Line));
+end;
+
+function TransferJson(const ATransfer: TStockTransfer): TJSONObject;
+var
+  Lines: TJSONArray;
+  Line: TStockTransferLine;
+  Row: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('id', ATransfer.Id);
+  Result.AddPair('from_warehouse_id', ATransfer.FromWarehouseId);
+  Result.AddPair('to_warehouse_id', ATransfer.ToWarehouseId);
+  Result.AddPair('reason', Nullable(ATransfer.Reason));
+  Result.AddPair('occurred_at', ATransfer.OccurredAt);
+  Lines := TJSONArray.Create;
+  Result.AddPair('lines', Lines);
+  for Line in ATransfer.Lines do
+  begin
+    Row := TJSONObject.Create;
+    Row.AddPair('product_id', Line.ProductId);
+    Row.AddPair('quantity_milli', TJSONNumber.Create(Line.QuantityMilli));
+    Row.AddPair('movement_out_id', Nullable(Line.MovementOutId));
+    Row.AddPair('movement_in_id', Nullable(Line.MovementInId));
+    Lines.AddElement(Row);
+  end;
+end;
+
+procedure TStockController.RegisterRoutes;
+begin
+  THorse.Get(Base + '/balances', Balances);
+  THorse.Get(Base + '/movements', Movements);
+  THorse.Post(Base + '/receipts', Receive);
+  THorse.Post(Base + '/issues', Issue);
+  THorse.Post(Base + '/transfers', Transfer);
+  THorse.Post(Base + '/movements/:movement_id/reverse', Reverse);
+end;
+
+procedure TStockController.Balances(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Items: TArray<TStockBalance>;
+  Item: TStockBalance;
+  Data: TJSONArray;
+  LimitText, BelowText: string;
+  Limit: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  LimitText := QueryValue(Req, 'limit');
+  if LimitText = '' then Limit := 200
+  else if not TryStrToInt(LimitText, Limit) then
+    raise EResourceValidation.Create('invalid_field:limit');
+  BelowText := QueryValue(Req, 'below_minimum');
+  Items := Service(Req).Balances(BearerToken(Req), Req.Params['establishment_id'],
+    QueryValue(Req, 'warehouse_id'), QueryValue(Req, 'search'),
+    (BelowText = '1') or (BelowText = 'true'), Limit, Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Item in Items do Data.AddElement(BalanceJson(Item));
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
+end;
+
+procedure TStockController.Movements(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Items: TArray<TStockMovement>;
+  Item: TStockMovement;
+  Data: TJSONArray;
+  LimitText: string;
+  Limit: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  LimitText := QueryValue(Req, 'limit');
+  if LimitText = '' then Limit := 200
+  else if not TryStrToInt(LimitText, Limit) then
+    raise EResourceValidation.Create('invalid_field:limit');
+  Items := Service(Req).Movements(BearerToken(Req), Req.Params['establishment_id'],
+    QueryValue(Req, 'product_id'), QueryValue(Req, 'warehouse_id'), QueryValue(Req, 'kind'),
+    Limit, Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Item in Items do Data.AddElement(MovementJson(Item));
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
+end;
+
+procedure TStockController.Receive(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['warehouse_id', 'supplier_name', 'document', 'idempotency_key', 'lines']);
+    WriteJson(Res, 201, ReceiptJson(Service(Req).Receive(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
+      OptionalText(Body, 'supplier_name'), OptionalText(Body, 'document'),
+      RequiredText(Body, 'idempotency_key'), ParseLines(Body), Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.Issue(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['warehouse_id', 'product_id', 'reason', 'idempotency_key',
+      'quantity_milli', 'unit_cost_cents']);
+    WriteJson(Res, 201, MovementJson(Service(Req).Issue(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
+      RequiredText(Body, 'product_id'), RequiredText(Body, 'reason'),
+      OptionalText(Body, 'idempotency_key'), OptionalInt64(Body, 'quantity_milli', 0),
+      OptionalInt64(Body, 'unit_cost_cents', 0), Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.Transfer(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['from_warehouse_id', 'to_warehouse_id', 'reason',
+      'idempotency_key', 'lines']);
+    WriteJson(Res, 201, TransferJson(Service(Req).Transfer(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'from_warehouse_id'),
+      RequiredText(Body, 'to_warehouse_id'), OptionalText(Body, 'reason'),
+      RequiredText(Body, 'idempotency_key'), ParseLines(Body), Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.Reverse(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['reason', 'idempotency_key']);
+    WriteJson(Res, 201, MovementJson(Service(Req).Reverse(BearerToken(Req),
+      Req.Params['establishment_id'], Req.Params['movement_id'], RequiredText(Body, 'reason'),
+      OptionalText(Body, 'idempotency_key'), Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+end.
