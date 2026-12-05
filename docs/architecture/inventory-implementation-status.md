@@ -154,4 +154,10 @@ realmente implementados. Especificação de referência: `docs/architecture/inve
   vínculos) e Perfis/permissões, reaproveitando o mesmo cliente e padrão de grid + modal.
   Salão ganhou mapa de mesas (SalonBoard com valor em aberto quando há `orders.read`) e lista
   somente leitura de atendimentos abertos.
-- Falta: telas de inventário/contagem e de produção no console; indicadores (ST09).
+- Inventários (`StockCountsPage`): grid das contagens com resumo de divergências, detalhe por
+  produto (saldo/contado/diferença/ajuste) e “Nova contagem” sob `stock.adjust` com depósito,
+  linhas produto + quantidade, bloqueio de produto duplicado e `idempotency_key` do cliente.
+- Produção (`StockProductionPage`): grid do histórico com custo unitário, “Produzir” sob
+  `stock.write` e prévia da explosão da ficha (`GET .../recipes/:id/explosion`) antes de
+  confirmar. Ambas invalidam saldos, movimentações e a própria listagem após a gravação.
+- Falta: indicadores/reconciliação (ST09).
