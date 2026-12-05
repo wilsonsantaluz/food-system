@@ -6,6 +6,7 @@ unit RhemAliceFood.Api.Controllers.Stock;
 //   GET  /v1/establishments/{e}/stock/balances
 //   GET  /v1/establishments/{e}/stock/movements
 //   POST /v1/establishments/{e}/stock/receipts
+//   POST /v1/establishments/{e}/stock/receipts/nfe
 //   POST /v1/establishments/{e}/stock/issues
 //   POST /v1/establishments/{e}/stock/transfers
 //   POST /v1/establishments/{e}/stock/movements/{id}/reverse
@@ -21,6 +22,7 @@ type
     procedure Balances(Req: THorseRequest; Res: THorseResponse);
     procedure Movements(Req: THorseRequest; Res: THorseResponse);
     procedure Receive(Req: THorseRequest; Res: THorseResponse);
+    procedure ReceiveNfe(Req: THorseRequest; Res: THorseResponse);
     procedure Issue(Req: THorseRequest; Res: THorseResponse);
     procedure Transfer(Req: THorseRequest; Res: THorseResponse);
     procedure Reverse(Req: THorseRequest; Res: THorseResponse);
@@ -180,6 +182,7 @@ begin
   Result.AddPair('warehouse_id', AReceipt.WarehouseId);
   Result.AddPair('supplier_name', Nullable(AReceipt.SupplierName));
   Result.AddPair('document', Nullable(AReceipt.Document));
+  Result.AddPair('nfe_key', Nullable(AReceipt.NfeKey));
   Result.AddPair('total_cents', TJSONNumber.Create(AReceipt.TotalCents));
   Result.AddPair('confirmed_at', Nullable(AReceipt.ConfirmedAt));
   Lines := TJSONArray.Create;
@@ -217,6 +220,7 @@ begin
   THorse.Get(Base + '/balances', Balances);
   THorse.Get(Base + '/movements', Movements);
   THorse.Post(Base + '/receipts', Receive);
+  THorse.Post(Base + '/receipts/nfe', ReceiveNfe);
   THorse.Post(Base + '/issues', Issue);
   THorse.Post(Base + '/transfers', Transfer);
   THorse.Post(Base + '/movements/:movement_id/reverse', Reverse);
@@ -280,6 +284,24 @@ begin
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       OptionalText(Body, 'supplier_name'), OptionalText(Body, 'document'),
       RequiredText(Body, 'idempotency_key'), ParseLines(Body), Context.RequestId, Context.RemoteIp)));
+  finally
+    Body.Free;
+  end;
+end;
+
+procedure TStockController.ReceiveNfe(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Body: TJSONObject;
+begin
+  Context := TApiRequestContext.Current(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['warehouse_id', 'idempotency_key', 'xml']);
+    WriteJson(Res, 201, ReceiptJson(Service(Req).ImportNfe(BearerToken(Req),
+      Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
+      RequiredText(Body, 'xml'), RequiredText(Body, 'idempotency_key'),
+      Context.RequestId, Context.RemoteIp)));
   finally
     Body.Free;
   end;

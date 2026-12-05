@@ -20,6 +20,9 @@ type
   public
     constructor Create(const AConnection: TFDConnection);
     function ResolveProduct(const ACompanyId, AProductId: string; out ACode, ADescription: string): Boolean;
+    function ResolveProductByCode(const ACompanyId, ACode, AEan: string;
+      out AProductId, AUnitId, AProductCode, ADescription: string): Boolean;
+    function ResolveUnitByCode(const ACompanyId, ACode: string; out AUnitId: string): Boolean;
     function UnitExists(const ACompanyId, AUnitId: string): Boolean;
     function WarehouseExists(const AEstablishmentId, AWarehouseId: string): Boolean;
     function ConversionFactor(const AEstablishmentId, AProductId, AUnitId: string): Int64;
@@ -32,6 +35,7 @@ type
     function FindMovement(const AEstablishmentId, AId: string; out AMovement: TStockMovement): Boolean;
     function MovementIdByKey(const AEstablishmentId, AKey: string): string;
     function ReceiptIdByKey(const AEstablishmentId, AKey: string): string;
+    function ReceiptIdByNfeKey(const AEstablishmentId, AKey: string): string;
     function LoadReceipt(const AEstablishmentId, AId: string; out AReceipt: TStockReceipt): Boolean;
     procedure InsertReceipt(const AReceipt: TStockReceipt; const ACompanyId, AEstablishmentId,
       AWarehouseId, AIdempotencyKey, AActorId, AAt: string);
@@ -120,6 +124,60 @@ begin
       ACode := Q.FieldByName('code').AsString;
       ADescription := Q.FieldByName('description').AsString;
     end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.ResolveProductByCode(const ACompanyId, ACode, AEan: string;
+  out AProductId, AUnitId, AProductCode, ADescription: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AProductId := '';
+  AUnitId := '';
+  AProductCode := '';
+  ADescription := '';
+  Q := NewQuery('SELECT id, unit_id, code, description FROM products WHERE company_id = :c AND ' +
+    'active = 1 AND LOWER(code) = LOWER(:code)');
+  try
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('code').AsString := ACode;
+    Q.Open;
+    // Sem coluna de código de barras no cadastro: o EAN da NF-e é usado apenas como
+    // alternativa ao código do produto (mesma coluna `code`).
+    if Q.Eof and (AEan <> '') then
+    begin
+      Q.Close;
+      Q.ParamByName('code').AsString := AEan;
+      Q.Open;
+    end;
+    Result := not Q.Eof;
+    if Result then
+    begin
+      AProductId := LowerCase(Q.FieldByName('id').AsString);
+      AUnitId := LowerCase(Q.FieldByName('unit_id').AsString);
+      AProductCode := Q.FieldByName('code').AsString;
+      ADescription := Q.FieldByName('description').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TStockRepository.ResolveUnitByCode(const ACompanyId, ACode: string;
+  out AUnitId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AUnitId := '';
+  Q := NewQuery('SELECT id FROM units WHERE company_id = :c AND active = 1 AND LOWER(code) = LOWER(:code)');
+  try
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.ParamByName('code').AsString := ACode;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then AUnitId := LowerCase(Q.FieldByName('id').AsString);
   finally
     Q.Free;
   end;
@@ -383,6 +441,23 @@ begin
   end;
 end;
 
+function TStockRepository.ReceiptIdByNfeKey(const AEstablishmentId, AKey: string): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  if AKey = '' then Exit;
+  Q := NewQuery('SELECT id FROM stock_receipts WHERE establishment_id = :e AND nfe_key = :k');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('k').AsString := AKey;
+    Q.Open;
+    if not Q.Eof then Result := Q.FieldByName('id').AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
 function TStockRepository.TransferIdByKey(const AEstablishmentId, AKey: string): string;
 var
   Q: TFDQuery;
@@ -405,8 +480,8 @@ var
   Q: TFDQuery;
 begin
   Q := NewQuery('INSERT INTO stock_receipts (id, company_id, establishment_id, warehouse_id, ' +
-    'supplier_name, document, status, total_cents, idempotency_key, confirmed_at, actor_id) ' +
-    'VALUES (:id, :c, :e, :w, :supplier, :doc, ''confirmed'', :total, :key, :at, :actor)');
+    'supplier_name, document, nfe_key, status, total_cents, idempotency_key, confirmed_at, actor_id) ' +
+    'VALUES (:id, :c, :e, :w, :supplier, :doc, :nfe, ''confirmed'', :total, :key, :at, :actor)');
   try
     Q.ParamByName('id').AsString := AReceipt.Id;
     Q.ParamByName('c').AsString := ACompanyId;
@@ -414,6 +489,7 @@ begin
     Q.ParamByName('w').AsString := AWarehouseId;
     Q.ParamByName('supplier').Value := Nullable(AReceipt.SupplierName);
     Q.ParamByName('doc').Value := Nullable(AReceipt.Document);
+    Q.ParamByName('nfe').Value := Nullable(AReceipt.NfeKey);
     Q.ParamByName('total').AsLargeInt := AReceipt.TotalCents;
     Q.ParamByName('key').Value := Nullable(AIdempotencyKey);
     Q.ParamByName('at').AsString := AAt;
@@ -459,7 +535,7 @@ var
   Line: TStockReceiptLine;
 begin
   AReceipt := Default(TStockReceipt);
-  Q := NewQuery('SELECT id, warehouse_id, supplier_name, document, confirmed_at, total_cents ' +
+  Q := NewQuery('SELECT id, warehouse_id, supplier_name, document, nfe_key, confirmed_at, total_cents ' +
     'FROM stock_receipts WHERE establishment_id = :e AND id = :id');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
@@ -471,6 +547,7 @@ begin
     AReceipt.WarehouseId := Q.FieldByName('warehouse_id').AsString;
     AReceipt.SupplierName := Q.FieldByName('supplier_name').AsString;
     AReceipt.Document := Q.FieldByName('document').AsString;
+    AReceipt.NfeKey := Q.FieldByName('nfe_key').AsString;
     AReceipt.ConfirmedAt := Q.FieldByName('confirmed_at').AsString;
     AReceipt.TotalCents := Q.FieldByName('total_cents').AsLargeInt;
   finally

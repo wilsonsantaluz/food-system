@@ -10,6 +10,7 @@ interface
 uses
   System.SysUtils, System.DateUtils,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock,
+  RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Application.Interfaces.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
@@ -43,7 +44,7 @@ type
   end;
 
   TStockReceipt = record
-    Id, WarehouseId, SupplierName, Document, ConfirmedAt: string;
+    Id, WarehouseId, SupplierName, Document, NfeKey, ConfirmedAt: string;
     TotalCents: Int64;
     Lines: TArray<TStockReceiptLine>;
   end;
@@ -62,6 +63,11 @@ type
   IStockRepository = interface
     ['{9E2C7A41-6B3D-4F58-8C1A-7D4E0B2F9A63}']
     function ResolveProduct(const ACompanyId, AProductId: string; out ACode, ADescription: string): Boolean;
+    // Localiza o produto pelo código do fornecedor/NF-e (cProd), usando o EAN como alternativa
+    // quando informado. Devolve também a unidade padrão do produto (fallback de unidade).
+    function ResolveProductByCode(const ACompanyId, ACode, AEan: string;
+      out AProductId, AUnitId, AProductCode, ADescription: string): Boolean;
+    function ResolveUnitByCode(const ACompanyId, ACode: string; out AUnitId: string): Boolean;
     function UnitExists(const ACompanyId, AUnitId: string): Boolean;
     function WarehouseExists(const AEstablishmentId, AWarehouseId: string): Boolean;
     function ConversionFactor(const AEstablishmentId, AProductId, AUnitId: string): Int64;
@@ -74,6 +80,7 @@ type
     function FindMovement(const AEstablishmentId, AId: string; out AMovement: TStockMovement): Boolean;
     function MovementIdByKey(const AEstablishmentId, AKey: string): string;
     function ReceiptIdByKey(const AEstablishmentId, AKey: string): string;
+    function ReceiptIdByNfeKey(const AEstablishmentId, AKey: string): string;
     function LoadReceipt(const AEstablishmentId, AId: string; out AReceipt: TStockReceipt): Boolean;
     procedure InsertReceipt(const AReceipt: TStockReceipt; const ACompanyId, AEstablishmentId,
       AWarehouseId, AIdempotencyKey, AActorId, AAt: string);
@@ -106,6 +113,12 @@ type
       const ADeltaMilli, AUnitCostCents: Int64; const AReason, AOriginType, AOriginId, AOriginLineId,
       AIdempotencyKey, AReversesId, AAt: string): TStockMovement;
     function EnsureIdempotentMovement(const AContext: TAccessContext; const AKey: string): TStockMovement;
+    // Núcleo único de gravação de entrada, compartilhado pela entrada manual e pela importação
+    // de NF-e: valida, grava cabeçalho/linhas e aplica os movimentos de entrada. Não abre nem
+    // confirma transação; o chamador autenticado controla o commit.
+    function ReceiveWithin(const AContext: TAccessContext; const AWarehouseId, ASupplierName,
+      ADocument, ANfeKey, AIdempotencyKey: string;
+      const ALines: TArray<TStockLineInput>): TStockReceipt;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
       const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
@@ -117,6 +130,14 @@ type
     function Receive(const AToken, AEstablishmentId, AWarehouseId, ASupplierName, ADocument,
       AIdempotencyKey: string; const ALines: TArray<TStockLineInput>;
       const ARequestId, AOrigin: string): TStockReceipt;
+    // Importa uma NF-e já autorizada: extrai fornecedor, documento/chave e itens do XML e aplica
+    // exatamente o mesmo caminho de entrada da conferência manual. Rejeita XML malformado,
+    // produto/unidade desconhecidos e chave de acesso já importada (duplicidade fiscal).
+    function ImportNfe(const AToken, AEstablishmentId, AWarehouseId, AXml, AIdempotencyKey,
+      ARequestId, AOrigin: string): TStockReceipt;
+    // Seam de composição/teste: contexto já autorizado por 'stock.receive' (sem autenticar).
+    function ImportNfeWithin(const AContext: TAccessContext; const AWarehouseId, AXml,
+      AIdempotencyKey: string): TStockReceipt;
     function Issue(const AToken, AEstablishmentId, AWarehouseId, AProductId, AReason,
       AIdempotencyKey: string; const AQuantityMilli, AUnitCostCents: Int64;
       const ARequestId, AOrigin: string): TStockMovement;
@@ -327,78 +348,11 @@ function TStockService.Receive(const AToken, AEstablishmentId, AWarehouseId, ASu
   const ARequestId, AOrigin: string): TStockReceipt;
 var
   Context: TAccessContext;
-  ExistingId, At, CompanyId: string;
-  I: Integer;
-  Line: TStockLineInput;
-  Applied: TStockMovement;
 begin
   Context := Start(AToken, AEstablishmentId, 'stock.receive', ARequestId, AOrigin);
   try
-    if AIdempotencyKey = '' then raise EDomainValidation.Create('required_field:idempotency_key');
-    if Length(AIdempotencyKey) > 80 then raise EDomainValidation.Create('invalid_field:idempotency_key');
-    ExistingId := FRepository.ReceiptIdByKey(Context.Scope.EstablishmentId, AIdempotencyKey);
-    if ExistingId <> '' then
-    begin
-      if not FRepository.LoadReceipt(Context.Scope.EstablishmentId, ExistingId, Result) then
-        raise ERecordNotFound.Create('not_found');
-      FWork.Commit;
-      Exit;
-    end;
-    RequireWarehouse(Context, AWarehouseId);
-    if Length(ALines) = 0 then raise EDomainValidation.Create('required_field:lines');
-    At := UtcNowText;
-    CompanyId := Context.Scope.CompanyId;
-
-    Result := Default(TStockReceipt);
-    Result.Id := NewId;
-    Result.WarehouseId := LowerCase(AWarehouseId);
-    Result.SupplierName := Trim(ASupplierName);
-    Result.Document := Trim(ADocument);
-    Result.ConfirmedAt := At;
-    Result.TotalCents := 0;
-
-    // Primeira passagem: valida tudo e congela fator/quantidade/custo de cada linha antes de
-    // gravar qualquer coisa (falha de validação não deixa documento parcial).
-    SetLength(Result.Lines, Length(ALines));
-    for I := 0 to High(ALines) do
-    begin
-      Line := ALines[I];
-      if not IsCanonicalId(LowerCase(Line.ProductId)) or
-        not FRepository.UnitExists(CompanyId, LowerCase(Line.UnitId)) then
-        raise EDomainValidation.Create('invalid_field:product_id');
-      if (Line.QuantityMilli <= 0) or (Line.QuantityMilli > MaxQuantityMilli) then
-        raise EDomainValidation.Create('invalid_quantity');
-      if (Line.UnitCostCents < 0) or (Line.UnitCostCents > Int64(99999999999)) then
-        raise EDomainValidation.Create('invalid_field:unit_cost_cents');
-      Result.Lines[I].ProductId := LowerCase(Line.ProductId);
-      Result.Lines[I].UnitId := LowerCase(Line.UnitId);
-      Result.Lines[I].QuantityMilli := Line.QuantityMilli;
-      Result.Lines[I].FactorMilli := FRepository.ConversionFactor(
-        Context.Scope.EstablishmentId, Result.Lines[I].ProductId, Result.Lines[I].UnitId);
-      Result.Lines[I].BaseQuantityMilli :=
-        TStockRules.BaseQuantityMilli(Line.QuantityMilli, Result.Lines[I].FactorMilli);
-      if Result.Lines[I].BaseQuantityMilli <= 0 then
-        raise EDomainValidation.Create('invalid_quantity');
-      Result.Lines[I].UnitCostCents := Line.UnitCostCents;
-      // Custo por unidade base, arredondado ao centavo mais próximo (sem float).
-      Result.Lines[I].BaseCostCents :=
-        TStockRules.BaseCostCents(Line.UnitCostCents, Result.Lines[I].FactorMilli);
-      Result.TotalCents := Result.TotalCents +
-        TStockRules.LineTotalCents(Line.QuantityMilli, Line.UnitCostCents);
-    end;
-
-    FRepository.InsertReceipt(Result, CompanyId, Context.Scope.EstablishmentId, Result.WarehouseId,
-      AIdempotencyKey, Context.Identity.UserId, At);
-
-    for I := 0 to High(Result.Lines) do
-    begin
-      Applied := ApplyMovement(Context, Result.WarehouseId, Result.Lines[I].ProductId, 'receipt',
-        Result.Lines[I].BaseQuantityMilli, Result.Lines[I].BaseCostCents, '', 'receipt', Result.Id,
-        Result.Lines[I].ProductId, '', '', At);
-      Result.Lines[I].MovementId := Applied.Id;
-      FRepository.InsertReceiptLine(Context.Scope.EstablishmentId, CompanyId, Result.Id,
-        Result.Lines[I]);
-    end;
+    Result := ReceiveWithin(Context, AWarehouseId, ASupplierName, ADocument, '', AIdempotencyKey,
+      ALines);
     FWork.Commit;
   except
     on E: Exception do
@@ -407,6 +361,155 @@ begin
       raise;
     end;
   end;
+end;
+
+function TStockService.ReceiveWithin(const AContext: TAccessContext; const AWarehouseId,
+  ASupplierName, ADocument, ANfeKey, AIdempotencyKey: string;
+  const ALines: TArray<TStockLineInput>): TStockReceipt;
+var
+  ExistingId, At, CompanyId: string;
+  I: Integer;
+  Line: TStockLineInput;
+  Applied: TStockMovement;
+begin
+  if AIdempotencyKey = '' then raise EDomainValidation.Create('required_field:idempotency_key');
+  if Length(AIdempotencyKey) > 80 then raise EDomainValidation.Create('invalid_field:idempotency_key');
+  ExistingId := FRepository.ReceiptIdByKey(AContext.Scope.EstablishmentId, AIdempotencyKey);
+  if ExistingId <> '' then
+  begin
+    if not FRepository.LoadReceipt(AContext.Scope.EstablishmentId, ExistingId, Result) then
+      raise ERecordNotFound.Create('not_found');
+    Exit;
+  end;
+  RequireWarehouse(AContext, AWarehouseId);
+  if Length(ALines) = 0 then raise EDomainValidation.Create('required_field:lines');
+  At := UtcNowText;
+  CompanyId := AContext.Scope.CompanyId;
+
+  Result := Default(TStockReceipt);
+  Result.Id := NewId;
+  Result.WarehouseId := LowerCase(AWarehouseId);
+  Result.SupplierName := Trim(ASupplierName);
+  Result.Document := Trim(ADocument);
+  Result.NfeKey := Trim(ANfeKey);
+  Result.ConfirmedAt := At;
+  Result.TotalCents := 0;
+
+  // Primeira passagem: valida tudo e congela fator/quantidade/custo de cada linha antes de
+  // gravar qualquer coisa (falha de validação não deixa documento parcial).
+  SetLength(Result.Lines, Length(ALines));
+  for I := 0 to High(ALines) do
+  begin
+    Line := ALines[I];
+    if not IsCanonicalId(LowerCase(Line.ProductId)) or
+      not FRepository.UnitExists(CompanyId, LowerCase(Line.UnitId)) then
+      raise EDomainValidation.Create('invalid_field:product_id');
+    if (Line.QuantityMilli <= 0) or (Line.QuantityMilli > MaxQuantityMilli) then
+      raise EDomainValidation.Create('invalid_quantity');
+    if (Line.UnitCostCents < 0) or (Line.UnitCostCents > Int64(99999999999)) then
+      raise EDomainValidation.Create('invalid_field:unit_cost_cents');
+    Result.Lines[I].ProductId := LowerCase(Line.ProductId);
+    Result.Lines[I].UnitId := LowerCase(Line.UnitId);
+    Result.Lines[I].QuantityMilli := Line.QuantityMilli;
+    Result.Lines[I].FactorMilli := FRepository.ConversionFactor(
+      AContext.Scope.EstablishmentId, Result.Lines[I].ProductId, Result.Lines[I].UnitId);
+    Result.Lines[I].BaseQuantityMilli :=
+      TStockRules.BaseQuantityMilli(Line.QuantityMilli, Result.Lines[I].FactorMilli);
+    if Result.Lines[I].BaseQuantityMilli <= 0 then
+      raise EDomainValidation.Create('invalid_quantity');
+    Result.Lines[I].UnitCostCents := Line.UnitCostCents;
+    // Custo por unidade base, arredondado ao centavo mais próximo (sem float).
+    Result.Lines[I].BaseCostCents :=
+      TStockRules.BaseCostCents(Line.UnitCostCents, Result.Lines[I].FactorMilli);
+    Result.TotalCents := Result.TotalCents +
+      TStockRules.LineTotalCents(Line.QuantityMilli, Line.UnitCostCents);
+  end;
+
+  FRepository.InsertReceipt(Result, CompanyId, AContext.Scope.EstablishmentId, Result.WarehouseId,
+    AIdempotencyKey, AContext.Identity.UserId, At);
+
+  for I := 0 to High(Result.Lines) do
+  begin
+    Applied := ApplyMovement(AContext, Result.WarehouseId, Result.Lines[I].ProductId, 'receipt',
+      Result.Lines[I].BaseQuantityMilli, Result.Lines[I].BaseCostCents, '', 'receipt', Result.Id,
+      Result.Lines[I].ProductId, '', '', At);
+    Result.Lines[I].MovementId := Applied.Id;
+    FRepository.InsertReceiptLine(AContext.Scope.EstablishmentId, CompanyId, Result.Id,
+      Result.Lines[I]);
+  end;
+end;
+
+function TStockService.ImportNfe(const AToken, AEstablishmentId, AWarehouseId, AXml,
+  AIdempotencyKey, ARequestId, AOrigin: string): TStockReceipt;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.receive', ARequestId, AOrigin);
+  try
+    Result := ImportNfeWithin(Context, AWarehouseId, AXml, AIdempotencyKey);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TStockService.ImportNfeWithin(const AContext: TAccessContext; const AWarehouseId,
+  AXml, AIdempotencyKey: string): TStockReceipt;
+var
+  Nfe: TNfeDocument;
+  Items: TArray<TStockLineInput>;
+  I: Integer;
+  ExistingId, ProductId, UnitId, ProductCode, Description, MappedUnitId: string;
+  Line: TStockLineInput;
+begin
+  if AIdempotencyKey = '' then raise EDomainValidation.Create('required_field:idempotency_key');
+  if Length(AIdempotencyKey) > 80 then raise EDomainValidation.Create('invalid_field:idempotency_key');
+  // Mesma chave de idempotência da conferência manual: repetir devolve o mesmo recebimento.
+  ExistingId := FRepository.ReceiptIdByKey(AContext.Scope.EstablishmentId, AIdempotencyKey);
+  if ExistingId <> '' then
+  begin
+    if not FRepository.LoadReceipt(AContext.Scope.EstablishmentId, ExistingId, Result) then
+      raise ERecordNotFound.Create('not_found');
+    Exit;
+  end;
+  RequireWarehouse(AContext, AWarehouseId);
+  try
+    Nfe := TNfeXml.Parse(AXml);
+  except
+    on E: ENfeParseError do raise EDomainValidation.Create('invalid_field:xml');
+  end;
+  // A chave de acesso é única por filial: impedir reimportação do mesmo documento fiscal.
+  if FRepository.ReceiptIdByNfeKey(AContext.Scope.EstablishmentId, Nfe.AccessKey) <> '' then
+    raise ERecordConflict.Create('duplicate_nfe_key');
+
+  SetLength(Items, Length(Nfe.Items));
+  for I := 0 to High(Nfe.Items) do
+  begin
+    if not FRepository.ResolveProductByCode(AContext.Scope.CompanyId, Nfe.Items[I].ProductCode,
+      Nfe.Items[I].Ean, ProductId, UnitId, ProductCode, Description) then
+      raise EDomainValidation.Create('invalid_field:product_code');
+    // A unidade comercial da NF-e pode não estar cadastrada: nesse caso usa a unidade padrão
+    // do produto e a conversão/política vigente decide o fator.
+    if Nfe.Items[I].UnitCode <> '' then
+    begin
+      if not FRepository.ResolveUnitByCode(AContext.Scope.CompanyId, Nfe.Items[I].UnitCode,
+        MappedUnitId) then
+        raise EDomainValidation.Create('invalid_field:unit_code');
+      UnitId := MappedUnitId;
+    end;
+    Line.ProductId := ProductId;
+    Line.UnitId := UnitId;
+    Line.QuantityMilli := Nfe.Items[I].QuantityMilli;
+    Line.UnitCostCents := Nfe.Items[I].UnitCostCents;
+    Items[I] := Line;
+  end;
+
+  Result := ReceiveWithin(AContext, AWarehouseId, Nfe.SupplierName, Nfe.Number, Nfe.AccessKey,
+    AIdempotencyKey, Items);
 end;
 
 function TStockService.Issue(const AToken, AEstablishmentId, AWarehouseId, AProductId, AReason,
