@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Checkbox, FormControlLabel, Pagination, Stack, Typography,
 } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
+import EditRounded from "@mui/icons-material/EditRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { PermissionCode, RoleRow } from "../../shared/api/admin";
@@ -12,7 +13,7 @@ import {
   BooleanField, EntityModal, FormField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  ContextMenu, ErrorState, GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { useOperationsAuth } from "../operations/AuthContext";
 
@@ -72,7 +73,7 @@ export function RolesPage() {
 
   const companies = useQuery({
     queryKey: ["admin-org", "companies", "lookup"],
-    queryFn: () => adminApi.organizations(token!, "companies", { pageSize: 200, active: true }),
+    queryFn: () => adminApi.organizations(token!, "companies", { pageSize: 100, active: true }),
     enabled: canRead && Boolean(token),
     staleTime: 60_000,
   });
@@ -173,14 +174,6 @@ export function RolesPage() {
     { key: "active", header: "Situação", width: 120, render: role =>
       <StatusBadge label={role.active ? "Ativo" : "Inativo"}
         tone={role.active ? "success" : "neutral"} /> },
-    { key: "actions", header: "", width: 110, render: role => role.protected
-      ? <Typography sx={{ fontSize: 13, color: "text.secondary", textAlign: "right" }}>
-        —</Typography>
-      : <PermissionGuard permissions={permissions} required="roles.write">
-        <ContextMenu actions={[
-          { label: "Editar", onClick: () => openEdit(role) },
-        ]} />
-      </PermissionGuard> },
   ];
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
@@ -196,10 +189,17 @@ export function RolesPage() {
       {notice}</Alert>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <DataGrid columns={columns} rows={rows} getKey={role => role.id}
+        search={{ value: search, onChange: value => { setSearch(value); setPage(1); },
+          placeholder: "Buscar perfil…" }}
+        rowActions={role => role.protected
+          ? null
+          : <PermissionGuard permissions={permissions} required="roles.write">
+            <RowAction label="Editar" icon={<EditRounded />}
+              onClick={() => openEdit(role)} />
+          </PermissionGuard>}
         loading={roles.isLoading || permissionCodes.isLoading}
         error={roles.error instanceof Error ? roles.error.message
           : permissionCodes.error instanceof Error ? permissionCodes.error.message : null}

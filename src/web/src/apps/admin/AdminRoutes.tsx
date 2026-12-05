@@ -25,7 +25,7 @@ import { StockReceiptsPage } from "./StockReceiptsPage";
 import { StockTransfersPage } from "./StockTransfersPage";
 import { TerminalsPage } from "./TerminalsPage";
 import { UsersPage } from "./UsersPage";
-import { adminNavigation } from "./navigation";
+import { adminNavItems } from "./navigation";
 import { findResource } from "./resources";
 import { EmptyState, PageHeader } from "../../shared/components/admin/primitives";
 
@@ -63,7 +63,7 @@ function NotFoundPage() {
 }
 
 function AdminRoutesContent() {
-  const items = adminNavigation.flatMap(group => group.items);
+  const items = adminNavItems;
   return <Routes>
     <Route index element={<DashboardPage />} />
     {items.map(item => {

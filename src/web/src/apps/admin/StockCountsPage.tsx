@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
+import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import { newIdempotencyKey } from "../../shared/api/admin";
@@ -17,7 +18,7 @@ import {
   EntityModal, FormField, QuantityField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import {
   formatDateTime, formatMilli, formatSignedMilli, summarizeCountDifferences,
@@ -166,14 +167,15 @@ export function StockCountsPage() {
       sx={{ fontSize: 14, color: "success.main" }}>{notice}</Typography></Box>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
         loading={counts.isLoading}
         error={counts.error instanceof Error ? counts.error.message : null}
         onRetry={() => void counts.refetch()}
         onRowClick={row => setDetail(row)}
+        rowActions={row => <RowAction label="Ver detalhes" icon={<VisibilityRounded />}
+          onClick={() => setDetail(row)} />}
         emptyTitle="Nenhuma contagem registrada"
         emptyDescription="Use “Nova contagem” para conferir o saldo físico do depósito."
         footer={<Typography sx={{ fontSize: 13, color: "text.secondary" }}>
@@ -195,7 +197,7 @@ export function StockCountsPage() {
       <Stack spacing={1.5}>
         {lines.map(line => <Box key={line.key} sx={{ display: "grid",
           gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr auto" }, gap: 1.5,
-          alignItems: { sm: "start" }, border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
+          alignItems: { sm: "start" }, border: 1, borderColor: "divider", borderRadius: 1.5, p: 1.5 }}>
           <SelectField label="Produto" value={line.productId}
             onChange={value => updateLine(line.key, { productId: value })}
             options={lookups.productOptions} required />
@@ -220,8 +222,7 @@ export function StockCountsPage() {
     </EntityModal>
 
     <Dialog open={detail !== null} onClose={() => setDetail(null)} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ fontFamily: theme => theme.typography.h1.fontFamily, fontWeight: 400,
-        fontSize: 24 }}>Contagem de estoque</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 600, fontSize: 18 }}>Contagem de estoque</DialogTitle>
       <DialogContent>
         {detail && <>
           <Typography sx={{ fontSize: 14, color: "text.secondary", mb: 2 }}>
@@ -229,7 +230,7 @@ export function StockCountsPage() {
             {warehouseById.get(detail.warehouse_id) ?? detail.warehouse_id}
             {detail.notes ? ` · ${detail.notes}` : ""}
           </Typography>
-          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, overflow: "hidden" }}>
+          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, overflow: "hidden" }}>
             <DataGrid columns={detailColumns} rows={detail.lines} minHeight={0}
               getKey={row => row.product_id}
               emptyTitle="Contagem sem produtos" />

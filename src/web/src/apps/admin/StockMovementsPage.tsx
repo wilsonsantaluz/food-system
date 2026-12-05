@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Box, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Box, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import UndoRounded from "@mui/icons-material/UndoRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, formatCents } from "../../shared/api/client";
 import { newIdempotencyKey } from "../../shared/api/admin";
@@ -8,7 +9,7 @@ import { adminApi } from "./adminApi";
 import { DataGrid, type Column } from "../../shared/components/admin/DataGrid";
 import { EntityModal, FormField } from "../../shared/components/admin/forms";
 import {
-  PageHeader, StatusBadge,
+  PageHeader, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import {
   formatDateTime, formatMilli, movementKindLabel, movementTone,
@@ -89,13 +90,6 @@ export function StockMovementsPage() {
       {row.actor_name && <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
         {row.actor_name}</Typography>}
     </Box> },
-    ...(canReverse ? [{ key: "actions", header: "", align: "right" as const, width: 100,
-      render: (row: StockMovement) => row.kind === "reversal"
-        ? <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
-          {row.reverses_movement_id ? "Estorno" : "—"}</Typography>
-        : <Button size="small" color="warning" onClick={() => {
-          setReason(""); setError(""); setReversing(row);
-        }}>Estornar</Button> }] : []),
   ];
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
@@ -107,25 +101,27 @@ export function StockMovementsPage() {
       sx={{ fontSize: 14, color: "success.main" }}>{notice}</Typography></Box>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap
-        sx={{ px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
-        <TextField select size="small" label="Depósito" value={warehouseId}
-          onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 190 }}>
-          <MenuItem value="">Todos</MenuItem>
-          {lookups.warehouseOptions.map(option =>
-            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-        </TextField>
-        <TextField select size="small" label="Tipo" value={kind}
-          onChange={event => setKind(event.target.value)} sx={{ minWidth: 190 }}>
-          <MenuItem value="">Todos</MenuItem>
-          {kindOptions.map(value =>
-            <MenuItem key={value} value={value}>{movementKindLabel(value)}</MenuItem>)}
-        </TextField>
-      </Stack>
-
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
+        toolbar={<Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
+          <TextField select size="small" label="Depósito" value={warehouseId}
+            onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 190 }}>
+            <MenuItem value="">Todos</MenuItem>
+            {lookups.warehouseOptions.map(option =>
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+          </TextField>
+          <TextField select size="small" label="Tipo" value={kind}
+            onChange={event => setKind(event.target.value)} sx={{ minWidth: 190 }}>
+            <MenuItem value="">Todos</MenuItem>
+            {kindOptions.map(value =>
+              <MenuItem key={value} value={value}>{movementKindLabel(value)}</MenuItem>)}
+          </TextField>
+        </Stack>}
+        rowActions={canReverse ? row => row.kind === "reversal" ? null
+          : <RowAction label="Estornar" tone="danger" icon={<UndoRounded />}
+              onClick={() => { setReason(""); setError(""); setReversing(row); }} />
+          : undefined}
         loading={movements.isLoading}
         error={movements.error instanceof Error ? movements.error.message : null}
         onRetry={() => void movements.refetch()}

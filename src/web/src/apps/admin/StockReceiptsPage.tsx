@@ -15,7 +15,7 @@ import {
   CurrencyField, EntityModal, FormField, QuantityField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  PageHeader, PermissionGuard, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatDateTime, formatMilli, movementKindLabel, movementTone } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
@@ -178,9 +178,8 @@ export function StockReceiptsPage() {
       sx={{ fontSize: 14, color: "success.main" }}>{notice}</Typography></Box>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
         loading={entries.isLoading}
         error={entries.error instanceof Error ? entries.error.message : null}
@@ -211,7 +210,7 @@ export function StockReceiptsPage() {
       <Stack spacing={1.5}>
         {lines.map(line => <Box key={line.key} sx={{ display: "grid",
           gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr 1fr auto" }, gap: 1.5,
-          alignItems: { sm: "start" }, border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
+          alignItems: { sm: "start" }, border: 1, borderColor: "divider", borderRadius: 1.5, p: 1.5 }}>
           <SelectField label="Produto" value={line.productId}
             onChange={value => updateLine(line.key, { productId: value })}
             options={lookups.productOptions} required />
@@ -243,7 +242,7 @@ export function StockReceiptsPage() {
       onSubmit={() => void submitNfe()} submitLabel="Importar">
       <SelectField label="Depósito" value={nfeWarehouseId} onChange={setNfeWarehouseId}
         options={lookups.warehouseOptions} required />
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
         <Stack spacing={1} alignItems="flex-start">
           <Button component="label" variant="outlined" startIcon={<UploadFileRounded />}>
             Escolher arquivo XML

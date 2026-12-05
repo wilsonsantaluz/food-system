@@ -560,11 +560,20 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<void>("DELETE", `${resource(scope, ownerId, route)}/${requireId(id)}`, token,
         undefined, 204, version);
     },
-    /** Lista de apoio para selects de referência (ativo, primeiros 200). */
+    /**
+     * Lista de apoio para selects de referência (somente ativos). O servidor aceita
+     * `page_size` de 1 a 100, então pagina em blocos de 100 até completar o total.
+     */
     async lookup(token: string, scope: ResourceScope, ownerId: string, route: string): Promise<ResourceRow[]> {
-      const page = await call<Page<ResourceRow>>("GET",
-        resource(scope, ownerId, route) + queryString({ pageSize: 200, active: true }), token);
-      return page.data;
+      const rows: ResourceRow[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const result = await call<Page<ResourceRow>>("GET",
+          resource(scope, ownerId, route)
+            + queryString({ page, pageSize: 100, active: true }), token);
+        rows.push(...result.data);
+        if (result.data.length === 0 || rows.length >= result.meta.total) break;
+      }
+      return rows;
     },
 
     balances(token: string, establishmentId: string, filters: {

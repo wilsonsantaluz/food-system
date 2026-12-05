@@ -11,7 +11,7 @@ import {
   EntityModal, FormField, QuantityField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  GridToolbar, PageHeader, PermissionGuard,
+  PageHeader, PermissionGuard,
 } from "../../shared/components/admin/primitives";
 import { formatDateTime, formatMilli } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
@@ -136,9 +136,8 @@ export function StockProductionPage() {
       sx={{ fontSize: 14, color: "success.main" }}>{notice}</Typography></Box>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
         loading={productions.isLoading}
         error={productions.error instanceof Error ? productions.error.message : null}
@@ -172,7 +171,7 @@ export function StockProductionPage() {
       <FormField label="Observações" value={notes} onChange={setNotes} maxLength={255}
         helperText="Opcional; fica visível no histórico da produção." />
 
-      {recipeId && <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+      {recipeId && <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
         <Typography sx={{ fontWeight: 600, fontSize: 15, mb: 1 }}>Prévia da ficha</Typography>
         {quantity === null || quantity <= 0
           ? <Typography sx={{ fontSize: 13, color: "text.secondary" }}>

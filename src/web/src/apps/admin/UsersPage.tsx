@@ -4,6 +4,9 @@ import {
   List, ListItem, ListItemText, Pagination, Stack, Typography,
 } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
+import EditRounded from "@mui/icons-material/EditRounded";
+import LockResetRounded from "@mui/icons-material/LockResetRounded";
+import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { RoleBinding, RoleRow, UserRow } from "../../shared/api/admin";
@@ -13,7 +16,7 @@ import {
   BooleanField, ConfirmDialog, EntityModal, FormField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  ContextMenu, ErrorState, GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  ContextMenu, ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { useOperationsAuth } from "../operations/AuthContext";
 
@@ -70,7 +73,7 @@ export function UsersPage() {
 
   const establishments = useQuery({
     queryKey: ["admin-org", "establishments", "lookup"],
-    queryFn: () => adminApi.organizations(token!, "establishments", { pageSize: 200, active: true }),
+    queryFn: () => adminApi.organizations(token!, "establishments", { pageSize: 100, active: true }),
     enabled: canRead && Boolean(token),
     staleTime: 60_000,
   });
@@ -254,20 +257,6 @@ export function UsersPage() {
     { key: "active", header: "Situação", width: 120, render: row =>
       <StatusBadge label={row.active ? "Ativo" : "Inativo"}
         tone={row.active ? "success" : "neutral"} /> },
-    { key: "actions", header: "", width: 120, render: row => <PermissionGuard
-      permissions={permissions} required="users.write">
-      <ContextMenu actions={[
-        { label: "Editar", onClick: () => openEdit(row) },
-        { label: "Redefinir senha", onClick: () => {
-          setNewPassword(""); setResetError(""); setResetFor(row);
-        } },
-        { label: row.has_pin ? "Gerenciar PIN" : "Definir PIN", onClick: () => openPin(row) },
-        { label: "Perfis e vínculos", onClick: () => openBindings(row) },
-        { label: "Remover", tone: "danger", onClick: () => {
-          setFormError(""); setRemoving(row);
-        } },
-      ]} />
-    </PermissionGuard> },
   ];
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
@@ -283,10 +272,26 @@ export function UsersPage() {
       {notice}</Alert>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
+        search={{ value: search, onChange: value => { setSearch(value); setPage(1); },
+          placeholder: "Buscar usuário…" }}
+        rowActions={row => <PermissionGuard permissions={permissions} required="users.write">
+          <RowAction label="Editar" icon={<EditRounded />} onClick={() => openEdit(row)} />
+          <RowAction label="Redefinir senha" icon={<LockResetRounded />} onClick={() => {
+            setNewPassword(""); setResetError(""); setResetFor(row);
+          }} />
+          <RowAction label="Perfis e vínculos" icon={<ManageAccountsRounded />}
+            onClick={() => openBindings(row)} />
+          <ContextMenu actions={[
+            { label: row.has_pin ? "Gerenciar PIN" : "Definir PIN",
+              onClick: () => openPin(row) },
+            { label: "Remover", tone: "danger", onClick: () => {
+              setFormError(""); setRemoving(row);
+            } },
+          ]} />
+        </PermissionGuard>}
         loading={users.isLoading}
         error={users.error instanceof Error ? users.error.message : null}
         onRetry={() => void users.refetch()}
@@ -339,7 +344,7 @@ export function UsersPage() {
           O PIN identifica {pinFor?.display_name} no tablet ao abrir ou assumir um atendimento.
         </Typography>
         {generatedPin
-          ? <Box sx={{ border: 1, borderColor: "primary.main", borderRadius: 2, py: 2,
+          ? <Box sx={{ border: 1, borderColor: "primary.main", borderRadius: 1.5, py: 2,
             textAlign: "center", mb: 2 }}>
             <Typography sx={{ fontFamily: "monospace", fontSize: 34, letterSpacing: "0.3em" }}>
               {generatedPin}
@@ -377,7 +382,7 @@ export function UsersPage() {
         <Typography sx={{ fontSize: 13.5, color: "text.secondary", mb: 1.5 }}>
           O perfil define as permissões. Vínculos por filial valem só naquela unidade.
         </Typography>
-        <List dense disablePadding sx={{ mb: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+        <List dense disablePadding sx={{ mb: 2, border: 1, borderColor: "divider", borderRadius: 1.5 }}>
           {(bindings.data ?? []).length === 0
             ? <ListItem><ListItemText primary="Nenhum perfil vinculado"
               slotProps={{ primary: { sx: { fontSize: 14, color: "text.secondary" } } }} /></ListItem>

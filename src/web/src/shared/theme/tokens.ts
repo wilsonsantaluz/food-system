@@ -28,9 +28,58 @@ export const palettes: Record<Theme, Palette> = {
   },
 };
 
+/**
+ * Paleta neutra do console administrativo (correção de 2026-12-05). Superfícies neutras,
+ * verde sálvia apenas em identidade, ações e indicadores positivos; vermelho só em erro e
+ * destruição. A identidade gastronômica do login e do menu permanece na paleta Sage acima.
+ */
+export type AdminPalette = {
+  background: string; surface: string; sidebar: string; surfaceSecondary: string;
+  text: string; textSecondary: string; primary: string; primarySoft: string;
+  onPrimary: string; success: string; warning: string; danger: string; border: string;
+  hover: string;
+};
+
+export const adminPalettes: Record<Theme, AdminPalette> = {
+  light: {
+    background: "#F4F6F5", surface: "#FFFFFF", sidebar: "#F8FAF9",
+    surfaceSecondary: "#EDF0EE", text: "#25312B", textSecondary: "#5C6660",
+    primary: "#557C65", primarySoft: "#E3ECE6", onPrimary: "#FFFFFF",
+    success: "#2E7D5B", warning: "#8A5B00", danger: "#B3261E", border: "#E0E5E2",
+    hover: "#EEF2F0",
+  },
+  dark: {
+    background: "#181B1E", surface: "#22262A", sidebar: "#1D2124",
+    surfaceSecondary: "#2A2F33", text: "#E6E9E7", textSecondary: "#9AA5A0",
+    primary: "#A3C1AD", primarySoft: "#2C3A31", onPrimary: "#16211B",
+    success: "#6FC79B", warning: "#E0B45C", danger: "#F08A82", border: "#343A3F",
+    hover: "#2A2F33",
+  },
+};
+
+/**
+ * Densidade do console administrativo (desktop). Escala centralizada: qualquer tela que
+ * precise de tamanhos específicos deve consumir estes valores, não repetir números.
+ */
+export const adminDensity = {
+  fontSize: 13.5,
+  titleSize: 23,
+  rowHeight: 42,
+  headerHeight: 40,
+  fieldHeight: 38,
+  buttonHeight: 34,
+  iconSize: 19,
+  sidebarWidth: 232,
+  railWidth: 64,
+  appBarHeight: 56,
+  pagePadding: 22,
+  cardGap: 14,
+  radius: 8,
+  tabHeight: 40,
+} as const;
+
 /** Estados operacionais; sempre acompanhados de texto e ícone, nunca só cor. */
 export type OperationalState = "waiting" | "preparing" | "ready" | "delivered" | "cancelled" | "closing";
-
 export const operationalStates: Record<Theme, Record<OperationalState, string>> = {
   light: {
     waiting: "#5a6b7a", preparing: "#8a5a16", ready: "#2f6b45",
@@ -39,6 +88,32 @@ export const operationalStates: Record<Theme, Record<OperationalState, string>> 
   dark: {
     waiting: "#9fb3c8", preparing: "#e3b45e", ready: "#7fc79a",
     delivered: "#8fb6ec", cancelled: "#f58c84", closing: "#c3b4ec",
+  },
+};
+
+/**
+ * Paleta semântica do mapa de mesas: superfícies suaves (nunca saturadas em áreas grandes) e um
+ * destaque por situação. O texto e o ícone acompanham a cor, então a leitura não depende dela.
+ */
+export type SalonStateKey = "free" | "occupied" | "call" | "ready" | "bill" | "pending";
+
+export const salonStatePalettes: Record<Theme, Record<SalonStateKey,
+  { background: string; accent: string }>> = {
+  light: {
+    free: { background: "#E4F1E9", accent: "#47866A" },
+    occupied: { background: "#E6EEF8", accent: "#527AA8" },
+    call: { background: "#FAF0DC", accent: "#B2873D" },
+    ready: { background: "#E0F1F1", accent: "#348C92" },
+    bill: { background: "#EEE7F7", accent: "#8565AA" },
+    pending: { background: "#F8E7E7", accent: "#B76060" },
+  },
+  dark: {
+    free: { background: "#1D2C25", accent: "#7FC79A" },
+    occupied: { background: "#1B2530", accent: "#8FB6EC" },
+    call: { background: "#2E2718", accent: "#E0B45C" },
+    ready: { background: "#17302F", accent: "#6CC7CC" },
+    bill: { background: "#262033", accent: "#C3B4EC" },
+    pending: { background: "#301F1E", accent: "#F08A82" },
   },
 };
 

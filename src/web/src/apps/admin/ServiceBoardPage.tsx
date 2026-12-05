@@ -9,7 +9,7 @@ import type { Order } from "../../features/orders/api";
 import { DataGrid } from "../../shared/components/admin/DataGrid";
 import type { Column } from "../../shared/components/admin/DataGrid";
 import {
-  EmptyState, GridToolbar, PageHeader, StatusBadge,
+  EmptyState, PageHeader, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { useOperationsAuth } from "../operations/AuthContext";
 import {
@@ -64,7 +64,7 @@ export function ServiceBoardPage() {
     return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <PageHeader title="Atendimentos"
         description="Comandas abertas e em fechamento neste estabelecimento." />
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2,
+      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1.5,
         backgroundColor: "background.paper" }}>
         <EmptyState title="Acesso restrito aos atendimentos"
           description="Seu perfil não possui a permissão orders.read. Peça ao administrador para liberar o módulo de pedidos." />
@@ -79,11 +79,11 @@ export function ServiceBoardPage() {
         disabled={active.isFetching}>Atualizar</Button>} />
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={setSearch} />
-
       <DataGrid columns={columns} rows={rows} getKey={row => row.id} minHeight={320}
+        search={{ value: search, onChange: setSearch,
+          placeholder: "Buscar comanda, mesa, cliente…" }}
         loading={active.isLoading}
         error={active.error instanceof Error ? active.error.message : null}
         onRetry={() => void active.refetch()}

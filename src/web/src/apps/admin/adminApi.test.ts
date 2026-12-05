@@ -18,9 +18,12 @@ const json = (status: number, body: unknown) =>
 
 const noContent = () => new Response(null, { status: 204 });
 
-function recording(response: Response) {
+function recording(...responses: Response[]) {
   // Uma nova Response por chamada: o mock pode ser reutilizado sem consumir o corpo.
-  const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => response.clone());
+  // Várias respostas permitem simular paginação (a última é reaproveitada).
+  let index = 0;
+  const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+    responses[Math.min(index++, responses.length - 1)].clone());
   return { fetchFn, api: createAdminApi(fetchFn) };
 }
 
@@ -74,13 +77,18 @@ describe("admin list/read URLs and query string", () => {
     expect(init?.method).toBe("GET");
   });
 
-  it("lookup requests the first 200 active rows and returns the data array", async () => {
-    const data = [{ id: itemId, name: "Balcão" }];
-    const { fetchFn, api } = recording(json(200, { data, meta: { page: 1, page_size: 200, total: 1 } }));
+  it("lookup requests active rows in blocks of 100 (server limit) and returns all pages", async () => {
+    const first = [{ id: itemId, name: "Balcão" }];
+    const second = [{ id: "outro", name: "Depósito" }];
+    const { fetchFn, api } = recording(
+      json(200, { data: first, meta: { page: 1, page_size: 100, total: 2 } }),
+      json(200, { data: second, meta: { page: 2, page_size: 100, total: 2 } }));
     const rows = await api.lookup("tok", "establishment", establishmentId, "warehouses");
-    expect(fetchFn.mock.calls[0][0]).toBe(
-      `/v1/establishments/${establishmentId}/warehouses?page_size=200&active=true`);
-    expect(rows).toEqual(data);
+    expect(fetchFn.mock.calls.map(call => call[0])).toEqual([
+      `/v1/establishments/${establishmentId}/warehouses?page=1&page_size=100&active=true`,
+      `/v1/establishments/${establishmentId}/warehouses?page=2&page_size=100&active=true`,
+    ]);
+    expect(rows).toEqual([...first, ...second]);
   });
 });
 

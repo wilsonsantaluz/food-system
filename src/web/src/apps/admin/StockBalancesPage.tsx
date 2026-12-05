@@ -8,7 +8,7 @@ import type { StockBalance } from "../../shared/api/admin";
 import { adminApi } from "./adminApi";
 import { DataGrid, type Column } from "../../shared/components/admin/DataGrid";
 import {
-  GridToolbar, PageHeader, StatusBadge,
+  PageHeader, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatCents } from "../../shared/api/client";
 import { formatMilli } from "../../shared/components/admin/format";
@@ -73,21 +73,22 @@ export function StockBalancesPage() {
       : "Saldo e reservas por produto e depósito. Somente leitura: correções são feitas por movimentos rastreáveis."} />
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={setSearch}>
-        <TextField select size="small" label="Depósito" value={warehouseId}
-          onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 190 }}>
-          <MenuItem value="">Todos</MenuItem>
-          {lookups.warehouseOptions.map(option =>
-            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-        </TextField>
-        <FormControlLabel control={<Checkbox size="small" checked={below}
-          onChange={event => setBelow(event.target.checked)} />}
-          label={<Typography sx={{ fontSize: 14 }}>Somente abaixo do mínimo</Typography>} />
-      </GridToolbar>
-
       <DataGrid columns={columns} rows={rows} getKey={row => `${row.warehouse_id}:${row.product_id}`}
+        search={{ value: search, onChange: setSearch, placeholder: "Buscar produto…" }}
+        toolbar={<Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap"
+          useFlexGap>
+          <TextField select size="small" label="Depósito" value={warehouseId}
+            onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 190 }}>
+            <MenuItem value="">Todos</MenuItem>
+            {lookups.warehouseOptions.map(option =>
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+          </TextField>
+          <FormControlLabel control={<Checkbox size="small" checked={below}
+            onChange={event => setBelow(event.target.checked)} />}
+            label={<Typography sx={{ fontSize: 13 }}>Somente abaixo do mínimo</Typography>} />
+        </Stack>}
         loading={balances.isLoading}
         error={balances.error instanceof Error ? balances.error.message : null}
         onRetry={() => void balances.refetch()}

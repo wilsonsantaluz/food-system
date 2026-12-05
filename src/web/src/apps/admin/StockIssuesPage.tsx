@@ -11,7 +11,7 @@ import {
   CurrencyField, EntityModal, FormField, QuantityField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  PageHeader, PermissionGuard, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatDateTime, formatMilli, movementKindLabel, movementTone } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
@@ -101,9 +101,8 @@ export function StockIssuesPage() {
       sx={{ fontSize: 14, color: "success.main" }}>{notice}</Typography></Box>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
         loading={issues.isLoading}
         error={issues.error instanceof Error ? issues.error.message : null}

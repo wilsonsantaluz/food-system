@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Box, Button, Pagination, Stack, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
+import EditRounded from "@mui/icons-material/EditRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { OrganizationKind, OrganizationRow } from "../../shared/api/admin";
@@ -10,7 +11,7 @@ import {
   BooleanField, EntityModal, FormField, SelectField,
 } from "../../shared/components/admin/forms";
 import {
-  ErrorState, GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { useOperationsAuth } from "../operations/AuthContext";
 
@@ -81,7 +82,7 @@ export function OrganizationsPage({ config }: { config: OrganizationConfig }) {
   const parentQuery = useQuery({
     queryKey: ["admin-org", config.parent?.kind, "lookup"],
     queryFn: () => adminApi.organizations(token!, config.parent!.kind,
-      { pageSize: 200, active: true }),
+      { pageSize: 100, active: true }),
     enabled: canRead && Boolean(config.parent) && Boolean(token),
     staleTime: 60_000,
   });
@@ -155,10 +156,6 @@ export function OrganizationsPage({ config }: { config: OrganizationConfig }) {
     { key: "active", header: "Situação", width: 130, render: row =>
       <StatusBadge label={row.active ? "Ativo" : "Inativo"}
         tone={row.active ? "success" : "neutral"} /> },
-    { key: "actions", header: "", width: 110, render: row => <PermissionGuard
-      permissions={permissions} required={`${config.permission}.write`}>
-      <Button size="small" onClick={() => openEdit(row)}>Editar</Button>
-    </PermissionGuard> },
   ];
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
@@ -173,10 +170,15 @@ export function OrganizationsPage({ config }: { config: OrganizationConfig }) {
       {notice}</Typography>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
+        search={{ value: search, onChange: value => { setSearch(value); setPage(1); },
+          placeholder: config.searchPlaceholder }}
+        rowActions={row => <PermissionGuard permissions={permissions}
+          required={`${config.permission}.write`}>
+          <RowAction label="Editar" icon={<EditRounded />} onClick={() => openEdit(row)} />
+        </PermissionGuard>}
         loading={rowsQuery.isLoading}
         error={rowsQuery.error instanceof Error ? rowsQuery.error.message : null}
         onRetry={() => void rowsQuery.refetch()}

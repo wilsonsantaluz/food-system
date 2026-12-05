@@ -1,81 +1,128 @@
-// Cartão de mesa usado no mapa do salão. Componente puramente apresentacional:
-// não dispara consultas e recebe a situação já resolvida pelas funções de salon.ts.
-import { Box, Stack, Typography } from "@mui/material";
+// Cartão de mesa do mapa do salão. Componente apresentacional puro: recebe a situação já
+// resolvida e só compõe a representação visual (mesa com cadeiras, situação e eventos).
+import { Box, Stack, Tooltip, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import type { Theme } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
+import type { ReactNode } from "react";
+import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import NotificationsActiveRounded from "@mui/icons-material/NotificationsActiveRounded";
+import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
+import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import { formatCents } from "../../shared/api/client";
 import type { SalonTable } from "../../features/orders/api";
-import { StatusBadge } from "../../shared/components/admin/primitives";
-import type { Tone } from "../../shared/components/admin/primitives";
-import { channelLabel, formatElapsed, tableSignal } from "./salon";
+import { salonStatePalettes } from "../../shared/theme/tokens";
+import type { SalonStateKey } from "../../shared/theme/tokens";
+import { formatElapsed } from "./salon";
+import { TableVisual } from "./TableVisual";
 
-function toneColor(theme: Theme, tone: Tone): string {
-  switch (tone) {
-    case "success": return theme.palette.success.main;
-    case "warning": return theme.palette.warning.main;
-    case "danger": return theme.palette.error.main;
-    case "info": return theme.palette.secondary.main;
-    default: return theme.palette.text.secondary;
-  }
+const pulse = {
+  "@keyframes salonCallPulse": {
+    "0%, 100%": { opacity: 1 },
+    "50%": { opacity: 0.45 },
+  },
+};
+
+function EventBadge({ label, color, children, pulse: animate }: {
+  label: string; color: string; children: ReactNode; pulse?: boolean;
+}) {
+  return <Tooltip title={label}>
+    <Box aria-label={label} sx={{ width: 21, height: 21, borderRadius: "50%", display: "grid",
+      placeItems: "center", color, backgroundColor: alpha(color, 0.16),
+      border: `1px solid ${alpha(color, 0.34)}`,
+      "& svg": { fontSize: 13 },
+      ...(animate && { ...pulse, animation: "salonCallPulse 1.8s ease-in-out infinite",
+        "@media (prefers-reduced-motion: reduce)": { animation: "none" } }) }}>
+      {children}
+    </Box>
+  </Tooltip>;
 }
 
-export function SalonTableCard({ table, valueCents, now }: {
-  table: SalonTable; valueCents: number | null; now: number;
+/** Situação textual principal: a ocupação manda na cor; a conta pedida tem precedência no texto. */
+export function tableStatus(table: SalonTable): { key: SalonStateKey; label: string } {
+  if (!table.order_id) return { key: "free", label: "Livre" };
+  if (table.bill_requested) return { key: "bill", label: "Conta pedida" };
+  if (table.order_status === "closing") return { key: "occupied", label: "Em fechamento" };
+  return { key: "occupied", label: "Ocupada" };
+}
+
+export function SalonTableCard({ table, capacity, valueCents, now, onOpen, compact = false }: {
+  table: SalonTable; capacity?: number | null; valueCents: number | null; now: number;
+  onOpen?: (table: SalonTable) => void; compact?: boolean;
 }) {
-  const signal = tableSignal(table);
+  const theme = useTheme();
+  const status = tableStatus(table);
   const occupied = Boolean(table.order_id);
+  // Cor base = ocupação; eventos simultâneos aparecem como indicadores sem sobrescrever o estado.
+  const baseKey: SalonStateKey = occupied ? "occupied" : "free";
+  const colors = salonStatePalettes[theme.palette.mode][baseKey];
   const elapsed = formatElapsed(table.opened_at, now);
-  const openedText = elapsed === "—" ? "aberta"
-    : elapsed === "agora" ? "aberta agora" : `aberta há ${elapsed}`;
-  return <Box component="article" aria-label={`Mesa ${table.identification}: ${signal.label}`}
-    sx={theme => {
-      const color = toneColor(theme, signal.tone);
-      return {
-        display: "flex", flexDirection: "column", gap: 1, minWidth: 0, minHeight: 172,
-        p: 2, borderRadius: 2, border: 1, borderColor: alpha(color, 0.38),
-        backgroundColor: alpha(color, 0.06),
-      };
+  const places = capacity && capacity > 0
+    ? `${capacity} ${capacity === 1 ? "lugar" : "lugares"}` : null;
+  const statusColor = status.key === "bill"
+    ? salonStatePalettes[theme.palette.mode].bill.accent : colors.accent;
+  const elapsedText = elapsed === "—" ? "Comanda aberta"
+    : elapsed === "agora" ? "agora" : `há ${elapsed}`;
+
+  return <Box component="button" type="button" onClick={onOpen ? () => onOpen(table) : undefined}
+    aria-label={`Mesa ${table.identification}: ${status.label}`}
+    sx={{
+      position: "relative", display: "flex", flexDirection: "column", gap: 0.5,
+      minWidth: 0, p: 1.25, pt: 1.75, height: compact ? 158 : 176,
+      font: "inherit", textAlign: "left", color: "inherit", cursor: onOpen ? "pointer" : "default",
+      borderRadius: 2, border: 1, borderColor: "divider",
+      backgroundColor: "background.paper",
+      transition: "transform .18s ease, box-shadow .18s ease, border-color .18s ease",
+      "&:hover": onOpen ? {
+        transform: "translateY(-2px)", boxShadow: "0 8px 20px rgba(0, 0, 0, 0.10)",
+        borderColor: alpha(colors.accent, 0.5),
+      } : undefined,
+      "&:focus-visible": { outline: `2px solid ${colors.accent}`, outlineOffset: 2 },
+      "@media (prefers-reduced-motion: reduce)": {
+        transition: "none", "&:hover": { transform: "none" },
+      },
     }}>
-    <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontFamily: theme => theme.typography.h1.fontFamily,
-          fontSize: 22, lineHeight: 1.1, fontWeight: 500 }}>{table.identification}</Typography>
-        <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
-          {table.room_name}
-        </Typography>
-      </Box>
-      <StatusBadge label={signal.label} tone={signal.tone} />
+    <Stack direction="row" spacing={0.5} sx={{ position: "absolute", top: 7, right: 7,
+      zIndex: 1 }}>
+      {table.service_pending_count > 0 && <EventBadge label="Chamado de garçom"
+        color={salonStatePalettes[theme.palette.mode].call.accent} pulse>
+        <NotificationsActiveRounded />
+      </EventBadge>}
+      {table.ready_count > 0 && <EventBadge label={`${table.ready_count} pedido(s) pronto(s)`}
+        color={salonStatePalettes[theme.palette.mode].ready.accent}>
+        <CheckCircleRounded />
+      </EventBadge>}
+      {table.bill_requested && <EventBadge label="Conta solicitada"
+        color={salonStatePalettes[theme.palette.mode].bill.accent}>
+        <ReceiptLongRounded />
+      </EventBadge>}
+      {table.commercial_pending_count > 0 && <EventBadge label="Pendência comercial"
+        color={salonStatePalettes[theme.palette.mode].pending.accent}>
+        <WarningAmberRounded />
+      </EventBadge>}
     </Stack>
 
-    {occupied ? <>
-      <Typography sx={{ fontSize: 13.5, color: "text.secondary" }}>
-        {table.order_number ? `Comanda #${table.order_number}` : "Comanda aberta"}
-        {table.channel ? ` · ${channelLabel(table.channel)}` : ""}
+    <Box sx={{ px: 0.5, pt: 0.25 }}>
+      <TableVisual identification={table.identification} capacity={capacity}
+        colors={colors} label={`Mesa ${table.identification}${places ? `, ${places}` : ""}`} />
+    </Box>
+
+    <Stack direction="row" alignItems="center" justifyContent="space-between"
+      spacing={1} sx={{ mt: "auto", px: 0.25 }}>
+      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: statusColor }} noWrap>
+        {status.label}
       </Typography>
-      <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
-        {table.opened_by_name ? `Atendente: ${table.opened_by_name}` : "Atendente não informado"}
-        {" · "}{openedText}
+      <Typography sx={{ fontSize: 11.5, color: "text.secondary" }} noWrap>
+        {occupied ? elapsedText : places ?? "—"}
       </Typography>
-      {table.people !== null && table.people !== undefined &&
-        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
-          {table.people} {table.people === 1 ? "pessoa" : "pessoas"}
-        </Typography>}
-      {(table.ready_count > 0 || table.preparing_count > 0) &&
-        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
-          {table.ready_count > 0 ? `${table.ready_count} pronto(s)` : ""}
-          {table.ready_count > 0 && table.preparing_count > 0 ? " · " : ""}
-          {table.preparing_count > 0 ? `${table.preparing_count} em preparo` : ""}
-        </Typography>}
-      <Box sx={{ mt: "auto", display: "flex", alignItems: "baseline",
-        justifyContent: "space-between", gap: 1 }}>
-        <Typography sx={{ fontSize: 12, letterSpacing: "0.06em", textTransform: "uppercase",
-          fontWeight: 700, color: "text.secondary" }}>Em aberto</Typography>
-        <Typography sx={{ fontSize: 16, fontWeight: 600, whiteSpace: "nowrap" }}>
-          {valueCents === null ? "—" : formatCents(valueCents)}
-        </Typography>
-      </Box>
-    </> : <Typography sx={{ mt: "auto", fontSize: 13, color: "text.secondary" }}>
-      Disponível para atendimento.
-    </Typography>}
+    </Stack>
+    {occupied && <Stack direction="row" alignItems="baseline" justifyContent="space-between"
+      spacing={0.75} sx={{ px: 0.25, pb: 0.25 }}>
+      <Typography sx={{ fontSize: 11.5, color: "text.secondary", minWidth: 0 }} noWrap>
+        {table.people ? `${table.people} ${table.people === 1 ? "pessoa" : "pessoas"}` : "Em aberto"}
+      </Typography>
+      <Typography sx={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", flex: "none" }}>
+        {valueCents === null ? "—" : formatCents(valueCents)}
+      </Typography>
+    </Stack>}
   </Box>;
 }

@@ -4,6 +4,8 @@ import {
 } from "@mui/material";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import AddRounded from "@mui/icons-material/AddRounded";
+import EditRounded from "@mui/icons-material/EditRounded";
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import { ApiError, formatCents } from "../../shared/api/client";
 import type { ResourceRow } from "../../shared/api/admin";
 import { adminApi } from "./adminApi";
@@ -13,10 +15,11 @@ import {
 } from "../../shared/components/admin/forms";
 import { DataGrid, type Column, type SortState } from "../../shared/components/admin/DataGrid";
 import {
-  ErrorState, GridToolbar, PageHeader, PermissionGuard, StatusBadge,
+  ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatDateTime, formatMilli } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
+import { ProductImageField } from "./ProductImageField";
 
 type FormValue = string | boolean | number | null;
 type FormState = Record<string, FormValue>;
@@ -334,7 +337,7 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       render: row => formatDateTime(String(row.updated_at ?? "")) });
   }
 
-  return <Box sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+  return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
     <PageHeader title={def.title} description={def.description}
       actions={<PermissionGuard permissions={permissions} required={`${def.permission}.write`}>
         <Button variant="contained" startIcon={<AddRounded />} onClick={openCreate}>
@@ -346,20 +349,20 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       sx={{ mb: 2 }}>{notice}</Alert>}
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar search={search} onSearch={setSearch}>
-        <TextField select size="small" label="Situação" value={active}
-          onChange={event => setActive(event.target.value as "all" | "yes" | "no")}
-          sx={{ minWidth: 140 }}>
-          <MenuItem value="yes">Ativos</MenuItem>
-          <MenuItem value="no">Inativos</MenuItem>
-          <MenuItem value="all">Todos</MenuItem>
-        </TextField>
-      </GridToolbar>
       <DataGrid columns={columns} rows={rows} getKey={row => row.id}
         loading={list.isLoading} error={list.error instanceof Error ? list.error.message : null}
         onRetry={() => void list.refetch()}
+        serverSide
+        search={{ value: search, onChange: setSearch, placeholder: `Buscar ${def.singular}…` }}
+        toolbar={<TextField select size="small" label="Situação" value={active}
+          onChange={event => setActive(event.target.value as "all" | "yes" | "no")}
+          sx={{ minWidth: 132, "& .MuiOutlinedInput-root": { minHeight: 34 } }}>
+          <MenuItem value="yes">Ativos</MenuItem>
+          <MenuItem value="no">Inativos</MenuItem>
+          <MenuItem value="all">Todos</MenuItem>
+        </TextField>}
         emptyTitle={`Nenhum ${def.singular} encontrado`}
         emptyDescription={search ? "Ajuste a busca ou o filtro de situação."
           : `Use “Novo ${def.singular}” para começar.`}
@@ -367,16 +370,15 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
         onSortChange={next => { setSort(next); setPage(1); }}
         rowActions={row => <PermissionGuard permissions={permissions}
           required={`${def.permission}.write`}>
-          <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-            <Button size="small" onClick={() => openEdit(row)}>Editar</Button>
-            <Button size="small" color="error" onClick={() => {
-              setDeleteError(""); setDeleting(row);
-            }}>Excluir</Button>
-          </Stack>
+          <RowAction label={`Editar ${def.singular}`} icon={<EditRounded />}
+            onClick={() => openEdit(row)} />
+          <RowAction label={`Excluir ${def.singular}`} tone="danger"
+            icon={<DeleteOutlineRounded />}
+            onClick={() => { setDeleteError(""); setDeleting(row); }} />
         </PermissionGuard>}
         footer={<Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between"
           alignItems="center" spacing={1}>
-          <Box component="span" sx={{ fontSize: 13, color: "text.secondary" }}>
+          <Box component="span" sx={{ fontSize: 12.5, color: "text.secondary" }}>
             {total} {total === 1 ? "registro" : "registros"}
           </Box>
           <Pagination size="small" count={pageCount} page={page}
@@ -389,6 +391,11 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       description={def.description} busy={busy} error={formError}
       onClose={() => setFormOpen(false)} onSubmit={() => void save()}>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+        {def.key === "products" && <Box sx={{ gridColumn: "1 / -1" }}>
+          <ProductImageField token={token ?? ""} companyId={companyId}
+            productId={editing?.id}
+            canWrite={permissions.includes(`${def.permission}.write`)} />
+        </Box>}
         {def.fields.map(renderField)}
         <BooleanField label="Ativo" value={form.active !== false}
           onChange={next => setField("active", next)}

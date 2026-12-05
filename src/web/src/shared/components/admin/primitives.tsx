@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   Alert, Box, Button, CircularProgress, IconButton, Menu, MenuItem, Skeleton, Stack, Toolbar,
-  Typography,
+  Tooltip, Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import MoreVertRounded from "@mui/icons-material/MoreVertRounded";
@@ -38,16 +38,14 @@ export function StatusBadge({ label, tone = "neutral" }: { label: string; tone?:
 export function PageHeader({ title, description, actions }: {
   title: string; description?: ReactNode; actions?: ReactNode;
 }) {
-  return <Stack direction={{ xs: "column", sm: "row" }} spacing={2}
+  return <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
     justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}
-    useFlexGap sx={{ mb: 3 }}>
+    useFlexGap sx={{ mb: 2 }}>
     <Box sx={{ minWidth: 0 }}>
-      <Typography component="h1" sx={{
-        fontFamily: theme => theme.typography.h1.fontFamily, fontWeight: 400,
-        fontSize: { xs: 24, sm: 28 }, lineHeight: 1.2, color: "text.primary",
-      }}>{title}</Typography>
-      {description && <Typography sx={{ mt: 0.5, color: "text.secondary", fontSize: 14.5,
-        maxWidth: 720, lineHeight: 1.55 }}>{description}</Typography>}
+      <Typography component="h1" sx={{ fontWeight: 600, fontSize: 23, lineHeight: 1.25,
+        letterSpacing: "-0.01em", color: "text.primary" }}>{title}</Typography>
+      {description && <Typography sx={{ mt: 0.25, color: "text.secondary", fontSize: 13.5,
+        maxWidth: 820, lineHeight: 1.5 }}>{description}</Typography>}
     </Box>
     {actions && <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">{actions}</Stack>}
   </Stack>;
@@ -56,17 +54,17 @@ export function PageHeader({ title, description, actions }: {
 export function SearchInput({ value, onChange, placeholder = "Buscar…", label = "Buscar" }: {
   value: string; onChange: (value: string) => void; placeholder?: string; label?: string;
 }) {
-  return <Box sx={{ position: "relative", display: "flex", alignItems: "center", minWidth: 220 }}>
-    <SearchRounded fontSize="small" sx={{ position: "absolute", left: 12, color: "text.secondary",
-      pointerEvents: "none" }} />
+  return <Box sx={{ position: "relative", display: "flex", alignItems: "center", minWidth: 210 }}>
+    <SearchRounded sx={{ position: "absolute", left: 10, color: "text.secondary",
+      pointerEvents: "none", fontSize: 18 }} />
     <Box component="input" type="search" aria-label={label} value={value}
       placeholder={placeholder} onChange={event => onChange(event.target.value)}
       sx={theme => ({
-        width: "100%", height: 40, pl: 4.5, pr: 1.5, fontSize: 14.5, color: "text.primary",
+        width: "100%", height: 34, pl: 4, pr: 1.25, fontSize: 13, color: "text.primary",
         border: `1px solid ${theme.palette.divider}`, borderRadius: 1,
         backgroundColor: theme.palette.background.paper, outline: "none",
         "&:focus-visible": { borderColor: theme.palette.primary.main,
-          boxShadow: `0 0 0 3px ${alpha(theme.palette.primary.main, 0.14)}` },
+          boxShadow: `0 0 0 2px ${alpha(theme.palette.primary.main, 0.16)}` },
         "&::placeholder": { color: theme.palette.text.secondary },
       })} />
   </Box>;
@@ -88,17 +86,17 @@ export function GridToolbar({ search, onSearch, children, actions }: {
 export function EmptyState({ title, description, action }: {
   title: string; description?: ReactNode; action?: ReactNode;
 }) {
-  return <Stack alignItems="center" justifyContent="center" spacing={1} sx={{
-    px: 4, py: 7, textAlign: "center", color: "text.secondary" }}>
-    <Box aria-hidden="true" sx={{ width: 44, height: 44, mb: 1, borderRadius: "50%",
+  return <Stack alignItems="center" justifyContent="center" spacing={0.75} sx={{
+    px: 3, py: 5, textAlign: "center", color: "text.secondary" }}>
+    <Box aria-hidden="true" sx={{ width: 38, height: 38, mb: 0.5, borderRadius: "50%",
       border: 1, borderColor: "divider", display: "grid", placeItems: "center",
-      fontFamily: theme => theme.typography.h1.fontFamily, fontSize: 20, color: "secondary.main" }}>
+      fontSize: 17, color: "text.secondary" }}>
       ⌂
     </Box>
-    <Typography sx={{ color: "text.primary", fontWeight: 600, fontSize: 15.5 }}>{title}</Typography>
-    {description && <Typography sx={{ fontSize: 14, maxWidth: 460, lineHeight: 1.55 }}>
+    <Typography sx={{ color: "text.primary", fontWeight: 600, fontSize: 14 }}>{title}</Typography>
+    {description && <Typography sx={{ fontSize: 12.5, maxWidth: 420, lineHeight: 1.5 }}>
       {description}</Typography>}
-    {action && <Box sx={{ mt: 1.5 }}>{action}</Box>}
+    {action && <Box sx={{ mt: 1 }}>{action}</Box>}
   </Stack>;
 }
 
@@ -130,30 +128,50 @@ export function DashboardCard({ label, value, hint, tone = "neutral", icon }: {
   label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode;
 }) {
   return <Box sx={theme => {
-    const color = toneColor(theme, tone);
     return {
-      p: 2.5, height: "100%", borderRadius: 2,
+      px: 1.75, py: 1.5, height: "100%", minHeight: 94, borderRadius: 1.5,
       border: `1px solid ${theme.palette.divider}`,
       backgroundColor: theme.palette.background.paper,
-      boxShadow: theme.palette.mode === "light" ? "0 10px 30px -24px rgba(32,48,42,0.45)" : "none",
-      borderTop: `3px solid ${alpha(color, tone === "neutral" ? 0.35 : 0.8)}`,
-      display: "flex", flexDirection: "column", gap: 0.5,
+      display: "flex", alignItems: "flex-start", gap: 1.25,
     };
   }}>
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ color: "text.secondary" }}>
-      {icon}
-      <Typography sx={{ fontSize: 12.5, letterSpacing: "0.08em", textTransform: "uppercase",
-        fontWeight: 700 }}>{label}</Typography>
-    </Stack>
-    <Typography sx={{ fontFamily: theme => theme.typography.h1.fontFamily, fontSize: 32,
-      lineHeight: 1.15, color: "text.primary" }}>{value}</Typography>
-    {hint && <Typography sx={{ fontSize: 13.5, color: "text.secondary", lineHeight: 1.5 }}>
-      {hint}</Typography>}
+    {icon && <Box sx={theme => {
+      const color = toneColor(theme, tone);
+      return { width: 30, height: 30, borderRadius: 1, flex: "none", display: "grid",
+        placeItems: "center", color, backgroundColor: alpha(color, 0.1),
+        "& svg": { fontSize: 18 } };
+    }}>{icon}</Box>}
+    <Box sx={{ minWidth: 0, flex: 1 }}>
+      <Typography sx={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.02em",
+        color: "text.secondary", lineHeight: 1.3 }} noWrap>{label}</Typography>
+      <Typography sx={{ fontSize: 22, fontWeight: 600, lineHeight: 1.3, color: "text.primary",
+        mt: 0.25, whiteSpace: "nowrap" }}>{value}</Typography>
+      {hint && <Typography sx={{ fontSize: 11.5, color: "text.secondary", lineHeight: 1.35,
+        mt: 0.25, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box",
+        WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{hint}</Typography>}
+    </Box>
   </Box>;
 }
 
 export type ContextMenuAction = { label: string; onClick: () => void; disabled?: boolean;
   tone?: "danger" };
+
+/** Ação de linha compacta com ícone e tooltip; nunca texto repetido em cada linha. */
+export function RowAction({ label, icon, onClick, tone = "neutral", disabled }: {
+  label: string; icon: ReactNode; onClick: () => void; tone?: "danger" | "neutral";
+  disabled?: boolean;
+}) {
+  return <Tooltip title={label}>
+    <span>
+      <IconButton size="small" aria-label={label} disabled={disabled} onClick={onClick}
+        sx={{ p: 0.5, color: tone === "danger" ? "error.main" : "text.secondary",
+          "&:hover": { color: tone === "danger" ? "error.main" : "text.primary",
+            backgroundColor: "action.hover" }, "& svg": { fontSize: 18 } }}>
+        {icon}
+      </IconButton>
+    </span>
+  </Tooltip>;
+}
 
 export function ContextMenu({ actions, label = "Ações" }: {
   actions: ContextMenuAction[]; label?: string;

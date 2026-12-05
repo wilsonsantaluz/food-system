@@ -19,7 +19,12 @@ type EntityModalProps = {
   busy?: boolean;
   error?: string;
   children: ReactNode;
+  /** xs: 440px (simples) · sm: 520px (padrão) · md: 700px (intermediário) · lg: 1040px (complexo). */
   maxWidth?: "xs" | "sm" | "md" | "lg";
+};
+
+const modalWidth: Record<NonNullable<EntityModalProps["maxWidth"]>, number> = {
+  xs: 440, sm: 520, md: 700, lg: 1040,
 };
 
 /** Modal de cadastro: sempre sobre a consulta; nunca um formulário lateral permanente. */
@@ -32,21 +37,21 @@ export function EntityModal({
     if (!busy) onSubmit();
   }
   return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth={maxWidth}
-    component="div">
+    component="div" PaperProps={{ sx: { maxWidth: modalWidth[maxWidth] } }}>
     <Box component="form" onSubmit={submit} noValidate>
-      <DialogTitle sx={{ fontFamily: theme => theme.typography.h1.fontFamily, fontWeight: 400,
-        fontSize: 26, pb: description ? 0.5 : 1.5 }}>
+      <DialogTitle sx={{ fontWeight: 600, fontSize: 17, lineHeight: 1.35,
+        px: 2.75, pt: 2.25, pb: description ? 0.5 : 1.5 }}>
         {title}
-        {description && <Typography component="div" sx={{ fontFamily: theme => theme.typography.fontFamily,
-          fontSize: 14.5, color: "text.secondary", mt: 0.75, lineHeight: 1.55 }}>
+        {description && <Typography component="div" sx={{ fontWeight: 400,
+          fontSize: 13, color: "text.secondary", mt: 0.5, lineHeight: 1.5 }}>
           {description}
         </Typography>}
       </DialogTitle>
-      <DialogContent>
-        {error && <Alert severity="error" role="alert" sx={{ mb: 2 }}>{error}</Alert>}
-        <Stack spacing={2} sx={{ pt: 1 }}>{children}</Stack>
+      <DialogContent sx={{ px: 2.75 }}>
+        {error && <Alert severity="error" role="alert" sx={{ mb: 1.75 }}>{error}</Alert>}
+        <Stack spacing={1.75} sx={{ pt: 0.5 }}>{children}</Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, pt: 1, gap: 1 }}>
+      <DialogActions sx={{ px: 2.75, pb: 2.25, pt: 1.25, gap: 1 }}>
         {busy && <Box sx={{ flex: 1 }}><BusyOverlay /></Box>}
         <Button onClick={onClose} disabled={busy} color="inherit">Cancelar</Button>
         <Button type="submit" variant="contained" disabled={busy}>{submitLabel}</Button>
@@ -73,15 +78,15 @@ export function ConfirmDialog({
   open, title, message, confirmLabel = "Confirmar", busy, error, tone = "danger",
   children, onConfirm, onClose,
 }: ConfirmDialogProps) {
-  return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
-    <DialogTitle sx={{ fontFamily: theme => theme.typography.h1.fontFamily, fontWeight: 400,
-      fontSize: 24 }}>{title}</DialogTitle>
-    <DialogContent>
-      {error && <Alert severity="error" role="alert" sx={{ mb: 2 }}>{error}</Alert>}
-      <Box sx={{ color: "text.secondary", fontSize: 15, lineHeight: 1.6 }}>{message}</Box>
-      {children && <Box sx={{ mt: 2 }}>{children}</Box>}
+  return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs"
+    PaperProps={{ sx: { maxWidth: 460 } }}>
+    <DialogTitle sx={{ fontWeight: 600, fontSize: 17, px: 2.75, pt: 2.25 }}>{title}</DialogTitle>
+    <DialogContent sx={{ px: 2.75 }}>
+      {error && <Alert severity="error" role="alert" sx={{ mb: 1.75 }}>{error}</Alert>}
+      <Box sx={{ color: "text.secondary", fontSize: 13.5, lineHeight: 1.55 }}>{message}</Box>
+      {children && <Box sx={{ mt: 1.75 }}>{children}</Box>}
     </DialogContent>
-    <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+    <DialogActions sx={{ px: 2.75, pb: 2.25, gap: 1 }}>
       <Button onClick={onClose} disabled={busy} color="inherit">Cancelar</Button>
       <Button onClick={onConfirm} disabled={busy} variant="contained"
         color={tone === "danger" ? "error" : "primary"}>{confirmLabel}</Button>
@@ -135,17 +140,17 @@ export function SelectField({
 }: SelectFieldProps) {
   const id = useId();
   return <Box>
-    <Typography component="label" htmlFor={id} sx={{ display: "block", fontSize: 13,
-      color: "text.secondary", mb: 0.5 }}>{label}{required ? " *" : ""}</Typography>
+    <Typography component="label" htmlFor={id} sx={{ display: "block", fontSize: 12.5,
+      fontWeight: 500, color: "text.secondary", mb: 0.5 }}>{label}{required ? " *" : ""}</Typography>
     <Box component="select" id={id} value={value} disabled={disabled}
       onChange={event => onChange(event.target.value)}
       aria-invalid={error ? true : undefined}
       sx={theme => ({
-        width: "100%", height: 56, px: 1.75, fontSize: 15, color: "text.primary",
+        width: "100%", height: 38, px: 1.5, fontSize: 13.5, color: "text.primary",
         border: `1px solid ${error ? theme.palette.error.main : theme.palette.divider}`,
-        borderRadius: 1.5, backgroundColor: theme.palette.background.paper, outline: "none",
+        borderRadius: 1, backgroundColor: theme.palette.background.paper, outline: "none",
         "&:focus-visible": { borderColor: theme.palette.primary.main,
-          boxShadow: `0 0 0 3px ${alpha(theme.palette.primary.main, 0.14)}` },
+          boxShadow: `0 0 0 2px ${alpha(theme.palette.primary.main, 0.16)}` },
       })}>
       {!required && <option value="">{emptyLabel}</option>}
       {required && !value && <option value="" disabled>Selecione…</option>}

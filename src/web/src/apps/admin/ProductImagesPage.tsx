@@ -12,7 +12,7 @@ import {
   ConfirmDialog, EntityModal, ImageUpload,
 } from "../../shared/components/admin/forms";
 import {
-  EmptyState, ErrorState, GridToolbar, LoadingState, PageHeader, PermissionGuard,
+  EmptyState, ErrorState, LoadingState, PageHeader, PermissionGuard,
   StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatDateTime } from "../../shared/components/admin/format";
@@ -83,7 +83,7 @@ function ImageCard({ image, token, companyId, canWrite, onDelete }: {
   image: ProductImage; token: string; companyId: string; canWrite: boolean;
   onDelete: (image: ProductImage) => void;
 }) {
-  return <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, overflow: "hidden",
+  return <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, overflow: "hidden",
     backgroundColor: "background.paper", display: "flex", flexDirection: "column" }}>
     <Box sx={{ p: 1.25, pb: 0 }}>
       <Thumbnail token={token} companyId={companyId} imageId={image.id}
@@ -261,17 +261,19 @@ export function ProductImagesPage() {
       </>} />
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar>
-        <Typography sx={{ fontWeight: 600, fontSize: 15 }}>
+      <Stack direction="row" spacing={1.5} alignItems="center"
+        sx={{ px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
+        <Typography sx={{ fontWeight: 600, fontSize: 14, minWidth: 0, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {selectedProduct ? selectedProduct.label : "Imagens"}
         </Typography>
         <Box sx={{ flex: 1 }} />
-        {images.data && <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
+        {images.data && <Typography sx={{ fontSize: 13, color: "text.secondary", flex: "none" }}>
           {images.data.length} {images.data.length === 1 ? "imagem" : "imagens"}
         </Typography>}
-      </GridToolbar>
+      </Stack>
       {products.isError && <ErrorState message={products.error instanceof Error
         ? products.error.message : "Não foi possível carregar os produtos."}
         onRetry={() => void products.refetch()} />}

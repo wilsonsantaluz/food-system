@@ -6,14 +6,15 @@ import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import RemoveShoppingCartRounded from "@mui/icons-material/RemoveShoppingCartRounded";
 import PaidRounded from "@mui/icons-material/PaidRounded";
 import RuleRounded from "@mui/icons-material/RuleRounded";
+import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
 import { useQuery } from "@tanstack/react-query";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { StockBalance, StockIndicators } from "../../shared/api/admin";
 import { formatCents } from "../../shared/api/client";
 import { adminApi } from "./adminApi";
 import { DataGrid, type Column } from "../../shared/components/admin/DataGrid";
 import {
-  DashboardCard, GridToolbar, PageHeader, StatusBadge,
+  DashboardCard, PageHeader, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
 import { formatMilli } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
@@ -30,6 +31,7 @@ function reconciliationLabel(mismatches: number) {
 export function StockOverviewPage() {
   const auth = useOperationsAuth();
   const lookups = useStockLookups();
+  const navigate = useNavigate();
   const permissions = auth.contexts?.permissions ?? [];
   const canRead = permissions.includes("stock.read");
   const token = auth.token;
@@ -74,12 +76,18 @@ export function StockOverviewPage() {
     <PageHeader title="Visão geral do estoque"
       description="Indicadores da filial: produtos controlados, reposição pendente, ruptura, valor
         imobilizado e conferência entre o razão e os saldos."
-      actions={<TextField select size="small" label="Depósito" value={warehouseId}
-        onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 210 }}>
-        <MenuItem value="">Todos os depósitos</MenuItem>
-        {lookups.warehouseOptions.map(option =>
-          <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-      </TextField>} />
+      actions={<Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap"
+        useFlexGap>
+        <TextField select size="small" label="Depósito" value={warehouseId}
+          onChange={event => setWarehouseId(event.target.value)} sx={{ minWidth: 210 }}>
+          <MenuItem value="">Todos os depósitos</MenuItem>
+          {lookups.warehouseOptions.map(option =>
+            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+        </TextField>
+        <Button component={RouterLink} to="/admin/estoque/saldos" variant="outlined">
+          Ver saldos
+        </Button>
+      </Stack>} />
 
     <Grid container spacing={2} sx={{ mb: 3 }}>
       <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
@@ -120,20 +128,16 @@ export function StockOverviewPage() {
     </Grid>
 
     <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, border: 1,
-      borderColor: "divider", borderRadius: 2, backgroundColor: "background.paper",
+      borderColor: "divider", borderRadius: 1.5, backgroundColor: "background.paper",
       overflow: "hidden" }}>
-      <GridToolbar>
-        <Typography sx={{ fontWeight: 600, fontSize: 15 }}>Produtos abaixo do mínimo</Typography>
-        <Box sx={{ flex: 1 }} />
-        <Button component={RouterLink} to="/admin/estoque/saldos" size="small">Ver saldos</Button>
-      </GridToolbar>
       <DataGrid columns={columns} rows={low} getKey={row => `${row.warehouse_id}:${row.product_id}`}
+        toolbar={<Typography sx={{ fontWeight: 600, fontSize: 13.5, color: "text.secondary" }}>
+          Produtos abaixo do mínimo</Typography>}
         loading={lowStock.isLoading}
         error={lowStock.error instanceof Error ? lowStock.error.message : null}
         onRetry={() => void lowStock.refetch()}
-        rowActions={row => <Button size="small"
-          component={RouterLink}
-          to={`/admin/estoque/saldos?warehouse_id=${row.warehouse_id}`}>Ver</Button>}
+        rowActions={row => <RowAction label="Ver saldo" icon={<VisibilityRounded />}
+          onClick={() => navigate(`/admin/estoque/saldos?warehouse_id=${row.warehouse_id}`)} />}
         emptyTitle="Estoque em dia"
         emptyDescription={warehouseId
           ? "Nenhum produto abaixo do mínimo neste depósito."
