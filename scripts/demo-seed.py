@@ -11,6 +11,7 @@ Environment:
   RHEMALICE_FOOD_DEMO_IMAGES     folder with <PRODUCT CODE>.png illustrations (optional)
 """
 import base64
+import datetime
 import json
 import os
 import pathlib
@@ -143,6 +144,103 @@ USERS = [  # login, display name, role, establishment (None = empresa)
     ("carla.caixa", "Carla Mendes", "Caixa", "Unidade Shopping"),
     ("diego.atendente", "Diego Ramos", "Atendente de salão", "Unidade Praia"),
 ]
+# Operação de HOJE (histórico dos dias anteriores vem da migração de exemplo).
+# channel, mesa, produtos, forma de pagamento (None = comanda deixada aberta).
+TODAY_ORDERS = {
+    "Unidade Centro": [
+        ("salon", "M01", ["ENT01", "ENT02", "PRA01", "PRA02", "PRA03", "PRA04", "GRL01", "GRL02",
+                          "MAS01", "MAS02"], "PIX"),
+        ("counter", None, ["SAL01", "SAL02", "CAF01", "CAF02", "BEB05", "BEB06", "POR01", "POR02",
+                           "SOB03", "SOB04"], "DIN"),
+        ("salon", "V06", ["ENT01", "BEB02"], None),
+    ],
+    "Unidade Shopping": [
+        ("salon", "P01", ["ENT03", "BEB01", "BEB03", "BEB04", "GRL03", "MAS03", "SOB01", "SOB02",
+                          "SOB05", "BEB02"], "DEB"),
+        ("salon", "P02", ["PRA01", "BEB02"], None),
+    ],
+}
+
+
+def operations(token, establishments, company_ids, products):
+    """Estoque, caixa e comandas de hoje nos pontos que têm depósito padrão."""
+    main_company = company_ids[COMPANIES[0][0]]
+    methods = {m["code"].upper(): m["id"] for m in
+               list_all(token, f"/v1/companies/{main_company}/payment-methods?active=true")}
+    products_by_code = {code: products[code] for code, *_ in PRODUCTS if code in products}
+    for unit_name, orders in TODAY_ORDERS.items():
+        establishment = establishments.get(unit_name)
+        if not establishment or not products_by_code:
+            continue
+        est = "/v1/establishments/" + establishment["id"]
+        warehouses = call("GET", est + "/stock-warehouses?page_size=100&active=true", token=token)["data"]
+        warehouse = next((w for w in warehouses if w.get("is_default")), warehouses[0] if warehouses else None)
+        if warehouse is None:
+            continue  # sem depósito (ex.: unidade criada só para demonstração visual)
+        slug = re.sub(r"[^a-z0-9]+", "-", unit_name.lower()).strip("-")
+        receive_stock(token, est, warehouse, slug, products_by_code)
+        open_cash(token, est)
+        create_today_orders(token, est, slug, orders, products_by_code, methods)
+
+
+def receive_stock(token, est, warehouse, slug, products_by_code):
+    lines = []
+    for code, _, _, _, cents in PRODUCTS:
+        product = products_by_code.get(code)
+        if product:
+            lines.append({"product_id": product["id"], "unit_id": product["unit_id"],
+                          "quantity_milli": 20000, "unit_cost_cents": max(50, cents * 40 // 100)})
+    try:
+        call("POST", est + "/stock/receipts", {
+            "warehouse_id": warehouse["id"], "supplier_name": "Distribuidora Demo",
+            "document": "NF-DEMO", "idempotency_key": "demo-stock-" + slug, "lines": lines}, token)
+        count("entradas de estoque")
+    except ApiError as error:
+        if "-> 409" not in str(error):  # entrada já lançada em execução anterior
+            raise
+
+
+def open_cash(token, est):
+    try:
+        call("POST", est + "/cash-sessions", {"opening_cents": 20000,
+                                              "note": "Abertura demonstrativa"}, token)
+        count("caixas abertos")
+    except ApiError as error:
+        if "-> 409" not in str(error):  # caixa já aberto
+            raise
+
+
+def create_today_orders(token, est, slug, plans, products_by_code, methods):
+    today = datetime.date.today().isoformat()
+    existing = call("GET", est + "/orders?limit=200", token=token)["data"]
+    if any(order.get("business_date") == today for order in existing):
+        return  # a operação de hoje já foi semeada
+    tables = {t["identification"].upper(): t["id"] for t in list_all(token, est + "/tables")}
+    paid = 0
+    for channel, table, codes, method in plans:
+        body = {"channel": channel}
+        if table:
+            body["table_id"] = tables[table]
+            body["people"] = 2
+        order = call("POST", est + "/orders", body, token)
+        for code in codes:
+            product = products_by_code.get(code)
+            if product:
+                call("POST", f"{est}/orders/{order['id']}/items",
+                     {"product_id": product["id"], "quantity": 1}, token)
+        count("comandas")
+        if method is None:
+            continue  # comanda aberta mantém a ocupação visível no salão
+        fresh = call("GET", f"{est}/orders/{order['id']}", token=token)
+        call("POST", f"{est}/orders/{order['id']}/close", {"service_fee": False}, token, fresh["version"])
+        fresh = call("GET", f"{est}/orders/{order['id']}", token=token)
+        payment_method_id = methods.get(method)
+        if not payment_method_id or fresh["balance_cents"] <= 0:
+            continue
+        paid += 1
+        call("POST", f"{est}/orders/{order['id']}/payments", {
+            "payment_method_id": payment_method_id, "amount_cents": fresh["balance_cents"],
+            "idempotency_key": f"demo-{slug}-{paid}-{order['id'][:8]}"}, token)
 
 
 def main():
@@ -267,6 +365,8 @@ def seed(token):
                 body["establishment_id"] = establishments[unit]["id"]
             call("POST", "/v1/role-bindings", body, token)
             count("vínculos")
+
+    operations(token, establishments, company_ids, products)
 
 
 if __name__ == "__main__":

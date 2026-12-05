@@ -14,7 +14,19 @@ def uid(key):
 
 
 def q(text):
-    return "''" + text.replace("'", "''''") + "''"
+    # SQL: valor entre aspas simples, aspas internas duplicadas. A conversão para literal
+    # Pascal acontece em emit() (duplica todas as aspas da instrução inteira).
+    return "'" + text.replace("'", "''") + "'"
+
+
+def emit(statements):
+    """Instruções como literais Pascal; cada uma quebrada em pedaços concatenados para não
+    passar do limite de 1023 caracteres por linha do compilador."""
+    out = []
+    for statement in statements:
+        chunks = [statement[i:i + 400] for i in range(0, len(statement), 400)]
+        out.append("    " + " +\n    ".join("'" + c.replace("'", "''") + "'" for c in chunks))
+    return ",\n".join(out)
 
 
 rows = []
@@ -92,7 +104,111 @@ for unit_key, rooms in ROOMS.items():
                                      "establishment_id": est, "room_id": room, "identification": f"{prefix}{n:02d}",
                                      "capacity": capacity, "position": n})
 
-body = ",\n".join(f"    '{r}'" for r in rows)
+# ---------------------------------------------------------------------------
+# Migração 2: operação demonstrativa (depósito, políticas de estoque e vendas
+# históricas dos últimos dias). Reaplicável: cada INSERT só grava o que falta.
+# ---------------------------------------------------------------------------
+
+EST = {"centro": uid("est-centro"), "shopping": uid("est-shopping")}
+WAREHOUSE = {key: uid("wh-" + key) for key in EST}
+OPERATOR = uid("demo-operator")
+FISCAL = {"DIN": "01", "PIX": "17", "DEB": "04", "CRE": "03", "VR": "11", "VA": "10"}
+PAY_METHODS = ["DIN", "PIX", "DEB", "CRE", "VR"]
+PRODUCT_BY_CODE = {code: (desc, unit, cents) for code, desc, _, unit, cents in PRODUCTS}
+HISTORY_DAYS = 7
+ops = []
+
+
+class Raw(str):
+    """Expressão SQL gravada sem aspas."""
+
+
+def days_ago(days, hour=None):
+    value = ("(CAST(EXTRACT(YEAR FROM CURRENT_DATE - {d}) AS VARCHAR(4)) || '-' || "
+             "LPAD(CAST(EXTRACT(MONTH FROM CURRENT_DATE - {d}) AS VARCHAR(2)),2,'0') || '-' || "
+             "LPAD(CAST(EXTRACT(DAY FROM CURRENT_DATE - {d}) AS VARCHAR(2)),2,'0'))").format(d=days)
+    return Raw(value + (" || 'T%02d:00:00Z'" % hour if hour is not None else ""))
+
+
+def op_insert(table, values):
+    cols, vals, key = [], [], None
+    for column, value in values.items():
+        cols.append('"POSITION"' if column == "position" else column)
+        if isinstance(value, Raw):
+            vals.append(str(value))
+        elif isinstance(value, str):
+            vals.append(q(value))
+        elif value is None:
+            vals.append("NULL")
+        else:
+            vals.append(str(value))
+        if column == "id":
+            key = value
+    sql = f"INSERT INTO {table}({','.join(cols)}) SELECT {','.join(vals)} FROM RDB$DATABASE"
+    if key is not None:
+        sql += f" WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE id = {q(key)})"
+    ops.append(sql)
+
+
+def op_counter(establishment, days, last):
+    ops.append("UPDATE OR INSERT INTO order_counters(establishment_id, business_date, last_number) VALUES "
+               f"({q(establishment)}, {days_ago(days)}, {last}) MATCHING (establishment_id, business_date)")
+
+
+for key, est in EST.items():
+    op_insert("stock_warehouses", {"id": WAREHOUSE[key], "company_id": COMPANY, "establishment_id": est,
+                                   "code": "DEP", "name": "Depósito principal", "is_default": 1})
+    for code, _, _, unit, _ in PRODUCTS:
+        op_insert("stock_policies", {"id": uid(f"policy-{key}-{code}"), "company_id": COMPANY,
+                                     "establishment_id": est, "product_id": uid("prod-" + code),
+                                     "mode": "direct", "base_unit_id": uid("unit-" + unit),
+                                     "minimum_milli": 5000, "allow_negative": 1})
+
+ITEM_SETS = [
+    [("PRA02", 1), ("BEB02", 2), ("SOB01", 1)],
+    [("ENT01", 1), ("PRA04", 1), ("BEB04", 1)],
+    [("PRA01", 2), ("BEB01", 2)],
+    [("PRA03", 1), ("BEB03", 2), ("SOB02", 1)],
+    [("ENT02", 1), ("ENT03", 1), ("BEB02", 1)],
+    [("PRA02", 1), ("PRA01", 1), ("BEB03", 1)],
+]
+PLANS = {"centro": [("salon", "salao", 12), ("counter", None, 0), ("salon", "varanda", 6)],
+         "shopping": [("salon", "praca", 8), ("salon", "praca", 8)]}
+
+for key, est in EST.items():
+    for days in range(1, HISTORY_DAYS + 1):
+        for index, (channel, room, total) in enumerate(PLANS[key]):
+            order_key = f"order-{key}-{days}-{index}"
+            table_id = uid(f"table-{key}-{room}-{((days + index) % total) + 1}") if room else None
+            items = ITEM_SETS[(days * 3 + index) % len(ITEM_SETS)]
+            subtotal = sum(PRODUCT_BY_CODE[code][2] * quantity for code, quantity in items)
+            op_insert("orders", {"id": uid(order_key), "company_id": COMPANY, "establishment_id": est,
+                                 "business_date": days_ago(days), "order_number": index + 1, "channel": channel,
+                                 "table_id": table_id, "status": "paid", "people": 2 if channel == "salon" else None,
+                                 "opened_by": OPERATOR, "closed_by": OPERATOR,
+                                 "opened_at": days_ago(days, 20), "closed_at": days_ago(days, 21),
+                                 "paid_at": days_ago(days, 21), "subtotal_cents": subtotal,
+                                 "total_cents": subtotal, "paid_cents": subtotal, "version": 3})
+            for line, (code, quantity) in enumerate(items, start=1):
+                description, unit, cents = PRODUCT_BY_CODE[code]
+                op_insert("order_items", {"id": uid(f"item-{order_key}-{line}"), "order_id": uid(order_key),
+                                          "line_number": line, "company_id": COMPANY,
+                                          "product_id": uid("prod-" + code), "code": code,
+                                          "description": description, "unit_code": unit, "quantity": quantity,
+                                          "unit_price_cents": cents, "total_cents": cents * quantity,
+                                          "status": "sent", "created_by": OPERATOR,
+                                          "sent_at": days_ago(days, 20)})
+            method = PAY_METHODS[(days * 2 + index) % len(PAY_METHODS)]
+            op_insert("order_payments", {
+                "id": uid(f"pay-{order_key}"), "order_id": uid(order_key), "amount_cents": subtotal,
+                "idempotency_key": f"hist-{order_key}",
+                "payment_method_id": Raw(f"(SELECT m.id FROM payment_methods m WHERE m.company_id = {q(COMPANY)}"
+                                         f" AND LOWER(m.code) = {q(method.lower())})"),
+                "fiscal_code": FISCAL[method], "created_by": OPERATOR})
+        op_counter(est, days, len(PLANS[key]))
+
+body = emit(rows)
+ops_body = emit(ops)
 TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.Migrations.SampleData;
 
 // GERADO por scripts\\sample-data.py - não editar manualmente.
@@ -121,9 +237,11 @@ class function TSampleMigrations.All: TArray<TMigration>;
 begin
   Result := [TMigration.New(1, '001_sample_restaurant', [
 {body}
+  ]), TMigration.New(2, '002_sample_operations', [
+{ops_body}
   ])];
 end;
 
 end.
 """).replace("\n", "\r\n").encode("utf-8"))
-print("ok", len(rows), "statements")
+print("ok", len(rows), "statements +", len(ops), "operations")
