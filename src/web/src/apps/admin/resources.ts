@@ -233,6 +233,22 @@ export const resourceDefs: ResourceDef[] = [
     columns: ["street", "customer_id", "city", "is_primary"],
   },
   {
+    key: "suppliers", route: "suppliers", scope: "company", permission: "suppliers",
+    title: "Fornecedores", singular: "fornecedor",
+    description: "Fornecedores da empresa; o documento (CPF/CNPJ) é único por empresa.",
+    searchPlaceholder: "Buscar por nome, contato ou documento…", sort: "name",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 160 },
+      { name: "document", label: "CPF/CNPJ", kind: "digits", maxLength: 14,
+        helper: "Somente dígitos (11 ou 14)." },
+      { name: "email", label: "E-mail", kind: "text", maxLength: 120 },
+      { name: "phone", label: "Telefone", kind: "digits", maxLength: 13 },
+      { name: "contact_name", label: "Contato", kind: "text", maxLength: 160 },
+      { name: "notes", label: "Observações", kind: "text", maxLength: 250 },
+    ],
+    columns: ["name", "document", "phone", "contact_name"],
+  },
+  {
     key: "production-sectors", route: "production-sectors", scope: "establishment",
     permission: "production_sectors",
     title: "Setores de produção", singular: "setor",

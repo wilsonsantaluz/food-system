@@ -252,6 +252,16 @@ begin
         'RS,SC,SE,SP,TO'),
       F('reference', fkText, False, 120),
       F('is_primary', fkBoolean, False, 0, 0, 0, 0)])),
+    // Fornecedores (empresa): cadastro administrativo das compras. Telefone e CPF/CNPJ só com
+    // dígitos; o documento é único na empresa quando informado. Sem BranchWrite: é cadastro da
+    // gestão (a filial consulta, não mantém).
+    R('suppliers', 'suppliers', 'suppliers', 'fornecedor', rsCompany, 'name,document,email', 'name', [
+      F('name', fkText, True, 160),
+      F('document', fkDigits, False, 0, 11, 14, 0, '', '', True),
+      F('email', fkText, False, 120),
+      F('phone', fkDigits, False, 0, 8, 13),
+      F('contact_name', fkText, False, 160),
+      F('notes', fkText, False, 250)]),
     // Regiões de entrega da filial (Fase 4): taxa (até R$ 9.999,99) e tempo estimado em minutos.
     R('option-groups', 'option_groups', 'catalog', 'pergunta', rsCompany, 'question', 'question', [
       F('question', fkText, True, 160),

@@ -670,6 +670,93 @@ describe("admin product images", () => {
   });
 });
 
+describe("admin gestão reports, cash and fiscal", () => {
+  it("reads the sales report with from/to as query params only when informed", async () => {
+    const report = { from: "2026-12-01", to: "2026-12-04", orders_count: 0,
+      items_count: 0, gross_cents: 0, paid_cents: 0, open_cents: 0,
+      average_ticket_cents: 0, by_channel: [], by_payment: [], top_products: [] };
+    const { fetchFn, api } = recording(json(200, report));
+
+    await api.salesReport("tok", establishmentId);
+    await api.salesReport("tok", establishmentId, { from: "2026-12-01", to: "2026-12-04" });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/reports/sales`);
+    expect(fetchFn.mock.calls[1][0]).toBe(
+      `/v1/establishments/${establishmentId}/reports/sales?from=2026-12-01&to=2026-12-04`);
+    expect(headersOf(fetchFn.mock.calls[1][1]).Authorization).toBe("Bearer tok");
+  });
+
+  it("lists cash sessions by date and returns the data array", async () => {
+    const data = [{ id: itemId, status: "open" }];
+    const { fetchFn, api } = recording(json(200, { data, meta: { page: 1, page_size: 1, total: 1 } }));
+
+    const rows = await api.cashSessions("tok", establishmentId, { date: "2026-12-04" });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/cash-sessions?date=2026-12-04`);
+    expect(rows).toEqual(data);
+  });
+
+  it("reads a cash session and rejects a non-UUID id before calling the API", async () => {
+    const { fetchFn, api } = recording(json(200, { id: itemId, movements: [], totals: [] }));
+    await api.cashSession("tok", establishmentId, itemId);
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/cash-sessions/${itemId}`);
+    await expect(rejection(() => api.cashSession("tok", establishmentId, "bad")))
+      .rejects.toMatchObject({ code: "invalid_identificador" });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists fiscal documents with status/limit and returns the data array", async () => {
+    const data = [{ id: itemId, status: "authorized", number: 7 }];
+    const { fetchFn, api } = recording(json(200, { data, meta: { page: 1, page_size: 50, total: 1 } }));
+
+    const rows = await api.fiscalDocuments("tok", establishmentId, { status: "authorized", limit: 50 });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/fiscal/documents?status=authorized&limit=50`);
+    expect(fetchFn.mock.calls[0][1]?.method).toBe("GET");
+    expect(rows).toEqual(data);
+  });
+
+  it("reads a fiscal document by id", async () => {
+    const { fetchFn, api } = recording(json(200, { id: itemId, status: "authorized" }));
+    await api.fiscalDocument("tok", establishmentId, itemId);
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/fiscal/documents/${itemId}`);
+  });
+
+  it("downloads the fiscal XML as an authenticated blob", async () => {
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(new Blob(["<nfeProc/>"], { type: "application/xml" }), { status: 200 }));
+    const api = createAdminApi(fetchFn);
+
+    const blob = await api.fiscalDocumentXml("tok", establishmentId, itemId);
+
+    expect(await blob.text()).toBe("<nfeProc/>");
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/fiscal/documents/${itemId}/xml`);
+    expect(headersOf(init).Authorization).toBe("Bearer tok");
+    expect(headersOf(init).Accept).toBe("application/xml");
+  });
+
+  it("cancels a fiscal document with a trimmed justification and expects 200", async () => {
+    const result = { id: itemId, status: "cancelled",
+      event: { status_code: 135, status_reason: "Evento registrado", protocol: "123" } };
+    const { fetchFn, api } = recording(json(200, result));
+
+    const event = await api.cancelFiscalDocument("tok", establishmentId, itemId,
+      "  Erro de emissão na venda  ");
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/fiscal/documents/${itemId}/cancel`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ reason: "Erro de emissão na venda" });
+    expect(event).toEqual(result);
+  });
+});
+
 describe("admin error handling and idempotency key", () => {
   it("maps unexpected statuses to ApiError with the server error code", async () => {
     const conflict = createAdminApi(async () => json(409, { error: "version_conflict" }));

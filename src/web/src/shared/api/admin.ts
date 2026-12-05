@@ -363,6 +363,121 @@ export type PublicPanelSettingsInput = {
   institutionalMessage: string;
 };
 
+// ---------------------------------------------------------------------------
+// Gestão: relatório de vendas, caixa e documentos fiscais (somente leitura,
+// exceto o cancelamento de NFC-e que exige fiscal.cancel).
+// ---------------------------------------------------------------------------
+
+export type SalesChannelTotal = { channel: string; orders: number; total_cents: number };
+
+export type SalesPaymentTotal = {
+  payment_method_id: string; name: string; count: number; total_cents: number;
+};
+
+export type SalesProductTotal = {
+  product_id: string; product_code: string; product_description: string;
+  quantity_milli: number; total_cents: number;
+};
+
+/** Relatório agregado de vendas (GET .../reports/sales). Sem datas, últimos 30 dias. */
+export type SalesReport = {
+  from: string;
+  to: string;
+  orders_count: number;
+  items_count: number;
+  gross_cents: number;
+  paid_cents: number;
+  open_cents: number;
+  average_ticket_cents: number;
+  by_channel: SalesChannelTotal[];
+  by_payment: SalesPaymentTotal[];
+  top_products: SalesProductTotal[];
+};
+
+export type CashSessionMovement = {
+  id: string;
+  kind: string;
+  payment_method_id: string;
+  method_code: string;
+  method_description: string;
+  amount_cents: number;
+  reason: string | null;
+  order_id: string | null;
+  order_number: number | null;
+  order_channel: string | null;
+  table_identification: string | null;
+  payment_id: string | null;
+  customer_id: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type CashSessionTotal = {
+  payment_method_id: string;
+  method_code: string;
+  method_description: string;
+  expected_cents: number;
+  counted_cents: number | null;
+  difference_cents: number | null;
+};
+
+/** Sessão de caixa do operador. Contado e diferença só existem após o fechamento. */
+export type CashSession = {
+  id: string;
+  operator_id: string;
+  operator_name: string | null;
+  business_date: string;
+  status: string;
+  opened_at: string;
+  opening_cents: number;
+  opening_note: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  closing_note: string | null;
+  counted_cents: number | null;
+  expected_cents: number;
+  difference_cents: number | null;
+  version: number;
+  movements: CashSessionMovement[];
+  totals: CashSessionTotal[];
+};
+
+export type FiscalDocument = {
+  id: string;
+  order_id: string | null;
+  order_number: number;
+  model: number;
+  series: number;
+  number: number;
+  environment: "production" | "homologation";
+  emission_type: "normal" | "offline_contingency";
+  status: string;
+  access_key: string | null;
+  issued_at: string | null;
+  authorized_at: string | null;
+  protocol: string | null;
+  status_code: number | null;
+  status_reason: string | null;
+  total_cents: number;
+  customer_document: string | null;
+  qr_code: string | null;
+  consult_url: string | null;
+  contingency_at: string | null;
+  contingency_reason: string | null;
+  cancel_protocol: string | null;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  attempts: number;
+  last_attempt_at: string | null;
+  created_at: string;
+  version: number;
+};
+
+/** Resposta de uma operação fiscal: o documento atualizado mais o evento da SEFAZ. */
+export type FiscalEventResult = FiscalDocument & {
+  event: { status_code: number; status_reason: string; protocol: string | null };
+};
+
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function requireId(id: string, what = "identificador"): string {
@@ -605,6 +720,76 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<StockMovement>("POST",
         `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/movements/${requireId(movementId)}/reverse`,
         token, { reason: input.reason, idempotency_key: input.idempotencyKey }, 201);
+    },
+
+    // Relatório de vendas: período inclusivo em datas comerciais locais. Sem from/to o
+    // servidor aplica os últimos 30 dias. Exige orders.read na filial.
+    salesReport(token: string, establishmentId: string,
+      period: { from?: string; to?: string } = {}): Promise<SalesReport> {
+      const params = new URLSearchParams();
+      if (period.from) params.set("from", period.from);
+      if (period.to) params.set("to", period.to);
+      const text = params.toString();
+      return call<SalesReport>("GET",
+        `${base("establishment", establishmentId)}/reports/sales${text ? `?${text}` : ""}`, token);
+    },
+
+    // Caixa: sessões do dia (permissão cash.manage). Sem data, o servidor usa o dia corrente.
+    cashSessions(token: string, establishmentId: string, filters: { date?: string } = {}):
+      Promise<CashSession[]> {
+      const params = new URLSearchParams();
+      if (filters.date) params.set("date", filters.date);
+      const text = params.toString();
+      return call<Page<CashSession>>("GET",
+        `${base("establishment", establishmentId)}/cash-sessions${text ? `?${text}` : ""}`, token)
+        .then(page => page.data);
+    },
+    cashSession(token: string, establishmentId: string, id: string): Promise<CashSession> {
+      return call<CashSession>("GET",
+        `${base("establishment", establishmentId)}/cash-sessions/${requireId(id)}`, token);
+    },
+
+    // Documentos fiscais: a lista aceita apenas status e limit no servidor (sem período).
+    fiscalDocuments(token: string, establishmentId: string,
+      filters: { status?: string; limit?: number } = {}): Promise<FiscalDocument[]> {
+      const params = new URLSearchParams();
+      if (filters.status) params.set("status", filters.status);
+      if (filters.limit) params.set("limit", String(filters.limit));
+      const text = params.toString();
+      return call<Page<FiscalDocument>>("GET",
+        `${base("establishment", establishmentId)}/fiscal/documents${text ? `?${text}` : ""}`, token)
+        .then(page => page.data);
+    },
+    fiscalDocument(token: string, establishmentId: string, id: string): Promise<FiscalDocument> {
+      return call<FiscalDocument>("GET",
+        `${base("establishment", establishmentId)}/fiscal/documents/${requireId(id)}`, token);
+    },
+    /** XML assinado ou nfeProc; a rota exige Authorization e responde application/xml. */
+    async fiscalDocumentXml(token: string, establishmentId: string, id: string): Promise<Blob> {
+      const path = `${base("establishment", establishmentId)}/fiscal/documents/${requireId(id)}/xml`;
+      const headers: Record<string, string> = { Accept: "application/xml" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      let response: Response;
+      try {
+        response = await fetchFn(baseUrl + path, {
+          method: "GET", headers, credentials: "omit", cache: "no-store", redirect: "error",
+        });
+      } catch {
+        throw new ApiError(0, "offline");
+      }
+      if (response.status !== 200) {
+        let code = `http_${response.status}`;
+        try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não XML */ }
+        throw new ApiError(response.status, code);
+      }
+      return await response.blob();
+    },
+    /** Cancela a NFC-e (evento 110111). O motivo exige de 15 a 255 caracteres. */
+    cancelFiscalDocument(token: string, establishmentId: string, id: string,
+      reason: string): Promise<FiscalEventResult> {
+      return call<FiscalEventResult>("POST",
+        `${base("establishment", establishmentId)}/fiscal/documents/${requireId(id)}/cancel`,
+        token, { reason: reason.trim() }, 200);
     },
 
     /** Gera um código de pareamento de uso único (10 min) para o terminal. */

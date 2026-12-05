@@ -1017,6 +1017,28 @@ begin
     'CREATE INDEX ix_stock_production_lines_production ON stock_production_lines (production_id)'];
 end;
 
+function Migration032: TArray<string>;
+begin
+  Result := [
+    // Fornecedores da empresa: cadastro administrativo das compras. Telefone e CPF/CNPJ só com
+    // dígitos; o documento (quando informado) é único na empresa.
+    'CREATE TABLE suppliers (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'name VARCHAR(160) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 160), ' +
+      'document VARCHAR(14) CHECK (document IS NULL OR document SIMILAR TO ''[0-9]{11}|[0-9]{14}''), ' +
+      'email VARCHAR(120), ' +
+      'phone VARCHAR(13) CHECK (phone IS NULL OR phone SIMILAR TO ''[0-9]{8,13}''), ' +
+      'contact_name VARCHAR(160), notes VARCHAR(250), ' + Common + ', ' +
+      'CONSTRAINT uq_suppliers_company UNIQUE (id, company_id))',
+    StampTrigger('suppliers'),
+    'CREATE INDEX ix_suppliers_name ON suppliers (company_id, name)',
+    'CREATE UNIQUE INDEX ux_suppliers_document ON suppliers COMPUTED BY ' +
+      '(IIF(document IS NULL, NULL, company_id || ''|'' || document))',
+    // Filial consulta (leitura) o cadastro da empresa; só a empresa mantém.
+    'INSERT INTO permissions(code, scope_kind) VALUES (''suppliers.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''suppliers.write'', ''company'')',
+    GrantToInstallationRole(['suppliers.read', 'suppliers.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1403,7 +1425,8 @@ begin
     TMigration.New(28, '028_panel_credential_expiry_and_tracking_permissions', Migration028),
     TMigration.New(29, '029_user_email', Migration029),
     TMigration.New(30, '030_stock', Migration030),
-    TMigration.New(31, '031_stock_inventory', Migration031)];
+    TMigration.New(31, '031_stock_inventory', Migration031),
+    TMigration.New(32, '032_suppliers', Migration032)];
 end;
 
 end.

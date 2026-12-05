@@ -1,5 +1,6 @@
 // Conversões puras do console administrativo. Nada de ponto flutuante em quantidade ou
 // dinheiro: entra texto em pt-BR e sai inteiro escalado (milésimos ou centavos).
+import { formatCents } from "../../api/client";
 
 function scaledDigits(text: string, decimals: number): { negative: boolean; digits: number } | null {
   let clean = text.replace(/[^\d.,-]/g, "").trim();
@@ -93,6 +94,22 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : dateFormat.format(date);
+}
+
+/** Data comercial (AAAA-MM-DD) exibida como DD/MM/AAAA, sem deslocamento de fuso. */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+}
+
+/** Dinheiro com sinal explícito para diferenças de caixa; null vira travessão. */
+export function formatSignedCents(cents: number | null): string {
+  if (cents === null) return "—";
+  const text = formatCents(Math.abs(cents));
+  if (cents > 0) return `+${text}`;
+  if (cents < 0) return `-${text}`;
+  return text;
 }
 
 const movementKinds: Record<string, string> = {

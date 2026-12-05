@@ -5,8 +5,13 @@ import HandshakeRounded from "@mui/icons-material/HandshakeRounded";
 import TableRestaurantRounded from "@mui/icons-material/TableRestaurantRounded";
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
+import TodayRounded from "@mui/icons-material/TodayRounded";
+import CalendarMonthRounded from "@mui/icons-material/CalendarMonthRounded";
+import ConfirmationNumberRounded from "@mui/icons-material/ConfirmationNumberRounded";
+import HourglassBottomRounded from "@mui/icons-material/HourglassBottomRounded";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
+import { formatCents } from "../../shared/api/client";
 import { adminApi } from "./adminApi";
 import {
   DashboardCard, EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge,
@@ -15,6 +20,13 @@ import {
   formatDateTime, formatMilli, movementKindLabel, movementTone,
 } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
+
+/** Data comercial local no formato AAAA-MM-DD, sem deslocamento de fuso. */
+function isoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 export function DashboardPage() {
   const auth = useOperationsAuth();
@@ -54,6 +66,21 @@ export function DashboardPage() {
     enabled: enabled && can("stock"),
   });
 
+  const today = isoDate(new Date());
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const canOrders = can("orders");
+  const salesToday = useQuery({
+    queryKey: ["admin-dash", "sales-today", establishmentId, today],
+    queryFn: () => adminApi.salesReport(token!, establishmentId, { from: today, to: today }),
+    enabled: enabled && canOrders,
+  });
+  const salesMonth = useQuery({
+    queryKey: ["admin-dash", "sales-month", establishmentId, monthStart, today],
+    queryFn: () => adminApi.salesReport(token!, establishmentId,
+      { from: monthStart, to: today }),
+    enabled: enabled && canOrders,
+  });
+
   const productTotal = products.data?.meta.total;
   const customerTotal = customers.data?.meta.total;
   const tableTotal = tables.data?.meta.total;
@@ -87,10 +114,35 @@ export function DashboardPage() {
           hint={low.length > 0 ? "Produtos que precisam de reposição."
             : "Nenhum produto abaixo do estoque mínimo."} />
       </Grid>
+      {canOrders && <>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+          <DashboardCard label="Vendas hoje" icon={<TodayRounded fontSize="small" />}
+            value={salesToday.data ? formatCents(salesToday.data.gross_cents) : "—"}
+            tone="success" hint={`${salesToday.data?.orders_count ?? 0} pedidos hoje.`} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+          <DashboardCard label="Vendas no mês" icon={<CalendarMonthRounded fontSize="small" />}
+            value={salesMonth.data ? formatCents(salesMonth.data.gross_cents) : "—"}
+            tone="success" hint={`${salesMonth.data?.orders_count ?? 0} pedidos no mês.`} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+          <DashboardCard label="Ticket médio (mês)"
+            icon={<ConfirmationNumberRounded fontSize="small" />}
+            value={salesMonth.data ? formatCents(salesMonth.data.average_ticket_cents) : "—"}
+            tone="info" hint="Média por pedido no mês corrente." />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+          <DashboardCard label="Em aberto (mês)"
+            icon={<HourglassBottomRounded fontSize="small" />}
+            value={salesMonth.data ? formatCents(salesMonth.data.open_cents) : "—"}
+            tone={(salesMonth.data?.open_cents ?? 0) > 0 ? "warning" : "neutral"}
+            hint="Saldo ainda não recebido no mês." />
+        </Grid>
+      </>}
     </Grid>
 
     <Grid container spacing={2} sx={{ flex: 1, minHeight: 0 }}>
-      <Grid size={{ xs: 12, lg: 6 }} sx={{ display: "flex" }}>
+      <Grid size={{ xs: 12, lg: 4 }} sx={{ display: "flex" }}>
         <SectionCard title="Reposição recomendada"
           description="Saldos abaixo do mínimo definido na política do produto."
           actions={<Button component={RouterLink} to="/admin/estoque/saldos" size="small"
@@ -126,7 +178,7 @@ export function DashboardPage() {
         </SectionCard>
       </Grid>
 
-      <Grid size={{ xs: 12, lg: 6 }} sx={{ display: "flex" }}>
+      <Grid size={{ xs: 12, lg: 4 }} sx={{ display: "flex" }}>
         <SectionCard title="Últimas movimentações"
           description="Entradas, saídas e transferências registradas na filial."
           actions={<Button component={RouterLink} to="/admin/estoque/movimentacoes" size="small"
@@ -161,6 +213,40 @@ export function DashboardPage() {
                 </Stack>}
         </SectionCard>
       </Grid>
+
+      {canOrders && <Grid size={{ xs: 12, lg: 4 }} sx={{ display: "flex" }}>
+        <SectionCard title="Top produtos do mês"
+          description="Produtos com maior receita no mês corrente."
+          actions={<Button component={RouterLink} to="/admin/gestao/vendas" size="small"
+            endIcon={<ArrowForwardRounded fontSize="small" />}>Relatório</Button>}
+        >
+          {salesMonth.isLoading ? <LoadingState rows={4} />
+            : salesMonth.error ? <ErrorState
+              message={salesMonth.error instanceof Error ? salesMonth.error.message
+                : "Falha ao consultar."}
+              onRetry={() => void salesMonth.refetch()} />
+              : (salesMonth.data?.top_products ?? []).length === 0
+                ? <EmptyState title="Sem vendas no mês"
+                  description="Os produtos mais vendidos aparecerão aqui." />
+                : <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+                  {(salesMonth.data?.top_products ?? []).slice(0, 6).map(item =>
+                    <Stack key={item.product_id} direction="row" justifyContent="space-between"
+                      alignItems="center" spacing={2} sx={{ px: 2.5, py: 1.4 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 600, fontSize: 14 }} noWrap>
+                          {item.product_description}
+                        </Typography>
+                        <Typography sx={{ fontSize: 12.5, color: "text.secondary" }} noWrap>
+                          {item.product_code} · {formatMilli(item.quantity_milli)} un.
+                        </Typography>
+                      </Box>
+                      <Typography sx={{ fontFamily: "monospace", fontSize: 13.5, flex: "none" }}>
+                        {formatCents(item.total_cents)}
+                      </Typography>
+                    </Stack>)}
+                </Stack>}
+        </SectionCard>
+      </Grid>}
     </Grid>
   </Box>;
 }

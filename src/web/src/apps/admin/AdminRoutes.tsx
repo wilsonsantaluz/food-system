@@ -8,6 +8,9 @@ import { DashboardPage } from "./DashboardPage";
 import { FloorMapPage } from "./FloorMapPage";
 import { CompaniesPage, EconomicGroupsPage, EstablishmentsPage } from "./OrganizationsPage";
 import { ConfiguracoesPage } from "./ConfiguracoesPage";
+import { FiscalDocumentsPage } from "./FiscalDocumentsPage";
+import { CashReportPage } from "./CashReportPage";
+import { SalesReportPage } from "./SalesReportPage";
 import { ProductImagesPage } from "./ProductImagesPage";
 import { ServiceBoardPage } from "./ServiceBoardPage";
 import { ResourcePage } from "./ResourcePage";
@@ -45,6 +48,9 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/administracao/perfis": RolesPage,
   "/admin/administracao/configuracoes": ConfiguracoesPage,
   "/admin/catalogo/imagens": ProductImagesPage,
+  "/admin/gestao/vendas": SalesReportPage,
+  "/admin/gestao/financeiro": CashReportPage,
+  "/admin/gestao/fiscal": FiscalDocumentsPage,
 };
 
 function NotFoundPage() {

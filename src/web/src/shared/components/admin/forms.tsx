@@ -63,13 +63,15 @@ type ConfirmDialogProps = {
   busy?: boolean;
   error?: string;
   tone?: "danger" | "primary";
+  /** Conteúdo opcional (ex.: justificativa obrigatória) abaixo da mensagem. */
+  children?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
 };
 
 export function ConfirmDialog({
   open, title, message, confirmLabel = "Confirmar", busy, error, tone = "danger",
-  onConfirm, onClose,
+  children, onConfirm, onClose,
 }: ConfirmDialogProps) {
   return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
     <DialogTitle sx={{ fontFamily: theme => theme.typography.h1.fontFamily, fontWeight: 400,
@@ -77,6 +79,7 @@ export function ConfirmDialog({
     <DialogContent>
       {error && <Alert severity="error" role="alert" sx={{ mb: 2 }}>{error}</Alert>}
       <Box sx={{ color: "text.secondary", fontSize: 15, lineHeight: 1.6 }}>{message}</Box>
+      {children && <Box sx={{ mt: 2 }}>{children}</Box>}
     </DialogContent>
     <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
       <Button onClick={onClose} disabled={busy} color="inherit">Cancelar</Button>

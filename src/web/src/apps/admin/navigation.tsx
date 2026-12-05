@@ -30,8 +30,10 @@ import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded
 import PrecisionManufacturingRounded from "@mui/icons-material/PrecisionManufacturingRounded";
 import InsightsRounded from "@mui/icons-material/InsightsRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
+import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
 import SettingsRounded from "@mui/icons-material/SettingsRounded";
 import PhotoLibraryRounded from "@mui/icons-material/PhotoLibraryRounded";
+import AccountBalanceWalletRounded from "@mui/icons-material/AccountBalanceWalletRounded";
 
 export type AdminNavItem = {
   label: string;
@@ -53,6 +55,17 @@ export const adminNavigation: AdminNavGroup[] = [
     ],
   },
   {
+    label: "Gestão",
+    items: [
+      { label: "Vendas", path: "/admin/gestao/vendas",
+        icon: <InsightsRounded fontSize="small" />, permission: "orders" },
+      { label: "Financeiro", path: "/admin/gestao/financeiro",
+        icon: <AccountBalanceWalletRounded fontSize="small" /> },
+      { label: "Fiscal", path: "/admin/gestao/fiscal",
+        icon: <ReceiptLongRounded fontSize="small" />, permission: "fiscal" },
+    ],
+  },
+  {
     label: "Administração",
     items: [
       { label: "Empresas", path: "/admin/administracao/empresas",
@@ -64,6 +77,9 @@ export const adminNavigation: AdminNavGroup[] = [
       { label: "Clientes", path: "/admin/administracao/clientes",
         icon: <HandshakeRounded fontSize="small" />, permission: "customers",
         resource: "customers" },
+      { label: "Fornecedores", path: "/admin/administracao/fornecedores",
+        icon: <LocalShippingRounded fontSize="small" />, permission: "suppliers",
+        resource: "suppliers" },
       { label: "Endereços", path: "/admin/administracao/enderecos",
         icon: <DeliveryDiningRounded fontSize="small" />, permission: "customers",
         resource: "customer-addresses" },
