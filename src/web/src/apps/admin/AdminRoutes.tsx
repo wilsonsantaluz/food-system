@@ -11,8 +11,10 @@ import { ServiceBoardPage } from "./ServiceBoardPage";
 import { ResourcePage } from "./ResourcePage";
 import { RolesPage } from "./RolesPage";
 import { StockBalancesPage } from "./StockBalancesPage";
+import { StockCountsPage } from "./StockCountsPage";
 import { StockIssuesPage } from "./StockIssuesPage";
 import { StockMovementsPage } from "./StockMovementsPage";
+import { StockProductionPage } from "./StockProductionPage";
 import { StockReceiptsPage } from "./StockReceiptsPage";
 import { StockTransfersPage } from "./StockTransfersPage";
 import { TerminalsPage } from "./TerminalsPage";
@@ -27,6 +29,8 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/estoque/entradas": StockReceiptsPage,
   "/admin/estoque/perdas": StockIssuesPage,
   "/admin/estoque/transferencias": StockTransfersPage,
+  "/admin/estoque/inventarios": StockCountsPage,
+  "/admin/estoque/producao": StockProductionPage,
   "/admin/salao/mapa": FloorMapPage,
   "/admin/salao/atendimentos": ServiceBoardPage,
   "/admin/salao/terminais": TerminalsPage,

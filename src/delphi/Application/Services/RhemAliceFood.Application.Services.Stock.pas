@@ -153,6 +153,7 @@ type
     procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
       const ALine: TStockCountLine);
     function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ListProductions(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockProduction>;
     function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
     function LoadProduction(const AEstablishmentId, AId: string;
       out AProduction: TStockProduction): Boolean;
@@ -235,6 +236,8 @@ type
       const ARequestId, AOrigin: string): TStockCount;
     function Counts(const AToken, AEstablishmentId: string; const ALimit: Integer;
       const ARequestId, AOrigin: string): TArray<TStockCount>;
+    function Productions(const AToken, AEstablishmentId: string; const ALimit: Integer;
+      const ARequestId, AOrigin: string): TArray<TStockProduction>;
     // Produção (ST07): explode a ficha, baixa os insumos e dá entrada no produto acabado com
     // o custo médio apurado dos insumos. Tudo na mesma transação; idempotente pela chave.
     function Produce(const AToken, AEstablishmentId, AWarehouseId, AProductId, ANotes,
@@ -1017,6 +1020,25 @@ end;
 // ---------------------------------------------------------------------------------------------
 // ST07 — fichas e produção.
 // ---------------------------------------------------------------------------------------------
+
+function TStockService.Productions(const AToken, AEstablishmentId: string; const ALimit: Integer;
+  const ARequestId, AOrigin: string): TArray<TStockProduction>;
+var
+  Context: TAccessContext;
+begin
+  Context := Start(AToken, AEstablishmentId, 'stock.read', ARequestId, AOrigin);
+  try
+    if (ALimit < 1) or (ALimit > 200) then raise EDomainValidation.Create('invalid_field:limit');
+    Result := FRepository.ListProductions(Context.Scope.EstablishmentId, ALimit);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
 
 function TStockService.Produce(const AToken, AEstablishmentId, AWarehouseId, AProductId, ANotes,
   AIdempotencyKey: string; const AQuantityMilli: Int64;

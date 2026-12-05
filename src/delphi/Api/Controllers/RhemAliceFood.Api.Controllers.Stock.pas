@@ -13,6 +13,7 @@ unit RhemAliceFood.Api.Controllers.Stock;
 //   POST /v1/establishments/{e}/stock/counts
 //   GET  /v1/establishments/{e}/stock/counts
 //   POST /v1/establishments/{e}/stock/production
+//   GET  /v1/establishments/{e}/stock/productions
 //   GET  /v1/establishments/{e}/stock/recipes/{recipe_id}/explosion
 
 interface
@@ -33,6 +34,7 @@ type
     procedure CreateCount(Req: THorseRequest; Res: THorseResponse);
     procedure ListCounts(Req: THorseRequest; Res: THorseResponse);
     procedure Produce(Req: THorseRequest; Res: THorseResponse);
+    procedure ListProductions(Req: THorseRequest; Res: THorseResponse);
     procedure RecipeExplosion(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
@@ -320,6 +322,7 @@ begin
   THorse.Post(Base + '/counts', CreateCount);
   THorse.Get(Base + '/counts', ListCounts);
   THorse.Post(Base + '/production', Produce);
+  THorse.Get(Base + '/productions', ListProductions);
   THorse.Get(Base + '/recipes/:recipe_id/explosion', RecipeExplosion);
 end;
 
@@ -517,6 +520,27 @@ begin
   finally
     Body.Free;
   end;
+end;
+
+procedure TStockController.ListProductions(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Items: TArray<TStockProduction>;
+  Item: TStockProduction;
+  Data: TJSONArray;
+  LimitText: string;
+  Limit: Integer;
+begin
+  Context := TApiRequestContext.Current(Req);
+  LimitText := QueryValue(Req, 'limit');
+  if LimitText = '' then Limit := 100
+  else if not TryStrToInt(LimitText, Limit) then
+    raise EResourceValidation.Create('invalid_field:limit');
+  Items := Service(Req).Productions(BearerToken(Req), Req.Params['establishment_id'], Limit,
+    Context.RequestId, Context.RemoteIp);
+  Data := TJSONArray.Create;
+  for Item in Items do Data.AddElement(ProductionJson(Item));
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('data', Data));
 end;
 
 procedure TStockController.RecipeExplosion(Req: THorseRequest; Res: THorseResponse);

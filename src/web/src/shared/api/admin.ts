@@ -96,6 +96,50 @@ export type StockTransfer = {
   lines: Array<{ product_id: string; quantity_milli: number; movement_out_id: string | null; movement_in_id: string | null }>;
 };
 
+export type StockCountLine = {
+  product_id: string;
+  product_code: string | null;
+  product_description: string | null;
+  balance_milli: number;
+  counted_milli: number;
+  difference_milli: number;
+  movement_id: string | null;
+};
+
+export type StockCount = {
+  id: string;
+  warehouse_id: string;
+  notes: string | null;
+  confirmed_at: string | null;
+  lines: StockCountLine[];
+};
+
+export type StockCountLineInput = { product_id: string; counted_milli: number };
+
+export type StockProductionLine = {
+  component_product_id: string;
+  component_code: string | null;
+  component_description: string | null;
+  quantity_milli: number;
+  unit_cost_cents: number;
+  movement_out_id: string | null;
+};
+
+export type StockProduction = {
+  id: string;
+  warehouse_id: string;
+  product_id: string;
+  product_code: string | null;
+  product_description: string | null;
+  quantity_milli: number;
+  unit_cost_cents: number;
+  notes: string | null;
+  produced_at: string;
+  lines: StockProductionLine[];
+};
+
+export type StockExplosionLine = { product_id: string; quantity_milli: number };
+
 export type OrganizationKind = "companies" | "establishments" | "economic-groups";
 
 export type OrganizationRow = {
@@ -310,6 +354,65 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
           idempotency_key: input.idempotencyKey,
           lines: input.lines,
         }, 201);
+    },
+    /** Contagens de inventário já confirmadas, das mais recentes para as mais antigas. */
+    counts(token: string, establishmentId: string, filters: { limit?: number } = {}):
+      Promise<StockCount[]> {
+      const params = new URLSearchParams();
+      if (filters.limit) params.set("limit", String(filters.limit));
+      const text = params.toString();
+      return call<{ data: StockCount[] }>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/counts${text ? `?${text}` : ""}`,
+        token).then(result => result.data);
+    },
+    /** Registra a contagem; o servidor grava um ajuste por divergência e devolve a contagem. */
+    createCount(token: string, establishmentId: string, input: {
+      warehouseId: string; notes?: string; idempotencyKey: string; lines: StockCountLineInput[];
+    }): Promise<StockCount> {
+      return call<StockCount>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/counts`,
+        token, {
+          warehouse_id: requireId(input.warehouseId),
+          notes: input.notes ?? "",
+          idempotency_key: input.idempotencyKey,
+          lines: input.lines,
+        }, 201);
+    },
+    /** Produz um item a partir da ficha técnica: consome componentes e dá entrada no produto. */
+    produce(token: string, establishmentId: string, input: {
+      warehouseId: string; productId: string; quantityMilli: number; idempotencyKey: string;
+      notes?: string;
+    }): Promise<StockProduction> {
+      return call<StockProduction>("POST",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/production`,
+        token, {
+          warehouse_id: requireId(input.warehouseId),
+          product_id: requireId(input.productId),
+          quantity_milli: input.quantityMilli,
+          idempotency_key: input.idempotencyKey,
+          notes: input.notes ?? "",
+        }, 201);
+    },
+    /** Produções registradas, das mais recentes para as mais antigas. */
+    productions(token: string, establishmentId: string, filters: { limit?: number } = {}):
+      Promise<StockProduction[]> {
+      const params = new URLSearchParams();
+      if (filters.limit) params.set("limit", String(filters.limit));
+      const text = params.toString();
+      return call<{ data: StockProduction[] }>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/productions${text ? `?${text}` : ""}`,
+        token).then(result => result.data);
+    },
+    /** Prévia dos componentes consumidos por uma ficha para a quantidade informada. */
+    recipeExplosion(token: string, establishmentId: string, recipeId: string,
+      quantityMilli: number): Promise<StockExplosionLine[]> {
+      const quantity = Math.trunc(quantityMilli);
+      if (!Number.isSafeInteger(quantity) || quantity < 0) {
+        throw new ApiError(400, "invalid_quantity");
+      }
+      return call<{ data: StockExplosionLine[] }>("GET",
+        `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/recipes/${requireId(recipeId)}/explosion?quantity_milli=${quantity}`,
+        token).then(result => result.data);
     },
     reverse(token: string, establishmentId: string, movementId: string, input: {
       reason: string; idempotencyKey: string;

@@ -120,6 +120,7 @@ type
     procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
       const ALine: TStockCountLine);
     function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ListProductions(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockProduction>;
     function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
     function LoadProduction(const AEstablishmentId, AId: string;
       out AProduction: TStockProduction): Boolean;
@@ -404,6 +405,12 @@ end;
 
 function TFakeStockRepository.ListCounts(const AEstablishmentId: string;
   const ALimit: Integer): TArray<TStockCount>;
+begin
+  Result := nil;
+end;
+
+function TFakeStockRepository.ListProductions(const AEstablishmentId: string;
+  const ALimit: Integer): TArray<TStockProduction>;
 begin
   Result := nil;
 end;

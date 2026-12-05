@@ -63,6 +63,28 @@ export function formatCentsInput(cents: number): string {
   return formatScaled(cents, 2);
 }
 
+/** Diferença de inventário com sinal explícito para sobras. */
+export function formatSignedMilli(milli: number): string {
+  return milli > 0 ? `+${formatMilli(milli)}` : formatMilli(milli);
+}
+
+export type CountDifferenceSummary = {
+  lineCount: number;
+  divergenceCount: number;
+  totalDifferenceMilli: number;
+};
+
+/** Resumo de uma contagem: linhas, linhas divergentes e soma das diferenças. */
+export function summarizeCountDifferences(
+  lines: ReadonlyArray<{ difference_milli: number }>,
+): CountDifferenceSummary {
+  return lines.reduce<CountDifferenceSummary>((summary, line) => ({
+    lineCount: summary.lineCount + 1,
+    divergenceCount: summary.divergenceCount + (line.difference_milli === 0 ? 0 : 1),
+    totalDifferenceMilli: summary.totalDifferenceMilli + line.difference_milli,
+  }), { lineCount: 0, divergenceCount: 0, totalDifferenceMilli: 0 });
+}
+
 const dateFormat = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });

@@ -63,6 +63,7 @@ type
     procedure InsertCountLine(const ACompanyId, AEstablishmentId, ACountId: string;
       const ALine: TStockCountLine);
     function ListCounts(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockCount>;
+    function ListProductions(const AEstablishmentId: string; const ALimit: Integer): TArray<TStockProduction>;
     function ProductionIdByKey(const AEstablishmentId, AKey: string): string;
     function LoadProduction(const AEstablishmentId, AId: string;
       out AProduction: TStockProduction): Boolean;
@@ -1214,6 +1215,72 @@ begin
     end;
   finally
     Q.Free;
+  end;
+end;
+
+function TStockRepository.ListProductions(const AEstablishmentId: string;
+  const ALimit: Integer): TArray<TStockProduction>;
+var
+  Q: TFDQuery;
+  Headers: TArray<TStockProduction>;
+  Item, Production: TStockProduction;
+  Line: TStockProductionLine;
+  I: Integer;
+begin
+  Result := nil;
+  Headers := nil;
+  Q := NewQuery('SELECT p.id, p.warehouse_id, p.product_id, pr.code AS product_code, ' +
+    'pr.description AS product_description, p.quantity_milli, p.unit_cost_cents, p.notes, ' +
+    'p.produced_at FROM stock_productions p JOIN products pr ON pr.id = p.product_id ' +
+    'WHERE p.establishment_id = :e ORDER BY p.produced_at DESC, p.created_at DESC ROWS :limit');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('limit').AsInteger := ALimit;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Item := Default(TStockProduction);
+      Item.Id := Q.FieldByName('id').AsString;
+      Item.WarehouseId := Q.FieldByName('warehouse_id').AsString;
+      Item.ProductId := Q.FieldByName('product_id').AsString;
+      Item.ProductCode := Q.FieldByName('product_code').AsString;
+      Item.ProductDescription := Q.FieldByName('product_description').AsString;
+      Item.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+      Item.UnitCostCents := Q.FieldByName('unit_cost_cents').AsLargeInt;
+      Item.Notes := Q.FieldByName('notes').AsString;
+      Item.ProducedAt := Q.FieldByName('produced_at').AsString;
+      Headers := Headers + [Item];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+  for I := 0 to High(Headers) do
+  begin
+    Production := Headers[I];
+    Q := NewQuery('SELECT l.component_product_id, pr.code AS product_code, pr.description, ' +
+      'l.quantity_milli, l.unit_cost_cents, l.movement_out_id FROM stock_production_lines l ' +
+      'JOIN products pr ON pr.id = l.component_product_id WHERE l.production_id = :id ' +
+      'ORDER BY l.created_at');
+    try
+      Q.ParamByName('id').AsString := Production.Id;
+      Q.Open;
+      while not Q.Eof do
+      begin
+        Line := Default(TStockProductionLine);
+        Line.ComponentProductId := Q.FieldByName('component_product_id').AsString;
+        Line.ComponentCode := Q.FieldByName('product_code').AsString;
+        Line.ComponentDescription := Q.FieldByName('description').AsString;
+        Line.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
+        Line.UnitCostCents := Q.FieldByName('unit_cost_cents').AsLargeInt;
+        Line.MovementOutId := Q.FieldByName('movement_out_id').AsString;
+        Production.Lines := Production.Lines + [Line];
+        Q.Next;
+      end;
+    finally
+      Q.Free;
+    end;
+    Result := Result + [Production];
   end;
 end;
 

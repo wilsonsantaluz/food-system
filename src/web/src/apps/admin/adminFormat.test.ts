@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatCentsInput, formatDateTime, formatMilli, movementKindLabel, movementTone,
-  parseCents, parseMilli,
+  formatCentsInput, formatDateTime, formatMilli, formatSignedMilli, movementKindLabel,
+  movementTone, parseCents, parseMilli, summarizeCountDifferences,
 } from "../../shared/components/admin/format";
 
 describe("parseMilli", () => {
@@ -53,6 +53,29 @@ describe("formatMilli", () => {
   it("formats negatives and rejects non-integers", () => {
     expect(formatMilli(-1500)).toBe("-1,5");
     expect(() => formatMilli(1500.5)).toThrow(RangeError);
+  });
+});
+
+describe("formatSignedMilli", () => {
+  it("adds an explicit plus sign only for positive differences", () => {
+    expect(formatSignedMilli(1500)).toBe("+1,5");
+    expect(formatSignedMilli(0)).toBe("0");
+    expect(formatSignedMilli(-500)).toBe("-0,5");
+  });
+});
+
+describe("summarizeCountDifferences", () => {
+  it("counts lines, divergent lines and sums the differences", () => {
+    expect(summarizeCountDifferences([
+      { difference_milli: 0 },
+      { difference_milli: 1500 },
+      { difference_milli: -500 },
+    ])).toEqual({ lineCount: 3, divergenceCount: 2, totalDifferenceMilli: 1000 });
+  });
+
+  it("returns an empty summary when there are no lines", () => {
+    expect(summarizeCountDifferences([])).toEqual(
+      { lineCount: 0, divergenceCount: 0, totalDifferenceMilli: 0 });
   });
 });
 
@@ -129,8 +152,7 @@ describe("movementTone", () => {
   });
 });
 
-describe("formatDateTime", () => {
-  it("returns an em dash for missing values", () => {
+describe("formatDateTime", () => {  it("returns an em dash for missing values", () => {
     expect(formatDateTime(null)).toBe("—");
     expect(formatDateTime(undefined)).toBe("—");
     expect(formatDateTime("")).toBe("—");

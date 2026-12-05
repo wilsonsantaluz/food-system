@@ -26,6 +26,8 @@ import MoveDownRounded from "@mui/icons-material/MoveDownRounded";
 import WarehouseRounded from "@mui/icons-material/WarehouseRounded";
 import RuleRounded from "@mui/icons-material/RuleRounded";
 import ScaleRounded from "@mui/icons-material/ScaleRounded";
+import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
+import PrecisionManufacturingRounded from "@mui/icons-material/PrecisionManufacturingRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 
 export type AdminNavItem = {
@@ -130,6 +132,10 @@ export const adminNavigation: AdminNavGroup[] = [
         icon: <TrendingDownRounded fontSize="small" />, permission: "stock" },
       { label: "Transferências", path: "/admin/estoque/transferencias",
         icon: <SwapHorizRounded fontSize="small" />, permission: "stock" },
+      { label: "Inventários", path: "/admin/estoque/inventarios",
+        icon: <PlaylistAddCheckRounded fontSize="small" />, permission: "stock" },
+      { label: "Produção", path: "/admin/estoque/producao",
+        icon: <PrecisionManufacturingRounded fontSize="small" />, permission: "stock" },
       { label: "Depósitos", path: "/admin/estoque/depositos",
         icon: <WarehouseRounded fontSize="small" />, permission: "stock",
         resource: "stock-warehouses" },

@@ -281,6 +281,117 @@ describe("admin stock commands", () => {
   });
 });
 
+describe("admin stock counts and production", () => {
+  it("lists counts with the optional limit query", async () => {
+    const data = [{ id: itemId, warehouse_id: warehouseId, lines: [] }];
+    const { fetchFn, api } = recording(json(200, { data }));
+
+    const result = await api.counts("tok", establishmentId, { limit: 25 });
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(
+      `/v1/establishments/${establishmentId}/stock/counts?limit=25`);
+    expect(init?.method).toBe("GET");
+    expect(result).toEqual(data);
+  });
+
+  it("creates a count with the documented snake_case payload", async () => {
+    const count = { id: itemId, lines: [] };
+    const { fetchFn, api } = recording(json(201, count));
+    const lines = [
+      { product_id: itemId, counted_milli: 0 },
+      { product_id: warehouseId, counted_milli: 2500 },
+    ];
+
+    const result = await api.createCount("tok", establishmentId, {
+      warehouseId, notes: "Contagem mensal", idempotencyKey: key, lines,
+    });
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/stock/counts`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      warehouse_id: warehouseId,
+      notes: "Contagem mensal",
+      idempotency_key: key,
+      lines,
+    });
+    expect(result).toEqual(count);
+  });
+
+  it("defaults optional count notes to an empty string", async () => {
+    const { fetchFn, api } = recording(json(201, { id: itemId }));
+    await api.createCount("tok", establishmentId, {
+      warehouseId, idempotencyKey: key, lines: [],
+    });
+    expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body))).toMatchObject({ notes: "" });
+  });
+
+  it("produces with the exact payload", async () => {
+    const production = { id: itemId, lines: [] };
+    const { fetchFn, api } = recording(json(201, production));
+
+    const result = await api.produce("tok", establishmentId, {
+      warehouseId, productId: itemId, quantityMilli: 1500,
+      idempotencyKey: key, notes: "Lote 1",
+    });
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/stock/production`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      warehouse_id: warehouseId,
+      product_id: itemId,
+      quantity_milli: 1500,
+      idempotency_key: key,
+      notes: "Lote 1",
+    });
+    expect(result).toEqual(production);
+  });
+
+  it("lists productions with the optional limit query", async () => {
+    const data = [{ id: itemId, warehouse_id: warehouseId, lines: [] }];
+    const { fetchFn, api } = recording(json(200, { data }));
+
+    const result = await api.productions("tok", establishmentId, { limit: 10 });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/stock/productions?limit=10`);
+    expect(result).toEqual(data);
+  });
+
+  it("requests a recipe explosion with the quantity in milli", async () => {
+    const data = [{ product_id: itemId, quantity_milli: 500 }];
+    const { fetchFn, api } = recording(json(200, { data }));
+
+    const result = await api.recipeExplosion("tok", establishmentId, itemId, 1500);
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(
+      `/v1/establishments/${establishmentId}/stock/recipes/${itemId}/explosion` +
+      "?quantity_milli=1500");
+    expect(init?.method).toBe("GET");
+    expect(result).toEqual(data);
+  });
+
+  it("rejects non-UUID warehouse/recipe ids and invalid quantities", async () => {
+    const { fetchFn, api } = recording(json(200, { data: [] }));
+
+    await expect(rejection(() => api.createCount("tok", establishmentId, {
+      warehouseId: "bad", idempotencyKey: key, lines: [],
+    }))).rejects.toMatchObject({ status: 400, code: "invalid_identificador" });
+    await expect(rejection(() => api.recipeExplosion("tok", establishmentId, "bad", 1000)))
+      .rejects.toMatchObject({ status: 400, code: "invalid_identificador" });
+    await expect(rejection(() => api.recipeExplosion("tok", establishmentId, itemId, -1)))
+      .rejects.toMatchObject({ status: 400, code: "invalid_quantity" });
+    await expect(rejection(() => api.produce("tok", establishmentId, {
+      warehouseId, productId: "bad", quantityMilli: 1000, idempotencyKey: key,
+    }))).rejects.toMatchObject({ status: 400, code: "invalid_identificador" });
+
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("admin terminals and tablet settings", () => {
   it("requests a pairing code with POST .../pairing-code and expects 201", async () => {
     const pairing = { code: "ABC", code_display: "ABC-DEF", expires_at: "x", expires_in: 600, terminal: {} };
