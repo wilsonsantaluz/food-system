@@ -30,6 +30,8 @@ import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded
 import PrecisionManufacturingRounded from "@mui/icons-material/PrecisionManufacturingRounded";
 import InsightsRounded from "@mui/icons-material/InsightsRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
+import SettingsRounded from "@mui/icons-material/SettingsRounded";
+import PhotoLibraryRounded from "@mui/icons-material/PhotoLibraryRounded";
 
 export type AdminNavItem = {
   label: string;
@@ -69,6 +71,8 @@ export const adminNavigation: AdminNavGroup[] = [
         icon: <PeopleAltRounded fontSize="small" />, permission: "users" },
       { label: "Perfis e permissões", path: "/admin/administracao/perfis",
         icon: <BadgeRounded fontSize="small" />, permission: "roles" },
+      { label: "Configurações", path: "/admin/administracao/configuracoes",
+        icon: <SettingsRounded fontSize="small" /> },
     ],
   },
   {
@@ -98,6 +102,8 @@ export const adminNavigation: AdminNavGroup[] = [
       { label: "Cardápios", path: "/admin/catalogo/cardapios",
         icon: <MenuBookRounded fontSize="small" />, permission: "menus",
         resource: "menus" },
+      { label: "Imagens", path: "/admin/catalogo/imagens",
+        icon: <PhotoLibraryRounded fontSize="small" />, permission: "catalog" },
     ],
   },
   {

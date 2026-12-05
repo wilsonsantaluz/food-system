@@ -76,6 +76,9 @@ uses
   RhemAliceFood.Application.Services.Stock,
   RhemAliceFood.Infrastructure.Repositories.Stock,
   RhemAliceFood.Api.Controllers.Stock,
+  RhemAliceFood.Application.Services.Reports,
+  RhemAliceFood.Infrastructure.Repositories.Reports,
+  RhemAliceFood.Api.Controllers.Reports,
   RhemAliceFood.Application.Services.PublicPanel,
   RhemAliceFood.Infrastructure.Repositories.PublicPanel,
   RhemAliceFood.Api.Controllers.PublicPanel,
@@ -194,6 +197,18 @@ type
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
       const AIdleSeconds: Integer);
     function CreateStockService: TStockService;
+  end;
+
+  // Relatório de vendas: somente leitura, mesma unidade de trabalho curta dos demais serviços.
+  TReportsServiceFactory = class(TInterfacedObject, IReportsServiceFactory)
+  private
+    FConfig: TDatabaseConfig;
+    FSecurity: ISecurityServiceFactory;
+    FIdleSeconds: Integer;
+  public
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+      const AIdleSeconds: Integer);
+    function CreateReportsService: TReportsService;
   end;
 
   TPublicPanelServiceFactory = class(TInterfacedObject, IPublicPanelServiceFactory)
@@ -329,6 +344,36 @@ begin
     Database := TDbUnitOfWork.Create(FConfig);
     Work := Database;
     Result := TStockService.Create(Work, TStockRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
+  except
+    Security.Free;
+    raise;
+  end;
+end;
+
+{ TReportsServiceFactory }
+
+constructor TReportsServiceFactory.Create(const AConfig: TDatabaseConfig;
+  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer);
+begin
+  inherited Create;
+  FConfig := AConfig;
+  FSecurity := ASecurity;
+  FIdleSeconds := AIdleSeconds;
+end;
+
+function TReportsServiceFactory.CreateReportsService: TReportsService;
+var
+  Security: TSecurityService;
+  Database: TDbUnitOfWork;
+  Work: IUnitOfWork;
+begin
+  Security := FSecurity.CreateService;
+  try
+    Database := TDbUnitOfWork.Create(FConfig);
+    Work := Database;
+    Result := TReportsService.Create(Work, TSalesReportRepository.Create(Database.Connection),
       TRecordRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
   except
@@ -674,6 +719,7 @@ var
   Cash: ICashServiceFactory;
   Production: IProductionServiceFactory;
   Stock: IStockServiceFactory;
+  Reports: IReportsServiceFactory;
   PublicPanel: IPublicPanelServiceFactory;
   Customers: ICustomerServiceFactory;
   Printing: IPrintServiceFactory;
@@ -716,6 +762,7 @@ begin
   Cash := TCashServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Production := TProductionServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   Stock := TStockServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
+  Reports := TReportsServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
   PublicPanel := TPublicPanelServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds,
     Identity.Tokens, Identity.Clock);
   Customers := TCustomerServiceFactory.Create(Config, Security, Identity.Policy.IdleSeconds);
@@ -831,6 +878,11 @@ begin
         begin
           Result := Stock.CreateStockService;
         end);
+      ARequest.Services.AddFactory(TReportsService,
+        function: TObject
+        begin
+          Result := Reports.CreateReportsService;
+        end);
       ARequest.Services.AddFactory(TPublicPanelService,
         function: TObject
         begin
@@ -853,6 +905,7 @@ begin
     TPrintingController.Create,
     TProductionController.Create,
     TStockController.Create,
+    TReportsController.Create,
     TPublicPanelController.Create,
     TFiscalDocumentsController.Create,
     TTableTerminalsController.Create,

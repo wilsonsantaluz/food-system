@@ -476,6 +476,200 @@ describe("admin terminals and tablet settings", () => {
   });
 });
 
+describe("admin configuration settings", () => {
+  const fiscalInput = {
+    legalName: "Rhema Alimentos", tradeName: "", stateRegistration: "123", municipalRegistration: "",
+    taxRegime: 3, zipCode: "01000-000", street: "Rua A", streetNumber: "10", complement: "",
+    district: "Centro", city: "São Paulo", cityCode: "3550308", state: "sp", phone: "",
+    environment: "homologation" as const, nfceEnabled: true, nfceSeries: 1, nfceNextNumber: 42,
+    cscId: "000001",
+  };
+
+  it("reads fiscal settings with GET and saves a full replacement with If-Match", async () => {
+    const { fetchFn, api } = recording(json(200, { legal_name: "Rhema Alimentos", version: 8 }));
+
+    await expect(api.readFiscalSettings("tok", establishmentId))
+      .resolves.toEqual({ legal_name: "Rhema Alimentos", version: 8 });
+    await api.saveFiscalSettings("tok", establishmentId, fiscalInput, 8);
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/fiscal-settings`);
+    expect(fetchFn.mock.calls[0][1]?.method).toBe("GET");
+    const [url, init] = fetchFn.mock.calls[1];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/fiscal-settings`);
+    expect(init?.method).toBe("PUT");
+    expect(headersOf(init)["If-Match"]).toBe('"8"');
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      legal_name: "Rhema Alimentos", tax_regime: 3, state: "SP", environment: "homologation",
+      nfce_enabled: true, nfce_series: 1, nfce_next_number: 42, csc_id: "000001",
+    });
+    expect(body).not.toHaveProperty("csc_token");
+  });
+
+  it("sends csc_token null only when the operator clears the secret", async () => {
+    const { fetchFn, api } = recording(json(200, {}));
+    await api.saveFiscalSettings("tok", establishmentId,
+      { ...fiscalInput, cscToken: null }, 2);
+    const body = JSON.parse(String(fetchFn.mock.calls[0][1]?.body));
+    expect(body.csc_token).toBeNull();
+    expect(headersOf(fetchFn.mock.calls[0][1])["If-Match"]).toBe('"2"');
+  });
+
+  it("reads SMTP, omits an empty password and keeps the new one when typed", async () => {
+    const { fetchFn, api } = recording(json(200, { enabled: true, has_password: true }));
+    const smtp = {
+      enabled: true, host: "smtp.local", port: 587, security: "starttls",
+      username: "mailer", fromName: "Rhema", fromEmail: "no-reply@rhema.local",
+      notifyEmail: "avisos@rhema.local",
+    };
+
+    await api.readSmtpSettings("tok", establishmentId);
+    await api.saveSmtpSettings("tok", establishmentId, smtp);
+    await api.saveSmtpSettings("tok", establishmentId, { ...smtp, password: "segredo" });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/notifications/smtp`);
+    expect(fetchFn.mock.calls[1][0]).toBe(
+      `/v1/establishments/${establishmentId}/notifications/smtp`);
+    const withoutPassword = JSON.parse(String(fetchFn.mock.calls[1][1]?.body));
+    expect(withoutPassword).toEqual({
+      enabled: true, host: "smtp.local", port: 587, security: "starttls",
+      username: "mailer", from_name: "Rhema", from_email: "no-reply@rhema.local",
+      notify_email: "avisos@rhema.local",
+    });
+    expect(withoutPassword).not.toHaveProperty("password");
+    expect(JSON.parse(String(fetchFn.mock.calls[2][1]?.body)).password).toBe("segredo");
+  });
+
+  it("accepts 422 from the SMTP test and returns the server message", async () => {
+    const { fetchFn, api } = recording(json(422, { ok: false, message: "Conexão recusada." }));
+    await expect(api.testSmtpSettings("tok", establishmentId, " teste@rhema.local "))
+      .resolves.toEqual({ ok: false, message: "Conexão recusada." });
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/notifications/smtp/test`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ to_email: "teste@rhema.local" });
+  });
+
+  it("reads backup state and saves scheduling with the installation directory", async () => {
+    const { fetchFn, api } = recording(json(200, { settings: { directory: "C:\\backups" } }));
+    await api.readBackupState("tok", establishmentId);
+    await api.saveBackupSettings("tok", establishmentId, {
+      enabled: true, directory: "C:\\backups", frequency: "weekly", time: "03:30",
+      weekday: 5, retention: 20, notifyOnFailure: true,
+    });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(`/v1/establishments/${establishmentId}/backup`);
+    const [url, init] = fetchFn.mock.calls[1];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/backup/settings`);
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      enabled: true, directory: "C:\\backups", frequency: "weekly", time: "03:30",
+      weekday: 5, retention: 20, notify_on_failure: true,
+    });
+  });
+
+  it("reads and saves the public panel with all fields and If-Match", async () => {
+    const { fetchFn, api } = recording(json(200, { version: 4 }));
+    await api.readPublicPanelSettings("tok", establishmentId);
+    await api.savePublicPanelSettings("tok", establishmentId, {
+      displayName: " Salão ", mode: "tracking", theme: "light",
+      showCounter: true, showPickup: false, showDelivery: true,
+      refreshSeconds: 5, highlightSeconds: 8, remainSeconds: 40, credentialDays: 60,
+      trackingAfterHours: 12, trackingAbsoluteHours: 36, audioEnabled: true,
+      institutionalMessage: "Bem-vindo!",
+    }, 4);
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/establishments/${establishmentId}/public-panel/settings`);
+    const [url, init] = fetchFn.mock.calls[1];
+    expect(url).toBe(`/v1/establishments/${establishmentId}/public-panel/settings`);
+    expect(headersOf(init)["If-Match"]).toBe('"4"');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      display_name: "Salão", mode: "tracking", theme: "light",
+      show_counter: true, show_pickup: false, show_delivery: true,
+      refresh_seconds: 5, highlight_seconds: 8, remain_seconds: 40, credential_days: 60,
+      tracking_after_hours: 12, tracking_absolute_hours: 36, audio_enabled: true,
+      institutional_message: "Bem-vindo!",
+    });
+  });
+
+  it("sends If-Match \"0\" when the panel was never changed", async () => {
+    const { fetchFn, api } = recording(json(200, { version: 1 }));
+    await api.savePublicPanelSettings("tok", establishmentId, {
+      displayName: "", mode: "pickup", theme: "dark", showCounter: true, showPickup: true,
+      showDelivery: true, refreshSeconds: 4, highlightSeconds: 6, remainSeconds: 30,
+      credentialDays: 90, trackingAfterHours: 24, trackingAbsoluteHours: 48,
+      audioEnabled: false, institutionalMessage: "",
+    }, 0);
+    expect(headersOf(fetchFn.mock.calls[0][1])["If-Match"]).toBe('"0"');
+  });
+});
+
+describe("admin product images", () => {
+  const imageId = "66666666-6666-4666-8666-666666666666";
+
+  it("lists images under the product and returns the data array", async () => {
+    const data = [{ id: imageId, media_type: "image/png" }];
+    const { fetchFn, api } = recording(json(200, { data, meta: { page: 1, page_size: 10, total: 1 } }));
+
+    const rows = await api.productImages("tok", companyId, itemId);
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `/v1/companies/${companyId}/products/${itemId}/images`);
+    expect(fetchFn.mock.calls[0][1]?.method).toBe("GET");
+    expect(rows).toEqual(data);
+  });
+
+  it("uploads JSON base64 with POST and expects 201", async () => {
+    const created = { id: imageId, media_type: "image/jpeg" };
+    const { fetchFn, api } = recording(json(201, created));
+
+    const result = await api.addProductImage("tok", companyId, itemId,
+      { mediaType: "image/jpeg", dataBase64: "QUJD" });
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/companies/${companyId}/products/${itemId}/images`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      media_type: "image/jpeg", data_base64: "QUJD",
+    });
+    expect(result).toEqual(created);
+  });
+
+  it("fetches authenticated image content as a blob", async () => {
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(new Blob(["pixels"], { type: "image/png" }), { status: 200 }));
+    const api = createAdminApi(fetchFn);
+
+    const blob = await api.productImageContent("tok", companyId, imageId);
+
+    expect(await blob.text()).toBe("pixels");
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/companies/${companyId}/product-images/${imageId}/content`);
+    expect(init?.method).toBe("GET");
+    expect(headersOf(init).Authorization).toBe("Bearer tok");
+  });
+
+  it("removes an image with DELETE and expects 204", async () => {
+    const { fetchFn, api } = recording(noContent());
+    await expect(api.removeProductImage("tok", companyId, imageId)).resolves.toBeUndefined();
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`/v1/companies/${companyId}/product-images/${imageId}`);
+    expect(init?.method).toBe("DELETE");
+  });
+
+  it("rejects invalid product and image ids before calling the server", async () => {
+    const { fetchFn, api } = recording(json(200, { data: [], meta: { page: 1, page_size: 1, total: 0 } }));
+    await expect(rejection(() => api.productImages("tok", companyId, "not-a-uuid")))
+      .rejects.toMatchObject({ code: "invalid_identificador" });
+    await expect(rejection(() => api.removeProductImage("tok", companyId, "bad")))
+      .rejects.toMatchObject({ code: "invalid_identificador" });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("admin error handling and idempotency key", () => {
   it("maps unexpected statuses to ApiError with the server error code", async () => {
     const conflict = createAdminApi(async () => json(409, { error: "version_conflict" }));

@@ -196,7 +196,172 @@ export type RoleBinding = {
 
 export type PermissionCode = { code: string; scope_kind: string };
 
-export type ProductImage = { id: string; media_type: string; created_at?: string };
+export type ProductImage = {
+  id: string;
+  media_type: string;
+  created_at?: string;
+  product_id?: string;
+  byte_size?: number;
+  width?: number;
+  height?: number;
+  sha256?: string;
+  position?: number;
+};
+
+/** Configuração fiscal da filial (GET /fiscal-settings). Segredos nunca voltam na resposta. */
+export type FiscalSettings = {
+  establishment_id: string;
+  company_id: string;
+  legal_name: string;
+  trade_name: string;
+  state_registration: string;
+  municipal_registration: string;
+  tax_regime: number | null;
+  zip_code: string;
+  street: string;
+  street_number: string;
+  complement: string;
+  district: string;
+  city: string;
+  city_code: string;
+  state: string;
+  phone: string;
+  environment: "production" | "homologation";
+  nfce_enabled: boolean;
+  nfce_series: number;
+  nfce_next_number: number;
+  csc_id: string;
+  csc_configured: boolean;
+  certificate: { subject: string; document: string; expires_at: string } | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** PUT substitui a configuração inteira; cscToken ausente mantém, null remove, texto troca. */
+export type FiscalSettingsInput = {
+  legalName: string;
+  tradeName: string;
+  stateRegistration: string;
+  municipalRegistration: string;
+  taxRegime: number | null;
+  zipCode: string;
+  street: string;
+  streetNumber: string;
+  complement: string;
+  district: string;
+  city: string;
+  cityCode: string;
+  state: string;
+  phone: string;
+  environment: "production" | "homologation";
+  nfceEnabled: boolean;
+  nfceSeries: number;
+  nfceNextNumber: number;
+  cscId: string;
+  cscToken?: string | null;
+};
+
+export type SmtpSettings = {
+  enabled: boolean;
+  host: string;
+  port: number;
+  security: string;
+  username: string;
+  has_password: boolean;
+  from_name: string;
+  from_email: string;
+  notify_email: string;
+};
+
+/** password vazio mantém a senha atual; a senha nunca é devolvida pela API. */
+export type SmtpSettingsInput = {
+  enabled: boolean;
+  host: string;
+  port: number;
+  security: string;
+  username: string;
+  password?: string;
+  fromName: string;
+  fromEmail: string;
+  notifyEmail: string;
+};
+
+export type BackupSettings = {
+  enabled: boolean;
+  directory: string;
+  frequency: string;
+  time: string;
+  weekday: number;
+  retention: number;
+  notify_on_failure: boolean;
+};
+
+export type BackupHistoryEntry = {
+  trigger: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  folder: string;
+  size_bytes: number;
+  message: string;
+};
+
+export type BackupState = {
+  settings: BackupSettings;
+  running: boolean;
+  restore_running: boolean;
+  restore: { status: string; message: string; folder: string; updated_at: string | null };
+  default_directory: string;
+  history: BackupHistoryEntry[];
+};
+
+/** O diretório é exibido somente para leitura na tela e volta inalterado na gravação. */
+export type BackupSettingsInput = {
+  enabled: boolean;
+  directory: string;
+  frequency: string;
+  time: string;
+  weekday: number;
+  retention: number;
+  notifyOnFailure: boolean;
+};
+
+/** Painel público (TV): PUT substitui todos os campos e exige o version da leitura. */
+export type PublicPanelSettings = {
+  display_name: string;
+  mode: "pickup" | "tracking";
+  theme: "light" | "dark";
+  show_counter: boolean;
+  show_pickup: boolean;
+  show_delivery: boolean;
+  refresh_seconds: number;
+  highlight_seconds: number;
+  remain_seconds: number;
+  credential_days: number;
+  tracking_after_hours: number;
+  tracking_absolute_hours: number;
+  audio_enabled: boolean;
+  institutional_message: string | null;
+  version: number;
+};
+
+export type PublicPanelSettingsInput = {
+  displayName: string;
+  mode: "pickup" | "tracking";
+  theme: "light" | "dark";
+  showCounter: boolean;
+  showPickup: boolean;
+  showDelivery: boolean;
+  refreshSeconds: number;
+  highlightSeconds: number;
+  remainSeconds: number;
+  credentialDays: number;
+  trackingAfterHours: number;
+  trackingAbsoluteHours: number;
+  audioEnabled: boolean;
+  institutionalMessage: string;
+};
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -222,7 +387,8 @@ function queryString(query: ListQuery): string {
 
 export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
   async function call<T>(method: string, path: string, token: string, body?: unknown,
-    expected = 200, version?: number): Promise<T> {
+    expected: number | readonly number[] = 200, version?: number): Promise<T> {
+    const accepted = typeof expected === "number" ? [expected] : expected;
     const headers: Record<string, string> = { Accept: "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -237,12 +403,12 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
     } catch {
       throw new ApiError(0, "offline");
     }
-    if (response.status !== expected) {
+    if (!accepted.includes(response.status)) {
       let code = `http_${response.status}`;
       try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
       throw new ApiError(response.status, code);
     }
-    return (expected === 204 ? undefined : await response.json()) as T;
+    return (response.status === 204 ? undefined : await response.json()) as T;
   }
 
   function base(scope: ResourceScope, ownerId: string): string {
@@ -462,6 +628,157 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       selfOpen: boolean): Promise<void> {
       return call<void>("PUT", `${base("establishment", establishmentId)}/tablet-settings`,
         token, { self_open: selfOpen }, 200);
+    },
+
+    // Configuração fiscal da filial. O GET devolve 404 enquanto não houver configuração;
+    // o PUT substitui o documento inteiro e só exige If-Match quando já existe.
+    readFiscalSettings(token: string, establishmentId: string): Promise<FiscalSettings> {
+      return call<FiscalSettings>("GET",
+        `${base("establishment", establishmentId)}/fiscal-settings`, token);
+    },
+    saveFiscalSettings(token: string, establishmentId: string, input: FiscalSettingsInput,
+      version?: number): Promise<FiscalSettings> {
+      const body: Record<string, unknown> = {
+        legal_name: input.legalName.trim(),
+        trade_name: input.tradeName.trim(),
+        state_registration: input.stateRegistration.trim(),
+        municipal_registration: input.municipalRegistration.trim(),
+        tax_regime: input.taxRegime,
+        zip_code: input.zipCode.trim(),
+        street: input.street.trim(),
+        street_number: input.streetNumber.trim(),
+        complement: input.complement.trim(),
+        district: input.district.trim(),
+        city: input.city.trim(),
+        city_code: input.cityCode.trim(),
+        state: input.state.trim().toUpperCase(),
+        phone: input.phone.trim(),
+        environment: input.environment,
+        nfce_enabled: input.nfceEnabled,
+        nfce_series: input.nfceSeries,
+        nfce_next_number: input.nfceNextNumber,
+        csc_id: input.cscId.trim(),
+      };
+      // Sem cscToken a senha atual do CSC é mantida; null remove; texto troca.
+      if (input.cscToken !== undefined) body.csc_token = input.cscToken;
+      return call<FiscalSettings>("PUT",
+        `${base("establishment", establishmentId)}/fiscal-settings`, token, body, 200, version);
+    },
+
+    // SMTP da filial. Leitura e gravação exigem users.write; a senha nunca volta.
+    readSmtpSettings(token: string, establishmentId: string): Promise<SmtpSettings> {
+      return call<SmtpSettings>("GET",
+        `${base("establishment", establishmentId)}/notifications/smtp`, token);
+    },
+    saveSmtpSettings(token: string, establishmentId: string,
+      input: SmtpSettingsInput): Promise<SmtpSettings> {
+      const body: Record<string, unknown> = {
+        enabled: input.enabled,
+        host: input.host.trim(),
+        port: input.port,
+        security: input.security,
+        username: input.username.trim(),
+        from_name: input.fromName.trim(),
+        from_email: input.fromEmail.trim(),
+        notify_email: input.notifyEmail.trim(),
+      };
+      // Senha vazia mantém a atual; só enviamos quando o operador digitou uma nova.
+      if (input.password) body.password = input.password;
+      return call<SmtpSettings>("PUT",
+        `${base("establishment", establishmentId)}/notifications/smtp`, token, body);
+    },
+    /** Envia um e-mail de teste; falha de entrega chega como 422 com a mensagem do servidor. */
+    testSmtpSettings(token: string, establishmentId: string,
+      toEmail: string): Promise<{ ok: boolean; message: string }> {
+      return call("POST",
+        `${base("establishment", establishmentId)}/notifications/smtp/test`, token,
+        { to_email: toEmail.trim() }, [200, 422]);
+    },
+
+    // Backup local da filial: diretório é definido na instalação e volta somente para exibição.
+    readBackupState(token: string, establishmentId: string): Promise<BackupState> {
+      return call<BackupState>("GET", `${base("establishment", establishmentId)}/backup`, token);
+    },
+    saveBackupSettings(token: string, establishmentId: string,
+      input: BackupSettingsInput): Promise<BackupState> {
+      return call<BackupState>("PUT",
+        `${base("establishment", establishmentId)}/backup/settings`, token, {
+          enabled: input.enabled,
+          directory: input.directory,
+          frequency: input.frequency,
+          time: input.time,
+          weekday: input.weekday,
+          retention: input.retention,
+          notify_on_failure: input.notifyOnFailure,
+        });
+    },
+
+    // Painel público da filial: o PUT substitui tudo e exige o version da leitura.
+    readPublicPanelSettings(token: string,
+      establishmentId: string): Promise<PublicPanelSettings> {
+      return call<PublicPanelSettings>("GET",
+        `${base("establishment", establishmentId)}/public-panel/settings`, token);
+    },
+    savePublicPanelSettings(token: string, establishmentId: string,
+      input: PublicPanelSettingsInput, version: number): Promise<PublicPanelSettings> {
+      return call<PublicPanelSettings>("PUT",
+        `${base("establishment", establishmentId)}/public-panel/settings`, token, {
+          display_name: input.displayName.trim(),
+          mode: input.mode,
+          theme: input.theme,
+          show_counter: input.showCounter,
+          show_pickup: input.showPickup,
+          show_delivery: input.showDelivery,
+          refresh_seconds: input.refreshSeconds,
+          highlight_seconds: input.highlightSeconds,
+          remain_seconds: input.remainSeconds,
+          credential_days: input.credentialDays,
+          tracking_after_hours: input.trackingAfterHours,
+          tracking_absolute_hours: input.trackingAbsoluteHours,
+          audio_enabled: input.audioEnabled,
+          institutional_message: input.institutionalMessage.trim(),
+        }, 200, version);
+    },
+
+    // Imagens do produto: o conteúdo exige Authorization e é lido como blob (object URL).
+    productImages(token: string, companyId: string,
+      productId: string): Promise<ProductImage[]> {
+      return call<Page<ProductImage>>("GET",
+        `${base("company", companyId)}/products/${requireId(productId)}/images`, token)
+        .then(page => page.data);
+    },
+    addProductImage(token: string, companyId: string, productId: string, input: {
+      mediaType: string; dataBase64: string;
+    }): Promise<ProductImage> {
+      return call<ProductImage>("POST",
+        `${base("company", companyId)}/products/${requireId(productId)}/images`, token, {
+          media_type: input.mediaType,
+          data_base64: input.dataBase64,
+        }, 201);
+    },
+    async productImageContent(token: string, companyId: string, imageId: string): Promise<Blob> {
+      const path = `${base("company", companyId)}/product-images/${requireId(imageId)}/content`;
+      const headers: Record<string, string> = { Accept: "*/*" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      let response: Response;
+      try {
+        response = await fetchFn(baseUrl + path, {
+          method: "GET", headers, credentials: "omit", cache: "no-store", redirect: "error",
+        });
+      } catch {
+        throw new ApiError(0, "offline");
+      }
+      if (response.status !== 200) {
+        let code = `http_${response.status}`;
+        try { code = ((await response.json()) as { error?: string }).error ?? code; } catch { /* corpo não JSON */ }
+        throw new ApiError(response.status, code);
+      }
+      return await response.blob();
+    },
+    removeProductImage(token: string, companyId: string, imageId: string): Promise<void> {
+      return call<void>("DELETE",
+        `${base("company", companyId)}/product-images/${requireId(imageId)}`, token,
+        undefined, 204);
     },
 
     // Organização da instalação: empresas, filiais e grupos econômicos. Não são declarativos;
