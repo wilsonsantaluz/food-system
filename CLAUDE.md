@@ -60,6 +60,10 @@ Use `scripts\validate.py` como ponto único de validação. Relatórios em
   `python scripts\validate.py --profile full`
   Compilação completa, DUnitX completo, todas as suítes Python, Vitest, Playwright, HTTPS,
   infraestrutura e capturas de Desktop.
+- **Visual-evidence (sob demanda)** — as suítes de captura `test-*-desktop.py` ficam no grupo
+  `visual-evidence`, fora de Fast/Regression; rodam no fechamento de fase ou quando
+  contrato/fluxo mudou: `python scripts\validate.py --profile regression --suite test-options-desktop.py`.
+  Mesma política do `test-web-e2e.py`: preservadas, nunca automáticas.
 
 Opções: `--changed` (força a seleção pelo git status; é o padrão em Fast/Regression),
 `--modules` (lista separada por vírgula), `--suite` (suítes exatas), `--jobs N`,
@@ -103,8 +107,10 @@ Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes 
 
 Antes de compilar, rode `scripts\check-dfm.ps1` (texto puro, < 1 s): valida `PageBody`/cards,
 ações, classes proibidas, o card `Editor` oculto e, quando a unit declara
-`// Arquétipo: consulta|abas|modal`, o fingerprint do arquétipo. Tela nova **copia** o esqueleto de
-`docs/standards/desktop-frame-grammar.md` (não se lê DFM de 1.000+ linhas). O legado está congelado
+`// Arquétipo: consulta|abas|modal`, o fingerprint do arquétipo. Tela nova começa por
+`scripts\new-screen.ps1 -Kind consulta|abas|modal -Name Nome`: gera `.pas`/`.dfm` a partir do
+esqueleto de `docs/standards/desktop-frame-grammar.md`, registra no `.dpr` e roda o lint (não se
+lê DFM de 1.000+ linhas). O legado está congelado
 em `scripts\dfm-baseline.json`; só falha violação **nova**. Fast/Regression executam o lint sozinho
 quando há `.dfm` alterado e param antes da compilação se ele falhar.
 

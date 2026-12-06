@@ -36,6 +36,10 @@ Durante o desenvolvimento **não se captura por ajuste**: itera-se com lint + co
 ## Evidência
 Registrar o resultado do lint, caminho do lote de capturas, referência utilizada, build e
 divergências remanescentes. Reutilizar `capture-ui.ps1`. Não gerar imagens fictícias como evidência.
+As suítes `test-*-desktop.py` do runner são **evidência sob demanda** (grupo `visual-evidence`):
+não entram em Fast/Regression; rode-as explicitamente
+(`python scripts\validate.py --profile regression --suite test-options-desktop.py`) no fechamento
+de fase ou quando contrato/fluxo mudou.
 Se ambiente gráfico, DPI ou execução não estiver disponível, declarar o gate pendente; não afirmar
 homologação visual.
 

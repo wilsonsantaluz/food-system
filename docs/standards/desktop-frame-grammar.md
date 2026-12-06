@@ -8,6 +8,11 @@ Referências vivas (para conferência pontual, nunca para leitura integral):
 consulta CRUD `src/delphi/desktop/RhemAliceFood.Desktop.Customers.dfm`; abas
 `...Catalog.dfm`/`...Organization.dfm`; modal `...Pin.dfm`.
 
+`scripts\new-screen.ps1 -Kind consulta|abas|modal -Name Nome` executa essa cópia: extrai o
+esqueleto daqui, gera `.pas` (UTF-8 BOM) + `.dfm` (ASCII), registra a unit em
+`src/delphi/RhemAliceFood.Desktop.dpr` e roda o lint no arquivo gerado. É o passo zero da tela
+nova; o preenchimento de negócio continua manual.
+
 ## Regras gerais
 
 1. Tela administrativa é `TFrame` hospedado no shell; modal operacional é `TForm` (`bsDialog`,
@@ -697,6 +702,181 @@ object XxxFrame: TXxxFrame
               EmptyTitle = 'Nenhum registro cadastrado'
               TabOrder = 1
               OnRowActivate = GridMainRowActivate
+            end
+          end
+        end
+      end
+      object CardAux: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Aux'
+        CardIndex = 1
+        TabOrder = 1
+        object AuxBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object AuxEditor: TRhemCard
+            Left = 512
+            Top = 16
+            Width = 560
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Dados'
+            Visible = False
+            TabOrder = 1
+            object AuxEditorActions: TRhemCard
+              Left = 20
+              Top = 390
+              Width = 520
+              Height = 48
+              Align = alBottom
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 8
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 4
+              Padding.Top = 4
+              Padding.Right = 4
+              Padding.Bottom = 4
+              Variant = cvSubtle
+              TabOrder = 10
+              object ButtonAuxSave: TRhemButton
+                Left = 388
+                Top = 4
+                Width = 132
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                TabOrder = 1
+                OnClick = ButtonAuxSaveClick
+              end
+              object ButtonAuxCancel: TRhemButton
+                Left = 248
+                Top = 4
+                Width = 132
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Kind = bkSecondary
+                IconName = 'x'
+                Caption = 'Cancelar'
+                TabOrder = 0
+                OnClick = ButtonAuxCancelClick
+              end
+            end
+            object FieldAuxName: TRhemFormField
+              Left = 20
+              Top = 64
+              Width = 520
+              Height = 61
+              Align = alTop
+              Caption = 'Nome'
+              TabOrder = 0
+              object EditAuxName: TEdit
+                Left = 0
+                Top = 25
+                Width = 520
+                Height = 36
+                Align = alTop
+                TabOrder = 0
+              end
+            end
+          end
+          object AuxList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 1072
+            Height = 454
+            Align = alClient
+            Padding.Left = 0
+            Padding.Top = 0
+            Padding.Right = 0
+            Padding.Bottom = 0
+            Variant = cvPage
+            TabOrder = 0
+            object AuxToolbar: TRhemCard
+              Left = 0
+              Top = 0
+              Width = 1072
+              Height = 60
+              Align = alTop
+              Padding.Left = 0
+              Padding.Top = 12
+              Padding.Right = 0
+              Padding.Bottom = 12
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchAux: TRhemSearchBox
+                Left = 0
+                Top = 12
+                Width = 320
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Top = 0
+                Margins.Bottom = 0
+                TextHint = 'Pesquisar...'
+              end
+              object ButtonAuxRefresh: TRhemButton
+                Left = 1036
+                Top = 12
+                Width = 36
+                Height = 36
+                Align = alRight
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar lista'
+                TabOrder = 1
+                OnClick = ButtonAuxRefreshClick
+              end
+            end
+            object PagerAux: TRhemPagination
+              Left = 0
+              Top = 406
+              Width = 1072
+              Height = 48
+              Align = alBottom
+              TabOrder = 2
+            end
+            object GridAux: TRhemDataGrid
+              Left = 0
+              Top = 60
+              Width = 1072
+              Height = 346
+              Align = alClient
+              SearchBox = SearchAux
+              Pagination = PagerAux
+              KeyField = 'id'
+              EmptyTitle = 'Nenhum registro cadastrado'
+              TabOrder = 1
+              OnRowActivate = GridAuxRowActivate
             end
           end
         end

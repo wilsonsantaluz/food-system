@@ -1,9 +1,10 @@
 # Estudo: custo de desenvolvimento e padronização estrita das telas Desktop
 
-Status: **etapas 1 e 2 implementadas** em 2026-12-05 (`scripts/check-dfm.ps1` com R1–R6 +
+Status: **etapas 1–3 implementadas** em 2026-12-05 (`scripts/check-dfm.ps1` com R1–R6 +
 baseline, lint no `validate.py`, `docs/standards/desktop-frame-grammar.md` com os três esqueletos,
-fluxo e regra de leitura em `CLAUDE.md`/`desktop-visual-validation.md`); etapa 3 (`new-screen.ps1`
-e reclassificação das suítes de captura) pendente de aprovação.
+`scripts/new-screen.ps1` gerando telas compiláveis dos três arquétipos, suítes de captura
+reclassificadas como `visual-evidence` sob demanda, fluxo e regra de leitura em
+`CLAUDE.md`/`desktop-visual-validation.md`).
 Data: 2026-12-05. Escopo: telas VCL (`.pas`/`.dfm`) do administrativo, fluxo do agente de IA,
 perfis de validação e normas em `docs/standards/`.
 

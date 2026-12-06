@@ -43,7 +43,8 @@ TIMING_TAG = "[[TIMING]] "
 # --------------------------------------------------------------------------------------------
 # Catálogo de suítes
 # --------------------------------------------------------------------------------------------
-# group: api (servidor + banco temporário), static (sem servidor), infra (elevado/netsh), desktop (GUI).
+# group: api (servidor + banco temporário), static (sem servidor), infra (elevado/netsh),
+# visual-evidence (capturas GUI, sob demanda — fora dos perfis automáticos).
 # needs_build: exige os binários Delphi do diretório de build.
 SUITES: dict[str, dict] = {
     "test-contracts.py": {"group": "static", "needs_build": False},
@@ -68,13 +69,13 @@ SUITES: dict[str, dict] = {
     "test-tablet-session-api.py": {"group": "api", "needs_build": True},
     "test-server-infra.py": {"group": "infra", "needs_build": True, "timeout": 1200},
     "test-https.py": {"group": "infra", "needs_build": True},
-    "test-options-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-printing-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-split-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-nfce-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-terminals-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-tablet-orders-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300},
-    "test-network-desktop.py": {"group": "desktop", "needs_build": True, "timeout": 300, "elevated": True},
+    "test-options-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-printing-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-split-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-nfce-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-terminals-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-tablet-orders-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
+    "test-network-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300, "elevated": True},
     "test-web-e2e.py": {"group": "web", "needs_build": True, "timeout": 1200},
 }
 
@@ -186,15 +187,9 @@ DUNIT_FIXTURES: dict[str, set[str]] = {
     "setup": {"RhemAliceFood.Setup.Tests"},
 }
 
-DESKTOP_BY_TAG = {
-    "options": ["test-options-desktop.py"],
-    "printing": ["test-printing-desktop.py"],
-    "split": ["test-split-desktop.py"],
-    "fiscal": ["test-nfce-desktop.py"],
-    "terminals": ["test-terminals-desktop.py", "test-tablet-orders-desktop.py"],
-    "orders": ["test-tablet-orders-desktop.py"],
-    "infra": ["test-network-desktop.py"],
-}
+# As suítes de captura (grupo visual-evidence) não entram por marca de alteração: geram PNGs e
+# afirmam apenas que a captura ocorreu, sem comparar pixels. Rodam sob demanda no fechamento de
+# fase via --suite (mesma política do test-web-e2e.py).
 
 
 def tags_for_path(path: str) -> set[str]:
@@ -264,7 +259,7 @@ def plan(profile: str, files: list[str], forced_modules: set[str], forced_suites
     if profile == "full":
         suites = set(ALL_PYTHON) | forced_suites
         web = delphi = True
-        desktop = {n for n, m in SUITES.items() if m["group"] == "desktop"}
+        desktop = {n for n, m in SUITES.items() if m["group"] == "visual-evidence"}
         infra = {n for n, m in SUITES.items() if m["group"] == "infra"}
         return {"suites": suites, "web": True, "delphi": True, "full": True,
                 "desktop": desktop, "infra": infra, "e2e": "test-web-e2e.py" in suites}
@@ -293,16 +288,13 @@ def plan(profile: str, files: list[str], forced_modules: set[str], forced_suites
     # interface administrativa usa o perfil web-visual e o Vitest; o E2E não é a rede de proteção
     # de um ajuste de cor, espaçamento ou componente.
     e2e = delphi or bool(tags & {"web-tablet", "terminals", "orders", "migrations"})
-    desktop: set[str] = set()
-    if any(path.startswith(("src/delphi/desktop/", "src/web/")) for path in files):
-        for tag in tags:
-            desktop |= set(DESKTOP_BY_TAG.get(tag, []))
     infra = {n for n, m in SUITES.items() if m["group"] == "infra"} if "infra" in tags else set()
-    suites -= desktop | infra
+    suites -= infra
     if e2e:
         suites.add("test-web-e2e.py")
+    # Capturas de Desktop (visual-evidence) só por --suite explícito: são evidência, não gate.
     return {"suites": suites, "web": web or delphi or e2e, "delphi": delphi,
-            "full": False, "desktop": desktop, "infra": infra, "e2e": e2e, "tags": sorted(tags)}
+            "full": False, "desktop": set(), "infra": infra, "e2e": e2e, "tags": sorted(tags)}
 
 
 # --------------------------------------------------------------------------------------------
@@ -407,13 +399,13 @@ def main() -> int:
     selection["desktop"] = {s for s in selection["desktop"] if s in SUITES}
     selection["infra"] = {s for s in selection["infra"] if s in SUITES}
     if args.profile == "full":
-        selection["desktop"] = {n for n, m in SUITES.items() if m["group"] == "desktop"}
+        selection["desktop"] = {n for n, m in SUITES.items() if m["group"] == "visual-evidence"}
         selection["infra"] = {n for n, m in SUITES.items() if m["group"] == "infra"}
         selection["suites"] = (set(ALL_PYTHON) - selection["desktop"] - selection["infra"]) | forced_suites
-    # Suítes de infraestrutura e de Desktop sempre em série (netsh/serviço/GUI).
-    serial_extra = {s for s in selection["suites"] if SUITES[s]["group"] in ("infra", "desktop")}
+    # Infraestrutura (netsh/serviço) e capturas de Desktop (GUI) sempre em série.
+    serial_extra = {s for s in selection["suites"] if SUITES[s]["group"] in ("infra", "visual-evidence")}
     selection["infra"] |= {s for s in serial_extra if SUITES[s]["group"] == "infra"}
-    selection["desktop"] |= {s for s in serial_extra if SUITES[s]["group"] == "desktop"}
+    selection["desktop"] |= {s for s in serial_extra if SUITES[s]["group"] == "visual-evidence"}
     selection["suites"] -= serial_extra
     # O Playwright tem execução própria (porta fixa do preview).
     selection["e2e"] = selection["e2e"] or "test-web-e2e.py" in selection["suites"] or \
@@ -425,7 +417,8 @@ def main() -> int:
     if "test-web-e2e.py" in forced_suites:
         selection["e2e"] = True
     order = [s for s in ALL_PYTHON if s in selection["suites"]]
-    print(f"Perfil {args.profile}: {len(order)} suíte(s) Python, {len(selection['desktop'])} Desktop, "
+    print(f"Perfil {args.profile}: {len(order)} suíte(s) Python, "
+          f"{len(selection['desktop'])} evidência visual, "
           f"{len(selection['infra'])} infraestrutura, E2E={selection['e2e']}, web={selection['web']}, "
           f"delphi={selection['delphi']}, DFM={len(selection.get('dfm') or [])}")
     for name in order + sorted(selection["desktop"]) + sorted(selection["infra"]):
@@ -502,7 +495,7 @@ def main() -> int:
             result["group"] = SUITES[script]["group"]
             run["suites"].append(result)
             mark = "ok" if result["status"] == "ok" else result["status"].upper()
-            print(f"  [{result['group']:7}] {script:38} {mark:6} {result['seconds']:7.2f}s", flush=True)
+            print(f"  [{result['group']:15}] {script:38} {mark:6} {result['seconds']:7.2f}s", flush=True)
             if result["status"] != "ok":
                 failures.append(script)
 

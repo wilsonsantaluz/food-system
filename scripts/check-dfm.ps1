@@ -13,7 +13,8 @@
   nova exceção, rode -UpdateBaseline (revisando antes o que está sendo congelado).
 
   Regras:
-    R1  PageBody: TRhemCard (Variant = cvPage, Align = alClient, Padding 24/16/24/8).
+    R1  PageBody: TRhemCard (Variant = cvPage, Align = alClient, Padding 24/16/24/8; o modal
+        declarado usa o padding do arquétipo, 16 uniforme como Pin.dfm).
     R2  TRhemButton sempre dentro de um TRhemCard; Botões Save/Cancel no card de ações
         Align = alBottom.
     R3  Classes proibidas: TPanel, TGroupBox, TStringGrid, TDBGrid, TPageControl, TToolBar,
@@ -177,10 +178,14 @@ function Test-Dfm([string]$file, [string]$relative, [string]$archetype) {
             $p = $page[0]
             if ($p.Props['Align'] -ne 'alClient') { Add-Finding $findings $relative 'R1-align' 'error' 'PageBody' 'PageBody sem Align = alClient.' }
             if ($p.Props['Variant'] -ne 'cvPage') { Add-Finding $findings $relative 'R1-variant' 'warn' 'PageBody' "PageBody com Variant '$($p.Props['Variant'])'; o padrão é cvPage." }
-            foreach ($key in $CardPadding.Keys) {
-                $value = $p.Props[$key]
-                if ($null -ne $value -and $value -ne $CardPadding[$key]) {
-                    Add-Finding $findings $relative 'R1-padding' 'warn' 'PageBody' "$key = $value; o padrão é $($CardPadding[$key])."
+            # Modais usam o padding próprio do arquétipo (16 uniforme, como Pin.dfm); o padding
+            # 24/16/24/8 é a moldura das páginas do desktop.
+            if ($archetype -ne 'modal') {
+                foreach ($key in $CardPadding.Keys) {
+                    $value = $p.Props[$key]
+                    if ($null -ne $value -and $value -ne $CardPadding[$key]) {
+                        Add-Finding $findings $relative 'R1-padding' 'warn' 'PageBody' "$key = $value; o padrão é $($CardPadding[$key])."
+                    }
                 }
             }
         }
