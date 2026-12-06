@@ -5,17 +5,39 @@ Uma tela que compila não está automaticamente concluída.
 ## Antes da implementação
 Registrar referência aprovada (caminho PAS/DFM e screenshot, quando existir), componentes Rhema reutilizados e estrutura de composição. Se não houver referência suficiente, não inventar um padrão: apresentar proposta para aprovação.
 
-## Depois da implementação
-- Compilar com Delphi 13 Florence usando scripts existentes.
-- Abrir a consulta e edição embutida reais, e o modal operacional quando aplicável, não apenas um mock HTML.
-- Capturar tema claro e escuro; validar em resolução de referência e resolução reduzida, além de escala Windows 100% e 150% quando disponível.
-- Inspecionar visualmente as capturas: cards, cantos, fontes, margens, alinhamento, foco, contraste, ícones, recortes, rolagem e rodapé.
-- Validar estados vazio, carregando, erro e preenchido quando aplicáveis.
-- Validar abertura/fechamento repetidos, navegação por teclado e resposta de API com erro.
-- Comparar com a referência aprovada. Corrigir divergências antes de declarar conclusão.
+Regra de leitura: localizar com busca (`grep`) e ler apenas o trecho necessário (`offset`/`limit`);
+não abrir DFM de 1.000+ linhas "para entender o padrão". O padrão é a composição de
+`Customers.dfm` (consulta CRUD), `Catalog.dfm`/`Organization.dfm` (abas) e `Pin.dfm` (modal); ler
+uma vez por sessão, não a tela inteira.
+
+## Depois da implementação: lint → compilar → 1 captura → humano
+1. **Lint estrutural (segundos, sem compilar):**
+   `powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1`
+   Verifica `PageBody: TRhemCard` (`cvPage`, `alClient`, padding 24/16/24/8), ações dentro de card
+   com Save/Cancel no rodapé, classes proibidas, fonte/cor fixadas e o card `Editor` oculto com ação
+   primária e secundária. Violação **nova** (o legado está congelado em `scripts\dfm-baseline.json`)
+   é corrigida antes de compilar. O perfil Fast/Regression executa essa etapa sozinho quando há `.dfm`
+   alterado e não compila se ela falhar.
+2. **Compilação** com Delphi 13 Florence usando os scripts existentes.
+3. **Uma captura por tela**, no fim: `scripts\capture-ui.ps1` com `-Pages @('<tela>')` entrega, numa
+   execução, tema claro e escuro da consulta, da edição embutida e do modal operacional. Não iterar
+   "ajustar e ver": cada lote é uma rodada de aprovação humana.
+4. **Inspeção humana** das capturas: cards, cantos, fontes, margens, alinhamento, foco, contraste,
+   ícones, recortes, rolagem e rodapé. Divergência objetiva vira **uma** correção e **um** novo lote.
+
+Resoluções: captura de referência (1600×900) e uma reduzida bastam. Escala 150% só é exigida quando
+a tela introduz dimensionamento novo (grade, coluna calculada), não por rotina. Os estados vazio,
+carregando e erro são verificados **no código** (`ShowLoading`, `ShowError`, `EmptyTitle`), não por
+captura; captura-se o estado preenchido real. Abertura/fechamento repetidos, teclado e resposta de
+API com erro continuam sendo verificados na execução do lote, não em capturas adicionais.
+
+Durante o desenvolvimento **não se captura por ajuste**: itera-se com lint + compilação incremental.
 
 ## Evidência
-Registrar caminho das capturas reais, referência utilizada, build, testes direcionados e divergências remanescentes. Reutilizar scripts de captura existentes. Não gerar imagens fictícias como evidência. Se ambiente gráfico, DPI ou execução não estiver disponível, declarar o gate pendente; não afirmar homologação visual.
+Registrar o resultado do lint, caminho do lote de capturas, referência utilizada, build e
+divergências remanescentes. Reutilizar `capture-ui.ps1`. Não gerar imagens fictícias como evidência.
+Se ambiente gráfico, DPI ou execução não estiver disponível, declarar o gate pendente; não afirmar
+homologação visual.
 
 ## Escopo e custo
 Não executar regressão completa, refatoração global ou publicação por causa de uma alteração visual isolada, salvo autorização. Não publicar tela que falhou no gate.

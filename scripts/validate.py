@@ -418,15 +418,20 @@ def main() -> int:
     # O Playwright tem execução própria (porta fixa do preview).
     selection["e2e"] = selection["e2e"] or "test-web-e2e.py" in selection["suites"] or \
         "test-web-e2e.py" in forced_suites
+    # DFM alterado no Desktop: o lint estrutural roda antes da compilação (texto puro, < 1 s).
+    selection["dfm"] = sorted(p for p in files
+                              if p.startswith("src/delphi/desktop/") and p.endswith(".dfm"))
     selection["suites"].discard("test-web-e2e.py")
     if "test-web-e2e.py" in forced_suites:
         selection["e2e"] = True
     order = [s for s in ALL_PYTHON if s in selection["suites"]]
     print(f"Perfil {args.profile}: {len(order)} suíte(s) Python, {len(selection['desktop'])} Desktop, "
           f"{len(selection['infra'])} infraestrutura, E2E={selection['e2e']}, web={selection['web']}, "
-          f"delphi={selection['delphi']}")
+          f"delphi={selection['delphi']}, DFM={len(selection.get('dfm') or [])}")
     for name in order + sorted(selection["desktop"]) + sorted(selection["infra"]):
         print(f"  - {name}")
+    for name in selection.get("dfm") or []:
+        print(f"  - lint: {name}")
     if args.list:
         return 0
 
@@ -437,6 +442,26 @@ def main() -> int:
     failures: list[str] = []
     started_all = time.perf_counter()
     try:
+        # Lint estrutural dos DFM: feedback em segundos, antes de qualquer compilação ou captura.
+        # Só falha por violação NOVA (o legado está congelado em scripts\dfm-baseline.json).
+        dfm_changed = selection.get("dfm") or []
+        if dfm_changed or args.profile == "full":
+            lint = SCRIPTS / "check-dfm.ps1"
+            if not lint.exists():
+                print("  [lint  ] scripts\\check-dfm.ps1 ausente; lint ignorado.", flush=True)
+            else:
+                print(f"[lint] DFM do Desktop ({len(dfm_changed) or 'todos'})...", flush=True)
+                command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(lint)]
+                result = run_command("dfm-lint", command, ROOT, os.environ.copy(),
+                                     report / "logs" / "dfm-lint.log", 120)
+                run["builds"].append(result)
+                print(f"  DFM: {'ok' if result['status'] == 'ok' else 'FALHOU'} em "
+                      f"{result['seconds']}s", flush=True)
+                if result["status"] != "ok":
+                    failures.append("dfm-lint")
+                    print(f"Estrutura de DFM fora do padrão (ver {report / 'logs' / 'dfm-lint.log'}). "
+                          "Compilação não executada.", flush=True)
+                    return 1
         # Web antes do Delphi: o build Delphi copia src/web/dist para <build>/web.
         if selection["web"] and not args.no_web_build:
             # Front puro no Fast não precisa empacotar: `tsc -b` já pega erro de tipo em segundos.
@@ -591,6 +616,7 @@ def write_report(run: dict, report: Path, selected: list[str]) -> None:
              f"- Duração total: **{run['seconds']}s**",
              f"- Build Delphi: {builds.get('delphi-build', 0)}s",
              f"- Build web: {builds.get('web-build', 0)}s",
+             f"- Lint DFM: {builds.get('dfm-lint', 0)}s",
              f"- Alterações consideradas: {len(run['changed'])} arquivo(s)",
              f"- Resultado: **{'FALHOU' if run['failures'] else 'OK'}**", "",
              "## Suítes", "", "| Grupo | Suíte | Status | Segundos |", "|---|---|---|---|"]
