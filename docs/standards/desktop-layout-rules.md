@@ -28,4 +28,4 @@ Não criar uma segunda biblioteca visual, não alterar componentes globais para 
 
 ## Ciclo de edição obrigatório
 
-Consultar e cumprir `docs/standards/desktop-crud-lifecycle.md`. CRUD administrativo não é modal: consulta com grid maximizado, editor embutido oculto até Novo/Editar, Cancelar e Salvar bem-sucedido restauram a consulta. Esta norma prevalece sobre qualquer instrução anterior incompatível. Modais somente para operações pontuais.
+A norma canônica é [desktop-crud-lifecycle.md](desktop-crud-lifecycle.md).
