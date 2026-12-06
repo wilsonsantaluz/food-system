@@ -35,7 +35,7 @@ param(
     [string]$Output,
     [string]$Notes = '',
     [switch]$Upload,
-    [string]$RemoteHost = 'santaluz@192.168.1.61',
+    [string]$RemoteHost = 'oracle-ubuntu',
     [string]$RemotePath = '/srv/rhemalice-food/releases',
     [string]$RemotePassword = '',
     [switch]$PromptPassword,

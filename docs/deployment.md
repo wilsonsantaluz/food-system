@@ -55,10 +55,11 @@ Por dentro, o Setup executa o `scripts\install-server.ps1` que vem no pacote ass
 1. `VERSION` com a versão nova (major.minor.patch); `npm run build` em `src\web`; `scripts\build-delphi.cmd`.
 2. `powershell -ExecutionPolicy Bypass -File scripts\publish-release.ps1 -Upload`
    gera `rhemalice-food-<versão>.zip`, `RhemAliceFood.Setup-<versão>.exe`, `latest.json` e
-   `latest.json.sig` em `build\releases` e envia por `scp` para `santaluz@192.168.1.61:/srv/rhemalice-food/releases`
+   `latest.json.sig` em `build\releases` e envia por `scp` para `oracle-ubuntu:/srv/rhemalice-food/releases`
    (o manifesto é trocado por último, junto com a assinatura).
-   Sem chave OpenSSH, use a autenticação por senha do próprio Bitvise:
-   `-Upload -PromptPassword` (pede a senha uma vez) ou `-RemotePassword` /
+   A Oracle usa a chave OpenSSH já configurada no alias; não requer senha.
+   Para um destino alternativo com autenticação por senha, informe `-RemoteHost usuario@servidor`
+   e `-Upload -PromptPassword` (pede a senha uma vez), ou `-RemotePassword` /
    `RHEMALICE_FOOD_RELEASE_PASSWORD`. Nesse modo o script usa `sftpc.exe`/`sexec.exe` do Bitvise,
    envia os arquivos versionados e o alias `RhemAliceFood.Setup.exe` e só então troca
    `latest.json.sig`/`latest.json` com `mv -f`. Manualmente, a pasta no servidor é
@@ -67,9 +68,17 @@ Por dentro, o Setup executa o `scripts\install-server.ps1` que vem no pacote ass
 3. Chave de assinatura: `%APPDATA%\RhemAliceFood\release-signing.key` (DPAPI do usuário que publica; criada
    uma vez com `-NewKey`). **Guarde uma cópia**: sem ela, os Setups já distribuídos não aceitam versões novas.
 
-Servidor de releases: container `rhemalice-releases` (nginx, só leitura, `127.0.0.1:9095`) no 192.168.1.61,
-pasta `/srv/rhemalice-food`; túnel `rhemalice-releases-tunnel.service` até a VPS (porta 19095) e rota
-`/rhemalice-food/` no Caddy da VPS. Testes: `python scripts\test-release.py` (elevado).
+Servidor de releases: arquivos em `/srv/rhemalice-food/releases` na VPS Oracle,
+servidos diretamente pelo Caddy existente (`ia-portal-web`), com volume somente leitura e rota
+`/rhemalice-food/`. O alias SSH local `oracle-ubuntu` usa o usuário `opc` e a chave já configurada;
+em outra estação configure esse alias ou informe `-RemoteHost opc@163.176.147.34` com a chave apropriada.
+O túnel e o nginx da máquina 192.168.1.61 ficam preservados como retorno, mas não são dependências
+dos downloads. O ia-portal continua usando seus próprios túneis. Não enviar a chave privada de
+assinatura para a VPS. Decisão e retorno: [ADR-0025](adr/0025-release-hosting-oracle.md).
+Por orientação do responsável, a VPS mantém somente a última versão (atualmente 0.9.31).
+Pacote e Setup somam 39,22 MB; o alias do Setup usa hard link para não duplicar espaço.
+Todos os Setups continuam consultando `latest.json` na URL original.
+Testes de geração/assinatura: `python scripts\test-release.py` (elevado).
 
 ## Instalação manual pelo script (alternativa)
 
