@@ -21,6 +21,8 @@
     R4  Fonte/cor fixadas fora da raiz (o tema define essas propriedades).
     R5  Contrato do CRUD: card com "Editor" oculto, ButtonSave bkPrimary e ButtonCancel
         bkSecondary.
+    R6  Fingerprint do arquétipo declarado na unit ("// Arquétipo: consulta|abas|modal"),
+        conforme docs/standards/desktop-frame-grammar.md.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
@@ -102,7 +104,66 @@ function Add-Finding($list, $file, $rule, $severity, $name, $message) {
     })
 }
 
-function Test-Dfm([string]$file, [string]$relative) {
+# Arquétipo declarado na unit irmã: "// Arquétipo: consulta|abas|modal" nas primeiras linhas.
+function Get-Archetype([string]$dfmPath) {
+    $pas = [IO.Path]::ChangeExtension($dfmPath, '.pas')
+    if (!(Test-Path $pas)) { return '' }
+    foreach ($line in (Get-Content -LiteralPath $pas -Encoding UTF8 -TotalCount 60)) {
+        if ($line -match 'Arqu[eé]tipo\s*:\s*(consulta|abas|modal)') { return $Matches[1].ToLowerInvariant() }
+    }
+    return ''
+}
+
+function Test-Archetype($findings, $relative, $rootObject, $all, [string]$archetype) {
+    $page = @($rootObject.Children | Where-Object { $_.Name -eq 'PageBody' })
+    $cards = @($all | Where-Object { $_.Class -eq 'TRhemCard' })
+    $hasCard = { param($name) [bool](@($cards | Where-Object { $_.Name -eq $name }).Count) }
+    $actionCard = @($cards | Where-Object { $_.Props['Align'] -eq 'alBottom' -and
+        @($_.Children | Where-Object { $_.Class -eq 'TRhemButton' }).Count -gt 0 })
+    switch ($archetype) {
+        'consulta' {
+            if (!(& $hasCard 'HeaderCard')) { Add-Finding $findings $relative 'R6-archetype' 'error' 'HeaderCard' 'Consulta sem card HeaderCard.' }
+            if (!(& $hasCard 'FooterBar')) { Add-Finding $findings $relative 'R6-archetype' 'error' 'FooterBar' 'Consulta sem card FooterBar.' }
+            if (@($all | Where-Object { $_.Class -eq 'TRhemDataGrid' }).Count -eq 0) {
+                Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Consulta sem TRhemDataGrid.'
+            }
+            $editor = @($all | Where-Object { $_.Class -eq 'TRhemCard' -and $_.Name -match 'Editor$' -and $_.Props['Visible'] -eq 'False' })
+            if ($editor.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' 'Editor' 'Consulta sem card Editor oculto.' }
+            elseif ($actionCard.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' 'Editor' 'Editor sem card de ações (Align = alBottom com botões).' }
+        }
+        'abas' {
+            $tabs = @($all | Where-Object { $_.Class -eq 'TRhemTabBar' -and $_.Name -eq 'TabsMain' })
+            if ($tabs.Count -eq 0 -or !$tabs[0].Props['CardPanel']) {
+                Add-Finding $findings $relative 'R6-archetype' 'error' 'TabsMain' 'Abas sem TabsMain: TRhemTabBar com CardPanel.'
+            }
+            $panel = @($all | Where-Object { $_.Class -eq 'TCardPanel' })
+            if ($panel.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' 'CardPanel' 'Abas sem TCardPanel.' }
+            else {
+                $tabCards = @($panel[0].Children | Where-Object { $_.Class -eq 'TCard' })
+                if ($tabCards.Count -lt 2) { Add-Finding $findings $relative 'R6-archetype' 'error' $panel[0].Name 'TCardPanel com menos de duas abas (TCard).' }
+                if (@($panel[0].Children | ForEach-Object { Get-Descendants $_ } | Where-Object { $_.Class -eq 'TRhemDataGrid' }).Count -eq 0) {
+                    Add-Finding $findings $relative 'R6-archetype' 'error' $panel[0].Name 'Abas sem TRhemDataGrid em nenhum TCard.'
+                }
+            }
+            if (!(& $hasCard 'HeaderCard')) { Add-Finding $findings $relative 'R6-archetype' 'error' 'HeaderCard' 'Abas sem card HeaderCard.' }
+            if (!(& $hasCard 'FooterBar')) { Add-Finding $findings $relative 'R6-archetype' 'error' 'FooterBar' 'Abas sem card FooterBar.' }
+        }
+        'modal' {
+            if ($rootObject.Class -match 'Frame$') {
+                Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Modal declarado como TFrame; use TForm (bsDialog).'
+            }
+            if ($rootObject.Props['BorderStyle'] -ne 'bsDialog') {
+                Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Modal sem BorderStyle = bsDialog.'
+            }
+            if ($page.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Modal sem PageBody.' }
+            $primary = @($all | Where-Object { $_.Class -eq 'TRhemButton' -and $_.Props['Kind'] -eq 'bkPrimary' })
+            if ($primary.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Modal sem ação primária (bkPrimary).' }
+            elseif ($actionCard.Count -eq 0) { Add-Finding $findings $relative 'R6-archetype' 'error' $rootObject.Name 'Modal sem card de ações (Align = alBottom).' }
+        }
+    }
+}
+
+function Test-Dfm([string]$file, [string]$relative, [string]$archetype) {
     $findings = New-Object System.Collections.ArrayList
     $rootObject = Read-Dfm $file
     if ($null -eq $rootObject) { Add-Finding $findings $relative 'R0-parse' 'error' '' 'DFM sem objeto raiz reconhecível.'; return $findings }
@@ -161,14 +222,19 @@ function Test-Dfm([string]$file, [string]$relative) {
         if ($primary.Count -eq 0) { Add-Finding $findings $relative 'R5-editor-contract' 'error' $editor.Name 'Editor sem ação primária (Kind = bkPrimary).' }
         if ($secondary.Count -eq 0) { Add-Finding $findings $relative 'R5-editor-contract' 'error' $editor.Name 'Editor sem ação secundária (Kind = bkSecondary).' }
     }
+    # R6 — fingerprint do arquétipo declarado na unit (docs/standards/desktop-frame-grammar.md).
+    if ($archetype) { Test-Archetype $findings $relative $rootObject $all $archetype }
     return $findings
 }
 
 $targets = @()
 if ($Files.Count -gt 0) {
-    foreach ($f in $Files) {
-        $full = if ([IO.Path]::IsPathRooted($f)) { $f } else { Join-Path $root $f }
-        if (Test-Path $full) { $targets += (Resolve-Path $full).ProviderPath } else { Write-Warning "ignorado (inexistente): $f" }
+    foreach ($entry in $Files) {
+        foreach ($f in ($entry -split ',')) {
+            if (!$f) { continue }
+            $full = if ([IO.Path]::IsPathRooted($f)) { $f } else { Join-Path $root $f }
+            if (Test-Path $full) { $targets += (Resolve-Path $full).ProviderPath } else { Write-Warning "ignorado (inexistente): $f" }
+        }
     }
 } else {
     $targets = @(Get-ChildItem -Path (Join-Path $root 'src\delphi\desktop') -Filter '*.dfm' -Recurse | ForEach-Object { $_.FullName })
@@ -181,7 +247,7 @@ function Get-Relative($base, $path) {
 $findings = New-Object System.Collections.ArrayList
 foreach ($target in $targets) {
     $relative = (Get-Relative $root $target).Replace('\', '/')
-    foreach ($f in (Test-Dfm $target $relative)) { [void]$findings.Add($f) }
+    foreach ($f in (Test-Dfm $target $relative (Get-Archetype $target))) { [void]$findings.Add($f) }
 }
 
 $baselineSet = @{}

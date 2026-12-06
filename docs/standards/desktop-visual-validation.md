@@ -6,9 +6,9 @@ Uma tela que compila não está automaticamente concluída.
 Registrar referência aprovada (caminho PAS/DFM e screenshot, quando existir), componentes Rhema reutilizados e estrutura de composição. Se não houver referência suficiente, não inventar um padrão: apresentar proposta para aprovação.
 
 Regra de leitura: localizar com busca (`grep`) e ler apenas o trecho necessário (`offset`/`limit`);
-não abrir DFM de 1.000+ linhas "para entender o padrão". O padrão é a composição de
-`Customers.dfm` (consulta CRUD), `Catalog.dfm`/`Organization.dfm` (abas) e `Pin.dfm` (modal); ler
-uma vez por sessão, não a tela inteira.
+não abrir DFM de 1.000+ linhas "para entender o padrão". O padrão é o esqueleto de
+`docs/standards/desktop-frame-grammar.md` (consulta, abas ou modal); as telas de referência
+(`Customers.dfm`, `Catalog.dfm`/`Organization.dfm`, `Pin.dfm`) servem só para conferência pontual.
 
 ## Depois da implementação: lint → compilar → 1 captura → humano
 1. **Lint estrutural (segundos, sem compilar):**

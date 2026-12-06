@@ -94,6 +94,7 @@ Para qualquer alteração de interface Desktop, ler e cumprir:
 - `docs/standards/desktop-layout-rules.md`
 - `docs/standards/desktop-modal-rules.md`
 - `docs/standards/desktop-visual-validation.md`
+- `docs/standards/desktop-frame-grammar.md`
 - `docs/standards/desktop-component-catalog.md`
 
 Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes de editar, identificar frame-base, cards Rhema, DFM de referência e tokens reais. Toda tela, inclusive modal, deve manter a composição Rhema. Proibido entregar controles soltos em TForm. Não inventar componentes nem copiar telas visualmente inadequadas. Compilar e executar o gate visual; se não for possível, declarar pendência. Estas regras prevalecem sobre convenções anteriores de UI incompatíveis. O catálogo deve ser preenchido com evidências do código antes de criar novas telas.
@@ -101,15 +102,17 @@ Aplicar também as normas de arquitetura MVC e Delphi moderno existentes. Antes 
 ## Fluxo de tela Desktop: lint → compilar → 1 captura → humano
 
 Antes de compilar, rode `scripts\check-dfm.ps1` (texto puro, < 1 s): valida `PageBody`/cards,
-ações, classes proibidas e o card `Editor` oculto. O legado está congelado em
-`scripts\dfm-baseline.json`; só falha violação **nova**. Fast/Regression executam o lint sozinho
+ações, classes proibidas, o card `Editor` oculto e, quando a unit declara
+`// Arquétipo: consulta|abas|modal`, o fingerprint do arquétipo. Tela nova **copia** o esqueleto de
+`docs/standards/desktop-frame-grammar.md` (não se lê DFM de 1.000+ linhas). O legado está congelado
+em `scripts\dfm-baseline.json`; só falha violação **nova**. Fast/Regression executam o lint sozinho
 quando há `.dfm` alterado e param antes da compilação se ele falhar.
 
 Captura é um lote por tela aprovado pelo humano (`capture-ui.ps1 -Pages @('<tela>')`), nunca um
 laço "ajustar e ver"; durante o ajuste itera-se com lint + compilação incremental. Regra de
 leitura: `grep` primeiro, `Read` com `offset`/`limit` no trecho; não abrir DFM de 1.000+ linhas
-para "entender o padrão" (referências: `Customers.dfm`, `Catalog.dfm`, `Pin.dfm`). Racional e
-plano por etapas: `docs/architecture/development-cost-study.md`.
+para "entender o padrão" — o padrão é o esqueleto do arquétipo. Racional e plano por etapas:
+`docs/architecture/development-cost-study.md`.
 
 ## Ciclo de edição obrigatório
 
