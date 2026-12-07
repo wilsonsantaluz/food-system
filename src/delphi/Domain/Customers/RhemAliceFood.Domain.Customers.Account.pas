@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Domain.Rules.Customers;
+﻿unit RhemAliceFood.Domain.Customers.Account;
 
 // Regras puras da conta-corrente do cliente (fiado, Fase 3). Saldo positivo = o cliente deve.
 // Débito: venda no fiado, só até o limite de crédito do cliente (sem limite = fiado bloqueado).

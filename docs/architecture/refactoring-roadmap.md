@@ -261,3 +261,14 @@ Decisões do proprietário (seção 4):
 - 4: substituir o CRUD genérico por casos de uso tipados: sim.
 - 5: adotar os componentes Rhema VCL no desktop: sim (são os mesmos).
 
+## Fase 4, lado servidor (2026-12-07): Customers como fatia de referência
+
+- `Domain/Customers` (regras e porta), `Application/Customers` (um caso de uso por unit e portas
+  para caixa, escopo e auditoria), `Infrastructure/Customers`, `Api/Customers` (contracts,
+  controller, module).
+- `Core`: autenticação de sessão, fim de transação com falha e `EStateConflict` (409).
+
+Falta para a saída da fase: desktop (gateway, controller, frame com Rhema VCL) com revisão visual
+do proprietário; testes dos casos de uso com fakes; gerador de feature. O cadastro de clientes
+ainda usa o CRUD genérico (recursos `customers` e `customer-addresses`).
+

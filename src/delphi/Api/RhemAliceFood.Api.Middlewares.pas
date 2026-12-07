@@ -550,6 +550,7 @@ begin
   else if E is EApiBadRequest then Fail(400, E.Message)
   else if E is EApiPreconditionRequired then Fail(428, E.Message)
   else if E is EFiscalPreconditionRequired then Fail(428, E.Message)
+  else if E is EStateConflict then Fail(409, E.Message)
   else if E is EOrderConflict then Fail(409, E.Message)
   else if E is ECashConflict then Fail(409, E.Message)
   else if E is EProductionConflict then Fail(409, E.Message)

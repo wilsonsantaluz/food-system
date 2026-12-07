@@ -28,6 +28,12 @@ type
       const ARequestId, AOrigin: string): TAccessContext;
   end;
 
+  // Sessão do usuário. A implementação é da feature de identidade.
+  ISessionAuthenticator = interface
+    ['{5A9D2C17-8E40-4B6F-93D2-1C7E6A0B4F85}']
+    function Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
+  end;
+
 implementation
 
 end.

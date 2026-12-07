@@ -14,6 +14,8 @@ type
   ERecordNotFound = class(Exception);
   ERecordDuplicate = class(Exception);
   ERecordConflict = class(Exception);
+  // O estado atual não permite a operação (409 com o código na mensagem).
+  EStateConflict = class(Exception);
 
 implementation
 

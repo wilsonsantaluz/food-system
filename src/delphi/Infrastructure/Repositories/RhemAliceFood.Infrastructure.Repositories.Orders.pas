@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers;
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account;
 
 type
   TOrderRepository = class(TInterfacedObject, IOrderRepository)
@@ -69,7 +69,7 @@ implementation
 
 uses
   System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Repositories.Customers;
+  RhemAliceFood.Infrastructure.Customers.Repository;
 
 const
   OrderColumns = 'o.id, o.company_id, o.establishment_id, o.business_date, o.order_number, o.channel, ' +
@@ -834,7 +834,7 @@ end;
 
 procedure TOrderRepository.InsertLedgerEntry(const AEntry: TLedgerEntry);
 begin
-  RhemAliceFood.Infrastructure.Repositories.Customers.InsertLedgerEntry(FConnection, AEntry);
+  RhemAliceFood.Infrastructure.Customers.Repository.InsertLedgerEntry(FConnection, AEntry);
 end;
 
 function TOrderRepository.FindCustomerContact(const ACompanyId, AId: string; out AContact: TCustomerContact): Boolean;

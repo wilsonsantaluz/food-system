@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Infrastructure.Repositories.Customers;
+﻿unit RhemAliceFood.Infrastructure.Customers.Repository;
 
 // Persistência da conta-corrente do cliente em SQL parametrizado (Firebird). O saldo atual é o
 // balance_cents do último lançamento (maior rowid); a trava na linha do cliente serializa os
@@ -7,8 +7,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Application.Services.Customers, RhemAliceFood.Domain.Rules.Customers;
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Customers.Repository;
 
 type
   TCustomerRepository = class(TInterfacedObject, ICustomerRepository)
@@ -20,8 +19,6 @@ type
     function Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     function Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
     function HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
-    function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
-    function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
     procedure InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);
   end;
 
@@ -33,7 +30,7 @@ procedure InsertLedgerEntry(const AConnection: TFDConnection; const AEntry: TLed
 implementation
 
 uses
-  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Repositories.Orders;
+  System.Variants, Data.DB, FireDAC.Stan.Param;
 
 function Nullable(const AText: string): Variant;
 begin
@@ -178,22 +175,6 @@ function TCustomerRepository.HasKey(const ACustomerId, AIdempotencyKey: string):
 begin
   Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM customer_ledger WHERE customer_id = :c AND ' +
     'idempotency_key = :k', [ACustomerId, AIdempotencyKey]) > 0;
-end;
-
-function TCustomerRepository.LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
-var
-  Orders: IOrderRepository;
-begin
-  Orders := TOrderRepository.Create(FConnection);
-  Result := Orders.LockOpenCashSession(AEstablishmentId, AUserId);
-end;
-
-function TCustomerRepository.FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
-var
-  Orders: IOrderRepository;
-begin
-  Orders := TOrderRepository.Create(FConnection);
-  Result := Orders.FindPaymentMethod(ACompanyId, AId, AMethod);
 end;
 
 procedure TCustomerRepository.InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);

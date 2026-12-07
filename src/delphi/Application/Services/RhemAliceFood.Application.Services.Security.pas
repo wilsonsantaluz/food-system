@@ -122,6 +122,16 @@ type
     procedure SignOut(const AToken, AOrigin, ARequestId: string);
   end;
 
+  // Autenticação para os casos de uso; passa a ser dono do serviço recebido.
+  TSessionAuthenticator = class(TInterfacedObject, ISessionAuthenticator)
+  private
+    FService: TSecurityService;
+  public
+    constructor Create(const AService: TSecurityService);
+    destructor Destroy; override;
+    function Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
+  end;
+
   ISecurityServiceFactory = interface
     ['{DC382491-9050-4317-9D46-07048E013F26}']
     // Caller owns the returned request-scoped service.
@@ -372,6 +382,23 @@ begin
     if FUnitOfWork.IsActive then FUnitOfWork.Rollback;
     raise;
   end;
+end;
+
+constructor TSessionAuthenticator.Create(const AService: TSecurityService);
+begin
+  inherited Create;
+  FService := AService;
+end;
+
+destructor TSessionAuthenticator.Destroy;
+begin
+  FService.Free;
+  inherited;
+end;
+
+function TSessionAuthenticator.Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
+begin
+  Result := FService.Authenticate(AToken, AOrigin, ARequestId);
 end;
 
 end.

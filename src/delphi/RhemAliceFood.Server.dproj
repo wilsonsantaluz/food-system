@@ -198,6 +198,15 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="Domain\Customers\RhemAliceFood.Domain.Customers.Account.pas"/>
+        <DCCReference Include="Domain\Customers\RhemAliceFood.Domain.Customers.Repository.pas"/>
+        <DCCReference Include="Application\Customers\RhemAliceFood.Application.Customers.Types.pas"/>
+        <DCCReference Include="Application\Customers\RhemAliceFood.Application.Customers.Ports.pas"/>
+        <DCCReference Include="Application\Customers\RhemAliceFood.Application.Customers.GetCustomerAccount.pas"/>
+        <DCCReference Include="Application\Customers\RhemAliceFood.Application.Customers.ReceiveCustomerPayment.pas"/>
+        <DCCReference Include="Infrastructure\Customers\RhemAliceFood.Infrastructure.Customers.Repository.pas"/>
+        <DCCReference Include="Api\Customers\RhemAliceFood.Api.Customers.Contracts.pas"/>
+        <DCCReference Include="Api\Customers\RhemAliceFood.Api.Customers.Controller.pas"/>
         <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Options.pas"/>
         <DCCReference Include="Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas"/>
         <DCCReference Include="Domain\ValueObjects\RhemAliceFood.Domain.ValueObjects.EntityId.pas"/>

@@ -18,7 +18,7 @@ uses
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
-  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery,
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
   RhemAliceFood.Application.Services.Stock;
 
 type
