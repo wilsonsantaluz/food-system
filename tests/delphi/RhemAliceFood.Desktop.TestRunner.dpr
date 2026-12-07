@@ -13,6 +13,7 @@ uses
   RhemAliceFood.Desktop.Organization.Tests in 'RhemAliceFood.Desktop.Organization.Tests.pas',
   RhemAliceFood.Desktop.Users.Tests in 'RhemAliceFood.Desktop.Users.Tests.pas',
   RhemAliceFood.Desktop.Orders.Tests in 'RhemAliceFood.Desktop.Orders.Tests.pas',
+  RhemAliceFood.Desktop.Printing.Tests in 'RhemAliceFood.Desktop.Printing.Tests.pas',
   RhemAliceFood.Desktop.Customers.Tests in 'RhemAliceFood.Desktop.Customers.Tests.pas',
   RhemAliceFood.CrudActions.Tests in 'RhemAliceFood.CrudActions.Tests.pas',
   RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',

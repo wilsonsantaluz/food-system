@@ -65,7 +65,7 @@ implementation
 uses
   RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Cash.Gateway,
   RhemAliceFood.Desktop.Cash.Grid, RhemAliceFood.Desktop.Cash.CloseForm, RhemAliceFood.Desktop.Cash.MovementForm,
-  RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Printing.EscPos;
+  RhemAliceFood.Desktop.Printing.Preferences, RhemAliceFood.Desktop.Printing.EscPos;
 
 constructor TCashFrame.Create(AOwner: TComponent);
 begin

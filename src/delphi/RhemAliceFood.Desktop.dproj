@@ -168,6 +168,13 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Gateway.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Preferences.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Output.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.QueueController.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.NfceController.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Registry.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.StationController.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Gateway.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.View.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Controller.pas"/>

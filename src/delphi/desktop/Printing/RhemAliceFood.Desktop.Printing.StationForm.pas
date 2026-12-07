@@ -34,63 +34,21 @@ type
   private
     FServerChanged: Boolean;
     FOriginalState: string;
-    function TypedUrl: string;
   public
     // True quando o servidor mudou (quem chama reinicia o Desktop).
     class function Execute: Boolean;
   end;
-
-// Impressora do caixa desta estação ('' = nenhuma, só prévia).
-function StationCashPrinter: string;
-procedure SaveStationCashPrinter(const APrinter: string);
 
 implementation
 
 {$R *.dfm}
 
 uses
-  System.IOUtils, RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Core.Theme, RhemAliceFood.Desktop.Printing.EscPos,
-  RhemAliceFood.Desktop.Core.Crud;
+  RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Core.Crud,
+  RhemAliceFood.Desktop.Printing.Preferences, RhemAliceFood.Desktop.Printing.StationController;
 
 const
   NoPrinter = '(nenhuma: só prévia)';
-
-function PrintingFile: string;
-begin
-  // Mesmo arquivo da tela Impressão: linha 1 = impressora do caixa, linha 2 = impressão automática.
-  Result := TPath.Combine(ExtractFilePath(TThemeManager.DefaultPreferenceFile), 'printing.txt');
-end;
-
-function StationCashPrinter: string;
-var
-  Lines: TArray<string>;
-begin
-  Result := '';
-  try
-    if TFile.Exists(PrintingFile) then
-    begin
-      Lines := TFile.ReadAllLines(PrintingFile, TEncoding.UTF8);
-      if Length(Lines) > 0 then
-        Result := Trim(Lines[0]);
-    end;
-  except
-    Result := '';
-  end;
-end;
-
-procedure SaveStationCashPrinter(const APrinter: string);
-var
-  Lines: TArray<string>;
-begin
-  Lines := ['', '0'];
-  if TFile.Exists(PrintingFile) then
-    Lines := TFile.ReadAllLines(PrintingFile, TEncoding.UTF8);
-  if Length(Lines) = 0 then
-    SetLength(Lines, 1);
-  Lines[0] := APrinter;
-  ForceDirectories(ExtractFilePath(PrintingFile));
-  TFile.WriteAllLines(PrintingFile, Lines, TEncoding.UTF8);
-end;
 
 class function TStationForm.Execute: Boolean;
 var
@@ -137,34 +95,11 @@ begin
   end;
 end;
 
-function TStationForm.TypedUrl: string;
-begin
-  Result := NormalizeServerUrl(EditServer.Text, TApiHealthClient.PortFromEnvironment);
-end;
-
 procedure TStationForm.ButtonTestClick(Sender: TObject);
-var
-  Url: string;
-  Answer: THttpResult;
-  Transport: IHttpTransport;
 begin
-  Transport := TNetHttpTransport.Create;
-  Url := TypedUrl;
-  if Url = '' then
-    Url := 'http://127.0.0.1:' + IntToStr(TApiHealthClient.PortFromEnvironment);
   Screen.Cursor := crHourGlass;
   try
-    try
-      Answer := Transport.Get(Url + '/health');
-      if Answer.StatusCode = 200 then
-        LabelMessage.Caption := 'Servidor respondeu em ' + Url + '.'
-      else
-        LabelMessage.Caption := Format('O endereço respondeu com o código %d: confira se é o servidor do ' +
-          'RhemAlice-Food.', [Answer.StatusCode]);
-    except
-      on E: Exception do
-        LabelMessage.Caption := 'Sem resposta em ' + Url + ': ' + E.Message;
-    end;
+    LabelMessage.Caption := TestStationServer(EditServer.Text);
   finally
     Screen.Cursor := crDefault;
   end;
@@ -172,17 +107,14 @@ end;
 
 procedure TStationForm.ButtonSaveClick(Sender: TObject);
 var
-  Url: string;
+  Printer: string;
 begin
   EditorChanged(nil);
   if not ButtonSave.Enabled then Exit;
-  Url := TypedUrl;
-  FServerChanged := Url <> StationServerUrl;
-  SaveStationServerUrl(Url);
+  Printer := '';
   if ComboPrinter.ItemIndex > 0 then
-    SaveStationCashPrinter(ComboPrinter.Text)
-  else
-    SaveStationCashPrinter('');
+    Printer := ComboPrinter.Text;
+  FServerChanged := SaveStation(EditServer.Text, Printer);
   ModalResult := mrOk;
 end;
 

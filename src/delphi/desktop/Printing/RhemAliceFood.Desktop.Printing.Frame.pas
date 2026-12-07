@@ -15,7 +15,8 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
-  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Printing.QueueController,
+  RhemAliceFood.Desktop.Printing.NfceController, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TPrintingFrame = class(TFrame, IDesktopPage)
@@ -159,29 +160,25 @@ type
     FSectors, FLinks: TGridCrudController;
     FLookups: TLookups;
     FNames: TDictionary<string, string>;
-    FQueueRunner, FActionRunner, FLookupRunner: TApiRunner;
+    FLookupTasks: ITaskRunner;
+    FQueue: TQueueController;
+    FNfce: TNfceController;
     FLoadingPrefs: Boolean;
-    FNfceRunner: TApiRunner;
+    procedure BindControllers;
+    procedure ShowJobs(const ARows: TJSONArray);
+    procedure ShowDocuments(const ARows: TJSONArray);
     procedure LoadNfce;
     procedure ShowNfce(const ADocument: TJSONObject);
-    // POST numa ação da NFC-e (ABody vazio = sem corpo); recarrega a lista no fim.
-    procedure NfceAction(const APath, ABody, ADone: string; const ACreated: Boolean = False);
     function EstablishmentPath(const AResource: string): string;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
     procedure LoadQueue;
     procedure ShowJob(const AJob: TJSONObject);
     procedure UpdateQueueButtons;
-    // Envia o trabalho à impressora; True se imprimiu, False (com o motivo) se falhou ou não há
-    // impressora (só prévia).
-    function PrintJob(const AJob: TJSONObject; out AError: string): Boolean;
-    procedure Report(const AJobId, AStatus, AError, ADone: string);
-    // Fase 8: DANFE NFC-e pelo ACBr + Fortes a partir do XML da nota (busca XML e logotipo na API).
-    procedure PrintFiscal(const AJob: TJSONObject);
     function CashPrinter: string;
-    procedure AutoPrint;
     procedure LoadPreferences;
     procedure SavePreferences;
+    procedure ClearSectorErrors;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -196,34 +193,12 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils, System.NetEncoding, Vcl.Dialogs, RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Core.Theme,
-  RhemAliceFood.Desktop.Fiscal.Danfe;
+  RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Core.Fields,
+  RhemAliceFood.Desktop.Printing.Gateway, RhemAliceFood.Desktop.Printing.Output,
+  RhemAliceFood.Desktop.Printing.Preferences, RhemAliceFood.Desktop.Printing.Registry;
 
 const
   NoPrinter = '(somente prévia)';
-  StatusFilters: array[0..2] of string = ('open', 'printed', '');
-
-function KindLabel(const AKind: string): string;
-begin
-  if AKind = 'production' then Result := 'Produção'
-  else if AKind = 'bill' then Result := 'Pré-conta'
-  else if AKind = 'receipt' then Result := 'Comprovante'
-  else if AKind = 'fiscal' then Result := 'NFC-e (DANFE)'
-  else Result := AKind;
-end;
-
-function StatusLabel(const AStatus: string): string;
-begin
-  if AStatus = 'pending' then Result := 'Pendente'
-  else if AStatus = 'printed' then Result := 'Impresso'
-  else if AStatus = 'failed' then Result := 'Falhou'
-  else Result := AStatus;
-end;
-
-function PreferenceFile: string;
-begin
-  Result := TPath.Combine(ExtractFilePath(TThemeManager.DefaultPreferenceFile), 'printing.txt');
-end;
 
 function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
   const ANewTitle, AEditTitle: string): TGridCrudController;
@@ -240,10 +215,8 @@ begin
   inherited;
   FLookups := TLookups.Create(Self);
   FNames := TDictionary<string, string>.Create;
-  FQueueRunner := TApiRunner.Create(Self);
-  FNfceRunner := TApiRunner.Create(Self);
-  FActionRunner := TApiRunner.Create(Self);
-  FLookupRunner := TApiRunner.Create(Self);
+  FLookupTasks := NewTaskRunner;
+  BindControllers;
   FScreen := TCrudScreen.Create(Self);
   FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
 
@@ -260,8 +233,7 @@ begin
       EditSectorName.Clear; ComboSectorPrinter.Text := ''; EditSectorHost.Clear; EditSectorPort.Clear;
       ComboSectorColumns.Text := '48'; EditSectorAttention.Text := '15'; EditSectorCritical.Text := '25';
       CheckSectorActive.Checked := True;
-      FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
-      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
+      ClearSectorErrors;
     end;
   FSectors.OnLoad := procedure(ARow: TJSONObject)
     begin
@@ -274,45 +246,33 @@ begin
       EditSectorAttention.Text := IntToStr(JsonInt(ARow, 'attention_minutes', 15));
       EditSectorCritical.Text := IntToStr(JsonInt(ARow, 'critical_minutes', 25));
       CheckSectorActive.Checked := JsonBool(ARow, 'active');
-      FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
-      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
+      ClearSectorErrors;
     end;
   FSectors.OnBuild := function: TJSONObject
-    var Port, Columns, Attention, Critical: Integer;
+    var Form: TSectorForm;
     begin
-      FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
-      FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
-      Attention := 0; Critical := 0;
-      if Trim(EditSectorName.Text) = '' then FieldSectorName.ErrorText := 'Informe o nome do setor.';
-      Port := 0;
-      if (Trim(EditSectorPort.Text) <> '') and
-        (not TryStrToInt(Trim(EditSectorPort.Text), Port) or (Port < 1) or (Port > 65535)) then
-        FieldSectorPort.ErrorText := 'Porta de 1 a 65535 (normalmente 9100).';
-      if (Trim(EditSectorHost.Text) <> '') and (Port = 0) and (FieldSectorPort.ErrorText = '') then
-        FieldSectorPort.ErrorText := 'Informe a porta da impressora de rede.';
-      if not TryStrToInt(Trim(ComboSectorColumns.Text), Columns) or (Columns < 32) or (Columns > 64) then
-        FieldSectorColumns.ErrorText := 'De 32 a 64 colunas (58 mm = 32, 80 mm = 48).';
-      if not TryStrToInt(Trim(EditSectorAttention.Text), Attention) or (Attention < 1) or (Attention > 1440) then
-        FieldSectorAttention.ErrorText := 'Aten' + #231 + #227 + 'o de 1 a 1440 minutos.';
-      if not TryStrToInt(Trim(EditSectorCritical.Text), Critical) or (Critical < 1) or (Critical > 1440) then
-        FieldSectorCritical.ErrorText := 'Cr' + #237 + 'tico de 1 a 1440 minutos.'
-      else if (Attention >= 1) and (Attention <= 1440) and (Critical <= Attention) then
-        FieldSectorCritical.ErrorText := 'O cr' + #237 + 'tico deve ser maior que a aten' + #231 + #227 + 'o.';
-      if (FieldSectorName.ErrorText <> '') or (FieldSectorPort.ErrorText <> '') or
-        (FieldSectorColumns.ErrorText <> '') or (FieldSectorAttention.ErrorText <> '') or
-        (FieldSectorCritical.ErrorText <> '') then
-        raise EInputError.Create('Revise os campos do setor.');
-      Result := TJSONObject.Create
-        .AddPair('name', Trim(EditSectorName.Text))
-        .AddPair('printer_port', TJSONNumber.Create(Port))
-        .AddPair('paper_columns', TJSONNumber.Create(Columns))
-        .AddPair('attention_minutes', TJSONNumber.Create(Attention))
-        .AddPair('critical_minutes', TJSONNumber.Create(Critical))
-        .AddPair('active', TJSONBool.Create(CheckSectorActive.Checked or FSectors.IsNew));
-      if Trim(ComboSectorPrinter.Text) <> '' then Result.AddPair('printer_name', Trim(ComboSectorPrinter.Text))
-      else Result.AddPair('printer_name', TJSONNull.Create);
-      if Trim(EditSectorHost.Text) <> '' then Result.AddPair('printer_host', Trim(EditSectorHost.Text))
-      else Result.AddPair('printer_host', TJSONNull.Create);
+      ClearSectorErrors;
+      Form.Name := EditSectorName.Text;
+      Form.Printer := ComboSectorPrinter.Text;
+      Form.Host := EditSectorHost.Text;
+      Form.Port := EditSectorPort.Text;
+      Form.Columns := ComboSectorColumns.Text;
+      Form.Attention := EditSectorAttention.Text;
+      Form.Critical := EditSectorCritical.Text;
+      Form.Active := CheckSectorActive.Checked or FSectors.IsNew;
+      try
+        Result := SectorBody(Form);
+      except
+        on E: EFieldError do
+        begin
+          FieldSectorName.ErrorText := E.HintFor('name');
+          FieldSectorPort.ErrorText := E.HintFor('port');
+          FieldSectorColumns.ErrorText := E.HintFor('columns');
+          FieldSectorAttention.ErrorText := E.HintFor('attention');
+          FieldSectorCritical.ErrorText := E.HintFor('critical');
+          raise EInputError.Create(E.Message);
+        end;
+      end;
     end;
   FSectors.OnSaved := procedure begin LoadLookups; end;
   FScreen.Add(1, FSectors, 'Novo setor', EditSectorName);
@@ -337,14 +297,17 @@ begin
   FLinks.OnBuild := function: TJSONObject
     begin
       FieldLinkCategory.ErrorText := ''; FieldLinkSector.ErrorText := '';
-      if FLookups.SelectedId(ComboLinkCategory) = '' then FieldLinkCategory.ErrorText := 'Selecione a categoria.';
-      if FLookups.SelectedId(ComboLinkSector) = '' then FieldLinkSector.ErrorText := 'Selecione o setor.';
-      if (FieldLinkCategory.ErrorText <> '') or (FieldLinkSector.ErrorText <> '') then
-        raise EInputError.Create('Selecione a categoria e o setor.');
-      Result := TJSONObject.Create
-        .AddPair('category_id', FLookups.SelectedId(ComboLinkCategory))
-        .AddPair('production_sector_id', FLookups.SelectedId(ComboLinkSector))
-        .AddPair('active', TJSONBool.Create(CheckLinkActive.Checked or FLinks.IsNew));
+      try
+        Result := SectorLinkBody(FLookups.SelectedId(ComboLinkCategory), FLookups.SelectedId(ComboLinkSector),
+          CheckLinkActive.Checked or FLinks.IsNew);
+      except
+        on E: EFieldError do
+        begin
+          FieldLinkCategory.ErrorText := E.HintFor('category');
+          FieldLinkSector.ErrorText := E.HintFor('sector');
+          raise EInputError.Create(E.Message);
+        end;
+      end;
     end;
   FScreen.Add(2, FLinks, 'Nova categoria no setor', ComboLinkCategory);
 
@@ -368,8 +331,37 @@ destructor TPrintingFrame.Destroy;
 begin
   TimerQueue.Enabled := False;
   TimerNfce.Enabled := False;
+  // Os controllers esperam as chamadas em andamento antes de os controles sumirem.
+  FLookupTasks := nil;
+  FreeAndNil(FQueue);
+  FreeAndNil(FNfce);
   FNames.Free;
   inherited;
+end;
+
+procedure TPrintingFrame.BindControllers;
+var
+  Gateway: TFunc<IPrintingGateway>;
+begin
+  Gateway := function: IPrintingGateway
+    begin
+      Result := NewPrintingGateway(FSession);
+    end;
+  FQueue := TQueueController.Create(NewTaskRunner, NewTaskRunner, Gateway, NewPrinterOutput);
+  FQueue.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FQueue.OnJobs := procedure(ARows: TJSONArray) begin ShowJobs(ARows); end;
+  FQueue.OnChanged := procedure begin LoadQueue; end;
+  FQueue.OnReprinted := procedure begin StatusQueue.TabIndex := 0; LoadQueue; end;
+  FNfce := TNfceController.Create(NewTaskRunner, Gateway);
+  FNfce.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FNfce.OnDocuments := procedure(ARows: TJSONArray) begin ShowDocuments(ARows); end;
+  FNfce.OnChanged := procedure begin LoadNfce; LoadQueue; end;
+end;
+
+procedure TPrintingFrame.ClearSectorErrors;
+begin
+  FieldSectorName.ErrorText := ''; FieldSectorPort.ErrorText := ''; FieldSectorColumns.ErrorText := '';
+  FieldSectorAttention.ErrorText := ''; FieldSectorCritical.ErrorText := '';
 end;
 
 procedure TPrintingFrame.AttachSession(ASession: TDesktopSession);
@@ -398,10 +390,12 @@ begin
 end;
 
 procedure TPrintingFrame.LoadLookups;
-var Token, Categories, Sectors: string; Client: TApiClient;
+var
+  Gateway: IPrintingGateway;
+  Data: TJSONObject;
 begin
-  Sectors := EstablishmentPath('production-sectors?page_size=100');
-  if (Sectors = '') or (FSession.CompanyId = '') then
+  Gateway := NewPrintingGateway(FSession);
+  if (Gateway = nil) or (FSession.CompanyId = '') then
   begin
     FScreen.ClearAll;
     GridJobs.ClearRows;
@@ -409,74 +403,59 @@ begin
     else ShowStatus('Selecione o estabelecimento no cabeçalho.');
     Exit;
   end;
-  Categories := '/v1/companies/' + FSession.CompanyId + '/categories?page_size=100';
-  Token := FSession.Token; Client := FSession.Client;
-  FLookupRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject;
+  Data := nil;
+  FLookupTasks.Run(
+    procedure
     begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('categories', Client.Get(Token, Categories));
-        Data.AddPair('sectors', Client.Get(Token, Sectors));
-      except
-        Data.Free; raise;
-      end;
-      Result := Data;
+      Data := Gateway.Lookups;
     end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONObject; Item: TJSONValue;
+    procedure(AError: string)
+    var
+      Categories, Sectors: TJSONArray;
+      Item: TJSONValue;
     begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Data := TJSONObject(AResult);
-      FLookups.Fill(ComboLinkCategory, (Data.GetValue('categories') as TJSONObject).GetValue('data') as TJSONArray, ['name']);
-      FLookups.Fill(ComboLinkSector, (Data.GetValue('sectors') as TJSONObject).GetValue('data') as TJSONArray, ['name']);
-      FNames.Clear;
-      for Item in (Data.GetValue('categories') as TJSONObject).GetValue('data') as TJSONArray do
-        FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
-      for Item in (Data.GetValue('sectors') as TJSONObject).GetValue('data') as TJSONArray do
-        FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
-      FScreen.TabChanged;
+      try
+        if AError <> '' then
+        begin
+          ShowStatus(AError);
+          Exit;
+        end;
+        Categories := (Data.GetValue('categories') as TJSONObject).GetValue('data') as TJSONArray;
+        Sectors := (Data.GetValue('sectors') as TJSONObject).GetValue('data') as TJSONArray;
+        FLookups.Fill(ComboLinkCategory, Categories, ['name']);
+        FLookups.Fill(ComboLinkSector, Sectors, ['name']);
+        FNames.Clear;
+        for Item in Categories do
+          FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
+        for Item in Sectors do
+          FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
+        FScreen.TabChanged;
+      finally
+        FreeAndNil(Data);
+      end;
     end);
 end;
 
 { ---------- fila ---------- }
 
 procedure TPrintingFrame.LoadQueue;
-var Token, Path, Selected: string; Client: TApiClient;
 begin
-  Path := EstablishmentPath('print-jobs');
-  if (Path = '') or FQueueRunner.Busy then Exit;
-  Path := Path + '?limit=100';
-  if StatusFilters[StatusQueue.TabIndex] <> '' then
-    Path := Path + '&status=' + StatusFilters[StatusQueue.TabIndex];
+  FQueue.Load(StatusQueue.TabIndex);
+end;
+
+procedure TPrintingFrame.ShowJobs(const ARows: TJSONArray);
+var
+  Selected: string;
+begin
   Selected := '';
-  if GridJobs.FocusedRow <> nil then Selected := JsonText(GridJobs.FocusedRow, 'id');
-  Token := FSession.Token; Client := FSession.Client;
-  FQueueRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Rows: TJSONArray; Item: TJSONValue; Row: TJSONObject; Sector: string;
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Rows := (AResult as TJSONObject).GetValue('data') as TJSONArray;
-      // Colunas calculadas para a grade (rótulos em português).
-      for Item in Rows do
-      begin
-        Row := Item as TJSONObject;
-        Row.AddPair('kind_label', KindLabel(JsonText(Row, 'kind')));
-        Row.AddPair('status_label', StatusLabel(JsonText(Row, 'status')));
-        Sector := JsonText(Row, 'sector_name');
-        if Sector = '' then Sector := 'Caixa';
-        if JsonBool(Row, 'reprint') then Sector := Sector + ' (reimpressão)';
-        Row.AddPair('sector_label', Sector);
-      end;
-      GridJobs.SetRows(Rows);
-      if Selected <> '' then GridJobs.SelectById(Selected);
-      ShowJob(GridJobs.FocusedRow);
-      ShowStatus(Format('%d trabalho(s) na lista.', [Rows.Count]));
-      if CheckAutoPrint.Checked then AutoPrint;
-    end);
+  if GridJobs.FocusedRow <> nil then
+    Selected := JsonText(GridJobs.FocusedRow, 'id');
+  GridJobs.SetRows(ARows);
+  if Selected <> '' then
+    GridJobs.SelectById(Selected);
+  ShowJob(GridJobs.FocusedRow);
+  if CheckAutoPrint.Checked then
+    FQueue.AutoPrint(GridJobs.Model.Rows.ToArray);
 end;
 
 procedure TPrintingFrame.ShowJob(const AJob: TJSONObject);
@@ -489,18 +468,8 @@ begin
   end
   else
   begin
-    PreviewCard.Title := Format('Pedido %d · %s', [JsonInt(AJob, 'order_number'), KindLabel(JsonText(AJob, 'kind'))]);
-    if JsonText(AJob, 'printer_name') <> '' then
-      PreviewCard.Description := 'Impressora: ' + JsonText(AJob, 'printer_name')
-    else if JsonText(AJob, 'printer_host') <> '' then
-      PreviewCard.Description := Format('Impressora de rede: %s:%d', [JsonText(AJob, 'printer_host'),
-        JsonInt(AJob, 'printer_port')])
-    else if JsonText(AJob, 'production_sector_id') = '' then
-      PreviewCard.Description := 'Impressora do caixa: ' + ComboCashPrinter.Text
-    else
-      PreviewCard.Description := 'Setor sem impressora: só prévia.';
-    if JsonText(AJob, 'last_error') <> '' then
-      PreviewCard.Description := PreviewCard.Description + ' · Última falha: ' + JsonText(AJob, 'last_error');
+    PreviewCard.Title := JobTitle(AJob);
+    PreviewCard.Description := JobDestination(AJob, ComboCashPrinter.Text);
     MemoPreview.Lines.Text := JsonText(AJob, 'content');
   end;
   UpdateQueueButtons;
@@ -515,167 +484,14 @@ begin
   ButtonReprint.Enabled := Job <> nil;
 end;
 
-function TPrintingFrame.PrintJob(const AJob: TJSONObject; out AError: string): Boolean;
-var Data: TBytes;
-begin
-  AError := '';
-  try
-    Data := TEscPos.Encode(JsonText(AJob, 'content'));
-    if JsonText(AJob, 'printer_name') <> '' then
-      TEscPos.SendToPrinter(JsonText(AJob, 'printer_name'), Data)
-    else if JsonText(AJob, 'printer_host') <> '' then
-      TEscPos.SendToNetwork(JsonText(AJob, 'printer_host'), JsonInt(AJob, 'printer_port'), Data)
-    else if (JsonText(AJob, 'production_sector_id') = '') and (ComboCashPrinter.ItemIndex > 0) then
-      TEscPos.SendToPrinter(ComboCashPrinter.Text, Data)
-    else
-    begin
-      AError := 'Sem impressora configurada: confira a prévia e marque como impresso.';
-      Exit(False);
-    end;
-    Result := True;
-  except
-    on E: Exception do
-    begin
-      AError := E.Message;
-      Result := False;
-    end;
-  end;
-end;
-
-procedure TPrintingFrame.Report(const AJobId, AStatus, AError, ADone: string);
-var Token, Path, Json: string; Client: TApiClient; Body: TJSONObject;
-begin
-  Path := EstablishmentPath('print-jobs/' + AJobId + '/result');
-  if Path = '' then Exit;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('status', AStatus);
-    if AError <> '' then Body.AddPair('error', Copy(AError, 1, 250));
-    Json := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Token := FSession.Token; Client := FSession.Client;
-  FActionRunner.Run(
-    function: TJSONValue begin Result := Client.PostAction(Token, Path, Json, 0); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then ShowStatus(AError) else ShowStatus(ADone);
-      LoadQueue;
-    end);
-end;
-
 function TPrintingFrame.CashPrinter: string;
 begin
   if ComboCashPrinter.ItemIndex > 0 then Result := ComboCashPrinter.Text else Result := '';
 end;
 
-procedure TPrintingFrame.PrintFiscal(const AJob: TJSONObject);
-var
-  Token, XmlPath, LogoPath, JobId, Printer: string;
-  Client: TApiClient;
-begin
-  if FActionRunner.Busy then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  JobId := JsonText(AJob, 'id');
-  XmlPath := EstablishmentPath('fiscal/documents/' + JsonText(AJob, 'fiscal_document_id') + '/xml');
-  LogoPath := EstablishmentPath('fiscal/logo');
-  // A nota sai na impressora do setor (se houver) ou na do caixa; sem nenhuma, prévia do Fortes.
-  Printer := JsonText(AJob, 'printer_name');
-  if Printer = '' then Printer := CashPrinter;
-  ShowStatus('Preparando o DANFE...');
-  FActionRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject; Logo: TBytes;
-    begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('xml', TEncoding.UTF8.GetString(Client.GetBytes(Token, XmlPath)));
-        // Sem logotipo cadastrado (404): o DANFE sai sem ele.
-        if Client.TryGetBytes(Token, LogoPath, Logo) then
-          Data.AddPair('logo', TNetEncoding.Base64.EncodeBytesToString(Logo));
-      except
-        Data.Free;
-        raise;
-      end;
-      Result := Data;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONObject; Logo: TBytes; MediaType: string;
-    begin
-      if AError <> '' then
-      begin
-        Report(JobId, 'failed', AError, 'DANFE não impresso: ' + AError);
-        Exit;
-      end;
-      Data := AResult as TJSONObject;
-      Logo := nil;
-      MediaType := '';
-      if JsonText(Data, 'logo') <> '' then
-      begin
-        Logo := TNetEncoding.Base64.DecodeStringToBytes(JsonText(Data, 'logo'));
-        if (Length(Logo) > 1) and (Logo[0] = $89) then MediaType := 'image/png'
-        else if (Length(Logo) > 1) and (Logo[0] = $FF) then MediaType := 'image/jpeg'
-        else MediaType := 'image/bmp';
-      end;
-      try
-        TDanfePrinter.Print(JsonText(Data, 'xml'), Logo, MediaType, Printer);
-      except
-        on E: Exception do
-        begin
-          Report(JobId, 'failed', E.Message, 'Falha no DANFE: ' + E.Message);
-          Exit;
-        end;
-      end;
-      if Printer = '' then
-        ShowStatus('DANFE aberto na prévia. Imprima por lá e marque como impresso.')
-      else
-        Report(JobId, 'printed', '', 'DANFE impresso.');
-    end);
-end;
-
 procedure TPrintingFrame.PrintSelected;
-var Job: TJSONObject; Error: string;
 begin
-  Job := GridJobs.FocusedRow;
-  if (Job = nil) or FActionRunner.Busy then Exit;
-  if (JsonText(Job, 'kind') = 'fiscal') and (JsonText(Job, 'fiscal_document_id') <> '') then
-  begin
-    PrintFiscal(Job);
-    Exit;
-  end;
-  if PrintJob(Job, Error) then
-    Report(JsonText(Job, 'id'), 'printed', '', 'Impresso.')
-  else if Error.StartsWith('Sem impressora') then
-    ShowStatus(Error)
-  else
-    Report(JsonText(Job, 'id'), 'failed', Error, 'Falha na impressão: ' + Error);
-end;
-
-procedure TPrintingFrame.AutoPrint;
-var Row, Job: TJSONObject; Error: string;
-begin
-  // Um trabalho por vez: o resultado recarrega a fila, que imprime o próximo.
-  if FActionRunner.Busy then Exit;
-  Job := nil;
-  for Row in GridJobs.Model.Rows do
-    if JsonText(Row, 'status') = 'pending' then
-    begin
-      Job := Row;
-      Break;
-    end;
-  if Job = nil then Exit;
-  if (JsonText(Job, 'kind') = 'fiscal') and (JsonText(Job, 'fiscal_document_id') <> '') then
-  begin
-    // Automático só com impressora: a prévia do Fortes pararia a fila esperando o operador.
-    if (JsonText(Job, 'printer_name') <> '') or (CashPrinter <> '') then PrintFiscal(Job);
-    Exit;
-  end;
-  if PrintJob(Job, Error) then
-    Report(JsonText(Job, 'id'), 'printed', '', Format('Pedido %d impresso.', [JsonInt(Job, 'order_number')]))
-  else if not Error.StartsWith('Sem impressora') then
-    Report(JsonText(Job, 'id'), 'failed', Error, 'Falha na impressão: ' + Error);
+  FQueue.Print(GridJobs.FocusedRow);
 end;
 
 procedure TPrintingFrame.GridJobsSelectionChanged(Sender: TObject);
@@ -701,24 +517,13 @@ end;
 procedure TPrintingFrame.ButtonMarkPrintedClick(Sender: TObject);
 begin
   if GridJobs.FocusedRow <> nil then
-    Report(JsonText(GridJobs.FocusedRow, 'id'), 'printed', '', 'Marcado como impresso.');
+    FQueue.MarkPrinted(JsonText(GridJobs.FocusedRow, 'id'));
 end;
 
 procedure TPrintingFrame.ButtonReprintClick(Sender: TObject);
-var Token, Path: string; Client: TApiClient;
 begin
-  if GridJobs.FocusedRow = nil then Exit;
-  Path := EstablishmentPath('print-jobs/' + JsonText(GridJobs.FocusedRow, 'id') + '/reprint');
-  if (Path = '') or FActionRunner.Busy then Exit;
-  Token := FSession.Token; Client := FSession.Client;
-  FActionRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, Path, '{}'); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then ShowStatus(AError) else ShowStatus('Reimpressão na fila.');
-      StatusQueue.TabIndex := 0;
-      LoadQueue;
-    end);
+  if GridJobs.FocusedRow <> nil then
+    FQueue.Reprint(JsonText(GridJobs.FocusedRow, 'id'));
 end;
 
 procedure TPrintingFrame.CheckAutoPrintClick(Sender: TObject);
@@ -730,51 +535,45 @@ end;
 
 procedure TPrintingFrame.ComboCashPrinterChange(Sender: TObject);
 begin
+  FQueue.CashPrinter := CashPrinter;
   SavePreferences;
   ShowJob(GridJobs.FocusedRow);
 end;
 
 procedure TPrintingFrame.TimerQueueTimer(Sender: TObject);
 begin
-  if CheckAutoPrint.Checked and (StatusQueue.TabIndex = 0) and (EstablishmentPath('x') <> '') then
+  if CheckAutoPrint.Checked and (StatusQueue.TabIndex = 0) then
     LoadQueue;
 end;
 
 procedure TPrintingFrame.LoadPreferences;
-var Lines: TArray<string>; Index: Integer;
+var
+  Preferences: TPrintingPreferences;
+  Index: Integer;
 begin
   FLoadingPrefs := True;
   try
-    ComboCashPrinter.ItemIndex := 0;
-    CheckAutoPrint.Checked := False;
-    try
-      if TFile.Exists(PreferenceFile) then
-      begin
-        Lines := TFile.ReadAllLines(PreferenceFile, TEncoding.UTF8);
-        if Length(Lines) > 0 then
-        begin
-          Index := ComboCashPrinter.Items.IndexOf(Lines[0]);
-          if Index >= 0 then ComboCashPrinter.ItemIndex := Index;
-        end;
-        CheckAutoPrint.Checked := (Length(Lines) > 1) and (Lines[1] = '1');
-      end;
-    except
-      // Preferência local ilegível: fica o padrão (só prévia, sem impressão automática).
-    end;
+    Preferences := LoadPrintingPreferences;
+    Index := ComboCashPrinter.Items.IndexOf(Preferences.CashPrinter);
+    if Index < 0 then Index := 0;
+    ComboCashPrinter.ItemIndex := Index;
+    CheckAutoPrint.Checked := Preferences.AutoPrint;
     TimerQueue.Enabled := CheckAutoPrint.Checked;
+    FQueue.CashPrinter := CashPrinter;
   finally
     FLoadingPrefs := False;
   end;
 end;
 
 procedure TPrintingFrame.SavePreferences;
-var Auto: string;
+var
+  Preferences: TPrintingPreferences;
 begin
   if FLoadingPrefs then Exit;
-  if CheckAutoPrint.Checked then Auto := '1' else Auto := '0';
+  Preferences.CashPrinter := ComboCashPrinter.Text;
+  Preferences.AutoPrint := CheckAutoPrint.Checked;
   try
-    TDirectory.CreateDirectory(ExtractFilePath(PreferenceFile));
-    TFile.WriteAllLines(PreferenceFile, [ComboCashPrinter.Text, Auto], TEncoding.UTF8);
+    SavePrintingPreferences(Preferences);
   except
     on E: Exception do ShowStatus('Preferência de impressão não salva: ' + E.Message);
   end;
@@ -782,111 +581,36 @@ end;
 
 { ---------- NFC-e ---------- }
 
-const
-  NfceFilters: array[0..4] of string = ('open', 'rejected', 'authorized', 'cancelled', '');
-
-function NfceStatusLabel(const ADocument: TJSONObject): string;
-var Status: string;
+procedure TPrintingFrame.LoadNfce;
 begin
-  Status := JsonText(ADocument, 'status');
-  if Status = 'pending' then Result := 'Pendente'
-  else if Status = 'contingency' then Result := 'Contingência (enviar)'
-  else if Status = 'authorized' then Result := 'Autorizada'
-  else if Status = 'rejected' then Result := 'Rejeitada'
-  else if Status = 'denied' then Result := 'Denegada'
-  else if Status = 'cancelled' then Result := 'Cancelada'
-  else Result := Status;
-  if (Status = 'authorized') and (JsonText(ADocument, 'emission_type') = 'offline_contingency') then
-    Result := 'Autorizada (contingência)';
+  FNfce.Load(StatusNfce.TabIndex);
 end;
 
-procedure TPrintingFrame.LoadNfce;
-var Token, Path, Selected: string; Client: TApiClient;
+procedure TPrintingFrame.ShowDocuments(const ARows: TJSONArray);
+var
+  Selected: string;
 begin
-  Path := EstablishmentPath('fiscal/documents');
-  if (Path = '') or FNfceRunner.Busy then Exit;
-  Path := Path + '?limit=100';
-  if NfceFilters[StatusNfce.TabIndex] <> '' then Path := Path + '&status=' + NfceFilters[StatusNfce.TabIndex];
   Selected := '';
-  if GridNfce.FocusedRow <> nil then Selected := JsonText(GridNfce.FocusedRow, 'id');
-  Token := FSession.Token; Client := FSession.Client;
-  FNfceRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Rows: TJSONArray; Item: TJSONValue; Row: TJSONObject; Reason: string;
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Rows := (AResult as TJSONObject).GetValue('data') as TJSONArray;
-      for Item in Rows do
-      begin
-        Row := Item as TJSONObject;
-        Row.AddPair('status_label', NfceStatusLabel(Row));
-        Reason := JsonText(Row, 'status_reason');
-        if JsonInt(Row, 'status_code') > 0 then Reason := IntToStr(JsonInt(Row, 'status_code')) + ' ' + Reason;
-        Row.AddPair('reason_label', Reason);
-      end;
-      GridNfce.SetRows(Rows);
-      if Selected <> '' then GridNfce.SelectById(Selected);
-      ShowNfce(GridNfce.FocusedRow);
-      ShowStatus(Format('%d NFC-e na lista.', [Rows.Count]));
-    end);
+  if GridNfce.FocusedRow <> nil then
+    Selected := JsonText(GridNfce.FocusedRow, 'id');
+  GridNfce.SetRows(ARows);
+  if Selected <> '' then
+    GridNfce.SelectById(Selected);
+  ShowNfce(GridNfce.FocusedRow);
 end;
 
 procedure TPrintingFrame.ShowNfce(const ADocument: TJSONObject);
-var Status, Info: string;
+var
+  Detail: TNfceDetail;
 begin
-  if ADocument = nil then
-  begin
-    NfceDetail.Title := 'NFC-e';
-    NfceDetail.Description := 'Selecione uma nota na lista.';
-    LabelNfceInfo.Caption := '';
-    ButtonNfceRetransmit.Enabled := False;
-    ButtonNfceConsult.Enabled := False;
-    ButtonNfceCancel.Enabled := False;
-    ButtonNfcePrint.Enabled := False;
-    Exit;
-  end;
-  Status := JsonText(ADocument, 'status');
-  NfceDetail.Title := Format('NFC-e %d · série %d', [JsonInt(ADocument, 'number'), JsonInt(ADocument, 'series')]);
-  NfceDetail.Description := NfceStatusLabel(ADocument) + ' · pedido ' + IntToStr(JsonInt(ADocument, 'order_number'));
-  Info := 'Chave: ' + JsonText(ADocument, 'access_key') + sLineBreak +
-    'Protocolo: ' + JsonText(ADocument, 'protocol') + sLineBreak +
-    'Retorno: ' + JsonText(ADocument, 'reason_label') + sLineBreak +
-    Format('Tentativas: %d', [JsonInt(ADocument, 'attempts')]);
-  if JsonText(ADocument, 'environment') = 'homologation' then
-    Info := Info + sLineBreak + 'Ambiente de homologação (sem valor fiscal).';
-  if JsonText(ADocument, 'contingency_at') <> '' then
-    Info := Info + sLineBreak + 'Emitida em contingência offline: transmitir em até 24 horas.';
-  if JsonText(ADocument, 'cancel_protocol') <> '' then
-    Info := Info + sLineBreak + 'Cancelamento: ' + JsonText(ADocument, 'cancel_protocol') + ' - ' +
-      JsonText(ADocument, 'cancel_reason');
-  LabelNfceInfo.Caption := Info;
-  ButtonNfceRetransmit.Enabled := (Status = 'pending') or (Status = 'contingency') or (Status = 'rejected');
-  ButtonNfceConsult.Enabled := JsonText(ADocument, 'access_key') <> '';
-  ButtonNfceCancel.Enabled := Status = 'authorized';
-  ButtonNfcePrint.Enabled := (Status = 'authorized') or (Status = 'contingency');
-end;
-
-procedure TPrintingFrame.NfceAction(const APath, ABody, ADone: string; const ACreated: Boolean);
-var Token, Path, Body: string; Client: TApiClient;
-begin
-  Path := EstablishmentPath(APath);
-  if (Path = '') or FNfceRunner.Busy then Exit;
-  Token := FSession.Token; Client := FSession.Client;
-  if ABody = '' then Body := '{}' else Body := ABody;
-  ShowStatus('Comunicando com a SEFAZ...');
-  FNfceRunner.Run(
-    function: TJSONValue
-    begin
-      if ACreated then Result := Client.Post(Token, Path, Body)
-      else Result := Client.PostAction(Token, Path, Body, 0);
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then ShowStatus(AError) else ShowStatus(ADone);
-      LoadNfce;
-      LoadQueue;
-    end);
+  Detail := NfceDetailOf(ADocument);
+  NfceDetail.Title := Detail.Title;
+  NfceDetail.Description := Detail.Description;
+  LabelNfceInfo.Caption := Detail.Info;
+  ButtonNfceRetransmit.Enabled := Detail.CanRetransmit;
+  ButtonNfceConsult.Enabled := Detail.CanConsult;
+  ButtonNfceCancel.Enabled := Detail.CanCancel;
+  ButtonNfcePrint.Enabled := Detail.CanPrint;
 end;
 
 procedure TPrintingFrame.StatusNfceChange(Sender: TObject);
@@ -907,68 +631,47 @@ end;
 procedure TPrintingFrame.ButtonNfceRetransmitClick(Sender: TObject);
 begin
   if GridNfce.FocusedRow <> nil then
-    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/retransmit', '', 'NFC-e retransmitida.');
+    FNfce.Retransmit(JsonText(GridNfce.FocusedRow, 'id'));
 end;
 
 procedure TPrintingFrame.ButtonNfceConsultClick(Sender: TObject);
 begin
   if GridNfce.FocusedRow <> nil then
-    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/consult', '', 'Consulta feita.');
+    FNfce.Consult(JsonText(GridNfce.FocusedRow, 'id'));
 end;
 
 procedure TPrintingFrame.ButtonNfcePrintClick(Sender: TObject);
 begin
   if GridNfce.FocusedRow <> nil then
-    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/print', '',
-      'DANFE na fila (aba Fila).', True);
+    FNfce.Print(JsonText(GridNfce.FocusedRow, 'id'));
 end;
 
 procedure TPrintingFrame.ButtonNfceCancelClick(Sender: TObject);
-var Reason: string; Body: TJSONObject;
+var
+  Id, Reason: string;
 begin
   if GridNfce.FocusedRow = nil then Exit;
+  Id := JsonText(GridNfce.FocusedRow, 'id');
   Reason := '';
-  if not TRhemDialog.AskText('Cancelar NFC-e', 'Justificativa (mínimo 15 caracteres):', '',
-    Reason, False, 'Cancelar NFC-e', 'Justificativa') then Exit;
-  Body := TJSONObject.Create.AddPair('reason', Trim(Reason));
-  try
-    NfceAction('fiscal/documents/' + JsonText(GridNfce.FocusedRow, 'id') + '/cancel', Body.ToJSON,
-      'NFC-e cancelada.');
-  finally
-    Body.Free;
-  end;
+  if TRhemDialog.AskText('Cancelar NFC-e', 'Justificativa (mínimo 15 caracteres):', '',
+    Reason, False, 'Cancelar NFC-e', 'Justificativa') then
+    FNfce.Cancel(Id, Reason);
 end;
 
 procedure TPrintingFrame.ButtonNfcePendingClick(Sender: TObject);
 begin
-  NfceAction('fiscal/documents/retransmit-pending', '', 'Pendentes e contingências retransmitidas.');
+  FNfce.RetransmitPending;
 end;
 
 procedure TPrintingFrame.ButtonNfceInvalidateClick(Sender: TObject);
 var
-  Values, Defaults: TArray<string>;
-  Series, First, Last: Integer;
-  Body: TJSONObject;
+  Values: TArray<string>;
 begin
-  Defaults := ['1', '', '', ''];
-  if not TRhemDialog.AskFields('Inutilizar números da NFC-e',
+  if TRhemDialog.AskFields('Inutilizar números da NFC-e',
     'Informe série, número inicial, número final e justificativa (mínimo 15 caracteres).',
     ['Série', 'Número inicial', 'Número final', 'Justificativa (mínimo 15 caracteres)'],
-    Defaults, Values, 'Inutilizar') then Exit;
-  if not TryStrToInt(Trim(Values[0]), Series) or not TryStrToInt(Trim(Values[1]), First) then
-  begin
-    ShowStatus('Informe série e número inicial.');
-    Exit;
-  end;
-  if not TryStrToInt(Trim(Values[2]), Last) then Last := First;
-  Body := TJSONObject.Create.AddPair('series', TJSONNumber.Create(Series))
-    .AddPair('first_number', TJSONNumber.Create(First)).AddPair('last_number', TJSONNumber.Create(Last))
-    .AddPair('reason', Trim(Values[3]));
-  try
-    NfceAction('fiscal/invalidations', Body.ToJSON, 'Inutilização enviada.', True);
-  finally
-    Body.Free;
-  end;
+    ['1', '', '', ''], Values, 'Inutilizar') then
+    FNfce.Invalidate(Values);
 end;
 
 procedure TPrintingFrame.CheckNfceAutoClick(Sender: TObject);
@@ -979,7 +682,7 @@ end;
 
 procedure TPrintingFrame.TimerNfceTimer(Sender: TObject);
 begin
-  if CheckNfceAuto.Checked and (EstablishmentPath('x') <> '') then ButtonNfcePendingClick(nil);
+  if CheckNfceAuto.Checked then ButtonNfcePendingClick(nil);
 end;
 
 { ---------- cadastros ---------- }
@@ -1035,12 +738,7 @@ begin
   if (AColumn.FieldName = 'category_id') or (AColumn.FieldName = 'production_sector_id') then
     if not FNames.TryGetValue(JsonText(ARow, AColumn.FieldName), AText) then AText := '';
   if AColumn.FieldName = 'printer_label' then
-  begin
-    if JsonText(ARow, 'printer_name') <> '' then AText := JsonText(ARow, 'printer_name')
-    else if JsonText(ARow, 'printer_host') <> '' then
-      AText := JsonText(ARow, 'printer_host') + ':' + IntToStr(JsonInt(ARow, 'printer_port'))
-    else AText := 'Só prévia';
-  end;
+    AText := SectorPrinterText(ARow);
 end;
 
 procedure TPrintingFrame.EditorChanged(Sender: TObject);
