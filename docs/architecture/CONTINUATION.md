@@ -65,9 +65,6 @@ Também falhavam antes da refatoração: `test-web-e2e.py` (16), `test-migration
 
 ## Pendências do proprietário
 
-- `check_architecture.py` acusa R3 111 contra baseline 104 desde o lote 5A (units novas que importam
-  `Domain.Exceptions`/`Rules`/`ValueObjects`, contados como feature): aceitar com `--update-baseline` ou
-  classificar esses segmentos como Core em `architecture_rules.py`.
 
 - Aprovação visual das telas (espaçamento e cards).
 - Substituir ou não o DPAPI.
