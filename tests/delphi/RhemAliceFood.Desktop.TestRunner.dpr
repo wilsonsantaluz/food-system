@@ -6,6 +6,8 @@ uses
   System.SysUtils, Vcl.Forms,
   DUnitX.TestFramework, DUnitX.Loggers.Console,
   RhemAliceFood.SessionClient.Tests in 'RhemAliceFood.SessionClient.Tests.pas',
+  RhemAliceFood.Desktop.TestSupport in 'RhemAliceFood.Desktop.TestSupport.pas',
+  RhemAliceFood.Desktop.Cash.Tests in 'RhemAliceFood.Desktop.Cash.Tests.pas',
   RhemAliceFood.Desktop.Customers.Tests in 'RhemAliceFood.Desktop.Customers.Tests.pas',
   RhemAliceFood.CrudActions.Tests in 'RhemAliceFood.CrudActions.Tests.pas',
   RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',

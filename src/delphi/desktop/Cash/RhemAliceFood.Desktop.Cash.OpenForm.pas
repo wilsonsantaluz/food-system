@@ -7,7 +7,7 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.UI.Controls;
 
 type
   TCashOpenForm = class(TForm)
@@ -26,9 +26,11 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
     FSession: TDesktopSession;
-    FRunner: TApiRunner;
+    FTasks: ITaskRunner;
+    FBusy: Boolean;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     // True quando o caixa foi aberto.
     class function Execute(ASession: TDesktopSession; const AReason: string = ''): Boolean;
   end;
@@ -37,10 +39,20 @@ implementation
 
 {$R *.dfm}
 
+uses
+  RhemAliceFood.Desktop.Cash.Gateway;
+
 constructor TCashOpenForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
+  FTasks := NewTaskRunner;
+end;
+
+destructor TCashOpenForm.Destroy;
+begin
+  // Espera a chamada em andamento antes de os controles sumirem.
+  FTasks := nil;
+  inherited;
 end;
 
 class function TCashOpenForm.Execute(ASession: TDesktopSession; const AReason: string): Boolean;
@@ -82,11 +94,10 @@ end;
 procedure TCashOpenForm.ButtonOpenClick(Sender: TObject);
 var
   Cents: Int64;
-  Body: TJSONObject;
-  Token, Path, Text: string;
-  Client: TApiClient;
+  Note: string;
+  Gateway: ICashGateway;
 begin
-  if FRunner.Busy then
+  if FBusy then
     Exit;
   if not ParseCents(Trim(EditOpening.Text), Cents) or (Cents < 0) then
   begin
@@ -94,24 +105,21 @@ begin
     Exit;
   end;
   FieldOpening.ErrorText := '';
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('opening_cents', TJSONNumber.Create(Cents));
-    if Trim(EditNote.Text) <> '' then
-      Body.AddPair('note', Trim(EditNote.Text));
-    Text := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/establishments/' + FSession.EstablishmentId + '/cash-sessions';
+  Gateway := NewCashGateway(FSession);
+  if Gateway = nil then
+    Exit;
+  Note := EditNote.Text;
   LabelMessage.Caption := 'Abrindo o caixa...';
   ButtonOpen.Enabled := False;
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, Path, Text); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+  FBusy := True;
+  FTasks.Run(
+    procedure
     begin
+      Gateway.Open(Cents, Note).Free;
+    end,
+    procedure(AError: string)
+    begin
+      FBusy := False;
       ButtonOpen.Enabled := True;
       if AError <> '' then
       begin

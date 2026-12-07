@@ -8,7 +8,7 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Cash.Gateway, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TCashCloseForm = class(TForm)
@@ -32,10 +32,10 @@ type
     procedure ButtonSetClick(Sender: TObject);
     procedure ButtonCloseClick(Sender: TObject);
   private
-    FBody: string;
+    FInput: TCashCloseInput;
   public
-    // AMethods: "id=descrição" das formas que entram no fechamento. Devolve o JSON ou ''.
-    class function Execute(const AMethods: TStringList): string;
+    // AMethods: "id=descrição" das formas que entram no fechamento. False se cancelado.
+    class function Execute(const AMethods: TStringList; out AInput: TCashCloseInput): Boolean;
   end;
 
 implementation
@@ -43,9 +43,9 @@ implementation
 {$R *.dfm}
 
 uses
-  Vcl.Dialogs, RhemAliceFood.UI.Dialog;
+  RhemAliceFood.UI.Dialog, RhemAliceFood.Desktop.Core.Api;
 
-class function TCashCloseForm.Execute(const AMethods: TStringList): string;
+class function TCashCloseForm.Execute(const AMethods: TStringList; out AInput: TCashCloseInput): Boolean;
 var
   Form: TCashCloseForm;
   Rows: TJSONArray;
@@ -62,10 +62,8 @@ begin
     finally
       Rows.Free;
     end;
-    if Form.ShowModal = mrOk then
-      Result := Form.FBody
-    else
-      Result := '';
+    Result := Form.ShowModal = mrOk;
+    AInput := Form.FInput;
   finally
     Form.Free;
   end;
@@ -135,34 +133,22 @@ end;
 
 procedure TCashCloseForm.ButtonCloseClick(Sender: TObject);
 var
-  Body, Line: TJSONObject;
-  Counted: TJSONArray;
   Row: TJSONObject;
-  Cents: Int64;
+  Item: TCountedMethod;
 begin
   if not TRhemDialog.Confirm('Fechar caixa',
     'Fechar o caixa com os valores informados? Depois de fechado não é possível alterar.',
     rdkWarning, 'Fechar caixa', 'Cancelar') then
     Exit;
-  Body := TJSONObject.Create;
-  try
-    Counted := TJSONArray.Create;
-    Body.AddPair('counted', Counted);
-    // Forma sem valor conta zero.
-    for Row in GridCount.Model.Rows do
-      if (JsonText(Row, 'counted') <> '') and ParseCents(JsonText(Row, 'counted'), Cents) then
-      begin
-        Line := TJSONObject.Create;
-        Line.AddPair('payment_method_id', JsonText(Row, 'id'));
-        Line.AddPair('amount_cents', TJSONNumber.Create(Cents));
-        Counted.AddElement(Line);
-      end;
-    if Trim(EditNote.Text) <> '' then
-      Body.AddPair('note', Trim(EditNote.Text));
-    FBody := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
+  FInput := Default(TCashCloseInput);
+  // Forma sem valor conta zero.
+  for Row in GridCount.Model.Rows do
+    if (JsonText(Row, 'counted') <> '') and ParseCents(JsonText(Row, 'counted'), Item.AmountCents) then
+    begin
+      Item.MethodId := JsonText(Row, 'id');
+      FInput.Counted := FInput.Counted + [Item];
+    end;
+  FInput.Note := Trim(EditNote.Text);
   ModalResult := mrOk;
 end;
 

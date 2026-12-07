@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Customers.Tests;
+﻿unit RhemAliceFood.Desktop.Customers.Tests;
 
 // Controller da tela Clientes com gateway falso e execução síncrona, sem janela.
 
@@ -28,12 +28,10 @@ type
 
 implementation
 
-type
-  TImmediateRunner = class(TInterfacedObject, ITaskRunner)
-  public
-    function Run(const AWork: TProc; const ADone: TProc<string>): Boolean;
-  end;
+uses
+  RhemAliceFood.Desktop.TestSupport;
 
+type
   TFakeGateway = class(TInterfacedObject, ICustomersGateway)
   public
     Saved: TAddressRow;
@@ -42,13 +40,6 @@ type
     function SaveAddress(const ARow: TAddressRow): string;
     procedure DeleteAddress(const AId: string; const AVersion: Integer);
   end;
-
-function TImmediateRunner.Run(const AWork: TProc; const ADone: TProc<string>): Boolean;
-begin
-  AWork();
-  ADone('');
-  Result := True;
-end;
 
 function TFakeGateway.ListAddresses(const ACustomerId: string): TJSONObject;
 begin
