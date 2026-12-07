@@ -35,6 +35,7 @@ Buscar antes de abrir; ler trechos; ler só o documento da tarefa.
 | Testes / revisão | skills `delphi-testing`, `delphi-code-review` |
 | Regras de negócio | docs/requirements.md, docs/business-rules.md |
 | Web | docs/standards/web-*.md, docs/standards/sage-hospitality.md |
+| Continuar a refatoração | docs/architecture/CONTINUATION.md |
 
 ## Current implementation phase and UI conventions
 
