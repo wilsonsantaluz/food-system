@@ -15,14 +15,12 @@ type
     function Flag(const AName: string; const AValue: Boolean): TRawValue;
   published
     [Test] procedure ProductRequiresCategoryAndUnit;
-    [Test] procedure UnknownFieldsAreRejected;
     [Test] procedure MoneyMustBeNonNegativeIntegerCents;
     [Test] procedure InstantsAreNormalizedToUtc;
     [Test] procedure PriceWindowMustEndAfterStart;
     [Test] procedure OptionalDefaultsAreApplied;
     [Test] procedure CodesRejectSpacesAndControls;
     [Test] procedure ReferencesMustBeCanonicalIds;
-    [Test] procedure UpdateRequiresActiveFlag;
     [Test] procedure PngAndJpegAreInspectedByContent;
     [Test] procedure ImagesRejectMismatchOversizeAndGarbage;
     [Test] procedure MigrationUpgradeGrantsNewPermissionsAndEnforcesOverlap;
@@ -66,17 +64,6 @@ begin
   Assert.IsTrue(Active);
   Assert.WillRaise(procedure begin
     TResourceValidator.Normalize(Rule, [Raw('code', 'A'), Raw('description', 'B'), Raw('category_id', CategoryId)], Active, False);
-  end, EResourceValidation);
-end;
-
-procedure TResourceTests.UnknownFieldsAreRejected;
-var Active: Boolean;
-begin
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('rooms'), [Raw('name', 'Salão'), Raw('status', 'occupied')], Active, False);
-  end, EResourceValidation);
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('rooms'), [Raw('name', 'A'), Raw('name', 'B')], Active, False);
   end, EResourceValidation);
 end;
 
@@ -125,9 +112,6 @@ begin
     [Raw('menu_id', CategoryId), Raw('product_id', UnitId)], Active, False);
   Assert.AreEqual(Int64(1), TResourceValidator.ValueOf(Values, 'available').Number);
   Assert.AreEqual(Int64(0), TResourceValidator.ValueOf(Values, 'position').Number);
-  Values := TResourceValidator.Normalize(TResourceCatalog.ByRoute('tables'),
-    [Raw('room_id', CategoryId), Raw('identification', 'M01')], Active, False);
-  Assert.IsTrue(TResourceValidator.ValueOf(Values, 'capacity').IsNull);
 end;
 
 procedure TResourceTests.CodesRejectSpacesAndControls;
@@ -147,19 +131,6 @@ begin
   Assert.IsTrue(IsCanonicalId(CategoryId));
   Assert.IsFalse(IsCanonicalId('00000000-0000-0000-0000-000000000000'));
   Assert.IsFalse(IsCanonicalId('../../etc/passwd-0000-0000-000000000000'));
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('tables'), [Raw('room_id', 'abc'), Raw('identification', 'M1')], Active, False);
-  end, EResourceValidation);
-end;
-
-procedure TResourceTests.UpdateRequiresActiveFlag;
-var Active: Boolean;
-begin
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('rooms'), [Raw('name', 'Salão')], Active, True);
-  end, EResourceValidation);
-  TResourceValidator.Normalize(TResourceCatalog.ByRoute('rooms'), [Raw('name', 'Salão'), Flag('active', False)], Active, True);
-  Assert.IsFalse(Active);
 end;
 
 function PngBytes: TBytes;

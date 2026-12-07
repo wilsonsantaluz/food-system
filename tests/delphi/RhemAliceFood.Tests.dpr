@@ -89,6 +89,17 @@ uses
   RhemAliceFood.Setup.Release in '..\..\src\delphi\setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Tests in 'RhemAliceFood.Setup.Tests.pas',
   RhemAliceFood.Setup.Completion in '..\..\src\delphi\setup\RhemAliceFood.Setup.Completion.pas',
+  RhemAliceFood.Domain.Core.Listing in '..\..\src\delphi\Domain\Core\RhemAliceFood.Domain.Core.Listing.pas',
+  RhemAliceFood.Domain.Core.Validation in '..\..\src\delphi\Domain\Core\RhemAliceFood.Domain.Core.Validation.pas',
+  RhemAliceFood.Application.Core.Scopes in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Scopes.pas',
+  RhemAliceFood.Application.Core.Transactions in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Transactions.pas',
+  RhemAliceFood.Application.Core.ScopedUseCase in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.ScopedUseCase.pas',
+  RhemAliceFood.Domain.Floor.DiningTable in '..\..\src\delphi\Domain\Floor\RhemAliceFood.Domain.Floor.DiningTable.pas',
+  RhemAliceFood.Application.Floor.DiningTablePorts in '..\..\src\delphi\Application\Floor\RhemAliceFood.Application.Floor.DiningTablePorts.pas',
+  RhemAliceFood.Application.Floor.CreateDiningTable in '..\..\src\delphi\Application\Floor\RhemAliceFood.Application.Floor.CreateDiningTable.pas',
+  RhemAliceFood.Application.Floor.UpdateDiningTable in '..\..\src\delphi\Application\Floor\RhemAliceFood.Application.Floor.UpdateDiningTable.pas',
+  RhemAliceFood.RegistryFakes in 'RhemAliceFood.RegistryFakes.pas',
+  RhemAliceFood.Floor.Tests in 'RhemAliceFood.Floor.Tests.pas',
   RhemAliceFood.Terminals.Tests in 'RhemAliceFood.Terminals.Tests.pas';
 
 var

@@ -165,15 +165,6 @@ begin
       F('valid_from', fkInstant, True),
       F('valid_until', fkInstant, False),
       F('amount_cents', fkMoney, True, 0, 0, MaxMoneyCents)]),
-    // 3.4 Ambientes e mesas (cadastro físico, sem estados de atendimento)
-    R('rooms', 'rooms', 'floor', 'ambiente', rsEstablishment, 'name', 'position, name', [
-      F('name', fkText, True, 80),
-      F('position', fkInteger, False, 0, 0, 9999, 0)]),
-    R('tables', 'dining_tables', 'floor', 'mesa', rsEstablishment, 'identification', 'room_id, position, identification', [
-      F('room_id', fkReference, True, 0, 0, 0, 0, 'rooms', '', True),
-      F('identification', fkCode, True, 20),
-      F('capacity', fkInteger, False, 0, 1, 999),
-      F('position', fkInteger, False, 0, 0, 9999, 0)]),
     // Perfis tributários (CFOP, CST/CSOSN, alíquotas): o cadastro do produto fica simples.
     R('tax-profiles', 'tax_profiles', 'catalog', 'perfil tributário', rsCompany, 'name', 'name', [
       F('name', fkText, True, 80),
