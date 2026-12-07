@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Repositories.Reports;
+﻿unit RhemAliceFood.Infrastructure.Reports.Repository;
 
 // Persistência do relatório de vendas. SQL agregado e parametrizado, somente leitura, na mesma
 // conexão/transação curta do serviço. O período é aplicado sobre orders.business_date (data
@@ -9,7 +9,8 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client,
-  RhemAliceFood.Application.Services.Reports;
+  RhemAliceFood.Application.Reports.Types,
+  RhemAliceFood.Application.Reports.Ports;
 
 type
   TSalesReportRepository = class(TInterfacedObject, ISalesReportRepository)
@@ -19,6 +20,7 @@ type
     procedure BindPeriod(const Q: TFDQuery; const AEstablishmentId, AFrom, ATo: string);
   public
     constructor Create(const AConnection: TFDConnection);
+    function ResolveEstablishment(const AEstablishmentId: string; out ACompanyId: string): Boolean;
     function Sales(const AEstablishmentId, AFrom, ATo: string): TSalesReport;
   end;
 
@@ -40,6 +42,23 @@ begin
   Result := TFDQuery.Create(nil);
   Result.Connection := FConnection;
   Result.SQL.Text := ASql;
+end;
+
+function TSalesReportRepository.ResolveEstablishment(const AEstablishmentId: string;
+  out ACompanyId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('SELECT company_id FROM establishments WHERE id = :id');
+  try
+    Q.ParamByName('id').AsString := AEstablishmentId;
+    Q.Open;
+    Result := not Q.Eof;
+    if Result then
+      ACompanyId := Q.FieldByName('company_id').AsString;
+  finally
+    Q.Free;
+  end;
 end;
 
 procedure TSalesReportRepository.BindPeriod(const Q: TFDQuery;

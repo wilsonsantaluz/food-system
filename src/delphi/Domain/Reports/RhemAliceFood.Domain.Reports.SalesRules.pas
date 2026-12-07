@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Rules.Reports;
+﻿unit RhemAliceFood.Domain.Reports.SalesRules;
 
 // Regras puras do relatório de vendas: interpretação do período (limites ISO opcionais) e
 // ticket médio. Sem banco, sem relógio embutido: a data corrente é injetada pelo serviço para

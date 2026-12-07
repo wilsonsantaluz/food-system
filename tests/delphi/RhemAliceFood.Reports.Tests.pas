@@ -1,4 +1,4 @@
-unit RhemAliceFood.Reports.Tests;
+﻿unit RhemAliceFood.Reports.Tests;
 
 // Regras puras do relatório de vendas: validação do formato ISO, período padrão inclusivo de
 // 30 dias e ticket médio em centavos (divisão inteira).
@@ -6,7 +6,7 @@ unit RhemAliceFood.Reports.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Reports;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Reports.SalesRules;
 
 type
   {$M+}

@@ -26,7 +26,7 @@ uses
   RhemAliceFood.Domain.Rules.Options in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Options.pas',
   RhemAliceFood.Domain.Rules.Printing in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Printing.pas',
   RhemAliceFood.Domain.Rules.Stock in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Stock.pas',
-  RhemAliceFood.Domain.Rules.Reports in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Reports.pas',
+  RhemAliceFood.Domain.Reports.SalesRules in '..\..\src\delphi\Domain\Reports\RhemAliceFood.Domain.Reports.SalesRules.pas',
   RhemAliceFood.Domain.Rules.Nfe in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Nfe.pas',
   RhemAliceFood.Domain.Rules.Fiscal in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Fiscal.pas',
   RhemAliceFood.Domain.Rules.Terminals in '..\..\src\delphi\Domain\Rules\RhemAliceFood.Domain.Rules.Terminals.pas',

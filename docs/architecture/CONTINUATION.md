@@ -9,7 +9,7 @@ Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactor
 - Servidor sobre Horse. Dext suspenso (branch `spike/dext-transport`); não retomar.
 - Desktop: view + controller + gateway em todas as telas.
 - Servidor: `Customers` (fatia de referência) e o lote 5A (`Organization`, `Identity`, `Users`, `Roles`,
-  `Audit`) no formato novo.
+  `Audit`) no formato novo; `Reports` (do lote 5E) também.
 - Trysil fica (restrito à infraestrutura). CRUD genérico sai. Componentes `RhemAliceFood.UI.*` ficam.
 
 ## Próximos lotes (um por vez, com build, testes e commit)
@@ -19,7 +19,7 @@ Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactor
 | 5B | Catalog, Floor | recursos genéricos `categories`, `units`, `products`, `product-availability`, `menus`, `menu-items`, `prices`, `tax-profiles`, `product-fiscal`, `option-groups`, `option-group-items`, `product-option-groups`, `rooms`, `tables`; imagens, cardápio e resumo em `Services.Records` |
 | 5C | Stock, Production, Printing | `stock-*` (5), `suppliers`, `production-sectors`, `sector-categories`; `Services.Stock`, `Services.Production`, `Services.Printing` |
 | 5D | Orders, Cash | `delivery-zones`, `payment-methods`; `Services.Orders`, `Services.Cash` |
-| 5E | SelfService, PublicPanel, Reports | `Services.TableTerminals`, `Services.PublicPanel`, `Services.Reports` |
+| 5E | SelfService, PublicPanel | `Services.TableTerminals`, `Services.PublicPanel` |
 | 5F | Fiscal, Operations | `Services.FiscalDocuments`, `Services.FiscalSettings`; Backup, Deployment e Notifications sem infraestrutura no controller |
 
 Depois: `Api.Common`, `Api.Middlewares` e `Api.Server` sem conhecer features; apagar
@@ -40,6 +40,9 @@ Contrato HTTP não muda: mesmas rotas, campos, códigos de erro, `ETag`/`If-Matc
 paginação, `?q=`, `?sort=` e filtros. O Desktop e a web dependem disso.
 
 ## Armadilhas
+
+- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
+  se perde (as demais features confirmam). Decidir se deve ser corrigido.
 
 - `TRecordRepository.CheckReferences` resolve o alvo por `TResourceCatalog.ByRoute`. Tirar um
   recurso que outro recurso genérico referencia (ex.: `products`) quebra o dependente em execução:

@@ -1,9 +1,9 @@
-unit RhemAliceFood.Api.Reports.Controller;
+﻿unit RhemAliceFood.Api.Reports.Controller;
 
 // Relatório de vendas (somente leitura) do console administrativo.
 //   GET /v1/establishments/{e}/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD
-// O escopo empresa/filial vem da rota autenticada; o serviço exige orders.read. Os limites de
-// data são opcionais e, quando ausentes, o serviço aplica os últimos 30 dias inclusivos.
+// O escopo empresa/filial vem da rota autenticada; o caso de uso exige orders.read. Os limites de
+// data são opcionais e, quando ausentes, o caso de uso aplica os últimos 30 dias inclusivos.
 
 interface
 
@@ -22,15 +22,10 @@ implementation
 
 uses
   System.SysUtils, System.JSON, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
-  RhemAliceFood.Application.Services.Reports;
+  RhemAliceFood.Application.Reports.Types, RhemAliceFood.Application.Reports.GetSalesReport;
 
 const
   Base = '/v1/establishments/:establishment_id/reports';
-
-function Service(const ARequest: THorseRequest): TReportsService;
-begin
-  Result := TApiScope.Resolve<TReportsService>(ARequest);
-end;
 
 procedure TReportsController.RegisterRoutes;
 begin
@@ -50,7 +45,7 @@ var
   Node, Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Item := Service(Req).Sales(BearerToken(Req), Req.Params['establishment_id'],
+  Item := TApiScope.Resolve<TGetSalesReport>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'from'), QueryValue(Req, 'to'), Context.RequestId, Context.RemoteIp);
 
   Body := TJSONObject.Create;

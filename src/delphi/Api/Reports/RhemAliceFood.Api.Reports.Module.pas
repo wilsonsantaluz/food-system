@@ -1,6 +1,6 @@
 ﻿unit RhemAliceFood.Api.Reports.Module;
 
-// Composição da feature Reports: serviço por requisição com contexto de persistência próprio.
+// Composição da feature Reports: caso de uso por requisição, com conexão própria.
 
 interface
 
@@ -17,57 +17,29 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Reports, RhemAliceFood.Api.Reports.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Reports, RhemAliceFood.Infrastructure.Repositories.Records;
-
-type
-  // Relatório de vendas: somente leitura, mesma unidade de trabalho curta dos demais serviços.
-  TReportsServiceFactory = class(TInterfacedObject, IReportsServiceFactory)
-  private
-    FConfig: TDatabaseConfig;
-    FSecurity: IIdentityFactory;
-    FIdleSeconds: Integer;
-  public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
-      const AIdleSeconds: Integer);
-    function CreateReportsService: TReportsService;
-  end;
-
-constructor TReportsServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: IIdentityFactory; const AIdleSeconds: Integer);
-begin
-  inherited Create;
-  FConfig := AConfig;
-  FSecurity := ASecurity;
-  FIdleSeconds := AIdleSeconds;
-end;
-
-function TReportsServiceFactory.CreateReportsService: TReportsService;
-var
-  Database: TDbUnitOfWork;
-  Work: IUnitOfWork;
-begin
-  Database := TDbUnitOfWork.Create(FConfig);
-  Work := Database;
-  Result := TReportsService.Create(Work, TSalesReportRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection),
-    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
-end;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Reports.GetSalesReport,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Infrastructure.Reports.Repository,
+  RhemAliceFood.Infrastructure.Repositories.Records;
 
 class function TReportsModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 var
-  Factory: IReportsServiceFactory;
+  Context: TModuleContext;
 begin
-  Factory := TReportsServiceFactory.Create(AContext.Config, AContext.Security, AContext.IdleSeconds);
+  Context := AContext;
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TReportsService,
+      ARequest.Services.AddFactory(TGetSalesReport,
         function: TObject
+        var
+          Database: TDbUnitOfWork;
+          Work: IUnitOfWork;
         begin
-          Result := Factory.CreateReportsService;
+          Database := TDbUnitOfWork.Create(Context.Config);
+          Work := Database;
+          Result := TGetSalesReport.Create(Work, TSalesReportRepository.Create(Database.Connection),
+            TScopedAuthorizer.Create(Database.Connection, Context.IdleSeconds),
+            Context.Security.CreateAuthenticator);
         end);
     end;
 end;
