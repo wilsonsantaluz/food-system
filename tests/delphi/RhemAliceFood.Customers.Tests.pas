@@ -3,50 +3,41 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Resources;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Customers.Customer;
 
 type
   {$M+}
   [TestFixture]
   TCustomerRuleTests = class
   private
-    function Text(const AName, AValue: string): TRawValue;
-    function Customer(const AExtra: array of TRawValue): TResourceValues;
+    procedure Check(const ADocument, AEmail, APhone: string);
   published
     [Test] procedure DebitUpToTheLimit;
     [Test] procedure DebitWithoutLimitIsBlocked;
     [Test] procedure CreditUpToTheBalance;
     [Test] procedure AvailableNeverNegative;
-    [Test] procedure CustomerDefaultsLimitToZero;
+    [Test] procedure CustomerRequiresName;
     [Test] procedure CustomerValidatesDocument;
     [Test] procedure CustomerValidatesEmail;
-    [Test] procedure CustomersAreWritableByBranch;
+    [Test] procedure AddressValidatesState;
   end;
   {$M-}
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, RhemAliceFood.Domain.Exceptions;
 
-function TCustomerRuleTests.Text(const AName, AValue: string): TRawValue;
-begin
-  Result := Default(TRawValue);
-  Result.Name := AName;
-  Result.IsString := True;
-  Result.Text := AValue;
-end;
-
-function TCustomerRuleTests.Customer(const AExtra: array of TRawValue): TResourceValues;
+procedure TCustomerRuleTests.Check(const ADocument, AEmail, APhone: string);
 var
-  Input: TArray<TRawValue>;
-  Raw: TRawValue;
-  Active: Boolean;
+  Customer: TCustomer;
 begin
-  Input := [Text('name', 'Maria')];
-  for Raw in AExtra do
-    Input := Input + [Raw];
-  Result := TResourceValidator.Normalize(TResourceCatalog.ByRoute('customers'), Input, Active, False);
+  Customer := Default(TCustomer);
+  Customer.Name := 'Maria';
+  Customer.Document := ADocument;
+  Customer.Email := AEmail;
+  Customer.Phone := APhone;
+  ValidateCustomer(Customer);
 end;
 
 procedure TCustomerRuleTests.DebitUpToTheLimit;
@@ -79,46 +70,50 @@ begin
   Assert.AreEqual(Int64(0), TCustomerRules.Available(4000, 1000));
 end;
 
-procedure TCustomerRuleTests.CustomerDefaultsLimitToZero;
-var
-  Values: TResourceValues;
+procedure TCustomerRuleTests.CustomerRequiresName;
 begin
-  Values := Customer([]);
-  Assert.IsFalse(TResourceValidator.ValueOf(Values, 'credit_limit_cents').IsNull);
-  Assert.AreEqual(Int64(0), TResourceValidator.ValueOf(Values, 'credit_limit_cents').Number);
-  Assert.IsTrue(TResourceValidator.ValueOf(Values, 'document').IsNull);
+  Assert.WillRaiseWithMessage(procedure begin ValidateCustomer(Default(TCustomer)); end,
+    EDomainValidation, 'required_field:name');
 end;
 
 procedure TCustomerRuleTests.CustomerValidatesDocument;
 begin
   // CPF e CNPJ válidos (dígitos verificadores) passam; inválidos e com máscara não.
-  Customer([Text('document', '52998224725')]);
-  Customer([Text('document', '11222333000181')]);
-  Assert.WillRaiseWithMessage(procedure begin Customer([Text('document', '52998224724')]); end,
-    EResourceValidation, 'invalid_field:document');
-  Assert.WillRaiseWithMessage(procedure begin Customer([Text('document', '11111111111')]); end,
-    EResourceValidation, 'invalid_field:document');
-  Assert.WillRaiseWithMessage(procedure begin Customer([Text('document', '529.982.247-25')]); end,
-    EResourceValidation, 'invalid_field:document');
-  Assert.WillRaiseWithMessage(procedure begin Customer([Text('phone', '(11) 99999-0000')]); end,
-    EResourceValidation, 'invalid_field:phone');
+  Check('52998224725', '', '');
+  Check('11222333000181', '', '');
+  Assert.WillRaiseWithMessage(procedure begin Check('52998224724', '', ''); end,
+    EDomainValidation, 'invalid_field:document');
+  Assert.WillRaiseWithMessage(procedure begin Check('11111111111', '', ''); end,
+    EDomainValidation, 'invalid_field:document');
+  Assert.WillRaiseWithMessage(procedure begin Check('529.982.247-25', '', ''); end,
+    EDomainValidation, 'invalid_field:document');
+  Assert.WillRaiseWithMessage(procedure begin Check('', '', '(11) 99999-0000'); end,
+    EDomainValidation, 'invalid_field:phone');
 end;
 
 procedure TCustomerRuleTests.CustomerValidatesEmail;
 begin
-  Customer([Text('email', 'maria@example.com')]);
-  Assert.WillRaise(procedure begin Customer([Text('email', 'maria')]); end, EResourceValidation);
-  Assert.WillRaise(procedure begin Customer([Text('email', '@example.com')]); end, EResourceValidation);
-  Assert.WillRaise(procedure begin Customer([Text('email', 'maria@')]); end, EResourceValidation);
-  Assert.WillRaise(procedure begin Customer([Text('email', 'a@b@c')]); end, EResourceValidation);
-  Assert.WillRaise(procedure begin Customer([Text('email', 'ma ria@example.com')]); end, EResourceValidation);
+  Check('', 'maria@example.com', '');
+  Assert.WillRaise(procedure begin Check('', 'maria', ''); end, EDomainValidation);
+  Assert.WillRaise(procedure begin Check('', '@example.com', ''); end, EDomainValidation);
+  Assert.WillRaise(procedure begin Check('', 'maria@', ''); end, EDomainValidation);
+  Assert.WillRaise(procedure begin Check('', 'a@b@c', ''); end, EDomainValidation);
+  Assert.WillRaise(procedure begin Check('', 'ma ria@example.com', ''); end, EDomainValidation);
 end;
 
-procedure TCustomerRuleTests.CustomersAreWritableByBranch;
+procedure TCustomerRuleTests.AddressValidatesState;
+var
+  Address: TCustomerAddress;
 begin
-  Assert.IsTrue(TResourceCatalog.ByRoute('customers').BranchWrite);
-  Assert.IsTrue(TResourceCatalog.ByRoute('customer-addresses').BranchWrite);
-  Assert.IsFalse(TResourceCatalog.ByRoute('products').BranchWrite);
+  Address := Default(TCustomerAddress);
+  Address.CustomerId := '11111111-1111-1111-1111-111111111111';
+  Address.Street := 'Rua A';
+  Address.City := 'Natal';
+  Address.State := 'RN';
+  ValidateCustomerAddress(Address);
+  Address.State := 'XX';
+  Assert.WillRaiseWithMessage(procedure begin ValidateCustomerAddress(Address); end,
+    EDomainValidation, 'invalid_field:state');
 end;
 
 initialization

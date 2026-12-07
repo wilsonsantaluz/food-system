@@ -272,3 +272,17 @@ Falta para a saída da fase: desktop (gateway, controller, frame com Rhema VCL) 
 do proprietário; testes dos casos de uso com fakes; gerador de feature. O cadastro de clientes
 ainda usa o CRUD genérico (recursos `customers` e `customer-addresses`).
 
+## Desktop MVC e cadastro de clientes tipado (2026-12-07)
+
+- Desktop: todas as telas VCL seguem view passiva + controller + gateway, com testes de controller
+  (84 passam; 1 falha anterior à refatoração, `ShellNavigatesAndCollapses`). Validação visual e no
+  designer pendente, com o proprietário.
+- Ressalvas: `NetworkForm.Load` e `Printing.Frame.LoadLookups` chamam o gateway sem controller
+  próprio; as telas de cadastro em grade ainda leem as linhas JSON na view (`Core.Crud` faz o HTTP).
+- Servidor: `customers` e `customer-addresses` saíram do CRUD genérico (casos de uso tipados em
+  `Application/Customers`, com testes por fakes). Contrato HTTP mantido.
+
+Falta no servidor: os demais recursos do CRUD genérico (`TResourceCatalog`) e `Services.Records`;
+as demais features da Fase 5; `Api.Common`, `Api.Middlewares` e `Api.Server` sem conhecer
+features; controllers de Backup, Deployment e Notifications sem usar infraestrutura; gerador de
+feature.

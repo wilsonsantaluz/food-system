@@ -35,9 +35,6 @@ type
     Scope: TResourceScope;
     // Campos da busca textual (?q=), separados por vírgula: a busca procura em qualquer um.
     SearchField, OrderBy: string;
-    // Cadastro da empresa que o usuário vinculado só a uma filial também pode alterar
-    // (clientes: o atendente da filial cadastra quem pede).
-    BranchWrite: Boolean;
     Fields: TArray<TFieldRule>;
     function FieldIndex(const AName: string): Integer;
   end;
@@ -86,7 +83,7 @@ function IsCanonicalId(const AText: string): Boolean;
 implementation
 
 uses
-  System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Rules.Orders;
+  System.DateUtils, System.StrUtils;
 
 const
   MaxMoneyCents = Int64(99999999999); // R$ 999.999.999,99
@@ -108,15 +105,9 @@ var I: Integer;
 begin
   Result.Route := ARoute; Result.Table := ATable; Result.Permission := APermission;
   Result.Label_ := ALabel; Result.Scope := AScope; Result.SearchField := ASearch;
-  Result.OrderBy := AOrder; Result.BranchWrite := False;
+  Result.OrderBy := AOrder;
   SetLength(Result.Fields, Length(AFields));
   for I := 0 to High(AFields) do Result.Fields[I] := AFields[I];
-end;
-
-function Branch(const ARule: TResourceRule): TResourceRule;
-begin
-  Result := ARule;
-  Result.BranchWrite := True;
 end;
 
 function IsCanonicalId(const AText: string): Boolean;
@@ -226,32 +217,6 @@ begin
       F('allows_change', fkBoolean, False, 0, 0, 0, 0),
       F('on_account', fkBoolean, False, 0, 0, 0, 0),
       F('position', fkInteger, False, 0, 0, 9999, 0)]),
-    // Clientes (Fase 3): da empresa, compartilhados pelas filiais. Telefones e CPF/CNPJ só com
-    // dígitos; o documento é validado (dígitos verificadores) e único na empresa. Sem limite de
-    // crédito (0) o fiado fica bloqueado. O saldo vem da conta-corrente (customer_ledger).
-    Branch(R('customers', 'customers', 'customers', 'cliente', rsCompany, 'name,phone,phone2,document', 'name', [
-      F('name', fkText, True, 160),
-      F('phone', fkDigits, False, 0, 8, 13),
-      F('phone2', fkDigits, False, 0, 8, 13),
-      F('document', fkDigits, False, 0, 11, 14, 0, '', '', True),
-      F('email', fkText, False, 120),
-      F('note', fkText, False, 250),
-      F('credit_limit_cents', fkMoney, False, 0, 0, MaxMoneyCents, 0)])),
-    // Endereços do cliente; um principal (ativo) por cliente. A região de entrega é escolhida no
-    // pedido (Fase 4): as regiões são da filial, e o endereço é da empresa.
-    Branch(R('customer-addresses', 'customer_addresses', 'customers', 'endereço do cliente', rsCompany, 'street',
-      'customer_id, is_primary DESC, street', [
-      F('customer_id', fkReference, True, 0, 0, 0, 0, 'customers', '', True),
-      F('zip_code', fkDigits, False, 0, 8, 8),
-      F('street', fkText, True, 120),
-      F('number', fkText, False, 10),
-      F('complement', fkText, False, 60),
-      F('district', fkText, False, 60),
-      F('city', fkText, True, 60),
-      F('state', fkChoice, True, 0, 0, 0, 0, '', 'AC,AL,AM,AP,BA,CE,DF,ES,GO,MA,MG,MS,MT,PA,PB,PE,PI,PR,RJ,RN,RO,RR,' +
-        'RS,SC,SE,SP,TO'),
-      F('reference', fkText, False, 120),
-      F('is_primary', fkBoolean, False, 0, 0, 0, 0)])),
     // Fornecedores (empresa): cadastro administrativo das compras. Telefone e CPF/CNPJ só com
     // dígitos; o documento é único na empresa quando informado. Sem BranchWrite: é cadastro da
     // gestão (a filial consulta, não mantém).
@@ -520,17 +485,6 @@ begin
   if (ARule.Route = 'payment-methods') and (ValueOf(Result, 'on_account').Number = 1) and
     (ValueOf(Result, 'allows_change').Number = 1) then
     raise EResourceValidation.Create('invalid_field:allows_change');
-  // Fase 3: CPF (11) ou CNPJ (14) com dígitos verificadores; e-mail com uma @ e sem espaços.
-  if ARule.Route = 'customers' then
-  begin
-    From := ValueOf(Result, 'document');
-    if not From.IsNull and not TOrderRules.ValidCustomerDocument(From.Text) then
-      raise EResourceValidation.Create('invalid_field:document');
-    From := ValueOf(Result, 'email');
-    if not From.IsNull and ((Pos(' ', From.Text) > 0) or (Pos('@', From.Text) < 2) or
-      (Pos('@', From.Text) = Length(From.Text)) or (Pos('@', Copy(From.Text, Pos('@', From.Text) + 1, MaxInt)) > 0)) then
-      raise EResourceValidation.Create('invalid_field:email');
-  end;
 end;
 
 end.

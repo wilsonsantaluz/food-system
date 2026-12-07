@@ -1,8 +1,6 @@
 ﻿unit RhemAliceFood.Api.Customers.Controller;
 
-// Conta-corrente do cliente (fiado, Fase 3). O cadastro é declarativo:
-//   /v1/companies/{c}/customers[?q=nome, telefone ou documento]   e   /v1/companies/{c}/customer-addresses
-// Aqui ficam:
+// Conta-corrente do cliente (fiado, Fase 3). O cadastro está em Api.Customers.RegistryController.
 //   GET  /v1/companies/{c}/customers/{id}/account[?limit=50]   extrato: limite, saldo, disponível
 //                                                               e os últimos lançamentos (customers.read)
 //   POST /v1/establishments/{e}/customers/{id}/receipts        {payment_method_id, amount_cents,

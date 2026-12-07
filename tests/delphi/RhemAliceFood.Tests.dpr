@@ -1,4 +1,4 @@
-program RhemAliceFood.Tests;
+﻿program RhemAliceFood.Tests;
 
 {$APPTYPE CONSOLE}
 
@@ -62,6 +62,7 @@ uses
   RhemAliceFood.Resources.Tests in 'RhemAliceFood.Resources.Tests.pas',
   RhemAliceFood.Cash.Tests in 'RhemAliceFood.Cash.Tests.pas',
   RhemAliceFood.Customers.Tests in 'RhemAliceFood.Customers.Tests.pas',
+  RhemAliceFood.CustomerRegistry.Tests in 'RhemAliceFood.CustomerRegistry.Tests.pas',
   RhemAliceFood.Delivery.Tests in 'RhemAliceFood.Delivery.Tests.pas',
   RhemAliceFood.Options.Tests in 'RhemAliceFood.Options.Tests.pas',
   RhemAliceFood.Printing.Tests in 'RhemAliceFood.Printing.Tests.pas',
