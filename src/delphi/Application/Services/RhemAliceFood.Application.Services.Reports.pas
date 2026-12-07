@@ -7,10 +7,11 @@ unit RhemAliceFood.Application.Services.Reports;
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   System.SysUtils,
   RhemAliceFood.Domain.Rules.Reports,
   RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions;
@@ -89,6 +90,9 @@ type
   end;
 
 implementation
+
+uses
+  RhemAliceFood.Application.Core.Errors;
 
 constructor TReportsService.Create(const AWork: IUnitOfWork; const ARepository: ISalesReportRepository;
   const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);

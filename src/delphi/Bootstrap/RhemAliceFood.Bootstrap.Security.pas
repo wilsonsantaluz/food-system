@@ -31,7 +31,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Infrastructure.Repositories.Identity,
   RhemAliceFood.Infrastructure.Security.Sodium;
 

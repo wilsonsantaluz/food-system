@@ -7,7 +7,9 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.Access,
+  RhemAliceFood.Application.Core.Random,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records;
 
 type
@@ -99,6 +101,7 @@ type
 
   TAccessService = class
   private
+    FRandom: ISecureRandom;
     FWork: IUnitOfWork;
     FRepository: IAccessRepository;
     FAuthorizer: IAuthorizer;
@@ -112,7 +115,8 @@ type
     procedure ValidateRole(var ARole: TRoleView);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
-      const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
+      const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ARandom: ISecureRandom; const AHasher: IPasswordHasher;
       const AClock: IClock; const APinKey: IPinLookupKey = nil;
       const ARecovery: IAccountRecovery = nil);
     destructor Destroy; override;
@@ -157,8 +161,9 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.Classes, System.StrUtils, System.Hash, System.SyncObjs, System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Infrastructure.Security.Random;
+  RhemAliceFood.Domain.Rules.Terminals;
 var
   ResetGate: TCriticalSection;
   ResetLast: TStringList;
@@ -206,10 +211,12 @@ begin
 end;
 
 constructor TAccessService.Create(const AWork: IUnitOfWork; const ARepository: IAccessRepository;
-  const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AHasher: IPasswordHasher;
+  const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ARandom: ISecureRandom; const AHasher: IPasswordHasher;
   const AClock: IClock; const APinKey: IPinLookupKey; const ARecovery: IAccountRecovery);
 begin
   inherited Create;
+  FRandom := ARandom;
   FWork := AWork; FRepository := ARepository; FAuthorizer := AAuthorizer;
   FSecurity := ASecurity; FHasher := AHasher; FClock := AClock; FPinKey := APinKey;
   FRecovery := ARecovery;
@@ -320,7 +327,7 @@ begin
   if (User.Email = '') or (Pos('@', User.Email) = 0) or (Length(User.Email) > 160) then
     raise ESecurityValidation.Create('invalid_email');
   // Senha interna aleatória: nunca é exibida nem enviada; o convite define a senha real.
-  InternalPassword := 'invite-' + TSecureRandom.Digits(32);
+  InternalPassword := 'invite-' + FRandom.Digits(32);
   Hash := FHasher.HashPassword(InternalPassword);
   User.Id := NewId; User.Active := True; User.Version := 1;
   Context := Start(AToken, 'users.write', ARequestId, AOrigin);
@@ -424,7 +431,7 @@ begin
     Hash := '';
     for Attempt := 1 to 25 do
     begin
-      Result := TSecureRandom.Digits(6);
+      Result := FRandom.Digits(6);
       if Hash = '' then Hash := FHasher.HashPassword(Result);
       try
         // Unicidade no escopo do lookup (instalação); colisão repete a geração.

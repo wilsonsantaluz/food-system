@@ -17,12 +17,13 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Access, RhemAliceFood.Api.Users.Controller,
   RhemAliceFood.Infrastructure.Repositories.Access, RhemAliceFood.Infrastructure.Security.PinKey,
   RhemAliceFood.Infrastructure.Security.AccountRecovery,
-  RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Repositories.Records,
+  RhemAliceFood.Infrastructure.Security.Random;
 
 type
   // Usuários, perfis e vínculos (ainda em repositório SQL próprio; migra depois para entidades).
@@ -63,7 +64,7 @@ begin
     Work := Database;
     Result := TAccessService.Create(Work, TAccessRepository.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
-      FSecurity.PasswordHasher, FClock, FPinKey, TAccountRecovery.Create);
+      TSystemSecureRandom.Create, FSecurity.PasswordHasher, FClock, FPinKey, TAccountRecovery.Create);
   except
     Security.Free;
     raise;

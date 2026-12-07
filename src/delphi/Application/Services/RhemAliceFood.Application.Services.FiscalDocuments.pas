@@ -25,7 +25,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
   RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Domain.Entities.FiscalSettings;
@@ -165,6 +166,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Fiscal, RhemAliceFood.Domain.Rules.Printing;
 

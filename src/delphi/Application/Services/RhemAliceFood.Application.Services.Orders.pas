@@ -14,7 +14,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Customers, RhemAliceFood.Domain.Rules.Delivery,
@@ -427,7 +428,8 @@ function LocalBusinessDate: string;
 implementation
 
 uses
-  System.DateUtils, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.TableTerminals;
+  RhemAliceFood.Application.Core.Errors,
+  System.DateUtils, RhemAliceFood.Domain.Rules.Resources;
 
 function ProductionSources(const AOrder: TOrder; const AItemIds: TArray<string>;
   const ASentAt: string): TArray<TProductionSource>;

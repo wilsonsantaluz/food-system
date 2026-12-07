@@ -3,7 +3,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork;
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork;
 
 type
   ESecurityValidation = class(Exception);
@@ -14,7 +15,6 @@ const
 
 type
   ESignInDenied = class(Exception);
-  ESessionDenied = class(Exception);
   EBootstrapUnavailable = class(Exception);
   ESecurityBusy = class(Exception);
   ESignInThrottled = class(Exception)
@@ -75,10 +75,6 @@ type
     IdleSeconds: Integer;
   end;
 
-  TSessionIdentity = record
-    UserId, Login, DisplayName, TokenHash: string;
-  end;
-
   IIdentityRepository = interface
     ['{19099922-6ED6-4630-A702-CCBD77CE8A78}']
     procedure AcquireWriteLock;
@@ -136,6 +132,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.Hash;
 
 constructor ESignInThrottled.Create(const ARetryAfter: Integer);

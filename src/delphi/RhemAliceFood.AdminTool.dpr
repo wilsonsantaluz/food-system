@@ -4,7 +4,10 @@
 uses
   System.SysUtils, System.IOUtils, Winapi.Windows, FireDAC.Stan.Error,
   RhemAliceFood.Domain.Exceptions in 'Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas',
-  RhemAliceFood.Application.Interfaces.UnitOfWork in 'Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
+  RhemAliceFood.Application.Core.UnitOfWork in 'Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas',
+  RhemAliceFood.Application.Core.Errors in 'Application\Core\RhemAliceFood.Application.Core.Errors.pas',
+  RhemAliceFood.Application.Core.Access in 'Application\Core\RhemAliceFood.Application.Core.Access.pas',
+  RhemAliceFood.Application.Core.Random in 'Application\Core\RhemAliceFood.Application.Core.Random.pas',
   RhemAliceFood.Application.Services.Security in 'Application\Services\RhemAliceFood.Application.Services.Security.pas',
   RhemAliceFood.Infrastructure.Context.Database in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',

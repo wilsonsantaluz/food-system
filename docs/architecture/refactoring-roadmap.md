@@ -250,3 +250,14 @@ Falta no restante da Fase 3: `Core` de domínio e aplicação, desfazer `Service
 dependência de `Access` na infraestrutura e quebrar o ciclo `Orders` <-> `TableTerminals`. Depois,
 Fases 4 a 6.
 
+## Fase 3, parte 2 (2026-12-07)
+
+- `Application/Core`: erros, contexto de acesso, unit of work e porta de aleatório.
+- Ciclo `Orders` <-> `TableTerminals` quebrado; `Access` não usa mais a infraestrutura.
+
+Decisões do proprietário (seção 4):
+
+- 3: **manter o Trysil**, para não perder o ORM. Fica restrito à infraestrutura.
+- 4: substituir o CRUD genérico por casos de uso tipados: sim.
+- 5: adotar os componentes Rhema VCL no desktop: sim (são os mesmos).
+

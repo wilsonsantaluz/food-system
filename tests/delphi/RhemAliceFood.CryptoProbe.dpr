@@ -2,7 +2,10 @@ program RhemAliceFood.CryptoProbe;
 {$APPTYPE CONSOLE}
 uses
   System.SysUtils, System.IOUtils, System.Diagnostics,
-  RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
+  RhemAliceFood.Application.Core.UnitOfWork in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas',
+  RhemAliceFood.Application.Core.Errors in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Errors.pas',
+  RhemAliceFood.Application.Core.Access in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Access.pas',
+  RhemAliceFood.Application.Core.Random in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Random.pas',
   RhemAliceFood.Application.Services.Security in '..\..\src\delphi\Application\Services\RhemAliceFood.Application.Services.Security.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in '..\..\src\delphi\Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas';
 var

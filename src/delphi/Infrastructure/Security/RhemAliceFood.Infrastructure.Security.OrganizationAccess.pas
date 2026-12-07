@@ -8,6 +8,7 @@
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Interfaces.OrganizationAccess,
   RhemAliceFood.Infrastructure.Context.AppDbContext;
@@ -28,6 +29,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.SysUtils, FireDAC.Comp.Client, FireDAC.Stan.Param,
   RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Infrastructure.Repositories.Identity;

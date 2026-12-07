@@ -8,10 +8,11 @@ unit RhemAliceFood.Application.Services.Stock;
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   System.SysUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Rules.Nfe,
-  RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions;
@@ -281,6 +282,9 @@ type
   end;
 
 implementation
+
+uses
+  RhemAliceFood.Application.Core.Errors;
 
 const
   MaxQuantityMilli = Int64(9000000000000000);

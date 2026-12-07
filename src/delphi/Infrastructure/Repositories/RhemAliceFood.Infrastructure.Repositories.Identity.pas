@@ -43,7 +43,7 @@ implementation
 
 uses
   System.SysUtils, System.DateUtils, Data.DB,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Security.Sodium;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Security.Sodium;
 
 const InitialRoleId = '00000000-0000-4000-8000-000000000001';
 

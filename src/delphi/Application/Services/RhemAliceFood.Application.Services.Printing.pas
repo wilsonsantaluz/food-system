@@ -12,7 +12,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Printing;
 
@@ -111,6 +112,7 @@ function EnqueueProduction(const ARepository: IPrintRepository; const AOrder: TO
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.DateUtils, System.Generics.Collections, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources;
 

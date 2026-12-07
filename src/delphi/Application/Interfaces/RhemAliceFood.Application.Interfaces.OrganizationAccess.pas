@@ -5,6 +5,7 @@ unit RhemAliceFood.Application.Interfaces.OrganizationAccess;
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   RhemAliceFood.Application.Services.Security;
 
 type

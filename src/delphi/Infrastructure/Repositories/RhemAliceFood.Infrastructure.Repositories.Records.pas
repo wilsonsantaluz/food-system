@@ -7,6 +7,7 @@
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Infrastructure.Context.Database;
 
@@ -92,9 +93,10 @@ const
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.RegularExpressions,
   System.IOUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Infrastructure.Repositories.Identity;
 
 function NowIso: string;

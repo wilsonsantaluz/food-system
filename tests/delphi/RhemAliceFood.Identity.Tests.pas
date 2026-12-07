@@ -4,7 +4,7 @@ interface
 
 uses
   DUnitX.TestFramework, RhemAliceFood.Application.Services.Security,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
 
 type
   TFixtureClock = class(TInterfacedObject, IClock)
@@ -49,6 +49,8 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Access,
+  RhemAliceFood.Application.Core.Errors,
   System.SysUtils, System.IOUtils, System.Hash,
   RhemAliceFood.Infrastructure.Repositories.Identity, RhemAliceFood.Infrastructure.Security.Sodium,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;

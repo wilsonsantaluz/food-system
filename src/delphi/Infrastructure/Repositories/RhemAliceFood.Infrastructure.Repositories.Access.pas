@@ -6,6 +6,7 @@
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   FireDAC.Comp.Client, RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Access, RhemAliceFood.Infrastructure.Context.Database;
 
@@ -53,8 +54,9 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.SysUtils, System.Variants, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Infrastructure.Repositories.Identity,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Repositories.Identity,
   RhemAliceFood.Infrastructure.Repositories.Records;
 
 const

@@ -11,7 +11,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Customers;
 
@@ -72,6 +73,7 @@ const
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
 constructor TCustomerService.Create(const AWork: IUnitOfWork; const ARepository: ICustomerRepository;

@@ -34,7 +34,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Options,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Terminals;
@@ -114,7 +115,6 @@ type
   end;
 
   // Sem credencial válida (ausente, revogada, terminal/mesa/filial inativos): 401 invalid_terminal.
-  ETerminalDenied = class(Exception);
   // Código recusado: 422 pairing_code_invalid | pairing_code_expired | pairing_code_used |
   // terminal_inactive | table_inactive.
   EPairingRejected = class(Exception);
@@ -338,6 +338,7 @@ function SecretHash(const ASecret: string): string;
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
 const

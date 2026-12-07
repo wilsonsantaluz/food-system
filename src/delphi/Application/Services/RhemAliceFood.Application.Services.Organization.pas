@@ -13,7 +13,7 @@ uses
   RhemAliceFood.Domain.Interfaces.CompanyRepository,
   RhemAliceFood.Domain.Interfaces.EstablishmentRepository,
   RhemAliceFood.Application.DTOs.Organization,
-  RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Interfaces.OrganizationAccess,
   RhemAliceFood.Application.Interfaces.AuditLog,
   RhemAliceFood.Application.Services.Security;
@@ -65,6 +65,8 @@ function OrganizationPermission(const AKind: TOrganizationKind; const AWrite: Bo
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Access,
+  RhemAliceFood.Application.Core.Errors,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
   RhemAliceFood.Domain.Interfaces.Common, RhemAliceFood.Domain.Entities.EconomicGroup,
   RhemAliceFood.Domain.Entities.Company, RhemAliceFood.Domain.Entities.Establishment;

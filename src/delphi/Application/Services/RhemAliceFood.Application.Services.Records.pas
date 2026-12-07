@@ -9,25 +9,11 @@
 interface
 
 uses
+  RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Application.Services.Security;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security;
 
 type
-  EAccessForbidden = class(Exception);
-  ERecordNotFound = class(Exception);
-  ERecordDuplicate = class(Exception);
-  ERecordConflict = class(Exception);
-
-  TRecordScope = record
-    CompanyId, EstablishmentId: string;
-  end;
-
-  TAccessContext = record
-    Identity: TSessionIdentity;
-    Permission, RequestId, Origin: string;
-    Scope: TRecordScope;
-    At: Int64;
-  end;
 
   TRecordRow = record
     Id: string;
@@ -83,14 +69,6 @@ type
     procedure Save(const AId: string; const ABytes: TBytes);
     function Load(const AId: string): TBytes;
     procedure Delete(const AId: string);
-  end;
-
-  // Autorização: permissão atômica no escopo resolvido. Negações são auditadas.
-  IAuthorizer = interface
-    ['{4E1B76C9-4D6C-4C9B-9E5E-8A9D0A7E3C11}']
-    function Demand(const AIdentity: TSessionIdentity; const APermission: string;
-      const AScope: TRecordScope; const ABranchRead: Boolean;
-      const ARequestId, AOrigin: string): TAccessContext;
   end;
 
   IRecordRepository = interface
@@ -170,6 +148,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.Hash, RhemAliceFood.Domain.Rules.Images;
 
 class function TRecordQuery.Default: TRecordQuery;

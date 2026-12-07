@@ -212,10 +212,13 @@
         <DCCReference Include="Domain\Interfaces\RhemAliceFood.Domain.Interfaces.EstablishmentRepository.pas"/>
         <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Resources.pas"/>
         <DCCReference Include="Domain\Rules\RhemAliceFood.Domain.Rules.Images.pas"/>
-        <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas"/>
+        <DCCReference Include="Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas"/>
         <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.OrganizationAccess.pas"/>
         <DCCReference Include="Application\Interfaces\RhemAliceFood.Application.Interfaces.AuditLog.pas"/>
         <DCCReference Include="Application\DTOs\RhemAliceFood.Application.DTOs.Organization.pas"/>
+        <DCCReference Include="Application\Core\RhemAliceFood.Application.Core.Errors.pas"/>
+        <DCCReference Include="Application\Core\RhemAliceFood.Application.Core.Access.pas"/>
+        <DCCReference Include="Application\Core\RhemAliceFood.Application.Core.Random.pas"/>
         <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Security.pas"/>
         <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Organization.pas"/>
         <DCCReference Include="Application\Services\RhemAliceFood.Application.Services.Access.pas"/>

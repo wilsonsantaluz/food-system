@@ -48,6 +48,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.SysUtils, System.JSON, System.NetEncoding, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.FiscalDocuments, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;

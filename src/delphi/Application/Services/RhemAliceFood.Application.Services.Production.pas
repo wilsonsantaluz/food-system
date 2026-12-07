@@ -6,7 +6,8 @@ unit RhemAliceFood.Application.Services.Production;
 interface
 
 uses
-  System.SysUtils, System.DateUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, System.DateUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Production;
@@ -105,6 +106,9 @@ type
   end;
 
 implementation
+
+uses
+  RhemAliceFood.Application.Core.Errors;
 
 function UtcNowText: string;
 begin

@@ -8,7 +8,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.Access,
+  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Entities.FiscalSettings;
 
@@ -179,6 +180,7 @@ function UtcNowIso: string;
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   System.DateUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
 
 constructor EFiscalProviderUnavailable.Create(const ADetail: string);

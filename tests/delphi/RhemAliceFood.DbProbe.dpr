@@ -10,7 +10,7 @@ program RhemAliceFood.DbProbe;
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, System.Variants, Data.DB,
   FireDAC.Comp.Client, FireDAC.Stan.Param,
-  RhemAliceFood.Application.Interfaces.UnitOfWork in '..\..\src\delphi\Application\Interfaces\RhemAliceFood.Application.Interfaces.UnitOfWork.pas',
+  RhemAliceFood.Application.Core.UnitOfWork in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas',
   RhemAliceFood.Infrastructure.Context.Database in '..\..\src\delphi\Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas';
 
 function Positional(const ASql: string): string;

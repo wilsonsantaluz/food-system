@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Interfaces.UnitOfWork;
+unit RhemAliceFood.Application.Core.UnitOfWork;
 
 interface
 

@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, RhemAliceFood.Application.Core.Random;
 
 type
   TSecureRandom = class
@@ -14,6 +14,11 @@ type
     class function Bytes(const ACount: Integer): TBytes; static;
     // Dígitos decimais com rejeição de amostras para não introduzir viés de módulo.
     class function Digits(const ACount: Integer): string; static;
+  end;
+
+  TSystemSecureRandom = class(TInterfacedObject, ISecureRandom)
+  public
+    function Digits(const ACount: Integer): string;
   end;
 
 implementation
@@ -55,6 +60,11 @@ begin
     Result := Result + Format('%.6d', [I]);
   end;
   Result := Copy(Result, 1, ACount);
+end;
+
+function TSystemSecureRandom.Digits(const ACount: Integer): string;
+begin
+  Result := TSecureRandom.Digits(ACount);
 end;
 
 end.

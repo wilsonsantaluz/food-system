@@ -72,6 +72,7 @@ function StaticMediaType(const AExtension: string): string;
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Errors,
   Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash, System.NetEncoding,
   FireDAC.Stan.Error, FireDAC.Stan.Intf,
   RhemAliceFood.Api.Core.HttpSys,

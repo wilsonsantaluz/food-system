@@ -12,7 +12,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, FireDAC.Comp.Client,
-  RhemAliceFood.Application.Interfaces.UnitOfWork;
+  RhemAliceFood.Application.Core.UnitOfWork;
 
 type
   TDatabaseConfig = record

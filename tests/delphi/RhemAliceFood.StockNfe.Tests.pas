@@ -27,11 +27,13 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Core.Access,
+  RhemAliceFood.Application.Core.Errors,
   System.SysUtils,
   RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Application.Interfaces.UnitOfWork,
+  RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Stock;

@@ -18,7 +18,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Interfaces.ServerLog,
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Api.Fiscal.DocumentsController,

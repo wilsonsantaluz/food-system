@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Interfaces.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Reports, RhemAliceFood.Api.Reports.Controller,
   RhemAliceFood.Infrastructure.Repositories.Reports, RhemAliceFood.Infrastructure.Repositories.Records;
