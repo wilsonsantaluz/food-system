@@ -9,26 +9,9 @@ interface
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.BaseImageCollection,
   Vcl.ImageCollection, Vcl.VirtualImage, RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Core.SessionClient,
-  RhemAliceFood.Desktop.Core.Api;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Shell.Controllers;
 
 type
-  TLoginTask = (ltHealth, ltSignIn);
-
-  TLoginThread = class(TThread)
-  private
-    FIdentity: IIdentityClient;
-    FHealth: IHealthClient;
-    FLogin, FPassword: string;
-  protected
-    procedure Execute; override;
-  public
-    Task: TLoginTask;
-    Session: TClientSession;
-    Error: string;
-    constructor Create(const ATask: TLoginTask; const AIdentity: IIdentityClient;
-      const AHealth: IHealthClient; const ALogin, APassword: string);
-  end;
-
   TLoginForm = class(TForm)
     PanelBackground: TPanel;
     PanelCenter: TPanel;
@@ -52,7 +35,6 @@ type
     LabelServerStatus: TLabel;
     LabelVersion: TLabel;
     LabelStation: TLabel;
-    TimerWorker: TTimer;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -60,14 +42,14 @@ type
     procedure ButtonSignInClick(Sender: TObject);
     procedure LabelStationClick(Sender: TObject);
     procedure LabelForgotClick(Sender: TObject);
-    procedure TimerWorkerTimer(Sender: TObject);
   private
     FIdentity: IIdentityClient;
     FHealth: IHealthClient;
     FClient: TApiClient;
-    FWorker: TLoginThread;
+    FController: TLoginController;
     FToken: string;
-    procedure Start(const ATask: TLoginTask; const ALogin, APassword: string);
+    procedure Bind;
+    procedure ShowServer(const AOnline: Boolean);
     procedure ApplyPalette;
   public
     // Mostra a tela; devolve True e o token quando o login é aceito pela API.
@@ -85,30 +67,8 @@ implementation
 
 uses
   Winapi.Windows, System.SysUtils, Vcl.Graphics, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Core.Icons,
-  RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm;
-
-constructor TLoginThread.Create(const ATask: TLoginTask; const AIdentity: IIdentityClient;
-  const AHealth: IHealthClient; const ALogin, APassword: string);
-begin
-  inherited Create(True);
-  FreeOnTerminate := False;
-  Task := ATask; FIdentity := AIdentity; FHealth := AHealth;
-  FLogin := ALogin; FPassword := APassword;
-end;
-
-procedure TLoginThread.Execute;
-begin
-  try
-    try
-      if Task = ltHealth then FHealth.Check
-      else Session := FIdentity.SignIn(FLogin, FPassword);
-    except
-      on E: Exception do Error := E.Message;
-    end;
-  finally
-    FPassword := '';
-  end;
-end;
+  RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm,
+  RhemAliceFood.Desktop.Core.Tasks;
 
 class function TLoginForm.Execute(const AIdentity: IIdentityClient; const AHealth: IHealthClient;
   out AToken: string; const AMessage: string; AClient: TApiClient): Boolean;
@@ -118,6 +78,7 @@ begin
   try
     Form.FIdentity := AIdentity; Form.FHealth := AHealth; Form.FClient := AClient;
     Form.LabelMessage.Caption := AMessage;
+    Form.Bind;
     Result := Form.ShowModal = mrOk;
     AToken := Form.FToken;
   finally
@@ -132,11 +93,31 @@ end;
 
 procedure TLoginForm.FormDestroy(Sender: TObject);
 begin
-  TimerWorker.Enabled := False;
-  if FWorker <> nil then
+  // O controller espera a chamada em andamento antes de os controles sumirem.
+  FreeAndNil(FController);
+end;
+
+procedure TLoginForm.Bind;
+begin
+  FController := TLoginController.Create(NewTaskRunner, FIdentity, FHealth);
+  FController.OnMessage := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnBusy := procedure(ABusy: Boolean) begin ButtonSignIn.Enabled := not ABusy; end;
+  FController.OnServer := procedure(AOnline: Boolean) begin ShowServer(AOnline); end;
+  FController.OnSignedIn := procedure(AToken: string) begin FToken := AToken; ModalResult := mrOk; end;
+  FController.OnRejected := procedure begin if EditPassword.CanFocus then EditPassword.SetFocus; end;
+end;
+
+procedure TLoginForm.ShowServer(const AOnline: Boolean);
+begin
+  if AOnline then
   begin
-    FWorker.WaitFor;
-    FreeAndNil(FWorker);
+    LabelServerStatus.Caption := 'Servidor local conectado';
+    VirtualImageStatus.ImageName := 'check';
+  end
+  else
+  begin
+    LabelServerStatus.Caption := 'Servidor local indisponível. Inicie o RhemAliceFood.Server.';
+    VirtualImageStatus.ImageName := 'alert';
   end;
 end;
 
@@ -144,7 +125,7 @@ procedure TLoginForm.FormShow(Sender: TObject);
 begin
   ApplyPalette;
   FormResize(nil);
-  if FHealth <> nil then Start(ltHealth, '', '');
+  if FController <> nil then FController.CheckServer;
   if EditLogin.CanFocus then EditLogin.SetFocus;
 end;
 
@@ -167,15 +148,6 @@ begin
   LabelCardHint.Font.Color := P.Muted; LabelCardHint.StyleElements := [];
   LabelVersion.Font.Color := P.Muted; LabelVersion.StyleElements := [];
   LabelMessage.Font.Color := P.Danger; LabelMessage.StyleElements := [];
-end;
-
-procedure TLoginForm.Start(const ATask: TLoginTask; const ALogin, APassword: string);
-begin
-  if FWorker <> nil then Exit;
-  FWorker := TLoginThread.Create(ATask, FIdentity, FHealth, ALogin, APassword);
-  FWorker.Start;
-  TimerWorker.Enabled := True;
-  ButtonSignIn.Enabled := False;
 end;
 
 procedure TLoginForm.LabelForgotClick(Sender: TObject);
@@ -206,56 +178,14 @@ begin
 end;
 
 procedure TLoginForm.ButtonSignInClick(Sender: TObject);
-var Password: string;
+var
+  Password: string;
 begin
-  if (FIdentity = nil) or (FWorker <> nil) then Exit;
-  if (Trim(EditLogin.Text) = '') or (EditPassword.Text = '') then
-  begin
-    LabelMessage.Caption := 'Informe usuário e senha.';
-    Exit;
-  end;
+  if (FController = nil) or FController.Busy then Exit;
   Password := EditPassword.Text;
-  EditPassword.Clear;
-  LabelMessage.Caption := 'Verificando credenciais...';
-  Start(ltSignIn, Trim(EditLogin.Text), Password);
-  Password := '';
-end;
-
-procedure TLoginForm.TimerWorkerTimer(Sender: TObject);
-var Worker: TLoginThread;
-begin
-  if (FWorker = nil) or not FWorker.Finished then Exit;
-  TimerWorker.Enabled := False;
-  Worker := FWorker; FWorker := nil;
-  try
-    Worker.WaitFor;
-    ButtonSignIn.Enabled := True;
-    if Worker.Task = ltHealth then
-    begin
-      if Worker.Error = '' then
-      begin
-        LabelServerStatus.Caption := 'Servidor local conectado';
-        VirtualImageStatus.ImageName := 'check';
-      end
-      else
-      begin
-        LabelServerStatus.Caption := 'Servidor local indisponível. Inicie o RhemAliceFood.Server.';
-        VirtualImageStatus.ImageName := 'alert';
-      end;
-    end
-    else if Worker.Error <> '' then
-    begin
-      LabelMessage.Caption := Worker.Error;
-      if EditPassword.CanFocus then EditPassword.SetFocus;
-    end
-    else
-    begin
-      FToken := Worker.Session.Token;
-      ModalResult := mrOk;
-    end;
-  finally
-    Worker.Free;
-  end;
+  if (Trim(EditLogin.Text) <> '') and (Password <> '') then
+    EditPassword.Clear; // a senha sai da tela ao enviar
+  FController.SignIn(EditLogin.Text, Password);
 end;
 
 end.

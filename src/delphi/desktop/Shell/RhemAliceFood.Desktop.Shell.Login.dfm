@@ -310,11 +310,4 @@
       end
     end
   end
-  object TimerWorker: TTimer
-    Enabled = False
-    Interval = 50
-    OnTimer = TimerWorkerTimer
-    Left = 40
-    Top = 40
-  end
 end

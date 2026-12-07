@@ -14,37 +14,12 @@ interface
 uses
   System.Classes, System.SysUtils, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Graphics,
   VCLTee.TeeGDIPlus, VCLTee.TeEngine, VCLTee.Series, VCLTee.TeeProcs, VCLTee.Chart,
-  RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Reports.DashboardData, RhemAliceFood.UI.Controls;
 
 type
-  TDashboardTable = record
-    Id, Identification, RoomName: string;
-    Capacity: Integer;   // 0 = não informado
-    OrderId: string;     // pedido aberto na mesa ('' = livre)
-    OrderStatus: string; // open (em atendimento) ou closing (em fechamento)
-    OrderNumber: Integer;
-    TotalCents: Int64;
-  end;
-
-  TDashboardChannel = record
-    Channel: string;
-    Count: Integer;
-    TotalCents: Int64;
-  end;
-
-  TDashboardData = record
-    EstablishmentName: string;
-    TablesAvailable: Boolean;  // False = sem permissão ou sem filial
-    Tables: TArray<TDashboardTable>;
-    OrdersAvailable: Boolean;  // False = sem permissão de pedidos
-    SalesCents: Int64;         // pedidos pagos hoje
-    PaidCount: Integer;        // pedidos pagos hoje (ticket médio)
-    OrdersToday: Integer;      // pedidos de hoje, menos cancelados
-    OpenCount: Integer;        // em andamento
-    SalesByHour: array[0..23] of Int64;
-    Channels: TArray<TDashboardChannel>;
-    CashAvailable, CashOpen: Boolean;
-  end;
+  TDashboardTable = RhemAliceFood.Desktop.Reports.DashboardData.TDashboardTable;
+  TDashboardChannel = RhemAliceFood.Desktop.Reports.DashboardData.TDashboardChannel;
+  TDashboardData = RhemAliceFood.Desktop.Reports.DashboardData.TDashboardData;
 
   // Atalhos: 0 novo produto, 1 nova mesa, 2 novo cardápio, 3 novo usuário, 4 pedidos, 5 caixa.
   TShortcutEvent = reference to procedure(AShortcut: Integer);

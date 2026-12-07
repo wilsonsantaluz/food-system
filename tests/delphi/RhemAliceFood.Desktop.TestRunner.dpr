@@ -16,6 +16,7 @@ uses
   RhemAliceFood.Desktop.Printing.Tests in 'RhemAliceFood.Desktop.Printing.Tests.pas',
   RhemAliceFood.Desktop.SelfService.Tests in 'RhemAliceFood.Desktop.SelfService.Tests.pas',
   RhemAliceFood.Desktop.Operations.Tests in 'RhemAliceFood.Desktop.Operations.Tests.pas',
+  RhemAliceFood.Desktop.Shell.Tests in 'RhemAliceFood.Desktop.Shell.Tests.pas',
   RhemAliceFood.Desktop.Customers.Tests in 'RhemAliceFood.Desktop.Customers.Tests.pas',
   RhemAliceFood.CrudActions.Tests in 'RhemAliceFood.CrudActions.Tests.pas',
   RhemAliceFood.Desktop.Tests in 'RhemAliceFood.Desktop.Tests.pas',
