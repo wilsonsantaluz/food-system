@@ -1,0 +1,103 @@
+"""Configuration of the architecture checker (docs/architecture/DEPENDENCY-RULES.md).
+
+Kept separate from the engine so that a reviewer can see every exception and
+every rule mode in one place. Additions to ALLOWED_CROSS_FEATURE need a reason.
+"""
+
+# "ratchet": legacy debt tolerated, count may not grow. Switch to "enforce" at zero.
+RULE_MODES = {
+    "R1": "ratchet",
+    "R2": "ratchet",
+    "R3": "ratchet",
+    "R4": "ratchet",
+    "R5": "ratchet",
+    "R6": "ratchet",
+    "R7": "ratchet",
+    "R8": "ratchet",
+    "R9": "report",
+    "R10": "report",
+    "R11": "ratchet",
+    "R12": "ratchet",
+    "AGG": "ratchet",
+}
+
+RINGS = ("domain", "application", "infrastructure", "api", "desktop")
+
+# Ring direction (DEPENDENCY-RULES §1). api -> infrastructure is allowed only
+# in registration points.
+RING_ALLOWED = {
+    "domain": {"domain"},
+    "application": {"domain", "application"},
+    "infrastructure": {"domain", "application", "infrastructure"},
+    "api": {"domain", "application", "api"},
+    "desktop": {"desktop"},
+}
+
+# Third-party libraries per ring (DEPENDENCY-RULES §3).
+FORBIDDEN_LIBRARIES = {
+    "domain": r"FireDAC|Horse|Dext|RhemaVCL|Vcl\.|Winapi\.|Trysil|Data\.DB",
+    "application": r"FireDAC|Horse|Dext|RhemaVCL|Vcl\.|Winapi\.|Trysil|Data\.DB",
+    "infrastructure": r"Vcl\.|Dext|RhemaVCL|Horse",
+    "api": r"FireDAC|Dext|Trysil|Vcl\.",
+    "desktop": r"Dext|Horse|FireDAC|Trysil|Data\.DB",
+}
+
+# Shared (non-feature) second segments. Everything else is a feature.
+CORE_SEGMENTS = {"core", "shell", "modules"}
+
+# Feature vocabulary: unit segment -> feature, and the entity words a feature
+# owns (used to detect aggregators and entity names inside Core).
+FEATURE_ALIASES = {
+    "organization": "organization",
+    "identity": "identity",
+    "users": "users",
+    "roles": "roles",
+    "audit": "audit",
+    "customers": "customers",
+    "catalog": "catalog",
+    "floor": "floor",
+    "orders": "orders",
+    "cash": "cash",
+    "production": "production",
+    "printing": "printing",
+    "stock": "stock",
+    "fiscal": "fiscal",
+    "selfservice": "selfservice",
+    "publicpanel": "publicpanel",
+    "reports": "reports",
+    "operations": "operations",
+}
+FEATURE_ENTITIES = {
+    "customers": r"Customer",
+    "orders": r"Order(?!By)",
+    "cash": r"Cash",
+    "stock": r"Stock",
+    "fiscal": r"Fiscal",
+}
+
+# DEPENDENCY-RULES §4. (from feature, to feature): reason.
+ALLOWED_CROSS_FEATURE = {
+    (f, "identity"): "authorization identity"
+    for f in FEATURE_ALIASES.values() if f != "identity"
+}
+ALLOWED_CROSS_FEATURE[("identity", "users")] = "login verifies a user account"
+
+# Registration points may reference every feature and, in the API ring,
+# infrastructure. Matched against the lower-case unit name or file name.
+REGISTRATION_POINTS = (
+    r"rhemalicefood\.api\.server",            # .dpr composition root
+    r"rhemalicefood\.desktop",                # Blueprint.Desktop.dpr (program name)
+    r"rhemalicefood\.api\.modules",
+    r"rhemalicefood\.api\.[a-z]+\.module",
+    r"rhemalicefood\.desktop\.modules",
+    r"rhemalicefood\.desktop\.[a-z]+\.module",
+)
+
+AGGREGATE_UNITS = {
+    "rhemalicefood.application.services.records",
+    "rhemalicefood.desktop.crud",
+}
+
+# Size warnings (R10).
+MAX_UNIT_LINES = 400
+MAX_PUBLIC_METHODS = 15

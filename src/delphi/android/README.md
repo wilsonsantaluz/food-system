@@ -6,8 +6,9 @@ mantém a credencial de pareamento no WebView.
 
 ## Abrir e compilar
 
-1. Abra `RhemAliceFoodTablet.dproj` no Delphi 13 (Florence).
-2. Plataforma **Android64**; configurações **Debug** e **Release** já existem.
+1. Abra `RhemAliceFoodTablet.dpr` no Delphi 13 (Florence). O `.dproj` não é mais versionado; a IDE
+   gera um novo.
+2. Adicione a plataforma **Android64** e confira as opções do projeto (manifesto, ícones, versão).
 3. Build gera o APK em `Android64\Debug\RhemAliceFoodTablet.apk` (ou `Release`) quando o SDK
    Android estiver configurado no Delphi. O AAB pode ser gerado pelas opções do projeto/IDE.
 4. A assinatura e a publicação são manuais (nenhum certificado é criado por este projeto).
