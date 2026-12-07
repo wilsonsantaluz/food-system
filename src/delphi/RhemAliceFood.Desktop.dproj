@@ -172,131 +172,131 @@
         <DCCReference Include="components\RhemAliceFood.UI.Controls.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.ImagePicker.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.DataGrid.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Theme.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Http.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.SessionClient.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Palette.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Icons.pas">
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Theme.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Http.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.SessionClient.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Palette.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Icons.pas">
             <Form>IconsModule</Form>
             <DesignClass>TDataModule</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Api.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Crud.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Login.pas">
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Api.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Crud.pas"/>
+        <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Login.pas">
             <Form>LoginForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Dashboard.pas">
+        <DCCReference Include="desktop\Reports\RhemAliceFood.Desktop.Reports.DashboardFrame.pas">
             <Form>DashboardFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Organization.pas">
+        <DCCReference Include="desktop\Organization\RhemAliceFood.Desktop.Organization.Frame.pas">
             <Form>OrganizationFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Users.pas">
+        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.Frame.pas">
             <Form>UsersFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Options.pas">
+        <DCCReference Include="desktop\Catalog\RhemAliceFood.Desktop.Catalog.OptionsFrame.pas">
             <Form>OptionsFrame</Form>
             <FormType>dfm</FormType>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Catalog.pas">
+        <DCCReference Include="desktop\Catalog\RhemAliceFood.Desktop.Catalog.Frame.pas">
             <Form>CatalogFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Menus.pas">
+        <DCCReference Include="desktop\Catalog\RhemAliceFood.Desktop.Catalog.MenusFrame.pas">
             <Form>MenusFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Floor.pas">
+        <DCCReference Include="desktop\Floor\RhemAliceFood.Desktop.Floor.Frame.pas">
             <Form>FloorFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Cash.pas">
+        <DCCReference Include="desktop\Cash\RhemAliceFood.Desktop.Cash.Frame.pas">
             <Form>CashFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Orders.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Frame.pas">
             <Form>OrdersFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.CashOpen.pas">
+        <DCCReference Include="desktop\Cash\RhemAliceFood.Desktop.Cash.OpenForm.pas">
             <Form>CashOpenForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.CashMovement.pas">
+        <DCCReference Include="desktop\Cash\RhemAliceFood.Desktop.Cash.MovementForm.pas">
             <Form>CashMovementForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.FirstRun.pas">
+        <DCCReference Include="desktop\Identity\RhemAliceFood.Desktop.Identity.FirstRunForm.pas">
             <Form>FirstAdminForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Station.pas">
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.StationForm.pas">
             <Form>StationForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.CashClose.pas">
+        <DCCReference Include="desktop\Cash\RhemAliceFood.Desktop.Cash.CloseForm.pas">
             <Form>CashCloseForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.ItemPicker.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.ItemPickerForm.pas">
             <Form>ItemPickerForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Payment.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentForm.pas">
             <Form>PaymentForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.PaymentEntry.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentEntryForm.pas">
             <Form>PaymentEntryForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.CustomerPicker.pas">
+        <DCCReference Include="desktop\Customers\RhemAliceFood.Desktop.Customers.PickerForm.pas">
             <Form>CustomerPickerForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Network.pas">
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.NetworkForm.pas">
             <Form>NetworkForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.ServiceRequests.pas">
+        <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.ServiceRequestsForm.pas">
             <Form>ServiceRequestsForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.OrderFees.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.FeesForm.pas">
             <Form>OrderFeesForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.NewOrder.pas">
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.NewOrderForm.pas">
             <Form>NewOrderForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.EscPos.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Danfe.pas"/>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Printing.pas">
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.EscPos.pas"/>
+        <DCCReference Include="desktop\Fiscal\RhemAliceFood.Desktop.Fiscal.Danfe.pas"/>
+        <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Frame.pas">
             <Form>PrintingFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Main.pas">
+        <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.AccessCenter.pas">
+        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterForm.pas">
             <Form>AccessCenterForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.Backup.pas">
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.BackupFrame.pas">
             <Form>BackupFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.EmailSettings.pas">
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.EmailSettingsForm.pas">
             <Form>EmailSettingsForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.PasswordRecovery.pas">
+        <DCCReference Include="desktop\Identity\RhemAliceFood.Desktop.Identity.PasswordRecoveryForm.pas">
             <Form>PasswordRecoveryForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\RhemAliceFood.Desktop.InviteUser.pas">
+        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.InviteForm.pas">
             <Form>InviteUserForm</Form>
         </DCCReference>
         <BuildConfiguration Include="Base">

@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Desktop.Theme, RhemAliceFood.Desktop.Http;
+  DUnitX.TestFramework, RhemAliceFood.Desktop.Core.Theme, RhemAliceFood.Desktop.Core.Http;
 
 type
   TStubTransport = class(TInterfacedObject, IHttpTransport)
@@ -57,16 +57,16 @@ implementation
 uses
   System.SysUtils, System.Classes, System.Types, System.IOUtils, Vcl.Themes, Vcl.Forms, Vcl.StdCtrls, Vcl.Controls,
   System.JSON, System.DateUtils, Vcl.ComCtrls, Vcl.Graphics, Vcl.StyleAPI, Vcl.Styles,
-  RhemAliceFood.Desktop.StyleSource, RhemAliceFood.UI.Theme,
-  RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.Icons, RhemAliceFood.Desktop.Login, RhemAliceFood.Desktop.Dashboard, RhemAliceFood.Desktop.Api, RhemAliceFood.Desktop.Crud,
-  RhemAliceFood.Desktop.Menus, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.SessionClient.Tests,
-  RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Controls, RhemAliceFood.Desktop.EscPos, RhemAliceFood.Desktop.CashOpen,
-  RhemAliceFood.Desktop.ItemPicker, RhemAliceFood.Desktop.Payment, RhemAliceFood.Desktop.NewOrder,
-  RhemAliceFood.Desktop.ServiceRequests, RhemAliceFood.Desktop.Network,
-  RhemAliceFood.Desktop.PaymentEntry, RhemAliceFood.Desktop.CustomerPicker, RhemAliceFood.Desktop.OrderFees,
-  RhemAliceFood.Desktop.CashClose, RhemAliceFood.Desktop.Station, RhemAliceFood.Desktop.FirstRun,
-  RhemAliceFood.Desktop.CashMovement, RhemAliceFood.Desktop.AccessCenter,
-  RhemAliceFood.Desktop.EmailSettings, RhemAliceFood.Desktop.PasswordRecovery, RhemAliceFood.Desktop.InviteUser;
+  RhemAliceFood.Desktop.Core.StyleSource, RhemAliceFood.UI.Theme,
+  RhemAliceFood.Desktop.Shell.Main, RhemAliceFood.Desktop.Core.Icons, RhemAliceFood.Desktop.Shell.Login, RhemAliceFood.Desktop.Reports.DashboardFrame, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
+  RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.SessionClient.Tests,
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Controls, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Cash.OpenForm,
+  RhemAliceFood.Desktop.Orders.ItemPickerForm, RhemAliceFood.Desktop.Orders.PaymentForm, RhemAliceFood.Desktop.Orders.NewOrderForm,
+  RhemAliceFood.Desktop.SelfService.ServiceRequestsForm, RhemAliceFood.Desktop.Operations.NetworkForm,
+  RhemAliceFood.Desktop.Orders.PaymentEntryForm, RhemAliceFood.Desktop.Customers.PickerForm, RhemAliceFood.Desktop.Orders.FeesForm,
+  RhemAliceFood.Desktop.Cash.CloseForm, RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.FirstRunForm,
+  RhemAliceFood.Desktop.Cash.MovementForm, RhemAliceFood.Desktop.Users.AccessCenterForm,
+  RhemAliceFood.Desktop.Operations.EmailSettingsForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm, RhemAliceFood.Desktop.Users.InviteForm;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
 begin

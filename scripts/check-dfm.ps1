@@ -27,7 +27,7 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1 -Files src\delphi\desktop\RhemAliceFood.Desktop.Customers.dfm
+  powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1 -Files src\delphi\desktop\Customers\RhemAliceFood.Desktop.Customers.Frame.dfm
   powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1 -UpdateBaseline
 #>
 param(
@@ -43,7 +43,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$Baseline) { $Baseline = Join-Path $PSScriptRoot 'dfm-baseline.json' }
 
 # Raízes que não são páginas padronizadas (shell, login e o frame de opções embutido em Catálogo).
-$Skipped = @('RhemAliceFood.Desktop.Main.dfm', 'RhemAliceFood.Desktop.Login.dfm', 'RhemAliceFood.Desktop.Options.dfm')
+$Skipped = @('RhemAliceFood.Desktop.Shell.Main.dfm', 'RhemAliceFood.Desktop.Shell.Login.dfm', 'RhemAliceFood.Desktop.Catalog.OptionsFrame.dfm')
 # Conjunto fechado de classes aceitas como superfície de composição.
 $Forbidden = @('TPanel', 'TGroupBox', 'TStringGrid', 'TDBGrid', 'TPageControl', 'TToolBar', 'TActionList')
 $CardPadding = @{ 'Padding.Left' = '24'; 'Padding.Top' = '16'; 'Padding.Right' = '24'; 'Padding.Bottom' = '8' }

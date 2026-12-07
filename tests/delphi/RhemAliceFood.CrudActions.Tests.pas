@@ -22,9 +22,9 @@ uses
   Winapi.Windows,
   System.SysUtils, System.Classes, System.JSON, System.SyncObjs,
   Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.CheckLst,
-  RhemAliceFood.Desktop.Crud, RhemAliceFood.Desktop.Api,
-  RhemAliceFood.Desktop.Main, RhemAliceFood.Desktop.TerminalEdit, RhemAliceFood.Desktop.Station,
-  RhemAliceFood.Desktop.SessionClient, RhemAliceFood.Desktop.Http,
+  RhemAliceFood.Desktop.Core.Crud, RhemAliceFood.Desktop.Core.Api,
+  RhemAliceFood.Desktop.Shell.Main, RhemAliceFood.Desktop.SelfService.TerminalEditForm, RhemAliceFood.Desktop.Printing.StationForm,
+  RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.Desktop.Core.Http,
   RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type

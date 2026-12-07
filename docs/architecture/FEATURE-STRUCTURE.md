@@ -37,6 +37,9 @@ database/migrations/                  NNN_name.sql
 
 Features: `Organization`, `Identity`, `Users`, `Roles`, `Audit`, `Customers`, `Catalog`, `Floor`, `Orders`, `Cash`, `Production`, `Printing`, `Stock`, `Fiscal`, `SelfService`, `PublicPanel`, `Reports`, `Operations`.
 
+Neste projeto os frames são `inline` no `Main.dfm` (criá-los em execução falha na VCL), então
+`Desktop.Shell.Main` e `Desktop.Shell.Login` são os pontos de registro das telas.
+
 ## What a feature contains
 
 A feature includes only the roles it needs. A read-only screen has no edit use

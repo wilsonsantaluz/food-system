@@ -90,6 +90,8 @@ REGISTRATION_POINTS = (
     r"rhemalicefood\.api\.modules",
     r"rhemalicefood\.api\.[a-z]+\.module",
     r"rhemalicefood\.desktop\.modules",
+    # Os frames são inline no Main.dfm (criá-los em execução falha na VCL): o Shell os registra.
+    r"rhemalicefood\.desktop\.shell\.(main|login)",
     r"rhemalicefood\.desktop\.[a-z]+\.module",
 )
 

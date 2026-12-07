@@ -2,7 +2,7 @@ program RhemAliceFood.HttpProbe;
 {$APPTYPE CONSOLE}
 uses
   System.SysUtils,
-  RhemAliceFood.Desktop.Http in '..\..\src\delphi\desktop\RhemAliceFood.Desktop.Http.pas';
+  RhemAliceFood.Desktop.Core.Http in '..\..\src\delphi\desktop\Core\RhemAliceFood.Desktop.Core.Http.pas';
 var Client: IHealthClient;
 begin
   try

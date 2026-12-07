@@ -3,7 +3,7 @@ unit RhemAliceFood.SessionClient.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Desktop.SessionClient, RhemAliceFood.Desktop.Http;
+  DUnitX.TestFramework, RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.Desktop.Core.Http;
 
 type
   TAdminTransportFixture = class(TInterfacedObject, IAdminTransport)
