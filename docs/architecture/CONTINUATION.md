@@ -5,8 +5,7 @@ Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactor
 
 ## Onde está
 
-- Branch `refactor/feature-first`, à frente de `main` sem divergência. Sem push. Integrar em
-  `main` ainda é decisão do proprietário.
+- Integrado em `main` em 2026-12-07. Os próximos lotes são feitos direto em `main`.
 - Servidor sobre Horse. Dext suspenso (branch `spike/dext-transport`); não retomar.
 - Desktop: view + controller + gateway em todas as telas.
 - Servidor: só `Customers` está completo no formato novo. É a fatia de referência.
