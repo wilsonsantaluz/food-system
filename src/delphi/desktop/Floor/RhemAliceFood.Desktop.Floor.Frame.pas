@@ -185,7 +185,6 @@ type
     procedure EditTerminal(const ARow: TJSONObject);
     procedure PairTerminal(const ARow: TJSONObject);
     procedure DeleteTerminal(const ARow: TJSONObject);
-    function TerminalPath: string;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -710,15 +709,10 @@ begin
   GridTerminal.Invalidate;
 end;
 
-function TFloorFrame.TerminalPath: string;
-begin
-  Result := EstablishmentPath('table-terminals');
-end;
-
 procedure TFloorFrame.NewTerminal;
 begin
   if (FSession = nil) or (FSession.Token = '') then Exit;
-  if TTerminalEditForm.Execute(FSession, TerminalPath, nil) then
+  if TTerminalEditForm.Execute(FSession, nil) then
   begin
     ShowStatus('Terminal criado. Use Parear para gerar o código do aparelho.');
     FTerminals.Refresh;
@@ -734,7 +728,7 @@ begin
     Exit;
   end;
   Id := JsonText(ARow, 'id');
-  if TTerminalEditForm.Execute(FSession, TerminalPath, ARow) then
+  if TTerminalEditForm.Execute(FSession, ARow) then
   begin
     ShowStatus('Terminal atualizado.');
     FTerminals.Refresh(Id);
@@ -756,7 +750,7 @@ begin
     ShowStatus('Terminal inativo: ative antes de gerar o código.');
     Exit;
   end;
-  TPairingForm.Execute(FSession, TerminalPath, Id, JsonText(ARow, 'name'));
+  TPairingForm.Execute(FSession, Id, JsonText(ARow, 'name'));
   FTerminals.Refresh(Id);
 end;
 

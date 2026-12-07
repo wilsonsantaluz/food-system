@@ -8,7 +8,8 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.SelfService.Controllers, RhemAliceFood.UI.Theme,
+  RhemAliceFood.UI.Controls;
 
 type
   TPairingForm = class(TForm)
@@ -28,13 +29,13 @@ type
     procedure ButtonCopyClick(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FPath, FTerminalId, FTerminalName, FCode: string;
-    FRunner: TApiRunner;
-    procedure Generate;
+    FTerminalId, FTerminalName: string;
+    FController: TPairingController;
+    procedure ShowCode(const ACode: string; const AExpiresIn: Integer);
   public
     constructor Create(AOwner: TComponent); override;
-    class procedure Execute(const ASession: TDesktopSession; const APath, ATerminalId,
-      ATerminalName: string);
+    destructor Destroy; override;
+    class procedure Execute(const ASession: TDesktopSession; const ATerminalId, ATerminalName: string);
   end;
 
 implementation
@@ -42,16 +43,28 @@ implementation
 {$R *.dfm}
 
 uses
-  System.UITypes, System.DateUtils, Vcl.Clipbrd;
+  System.UITypes, System.DateUtils, Vcl.Clipbrd, RhemAliceFood.Desktop.Core.Tasks,
+  RhemAliceFood.Desktop.SelfService.Gateway;
 
 constructor TPairingForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
+  FController := TPairingController.Create(NewTaskRunner,
+    function: ISelfServiceGateway
+    begin
+      Result := NewSelfServiceGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin LabelError.Caption := AText; end;
+  FController.OnCode := procedure(ACode: string; AExpiresIn: Integer) begin ShowCode(ACode, AExpiresIn); end;
 end;
 
-class procedure TPairingForm.Execute(const ASession: TDesktopSession; const APath, ATerminalId,
-  ATerminalName: string);
+destructor TPairingForm.Destroy;
+begin
+  FreeAndNil(FController);
+  inherited;
+end;
+
+class procedure TPairingForm.Execute(const ASession: TDesktopSession; const ATerminalId, ATerminalName: string);
 var
   Form: TPairingForm;
 begin
@@ -59,7 +72,6 @@ begin
   Form := TPairingForm.Create(nil);
   try
     Form.FSession := ASession;
-    Form.FPath := APath;
     Form.FTerminalId := ATerminalId;
     Form.FTerminalName := ATerminalName;
     Form.ShowModal;
@@ -74,53 +86,31 @@ begin
     LabelTerminal.Caption := 'Terminal: ' + FTerminalName;
   // Modo de pré-visualização visual (sem sessão): o código é preenchido pelo chamador.
   if FSession <> nil then
-    Generate;
+    FController.Generate(FTerminalId);
 end;
 
-procedure TPairingForm.Generate;
-var
-  Token, Path: string;
-  Client: TApiClient;
+procedure TPairingForm.ShowCode(const ACode: string; const AExpiresIn: Integer);
 begin
-  if FRunner.Busy then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FPath + '/' + FTerminalId + '/pairing-code';
-  LabelError.Caption := 'Gerando código...';
-  FCode := '';
-  LabelCode.Caption := '—';
-  if not FRunner.Run(
-    function: TJSONValue
-    begin
-      Result := Client.Post(Token, Path, '{}');
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        LabelError.Caption := 'Código não gerado: ' + AError;
-        Exit;
-      end;
-      FCode := JsonText(TJSONObject(AResult), 'code_display');
-      LabelCode.Caption := FCode;
-      LabelExpiry.Caption := 'Válido até ' +
-        FormatDateTime('hh:nn', IncSecond(Now, JsonInt(TJSONObject(AResult), 'expires_in'))) +
-        '. Uso único: vale para um aparelho.';
-      LabelError.Caption := '';
-    end) then
-    LabelError.Caption := 'Aguarde a operação em andamento.';
+  if ACode = '' then
+  begin
+    LabelCode.Caption := '—';
+    Exit;
+  end;
+  LabelCode.Caption := ACode;
+  LabelExpiry.Caption := 'Válido até ' + FormatDateTime('hh:nn', IncSecond(Now, AExpiresIn)) +
+    '. Uso único: vale para um aparelho.';
 end;
 
 procedure TPairingForm.ButtonRegenerateClick(Sender: TObject);
 begin
-  Generate;
+  FController.Generate(FTerminalId);
 end;
 
 procedure TPairingForm.ButtonCopyClick(Sender: TObject);
 begin
-  if FCode = '' then Exit;
-  Clipboard.AsText := FCode;
-  LabelError.Caption := 'Código copiado: ' + FCode;
+  if FController.Code = '' then Exit;
+  Clipboard.AsText := FController.Code;
+  LabelError.Caption := 'Código copiado: ' + FController.Code;
 end;
 
 end.
