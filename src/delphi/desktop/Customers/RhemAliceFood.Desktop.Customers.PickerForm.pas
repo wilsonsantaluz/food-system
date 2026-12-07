@@ -8,7 +8,8 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Customers.PickerController,
+  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TCustomerPickerForm = class(TForm)
@@ -28,11 +29,11 @@ type
     procedure ButtonSelectClick(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FRunner, FAccountRunner: TApiRunner;
-    FBalance, FAvailable: Int64;
-    FCustomerId, FAccountId: string;
+    FController: TCustomerPickerController;
+    FCustomerId: string;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     // Devolve o id do cliente (ou '' se cancelado). ABalance: quanto falta pagar.
     class function Execute(ASession: TDesktopSession; const ABalance: Int64; const ACustomerId: string): string;
   end;
@@ -42,13 +43,26 @@ implementation
 {$R *.dfm}
 
 uses
-  System.NetEncoding;
+  RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Orders.Gateway;
 
 constructor TCustomerPickerForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
-  FAccountRunner := TApiRunner.Create(Self);
+  FController := TCustomerPickerController.Create(NewTaskRunner, NewTaskRunner,
+    function: IOrdersGateway
+    begin
+      Result := NewOrdersGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnSearching := procedure begin GridCustomers.ShowLoading('Pesquisando clientes...'); end;
+  FController.OnCustomers := procedure(ARows: TJSONArray) begin GridCustomers.SetRows(ARows); end;
+  FController.OnSearchFailed := procedure(AText: string) begin GridCustomers.ShowError(AText); end;
+end;
+
+destructor TCustomerPickerForm.Destroy;
+begin
+  FreeAndNil(FController);
+  inherited;
 end;
 
 class function TCustomerPickerForm.Execute(ASession: TDesktopSession; const ABalance: Int64;
@@ -59,7 +73,7 @@ begin
   Form := TCustomerPickerForm.Create(nil);
   try
     Form.FSession := ASession;
-    Form.FBalance := ABalance;
+    Form.FController.Balance := ABalance;
     Form.HeaderCard.Description := 'Total faltando: ' + FormatCents(ABalance) +
       '. O valor vai para a conta do cliente (respeitando o limite de crédito).';
     if Form.ShowModal = mrOk then
@@ -92,71 +106,19 @@ begin
 end;
 
 procedure TCustomerPickerForm.SearchCustomersSearch(Sender: TObject);
-var
-  Token, Path: string;
-  Client: TApiClient;
 begin
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/companies/' + FSession.CompanyId + '/customers?page_size=100&active=true&q=' +
-    TNetEncoding.URL.Encode(Trim(SearchCustomers.Text));
-  GridCustomers.ShowLoading('Pesquisando clientes...');
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Data: TJSONValue;
-    begin
-      if AError <> '' then
-      begin
-        GridCustomers.ShowError(AError);
-        Exit;
-      end;
-      Data := (AResult as TJSONObject).GetValue('data');
-      if Data is TJSONArray then
-        GridCustomers.SetRows(TJSONArray(Data))
-      else
-        GridCustomers.ClearRows;
-    end);
+  FController.Search(SearchCustomers.Text);
 end;
 
 procedure TCustomerPickerForm.GridCustomersSelectionChanged(Sender: TObject);
 var
   Row: TJSONObject;
-  Token, Path, Id: string;
-  Client: TApiClient;
 begin
   Row := GridCustomers.FocusedRow;
-  FAccountId := '';
-  FAvailable := 0;
   if Row = nil then
-  begin
-    LabelMessage.Caption := '';
-    Exit;
-  end;
-  Id := JsonText(Row, 'id');
-  LabelMessage.Caption := JsonText(Row, 'name') + ': consultando saldo...';
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/companies/' + FSession.CompanyId + '/customers/' + Id + '/account?limit=1';
-  FAccountRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Account: TJSONObject;
-    begin
-      if AError <> '' then
-      begin
-        LabelMessage.Caption := AError;
-        Exit;
-      end;
-      Account := AResult as TJSONObject;
-      FAccountId := Id;
-      FAvailable := JsonInt(Account, 'available_cents');
-      LabelMessage.Caption := Format('Limite %s · Saldo devedor %s · Disponível %s', [
-        FormatCents(JsonInt(Account, 'credit_limit_cents')), FormatCents(JsonInt(Account, 'balance_cents')),
-        FormatCents(FAvailable)]);
-    end);
+    FController.Select('', '')
+  else
+    FController.Select(JsonText(Row, 'id'), JsonText(Row, 'name'));
 end;
 
 procedure TCustomerPickerForm.GridCustomersRowActivate(Sender: TObject; ARow: TJSONObject);
@@ -174,12 +136,8 @@ begin
     LabelMessage.Caption := 'Escolha o cliente na lista.';
     Exit;
   end;
-  if (FAccountId = JsonText(Row, 'id')) and (FAvailable < FBalance) then
-  begin
-    LabelMessage.Caption := 'Limite insuficiente: disponível ' + FormatCents(FAvailable) + ', faltando ' +
-      FormatCents(FBalance) + '.';
+  if not FController.CanCharge(JsonText(Row, 'id')) then
     Exit;
-  end;
   FCustomerId := JsonText(Row, 'id');
   ModalResult := mrOk;
 end;

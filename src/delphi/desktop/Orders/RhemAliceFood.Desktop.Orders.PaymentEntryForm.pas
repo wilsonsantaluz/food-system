@@ -13,17 +13,10 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Orders.EntryControllers,
+  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
-  TPaymentEntryKind = (pekCash, pekCard, pekPix, pekOther);
-
-  TPaymentEntry = record
-    MethodId: string;
-    AmountCents: Int64;
-    Reference, Note: string;
-  end;
-
   TPaymentEntryForm = class(TForm)
     PageBody: TRhemCard;
     FooterCard: TRhemCard;
@@ -85,6 +78,9 @@ type
 implementation
 
 {$R *.dfm}
+
+uses
+  RhemAliceFood.Desktop.Core.Fields;
 
 class function TPaymentEntryForm.Execute(const AKind: TPaymentEntryKind; const AMethod: TJSONObject;
   const AOthers: TJSONArray; const ABalance: Int64; out AEntry: TPaymentEntry): Boolean;
@@ -220,50 +216,28 @@ end;
 
 procedure TPaymentEntryForm.ButtonSaveClick(Sender: TObject);
 var
-  Amount: Int64;
-  Method: TJSONObject;
-  Reference: string;
+  Input: TPaymentInput;
 begin
-  if not ParseCents(Trim(EditAmount.Text), Amount) or (Amount <= 0) then
-  begin
-    FieldAmount.ErrorText := 'Informe o valor recebido.';
-    EditAmount.SetFocus;
-    Exit;
-  end;
+  Input.Amount := EditAmount.Text;
+  Input.Brand := FBrand;
+  Input.Authorization := EditAuthorization.Text;
+  Input.Nsu := EditNsu.Text;
+  Input.Reference := EditReference.Text;
+  Input.Note := EditNote.Text;
   FieldAmount.ErrorText := '';
-  Method := CurrentMethod;
-  if Method = nil then
-  begin
-    LabelMessage.Caption := 'Escolha a forma na lista.';
-    Exit;
+  try
+    FEntry := PaymentEntryOf(FKind, CurrentMethod, FBalance, Input);
+  except
+    on E: EFieldError do
+    begin
+      FieldAmount.ErrorText := E.HintFor('amount');
+      if FieldAmount.ErrorText = '' then
+        LabelMessage.Caption := E.Message
+      else
+        EditAmount.SetFocus;
+      Exit;
+    end;
   end;
-  if (Amount > FBalance) and not JsonBool(Method, 'allows_change') then
-  begin
-    FieldAmount.ErrorText := 'Esta forma não dá troco: no máximo ' + FormatCents(FBalance) + '.';
-    Exit;
-  end;
-  Reference := '';
-  case FKind of
-    pekCard:
-      begin
-        Reference := FBrand;
-        if Trim(EditAuthorization.Text) <> '' then
-          Reference := Trim(Reference + ' AUT ' + Trim(EditAuthorization.Text));
-        if Trim(EditNsu.Text) <> '' then
-          Reference := Trim(Reference + ' NSU ' + Trim(EditNsu.Text));
-      end;
-    pekPix, pekOther:
-      Reference := Trim(EditReference.Text);
-  end;
-  if JsonBool(Method, 'requires_reference') and (Reference = '') then
-  begin
-    LabelMessage.Caption := 'Esta forma exige a referência (autorização, NSU ou número do documento).';
-    Exit;
-  end;
-  FEntry.MethodId := JsonText(Method, 'id');
-  FEntry.AmountCents := Amount;
-  FEntry.Reference := Reference;
-  FEntry.Note := Trim(EditNote.Text);
   ModalResult := mrOk;
 end;
 

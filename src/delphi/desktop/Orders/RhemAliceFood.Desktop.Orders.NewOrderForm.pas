@@ -8,7 +8,8 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Orders.EntryControllers,
+  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TNewOrderForm = class(TForm)
@@ -42,9 +43,8 @@ type
     procedure ButtonCreateClick(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FRunner, FAddressRunner: TApiRunner;
+    FController: TNewOrderController;
     FTables, FZones, FAddresses: TStringList;
-    FCustomerId: string;
     FBody: string;
     function Channel: string;
     procedure Fill(const ACombo: TComboBox; const AList: TStringList);
@@ -62,7 +62,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.NetEncoding;
+  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Orders.Gateway;
 
 const
   Channels: array[0..3] of string = ('salon', 'counter', 'pickup', 'delivery');
@@ -70,15 +70,30 @@ const
 constructor TNewOrderForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
-  FAddressRunner := TApiRunner.Create(Self);
   FTables := TStringList.Create;
   FZones := TStringList.Create;
   FAddresses := TStringList.Create;
+  FController := TNewOrderController.Create(NewTaskRunner, NewTaskRunner,
+    function: IOrdersGateway
+    begin
+      Result := NewOrdersGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnSearching := procedure begin GridCustomers.ShowLoading('Pesquisando clientes...'); end;
+  FController.OnCustomers := procedure(ARows: TJSONArray) begin GridCustomers.SetRows(ARows); end;
+  FController.OnSearchFailed := procedure(AText: string) begin GridCustomers.ShowError(AText); end;
+  FController.OnAddresses := procedure(ARows: TArray<string>)
+    var Row: string;
+    begin
+      FAddresses.Clear;
+      for Row in ARows do FAddresses.Add(Row);
+      Fill(ComboAddress, FAddresses);
+    end;
 end;
 
 destructor TNewOrderForm.Destroy;
 begin
+  FreeAndNil(FController);
   FTables.Free;
   FZones.Free;
   FAddresses.Free;
@@ -176,117 +191,41 @@ begin
 end;
 
 procedure TNewOrderForm.SearchCustomersSearch(Sender: TObject);
-var
-  Token, Path: string;
-  Client: TApiClient;
 begin
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/companies/' + FSession.CompanyId + '/customers?page_size=50&active=true&q=' +
-    TNetEncoding.URL.Encode(Trim(SearchCustomers.Text));
-  GridCustomers.ShowLoading('Pesquisando clientes...');
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Data: TJSONValue;
-    begin
-      if AError <> '' then
-      begin
-        GridCustomers.ShowError(AError);
-        Exit;
-      end;
-      Data := (AResult as TJSONObject).GetValue('data');
-      if Data is TJSONArray then
-        GridCustomers.SetRows(TJSONArray(Data))
-      else
-        GridCustomers.ClearRows;
-    end);
+  FController.Search(SearchCustomers.Text);
 end;
 
 procedure TNewOrderForm.GridCustomersSelectionChanged(Sender: TObject);
 var
   Row: TJSONObject;
-  Token, Path: string;
-  Client: TApiClient;
 begin
   Row := GridCustomers.FocusedRow;
   if Row = nil then
-    FCustomerId := ''
+    FController.SelectCustomer('', '')
   else
-    FCustomerId := JsonText(Row, 'id');
-  FAddresses.Clear;
-  Fill(ComboAddress, FAddresses);
-  if FCustomerId = '' then
-  begin
-    LabelMessage.Caption := '';
-    Exit;
-  end;
-  LabelMessage.Caption := 'Cliente: ' + JsonText(Row, 'name');
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/companies/' + FSession.CompanyId + '/customer-addresses?page_size=50&active=true&customer_id=' +
-    FCustomerId;
-  FAddressRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Item: TJSONValue;
-      Data: TJSONValue;
-      Line: TJSONObject;
-    begin
-      if AError <> '' then
-      begin
-        LabelMessage.Caption := AError;
-        Exit;
-      end;
-      FAddresses.Clear;
-      Data := (AResult as TJSONObject).GetValue('data');
-      if Data is TJSONArray then
-        for Item in TJSONArray(Data) do
-        begin
-          Line := Item as TJSONObject;
-          FAddresses.AddPair(JsonText(Line, 'id'), JsonText(Line, 'street') + ', ' + JsonText(Line, 'number') +
-            ' - ' + JsonText(Line, 'district'));
-        end;
-      Fill(ComboAddress, FAddresses);
-    end);
+    FController.SelectCustomer(JsonText(Row, 'id'), JsonText(Row, 'name'));
 end;
 
 procedure TNewOrderForm.ButtonCreateClick(Sender: TObject);
 var
-  Body: TJSONObject;
-  Id: string;
+  Data: TNewOrderData;
 begin
-  if (Channel = 'salon') and (Selected(ComboTable, FTables) = '') then
-  begin
-    FieldTable.ErrorText := 'Escolha a mesa.';
-    Exit;
-  end;
+  Data.Channel := Channel;
+  Data.TableId := Selected(ComboTable, FTables);
+  Data.CustomerId := FController.CustomerId;
+  Data.AddressId := Selected(ComboAddress, FAddresses);
+  Data.ZoneId := Selected(ComboZone, FZones);
+  Data.Note := EditNote.Text;
+  Data.FinishOnPayment := CheckFinishOnPayment.Checked;
   FieldTable.ErrorText := '';
-  Body := TJSONObject.Create;
   try
-    Body.AddPair('channel', Channel);
-    if Channel = 'salon' then
-      Body.AddPair('table_id', Selected(ComboTable, FTables));
-    if FCustomerId <> '' then
-      Body.AddPair('customer_id', FCustomerId);
-    if Channel = 'delivery' then
+    FBody := NewOrderBody(Data);
+  except
+    on E: EFieldError do
     begin
-      Id := Selected(ComboAddress, FAddresses);
-      if Id <> '' then
-        Body.AddPair('address_id', Id);
-      Id := Selected(ComboZone, FZones);
-      if Id <> '' then
-        Body.AddPair('delivery_zone_id', Id);
+      FieldTable.ErrorText := E.HintFor('table');
+      Exit;
     end;
-    if Trim(EditNote.Text) <> '' then
-      Body.AddPair('note', Trim(EditNote.Text));
-    if CheckFinishOnPayment.Visible and CheckFinishOnPayment.Checked then
-      Body.AddPair('finish_on_payment', TJSONBool.Create(True));
-    FBody := Body.ToJSON;
-  finally
-    Body.Free;
   end;
   ModalResult := mrOk;
 end;

@@ -37,6 +37,9 @@ implementation
 
 {$R *.dfm}
 
+uses
+  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.Orders.EntryControllers;
+
 class function TOrderFeesForm.Execute(const ASalon, AServiceFee: Boolean; const ADiscountCents: Int64;
   const AReason: string): string;
 var
@@ -78,36 +81,20 @@ begin
 end;
 
 procedure TOrderFeesForm.ButtonSaveClick(Sender: TObject);
-var
-  Discount: Int64;
-  Body: TJSONObject;
 begin
-  Discount := 0;
-  if (Trim(EditDiscount.Text) <> '') and (not ParseCents(Trim(EditDiscount.Text), Discount) or (Discount < 0)) then
-  begin
-    FieldDiscount.ErrorText := 'Valor inválido.';
-    Exit;
-  end;
   FieldDiscount.ErrorText := '';
-  if (Discount > 0) and (Trim(EditReason.Text) = '') then
-  begin
-    FieldReason.ErrorText := 'Informe o motivo do desconto.';
-    EditReason.SetFocus;
-    Exit;
-  end;
   FieldReason.ErrorText := '';
-  Body := TJSONObject.Create;
   try
-    if CheckServiceFee.Visible then
-      Body.AddPair('service_fee', TJSONBool.Create(CheckServiceFee.Checked));
-    if Discount > 0 then
+    FBody := CloseBody(CheckServiceFee.Visible, CheckServiceFee.Checked, EditDiscount.Text, EditReason.Text);
+  except
+    on E: EFieldError do
     begin
-      Body.AddPair('discount_cents', TJSONNumber.Create(Discount));
-      Body.AddPair('discount_reason', Trim(EditReason.Text));
+      FieldDiscount.ErrorText := E.HintFor('discount');
+      FieldReason.ErrorText := E.HintFor('reason');
+      if FieldReason.ErrorText <> '' then
+        EditReason.SetFocus;
+      Exit;
     end;
-    FBody := Body.ToJSON;
-  finally
-    Body.Free;
   end;
   ModalResult := mrOk;
 end;

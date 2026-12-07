@@ -14,7 +14,8 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Orders.PaymentController,
+  RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
   TPaymentForm = class(TForm)
@@ -64,32 +65,17 @@ type
     procedure ButtonItemsValueClick(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FOrder: TJSONObject;
-    FMethods: TJSONArray;
-    FOrderPath: string;
-    FRunner, FCashRunner, FAuxRunner: TApiRunner;
-    FPayItems: TJSONArray;
-    FCashOpen, FChanged: Boolean;
-    function Balance: Int64;
-    function Status: string;
-    function MethodByCode(const ACode: string): TJSONObject;
-    function OtherMethods: TJSONArray;
+    FController: TPaymentController;
+    procedure Bind(const AOrder: TJSONObject; const AMethods: TJSONArray);
     procedure ShowOrder;
-    procedure CheckCash(const AOfferOpen: Boolean);
-    function OfferOpenCash: Boolean;
-    procedure Request(const AWork: TApiWork; const ADone: string);
-    procedure CloseAccount(const ABody: string; const AReopen: Boolean);
-    procedure Resync(const AError: string);
-    function DefaultCloseBody: string;
-    procedure Pay(const AMethodId: string; const AAmount: Int64; const AReference, ANote, ACustomerId: string);
-    procedure Finish(const APrint: Boolean);
     procedure UpdateButtons;
+    procedure ShowCash(const AOpen: Boolean; const AText: string);
+    function OfferOpenCash: Boolean;
   public
-    constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     // AOrder e AMethods não mudam de dono. Devolve True se o pedido mudou (recarregar a tela).
-    class function Execute(ASession: TDesktopSession; const AOrder: TJSONObject; const AMethods: TJSONArray;
-      const AOrderPath: string): Boolean;
+    class function Execute(ASession: TDesktopSession; const AOrder: TJSONObject;
+      const AMethods: TJSONArray): Boolean;
   end;
 
 implementation
@@ -97,185 +83,87 @@ implementation
 {$R *.dfm}
 
 uses
-  RhemAliceFood.Desktop.Cash.OpenForm, RhemAliceFood.Desktop.Orders.PaymentEntryForm, RhemAliceFood.Desktop.Customers.PickerForm,
-  RhemAliceFood.Desktop.Orders.FeesForm;
+  RhemAliceFood.Desktop.Cash.OpenForm, RhemAliceFood.Desktop.Orders.PaymentEntryForm,
+  RhemAliceFood.Desktop.Customers.PickerForm, RhemAliceFood.Desktop.Orders.FeesForm,
+  RhemAliceFood.Desktop.Orders.EntryControllers, RhemAliceFood.Desktop.Orders.Gateway,
+  RhemAliceFood.Desktop.Core.Tasks;
 
-const
-  // Botões fixos (Tag no .dfm) → código da forma pré-cadastrada. Tag 6 = Outros (demais formas).
-  ButtonCodes: array[0..5] of string = ('DIN', 'PIX', 'CRE', 'DEB', 'VR', 'FIADO');
-
-constructor TPaymentForm.Create(AOwner: TComponent);
+procedure TPaymentForm.Bind(const AOrder: TJSONObject; const AMethods: TJSONArray);
 begin
-  inherited;
-  FRunner := TApiRunner.Create(Self);
-  FCashRunner := TApiRunner.Create(Self);
-  FAuxRunner := TApiRunner.Create(Self);
+  FController := TPaymentController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner,
+    function: IOrdersGateway
+    begin
+      Result := NewOrdersGateway(FSession);
+    end, AOrder, AMethods);
+  FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnOrder := procedure begin ShowOrder; end;
+  FController.OnCash := procedure(AOpen: Boolean; AText: string) begin ShowCash(AOpen, AText); end;
+  FController.OnFinished := procedure begin ModalResult := mrOk; end;
 end;
 
 destructor TPaymentForm.Destroy;
 begin
-  FPayItems.Free;
-  FOrder.Free;
+  FreeAndNil(FController);
   inherited;
 end;
 
 class function TPaymentForm.Execute(ASession: TDesktopSession; const AOrder: TJSONObject;
-  const AMethods: TJSONArray; const AOrderPath: string): Boolean;
+  const AMethods: TJSONArray): Boolean;
 var
   Form: TPaymentForm;
 begin
   Form := TPaymentForm.Create(nil);
   try
     Form.FSession := ASession;
-    Form.FOrder := TJSONObject(AOrder.Clone);
-    Form.FMethods := AMethods;
-    Form.FOrderPath := AOrderPath;
+    Form.Bind(AOrder, AMethods);
     Form.Caption := 'Pagamento · Pedido ' + JsonText(AOrder, 'number');
     if JsonText(AOrder, 'table_identification') <> '' then
       Form.Caption := 'Pagamento · Mesa ' + JsonText(AOrder, 'table_identification') + ', pedido ' +
         JsonText(AOrder, 'number');
     // Formas sem cadastro ativo somem.
-    Form.ButtonCash.Visible := Form.MethodByCode('DIN') <> nil;
-    Form.ButtonPix.Visible := Form.MethodByCode('PIX') <> nil;
-    Form.ButtonCredit.Visible := Form.MethodByCode('CRE') <> nil;
-    Form.ButtonDebit.Visible := Form.MethodByCode('DEB') <> nil;
-    Form.ButtonMeal.Visible := Form.MethodByCode('VR') <> nil;
-    Form.ButtonOnAccount.Visible := Form.MethodByCode('FIADO') <> nil;
+    Form.ButtonCash.Visible := Form.FController.MethodByCode('DIN') <> nil;
+    Form.ButtonPix.Visible := Form.FController.MethodByCode('PIX') <> nil;
+    Form.ButtonCredit.Visible := Form.FController.MethodByCode('CRE') <> nil;
+    Form.ButtonDebit.Visible := Form.FController.MethodByCode('DEB') <> nil;
+    Form.ButtonMeal.Visible := Form.FController.MethodByCode('VR') <> nil;
+    Form.ButtonOnAccount.Visible := Form.FController.MethodByCode('FIADO') <> nil;
     Form.SplitCard.Visible := False;
     Form.ShowOrder;
     Form.ShowModal;
-    Result := Form.FChanged;
+    Result := Form.FController.Changed;
   finally
     Form.Free;
   end;
 end;
 
-{ ---------- dados ---------- }
-
-function TPaymentForm.Balance: Int64;
-begin
-  Result := JsonInt(FOrder, 'balance_cents');
-end;
-
-function TPaymentForm.Status: string;
-begin
-  Result := JsonText(FOrder, 'status');
-end;
-
-function TPaymentForm.MethodByCode(const ACode: string): TJSONObject;
-var
-  Value: TJSONValue;
-begin
-  for Value in FMethods do
-    if SameText(JsonText(Value as TJSONObject, 'code'), ACode) then
-      Exit(Value as TJSONObject);
-  Result := nil;
-end;
-
-function TPaymentForm.OtherMethods: TJSONArray;
-var
-  Value: TJSONValue;
-  Code: string;
-  Known: Boolean;
-  I: Integer;
-begin
-  // Formas ativas sem botão próprio (VA, cheque, transferência...). Fiado tem botão.
-  Result := TJSONArray.Create;
-  for Value in FMethods do
-  begin
-    Code := JsonText(Value as TJSONObject, 'code');
-    Known := False;
-    for I := 0 to High(ButtonCodes) do
-      if SameText(ButtonCodes[I], Code) then
-        Known := True;
-    if not Known and not JsonBool(Value as TJSONObject, 'on_account') then
-      Result.AddElement(Value.Clone as TJSONObject);
-  end;
-end;
-
-{ ---------- exibição ---------- }
-
 procedure TPaymentForm.ShowOrder;
-var
-  Rows: TJSONArray;
-  Value: TJSONValue;
-  Row, Payment: TJSONObject;
-  Total, Paid: Int64;
-  Count: Integer;
 
-  procedure AddLine(const ALabel: string; const ACents: Int64);
+  procedure Fill(const AGrid: TRhemDataGrid; const ARows: TJSONArray);
   begin
-    Rows.AddElement(TJSONObject.Create.AddPair('label', ALabel).AddPair('value_cents', TJSONNumber.Create(ACents)));
+    try
+      AGrid.SetRows(ARows);
+    finally
+      ARows.Free;
+    end;
   end;
 
 begin
-  // Resumo dos totais.
-  Rows := TJSONArray.Create;
-  try
-    AddLine('Total dos itens', JsonInt(FOrder, 'subtotal_cents'));
-    if JsonInt(FOrder, 'service_fee_cents') > 0 then
-      AddLine('(+) Serviço', JsonInt(FOrder, 'service_fee_cents'));
-    if JsonInt(FOrder, 'delivery_fee_cents') > 0 then
-      AddLine('(+) Entrega', JsonInt(FOrder, 'delivery_fee_cents'));
-    if JsonInt(FOrder, 'discount_cents') > 0 then
-      AddLine('(-) Desconto', JsonInt(FOrder, 'discount_cents'));
-    AddLine('Total a pagar', JsonInt(FOrder, 'total_cents'));
-    GridSummary.SetRows(Rows);
-  finally
-    Rows.Free;
-  end;
-  // Pagamentos lançados: entregue, pago (entregue - troco) e troco.
-  Rows := TJSONArray.Create;
-  Count := 0;
-  try
-    if FOrder.GetValue('payments') is TJSONArray then
-      for Value in TJSONArray(FOrder.GetValue('payments')) do
-      begin
-        Payment := Value as TJSONObject;
-        Row := TJSONObject(Payment.Clone);
-        Row.AddPair('paid_cents', TJSONNumber.Create(JsonInt(Payment, 'amount_cents') -
-          JsonInt(Payment, 'change_cents')));
-        Rows.AddElement(Row);
-        Inc(Count);
-      end;
-    GridPayments.SetRows(Rows);
-  finally
-    Rows.Free;
-  end;
-  PaymentsCard.Title := Format('Pagamentos lançados (%d)', [Count]);
-  // Itens para conferir e rachar.
-  Rows := TJSONArray.Create;
-  try
-    for Value in FOrder.GetValue('items') as TJSONArray do
-    begin
-      Row := Value as TJSONObject;
-      if (JsonText(Row, 'kind') = 'product') and (JsonText(Row, 'status') <> 'cancelled') then
-        Rows.AddElement(Row.Clone as TJSONObject);
-    end;
-    GridItems.SetRows(Rows);
-  finally
-    Rows.Free;
-  end;
-  Total := JsonInt(FOrder, 'total_cents');
-  Paid := JsonInt(FOrder, 'paid_cents') - JsonInt(FOrder, 'change_cents');
-  TotalCard.Title := 'Total pago  ' + FormatCents(Paid);
-  if Total > 0 then
-    TotalCard.Description := Format('%d%% pago · falta pagar %s', [Paid * 100 div Total, FormatCents(Balance)])
-  else
-    TotalCard.Description := 'Falta pagar ' + FormatCents(Balance);
-  if (Status = 'paid') and (JsonInt(FOrder, 'change_cents') > 0) then
-    LabelMessage.Caption := 'Pedido quitado. Troco: ' + FormatCents(JsonInt(FOrder, 'change_cents')) +
-      '. Finalize o pedido.'
-  else if Status = 'paid' then
-    LabelMessage.Caption := 'Pedido quitado. Finalize o pedido.';
+  Fill(GridSummary, FController.SummaryRows);
+  Fill(GridPayments, FController.PaymentRows);
+  PaymentsCard.Title := Format('Pagamentos lançados (%d)', [GridPayments.Model.Rows.Count]);
+  Fill(GridItems, FController.ItemRows);
+  TotalCard.Title := FController.PaidText;
+  TotalCard.Description := FController.MissingText;
   UpdateButtons;
 end;
 
 procedure TPaymentForm.UpdateButtons;
 var
   CanPay: Boolean;
+  Status: string;
 begin
-  CanPay := (Status = 'closing') and (Balance > 0);
+  Status := FController.Status;
+  CanPay := FController.CanPay;
   ButtonCash.Enabled := CanPay;
   ButtonPix.Enabled := CanPay;
   ButtonCredit.Enabled := CanPay;
@@ -290,44 +178,17 @@ begin
   ButtonItemsValue.Enabled := Status = 'closing';
 end;
 
-{ ---------- caixa ---------- }
-
-procedure TPaymentForm.CheckCash(const AOfferOpen: Boolean);
-var
-  Token, Path: string;
-  Client: TApiClient;
+procedure TPaymentForm.ShowCash(const AOpen: Boolean; const AText: string);
 begin
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/establishments/' + FSession.EstablishmentId + '/cash-sessions/current';
-  FCashRunner.Run(
-    function: TJSONValue begin Result := Client.TryGet(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      FCashOpen := (AError = '') and (AResult <> nil);
-      ButtonOpenCash.Visible := not FCashOpen;
-      if FCashOpen then
-        LabelCash.Caption := 'Caixa aberto'
-      else if AError = '' then
-      begin
-        LabelCash.Caption := 'Caixa fechado';
-        if AOfferOpen then
-          OfferOpenCash;
-      end
-      else
-        LabelCash.Caption := AError;
-    end);
+  ButtonOpenCash.Visible := not AOpen;
+  LabelCash.Caption := AText;
 end;
 
 function TPaymentForm.OfferOpenCash: Boolean;
 begin
   Result := TCashOpenForm.Execute(FSession, 'Seu caixa está fechado. Abra o caixa para receber este pedido.');
   if Result then
-  begin
-    FCashOpen := True;
-    ButtonOpenCash.Visible := False;
-    LabelCash.Caption := 'Caixa aberto';
-  end;
+    FController.CashOpened;
 end;
 
 procedure TPaymentForm.ButtonOpenCashClick(Sender: TObject);
@@ -335,138 +196,15 @@ begin
   OfferOpenCash;
 end;
 
-{ ---------- API ---------- }
-
-procedure TPaymentForm.Request(const AWork: TApiWork; const ADone: string);
-begin
-  if FRunner.Busy then
-    Exit;
-  LabelMessage.Caption := 'Enviando...';
-  FRunner.Run(AWork,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        LabelMessage.Caption := AError;
-        if AError = FriendlyError('cash_not_open') then
-        begin
-          FCashOpen := False;
-          ButtonOpenCash.Visible := True;
-          LabelCash.Caption := 'Caixa fechado';
-        end
-        else
-          Resync(AError); // a tela pode ter ficado diferente do servidor (ex.: reabriu e não fechou)
-        Exit;
-      end;
-      FChanged := True;
-      FOrder.Free;
-      FOrder := TJSONObject(AResult.Clone);
-      LabelMessage.Caption := ADone;
-      ShowOrder;
-    end);
-end;
-
-procedure TPaymentForm.CloseAccount(const ABody: string; const AReopen: Boolean);
-var
-  Token, Path: string;
-  Client: TApiClient;
-  Version: Integer;
-begin
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath;
-  Version := JsonInt(FOrder, 'version');
-  Request(
-    function: TJSONValue
-    var
-      Reopened: TJSONObject;
-    begin
-      if AReopen then
-      begin
-        Reopened := Client.PostAction(Token, Path + '/reopen', '{}', Version);
-        try
-          Version := JsonInt(Reopened, 'version');
-        finally
-          Reopened.Free;
-        end;
-      end;
-      Result := Client.PostAction(Token, Path + '/close', ABody, Version);
-    end, 'Conta fechada. Escolha a forma de pagamento (A, P, C, B, D, F ou O).');
-end;
-
-function TPaymentForm.DefaultCloseBody: string;
-begin
-  if JsonText(FOrder, 'channel') = 'salon' then Result := '{"service_fee":true}' else Result := '{}';
-end;
-
-procedure TPaymentForm.Resync(const AError: string);
-var
-  Token, Path: string;
-  Client: TApiClient;
-begin
-  // Recarrega o pedido do servidor depois de uma recusa. Se ele ficou aberto (por exemplo, a conta
-  // foi reaberta para mudar o desconto e o novo fechamento foi recusado), fecha de novo.
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath;
-  FAuxRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AFetchError: string; const AStatus: Integer)
-    begin
-      if AFetchError <> '' then
-        Exit;
-      FChanged := True;
-      FOrder.Free;
-      FOrder := TJSONObject(AResult.Clone);
-      ShowOrder;
-      LabelMessage.Caption := AError;
-      if Status = 'open' then
-      begin
-        LabelMessage.Caption := AError + ' A conta estava aberta: fechando de novo.';
-        CloseAccount(DefaultCloseBody, False);
-      end;
-    end);
-end;
-
-procedure TPaymentForm.Pay(const AMethodId: string; const AAmount: Int64; const AReference, ANote,
-  ACustomerId: string);
-var
-  Body: TJSONObject;
-  Token, Path, Text: string;
-  Client: TApiClient;
-begin
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('payment_method_id', AMethodId);
-    Body.AddPair('amount_cents', TJSONNumber.Create(AAmount));
-    if AReference <> '' then
-      Body.AddPair('reference', AReference);
-    if ANote <> '' then
-      Body.AddPair('note', ANote);
-    if ACustomerId <> '' then
-      Body.AddPair('customer_id', ACustomerId);
-    if FPayItems <> nil then
-      Body.AddPair('items', FPayItems.Clone as TJSONArray);
-    Body.AddPair('idempotency_key', LowerCase(TGUID.NewGuid.ToString.Substring(1, 36)));
-    Text := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  FreeAndNil(FPayItems);
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath + '/payments';
-  Request(function: TJSONValue begin Result := Client.Post(Token, Path, Text); end, 'Pagamento lançado.');
-end;
-
-{ ---------- eventos ---------- }
-
 procedure TPaymentForm.FormShow(Sender: TObject);
 begin
-  CheckCash(True);
-  // Pedido ainda aberto: fecha a conta (taxa de serviço no salão) para já receber.
-  if Status = 'open' then
-    CloseAccount(DefaultCloseBody, False);
+  FController.CheckCash(
+    procedure
+    begin
+      OfferOpenCash;
+    end);
+  // Pedido ainda aberto: fecha a conta para já receber.
+  FController.CloseIfOpen;
 end;
 
 procedure TPaymentForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -509,17 +247,24 @@ var
   Kind: TPaymentEntryKind;
   Customer: string;
 begin
-  if not FCashOpen and not OfferOpenCash then
+  if not FController.CashOpen and not OfferOpenCash then
     Exit;
-  if (Status <> 'closing') or (Balance <= 0) then
+  if not FController.CanPay then
     Exit;
   Tag := (Sender as TComponent).Tag;
   // Fiado: escolhe o cliente e lança o que falta na conta dele.
   if Tag = 5 then
   begin
-    Customer := TCustomerPickerForm.Execute(FSession, Balance, JsonText(FOrder, 'customer_id'));
+    Customer := TCustomerPickerForm.Execute(FSession, FController.Balance,
+      JsonText(FController.Order, 'customer_id'));
     if Customer <> '' then
-      Pay(JsonText(MethodByCode('FIADO'), 'id'), Balance, '', 'Fiado', Customer);
+    begin
+      Entry := Default(TPaymentEntry);
+      Entry.MethodId := JsonText(FController.MethodByCode('FIADO'), 'id');
+      Entry.AmountCents := FController.Balance;
+      Entry.Note := 'Fiado';
+      FController.Pay(Entry, Customer);
+    end;
     Exit;
   end;
   Others := nil;
@@ -527,12 +272,12 @@ begin
     if Tag = 6 then
     begin
       Method := nil;
-      Others := OtherMethods;
+      Others := FController.OtherMethods;
       Kind := pekOther;
     end
     else
     begin
-      Method := MethodByCode(ButtonCodes[Tag]);
+      Method := FController.MethodByCode(PaymentButtonCodes[Tag]);
       case Tag of
         0: Kind := pekCash;
         1: Kind := pekPix;
@@ -540,8 +285,8 @@ begin
         Kind := pekCard;
       end;
     end;
-    if TPaymentEntryForm.Execute(Kind, Method, Others, Balance, Entry) then
-      Pay(Entry.MethodId, Entry.AmountCents, Entry.Reference, Entry.Note, '');
+    if TPaymentEntryForm.Execute(Kind, Method, Others, FController.Balance, Entry) then
+      FController.Pay(Entry, '');
   finally
     Others.Free;
   end;
@@ -549,6 +294,7 @@ end;
 
 procedure TPaymentForm.ButtonFeesClick(Sender: TObject);
 var
+  Order: TJSONObject;
   Body: string;
 begin
   if GridPayments.Model.Rows.Count > 0 then
@@ -556,177 +302,43 @@ begin
     LabelMessage.Caption := 'Já há pagamento lançado: taxas e descontos não podem mais mudar.';
     Exit;
   end;
-  Body := TOrderFeesForm.Execute(JsonText(FOrder, 'channel') = 'salon', JsonInt(FOrder, 'service_fee_cents') > 0,
-    JsonInt(FOrder, 'discount_cents'), JsonText(FOrder, 'discount_reason'));
+  Order := FController.Order;
+  Body := TOrderFeesForm.Execute(JsonText(Order, 'channel') = 'salon', JsonInt(Order, 'service_fee_cents') > 0,
+    JsonInt(Order, 'discount_cents'), JsonText(Order, 'discount_reason'));
   if Body <> '' then
-    CloseAccount(Body, Status = 'closing');
+    FController.CloseAccount(Body, FController.Status = 'closing');
 end;
 
 procedure TPaymentForm.ButtonReceiptClick(Sender: TObject);
-var
-  Token, Path: string;
-  Client: TApiClient;
 begin
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath + '/print';
-  FAuxRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, Path, '{"kind":"receipt"}'); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-        LabelMessage.Caption := AError
-      else
-        LabelMessage.Caption := 'Cupom na fila de impressão (tela Impressão).';
-    end);
-end;
-
-procedure TPaymentForm.Finish(const APrint: Boolean);
-var
-  Token, Path, Stage, Body: string;
-  Client: TApiClient;
-begin
-  if Status <> 'paid' then
-  begin
-    LabelMessage.Caption := 'Ainda falta pagar ' + FormatCents(Balance) + '.';
-    Exit;
-  end;
-  // Retirada e entrega terminam na última etapa; salão e balcão terminam ao quitar.
-  Stage := '';
-  if (JsonText(FOrder, 'channel') = 'delivery') and (JsonText(FOrder, 'stage') <> 'delivered') then
-    Stage := 'delivered'
-  else if (JsonText(FOrder, 'channel') = 'pickup') and (JsonText(FOrder, 'stage') <> 'picked_up') then
-    Stage := 'picked_up';
-  if not APrint and (Stage = '') then
-  begin
-    ModalResult := mrOk;
-    Exit;
-  end;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath;
-  Body := '{"stage":"' + Stage + '"}';
-  LabelMessage.Caption := 'Finalizando...';
-  FAuxRunner.Run(
-    function: TJSONValue
-    begin
-      if APrint then
-        Client.Post(Token, Path + '/print', '{"kind":"receipt"}').Free;
-      if Stage <> '' then
-        Client.PostAction(Token, Path + '/stage', Body, 0).Free;
-      Result := nil;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        LabelMessage.Caption := AError;
-        Exit;
-      end;
-      FChanged := True;
-      ModalResult := mrOk;
-    end);
+  FController.PrintReceipt;
 end;
 
 procedure TPaymentForm.ButtonFinishClick(Sender: TObject);
 begin
-  Finish(False);
+  FController.Finish(False);
 end;
 
 procedure TPaymentForm.ButtonFinishPrintClick(Sender: TObject);
 begin
-  Finish(True);
+  FController.Finish(True);
 end;
 
 procedure TPaymentForm.CheckSplitClick(Sender: TObject);
 begin
   SplitCard.Visible := CheckSplit.Checked;
-  if not CheckSplit.Checked then
-    FreeAndNil(FPayItems);
+  if not CheckSplit.Checked and (FController <> nil) then
+    FController.ClearSplit;
 end;
 
 procedure TPaymentForm.ButtonSplitClick(Sender: TObject);
-var
-  Parts: Integer;
-  Token, Path, Body: string;
-  Client: TApiClient;
 begin
-  if not TryStrToInt(Trim(EditParts.Text), Parts) or (Parts < 1) or (Parts > 99) then
-  begin
-    LabelMessage.Caption := 'Dividir: informe de 1 a 99 partes.';
-    Exit;
-  end;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath + '/split';
-  Body := Format('{"parts":%d}', [Parts]);
-  FAuxRunner.Run(
-    function: TJSONValue begin Result := Client.PostAction(Token, Path, Body, 0); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Value: TJSONValue;
-      Text: string;
-    begin
-      if AError <> '' then begin LabelMessage.Caption := AError; Exit; end;
-      Text := '';
-      for Value in (AResult as TJSONObject).GetValue('balance_parts') as TJSONArray do
-      begin
-        if Text <> '' then Text := Text + ' + ';
-        Text := Text + FormatCents((Value as TJSONNumber).AsInt64);
-      end;
-      LabelMessage.Caption := 'Cada parte: ' + Text + '. Lance um pagamento por parte.';
-    end);
+  FController.SplitParts(EditParts.Text);
 end;
 
 procedure TPaymentForm.ButtonItemsValueClick(Sender: TObject);
-var
-  Row, Body: TJSONObject;
-  Items: TJSONArray;
-  Remaining: Integer;
-  Token, Path, Text: string;
-  Client: TApiClient;
 begin
-  Body := TJSONObject.Create;
-  try
-    Items := TJSONArray.Create;
-    Body.AddPair('items', Items);
-    for Row in GridItems.SelectedRows do
-    begin
-      Remaining := JsonInt(Row, 'quantity') - JsonInt(Row, 'paid_quantity');
-      if Remaining > 0 then
-        Items.AddElement(TJSONObject.Create.AddPair('item_id', JsonText(Row, 'id'))
-          .AddPair('quantity', TJSONNumber.Create(Remaining)));
-    end;
-    if Items.Count = 0 then
-    begin
-      LabelMessage.Caption := 'Marque os itens (ainda não pagos) que o próximo pagamento quita.';
-      Exit;
-    end;
-    Text := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := FOrderPath + '/split';
-  FAuxRunner.Run(
-    function: TJSONValue begin Result := Client.PostAction(Token, Path, Text, 0); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var
-      Data: TJSONObject;
-      Value: TJSONValue;
-    begin
-      if AError <> '' then begin LabelMessage.Caption := AError; Exit; end;
-      Data := AResult as TJSONObject;
-      FreeAndNil(FPayItems);
-      FPayItems := TJSONArray.Create;
-      for Value in Data.GetValue('items') as TJSONArray do
-        FPayItems.AddElement(TJSONObject.Create
-          .AddPair('item_id', JsonText(Value as TJSONObject, 'item_id'))
-          .AddPair('quantity', TJSONNumber.Create(JsonInt(Value as TJSONObject, 'quantity'))));
-      LabelMessage.Caption := Format('Itens marcados: %s (taxas e desconto proporcionais). Escolha a forma ' +
-        'e lance esse valor.', [FormatCents(JsonInt(Data, 'suggested_cents'))]);
-    end);
+  FController.SplitSelected(GridItems.SelectedRows);
 end;
 
 end.
