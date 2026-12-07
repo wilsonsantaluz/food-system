@@ -27,7 +27,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
   RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Domain.Entities.FiscalSettings;
 
@@ -97,7 +97,7 @@ type
     FPrint: IPrintRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     FVault: ISecretVault;
     FProvider: IFiscalProvider;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -129,7 +129,7 @@ type
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IFiscalDocumentRepository;
       const ASettings: IFiscalSettingsRepository; const AOrders: IOrderRepository; const APrint: IPrintRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const AVault: ISecretVault; const AProvider: IFiscalProvider);
     destructor Destroy; override;
     // AAutomatic: chamada pelo pagamento que quitou o pedido (exige só payments.write; com a NFC-e
@@ -193,7 +193,7 @@ end;
 
 constructor TFiscalDocumentService.Create(const AWork: IUnitOfWork; const ARepository: IFiscalDocumentRepository;
   const ASettings: IFiscalSettingsRepository; const AOrders: IOrderRepository; const APrint: IPrintRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const AVault: ISecretVault; const AProvider: IFiscalProvider);
 begin
   inherited Create;
@@ -211,7 +211,6 @@ end;
 
 destructor TFiscalDocumentService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

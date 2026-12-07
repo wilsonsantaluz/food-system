@@ -13,7 +13,7 @@ interface
 uses
   System.SysUtils, System.JSON, Horse,
   RhemAliceFood.Api.Core.Controller,
-  RhemAliceFood.Application.DTOs.Organization;
+  RhemAliceFood.Application.Organization.Types;
 
 type
   EOrganizationBadRequest = class(Exception);
@@ -45,8 +45,11 @@ implementation
 
 uses
   System.Classes,
-  RhemAliceFood.Application.Services.Organization,
-  RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Identity.AuthenticateSession,
+  RhemAliceFood.Application.Organization.GetOrganization,
+  RhemAliceFood.Application.Organization.ListOrganizations,
+  RhemAliceFood.Application.Organization.CreateOrganization,
+  RhemAliceFood.Application.Organization.UpdateOrganization,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 procedure TOrganizationController.RegisterRoutes;
@@ -124,7 +127,7 @@ var
 begin
   Context := TApiRequestContext.Current(ARequest);
   Result := BearerToken(ARequest);
-  TApiScope.Resolve<TSecurityService>(ARequest).Authenticate(Result, Context.RemoteIp, Context.RequestId);
+  TApiScope.Resolve<TAuthenticateSession>(ARequest).Authenticate(Result, Context.RemoteIp, Context.RequestId);
 end;
 
 procedure TOrganizationController.WriteView(const AResponse: THorseResponse; const AStatus: Integer;
@@ -160,7 +163,7 @@ begin
     raise EOrganizationBadRequest.Create('invalid_active_filter');
   if ParentField <> '' then
     Filter.ParentId := QueryValue(Req, ParentField);
-  Page := TApiScope.Resolve<TOrganizationService>(Req).List(Token, Kind, Filter,
+  Page := TApiScope.Resolve<TListOrganizations>(Req).Execute(Token, Kind, Filter,
     Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for I := 0 to High(Page.Items) do
@@ -175,7 +178,7 @@ var
 begin
   Token := Authenticate(Req);
   Context := TApiRequestContext.Current(Req);
-  WriteView(Res, 200, TApiScope.Resolve<TOrganizationService>(Req).Read(Token, Kind, Req.Params['id'],
+  WriteView(Res, 200, TApiScope.Resolve<TGetOrganization>(Req).Execute(Token, Kind, Req.Params['id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -242,13 +245,13 @@ begin
   end;
   if Updating then
   begin
-    View := TApiScope.Resolve<TOrganizationService>(ARequest).UpdateRow(Token, Kind, AId, Name, Cnpj,
+    View := TApiScope.Resolve<TUpdateOrganization>(ARequest).Execute(Token, Kind, AId, Name, Cnpj,
       Active, Expected, Context.RequestId, Context.RemoteIp);
     WriteView(AResponse, 200, View);
   end
   else
   begin
-    View := TApiScope.Resolve<TOrganizationService>(ARequest).CreateRow(Token, Kind, Name, Parent, Cnpj,
+    View := TApiScope.Resolve<TCreateOrganization>(ARequest).Execute(Token, Kind, Name, Parent, Cnpj,
       Context.RequestId, Context.RemoteIp);
     AResponse.AddHeader('Location', '/v1/' + Resource + '/' + View.Id);
     WriteView(AResponse, 201, View);

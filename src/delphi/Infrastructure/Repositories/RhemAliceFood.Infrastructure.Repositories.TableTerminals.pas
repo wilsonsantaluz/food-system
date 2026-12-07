@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Security,
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Identity.Types,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.TableTerminals;
 
 type

@@ -8,14 +8,14 @@ Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactor
 - Integrado em `main` em 2026-12-07. Os próximos lotes são feitos direto em `main`.
 - Servidor sobre Horse. Dext suspenso (branch `spike/dext-transport`); não retomar.
 - Desktop: view + controller + gateway em todas as telas.
-- Servidor: só `Customers` está completo no formato novo. É a fatia de referência.
+- Servidor: `Customers` (fatia de referência) e o lote 5A (`Organization`, `Identity`, `Users`, `Roles`,
+  `Audit`) no formato novo.
 - Trysil fica (restrito à infraestrutura). CRUD genérico sai. Componentes `RhemAliceFood.UI.*` ficam.
 
 ## Próximos lotes (um por vez, com build, testes e commit)
 
 | Lote | Features | O que desmontar |
 | --- | --- | --- |
-| 5A | Organization, Identity, Users, Roles, Audit | `Services.Organization`, `Services.Security`, `Services.Access` |
 | 5B | Catalog, Floor | recursos genéricos `categories`, `units`, `products`, `product-availability`, `menus`, `menu-items`, `prices`, `tax-profiles`, `product-fiscal`, `option-groups`, `option-group-items`, `product-option-groups`, `rooms`, `tables`; imagens, cardápio e resumo em `Services.Records` |
 | 5C | Stock, Production, Printing | `stock-*` (5), `suppliers`, `production-sectors`, `sector-categories`; `Services.Stock`, `Services.Production`, `Services.Printing` |
 | 5D | Orders, Cash | `delivery-zones`, `payment-methods`; `Services.Orders`, `Services.Cash` |
@@ -59,11 +59,15 @@ powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
 python scripts\test-<area>-api.py
 ```
 
-Referência: servidor 157/157; Desktop 84 passam e 1 falha antiga (`ShellNavigatesAndCollapses`).
+Referência: servidor 160/160; Desktop 84 passam e 1 falha antiga (`ShellNavigatesAndCollapses`).
 Também falhavam antes da refatoração: `test-web-e2e.py` (16), `test-migration-upgrade.py`,
 `test-sample-data.py` e `test_local_network_access`.
 
 ## Pendências do proprietário
+
+- `check_architecture.py` acusa R3 111 contra baseline 104 desde o lote 5A (units novas que importam
+  `Domain.Exceptions`/`Rules`/`ValueObjects`, contados como feature): aceitar com `--update-baseline` ou
+  classificar esses segmentos como Core em `architecture_rules.py`.
 
 - Aprovação visual das telas (espaçamento e cards).
 - Substituir ou não o DPAPI.

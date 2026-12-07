@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.PublicPanel.Controller,
   RhemAliceFood.Infrastructure.Repositories.PublicPanel, RhemAliceFood.Infrastructure.Repositories.Records;
@@ -26,18 +26,18 @@ type
   TPublicPanelServiceFactory = class(TInterfacedObject, IPublicPanelServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
     FTokens: ITokenGenerator;
     FClock: IClock;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock);
     function CreateService: TPublicPanelService;
   end;
 
 constructor TPublicPanelServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer; const ATokens: ITokenGenerator;
+  const ASecurity: IIdentityFactory; const AIdleSeconds: Integer; const ATokens: ITokenGenerator;
   const AClock: IClock);
 begin
   inherited Create;
@@ -50,21 +50,14 @@ end;
 
 function TPublicPanelServiceFactory.CreateService: TPublicPanelService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TPublicPanelService.Create(Work, TPublicPanelRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security, FTokens, FClock);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TPublicPanelService.Create(Work, TPublicPanelRepository.Create(Database.Connection),
+    TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator, FTokens, FClock);
 end;
 
 class function TPublicPanelModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

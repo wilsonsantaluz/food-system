@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Reports, RhemAliceFood.Api.Reports.Controller,
   RhemAliceFood.Infrastructure.Repositories.Reports, RhemAliceFood.Infrastructure.Repositories.Records;
@@ -27,16 +27,16 @@ type
   TReportsServiceFactory = class(TInterfacedObject, IReportsServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
     function CreateReportsService: TReportsService;
   end;
 
 constructor TReportsServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer);
+  const ASecurity: IIdentityFactory; const AIdleSeconds: Integer);
 begin
   inherited Create;
   FConfig := AConfig;
@@ -46,21 +46,14 @@ end;
 
 function TReportsServiceFactory.CreateReportsService: TReportsService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TReportsService.Create(Work, TSalesReportRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TReportsService.Create(Work, TSalesReportRepository.Create(Database.Connection),
+    TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
 end;
 
 class function TReportsModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

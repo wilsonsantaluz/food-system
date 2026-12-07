@@ -12,7 +12,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Rules.Cash;
 
 type
@@ -63,7 +63,7 @@ type
     FRepository: ICashRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function Load(const AContext: TAccessContext; const AId: string): TCashSession;
@@ -72,7 +72,7 @@ type
     function Reload(const AContext: TAccessContext; const AId: string): TCashSession;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: ICashRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId: string; const AOpeningCents: Int64; const ANote, ARequestId,
       AOrigin: string): TCashSession;
@@ -116,7 +116,7 @@ begin
 end;
 
 constructor TCashService.Create(const AWork: IUnitOfWork; const ARepository: ICashRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;
@@ -128,7 +128,6 @@ end;
 
 destructor TCashService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

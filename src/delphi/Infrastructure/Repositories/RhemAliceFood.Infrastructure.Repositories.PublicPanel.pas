@@ -5,7 +5,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.PublicPanel,
-  RhemAliceFood.Application.Services.Security;
+  RhemAliceFood.Application.Identity.Types;
 
 type
   TPublicPanelRepository = class(TInterfacedObject, IPublicPanelRepository)

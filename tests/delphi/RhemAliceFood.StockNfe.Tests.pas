@@ -1,4 +1,4 @@
-unit RhemAliceFood.StockNfe.Tests;
+﻿unit RhemAliceFood.StockNfe.Tests;
 
 // Testes da importação de NF-e (ST03): leitura segura do XML, conversão inteira de
 // quantidade/custo, rejeição de XML inválido/produto desconhecido, duplicidade fiscal e
@@ -34,7 +34,6 @@ uses
   RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Stock;
 

@@ -8,7 +8,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access,
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.Security,
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Infrastructure.Context.Database;
 
 type
@@ -97,7 +97,7 @@ uses
   System.RegularExpressions,
   System.IOUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Infrastructure.Repositories.Identity;
+  RhemAliceFood.Infrastructure.Identity.Repository;
 
 function NowIso: string;
 begin

@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Stock, RhemAliceFood.Api.Stock.Controller,
   RhemAliceFood.Infrastructure.Repositories.Stock, RhemAliceFood.Infrastructure.Repositories.Records;
@@ -26,16 +26,16 @@ type
   TStockServiceFactory = class(TInterfacedObject, IStockServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
     function CreateStockService: TStockService;
   end;
 
 constructor TStockServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer);
+  const ASecurity: IIdentityFactory; const AIdleSeconds: Integer);
 begin
   inherited Create;
   FConfig := AConfig;
@@ -45,21 +45,14 @@ end;
 
 function TStockServiceFactory.CreateStockService: TStockService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TStockService.Create(Work, TStockRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TStockService.Create(Work, TStockRepository.Create(Database.Connection),
+    TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
 end;
 
 class function TStockModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

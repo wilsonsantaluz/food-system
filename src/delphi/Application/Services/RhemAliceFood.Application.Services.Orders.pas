@@ -16,7 +16,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
   RhemAliceFood.Application.Services.Stock;
@@ -333,7 +333,7 @@ type
     FProductionQueue: IOrderProductionQueue;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     FTablet: ITabletAuthenticator;
     FStockConsumer: IOrderStockConsumer;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -363,7 +363,7 @@ type
     procedure ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
       const AProductionQueue: IOrderProductionQueue = nil;
       const AStockConsumer: IOrderStockConsumer = nil);
@@ -500,7 +500,7 @@ begin
 end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator;
   const AProductionQueue: IOrderProductionQueue; const AStockConsumer: IOrderStockConsumer);
 begin
@@ -518,7 +518,6 @@ end;
 
 destructor TOrderService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

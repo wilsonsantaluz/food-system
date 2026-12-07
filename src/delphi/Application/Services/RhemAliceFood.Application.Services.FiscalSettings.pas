@@ -10,7 +10,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Entities.FiscalSettings;
 
 type
@@ -147,7 +147,7 @@ type
     FRepository: IFiscalSettingsRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     FVault: ISecretVault;
     FInspector: ICertificateInspector;
     FProvider: IFiscalProvider;
@@ -157,7 +157,7 @@ type
     function Load(const AEstablishmentId: string): TFiscalSettings;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
     destructor Destroy; override;
     function Read(const AToken, AEstablishmentId, ARequestId, AOrigin: string): TFiscalSettings;
@@ -195,7 +195,7 @@ begin
 end;
 
 constructor TFiscalSettingsService.Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService;
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
 begin
   inherited Create;
@@ -211,7 +211,6 @@ end;
 
 destructor TFiscalSettingsService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

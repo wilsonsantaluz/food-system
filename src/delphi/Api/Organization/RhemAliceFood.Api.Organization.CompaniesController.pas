@@ -5,7 +5,7 @@ unit RhemAliceFood.Api.Organization.CompaniesController;
 interface
 
 uses
-  RhemAliceFood.Api.Organization.Controller, RhemAliceFood.Application.DTOs.Organization;
+  RhemAliceFood.Api.Organization.Controller, RhemAliceFood.Application.Organization.Types;
 
 type
   TCompaniesController = class(TOrganizationController)

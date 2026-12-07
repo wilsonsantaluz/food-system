@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Catalog.Controller,
   RhemAliceFood.Infrastructure.Repositories.Records;
@@ -27,16 +27,16 @@ type
   TRecordServiceFactory = class(TInterfacedObject, IRecordServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
     function CreateRecordService: TRecordService;
   end;
 
 constructor TRecordServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AIdleSeconds: Integer);
+  const ASecurity: IIdentityFactory; const AIdleSeconds: Integer);
 begin
   inherited Create;
   FConfig := AConfig;
@@ -46,21 +46,14 @@ end;
 
 function TRecordServiceFactory.CreateRecordService: TRecordService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TRecordService.Create(Work, TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security,
-      TFileImageStore.ForDatabase(FConfig));
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TRecordService.Create(Work, TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator,
+    TFileImageStore.ForDatabase(FConfig));
 end;
 
 class function TCatalogModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

@@ -5,8 +5,8 @@
 interface
 
 uses
-  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Application.Services.Security,
-  RhemAliceFood.Application.Services.Access, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Infrastructure.Security.PinKey;
 
 type
@@ -14,7 +14,7 @@ type
     Config: TDatabaseConfig;
     DataDirectory: string;
     Log: IServerLog;
-    Security: ISecurityServiceFactory;
+    Security: IIdentityFactory;
     Clock: IClock;
     Tokens: ITokenGenerator;
     IdleSeconds: Integer;

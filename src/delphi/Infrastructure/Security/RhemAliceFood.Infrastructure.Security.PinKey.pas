@@ -8,7 +8,7 @@
 interface
 
 uses
-  System.SysUtils, System.IOUtils, RhemAliceFood.Application.Services.Security;
+  System.SysUtils, System.IOUtils, RhemAliceFood.Application.Identity.Ports;
 
 type
   TPinLookupKey = class(TInterfacedObject, IPinLookupKey)

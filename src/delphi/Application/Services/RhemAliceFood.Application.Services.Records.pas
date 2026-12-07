@@ -11,7 +11,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security;
+  RhemAliceFood.Application.Core.UnitOfWork;
 
 type
 
@@ -101,7 +101,7 @@ type
     FWork: IUnitOfWork;
     FRepository: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     FImages: IImageStore;
     function RequireProduct(const AScope: TRecordScope; const AProductId: string): TRecordRow;
     function Start(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
@@ -111,7 +111,7 @@ type
     procedure Fail(const E: Exception);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IRecordRepository;
-      const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AImages: IImageStore = nil);
+      const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator; const AImages: IImageStore = nil);
     destructor Destroy; override;
     function List(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
       const AQuery: TRecordQuery; const ARequestId, AOrigin: string): TRecordPage;
@@ -159,7 +159,7 @@ begin
 end;
 
 constructor TRecordService.Create(const AWork: IUnitOfWork; const ARepository: IRecordRepository;
-  const AAuthorizer: IAuthorizer; ASecurity: TSecurityService; const AImages: IImageStore);
+  const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator; const AImages: IImageStore);
 begin
   inherited Create;
   FWork := AWork; FRepository := ARepository; FAuthorizer := AAuthorizer; FSecurity := ASecurity;
@@ -168,7 +168,6 @@ end;
 
 destructor TRecordService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

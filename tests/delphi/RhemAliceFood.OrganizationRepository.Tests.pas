@@ -9,9 +9,9 @@ interface
 uses
   DUnitX.TestFramework, RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Infrastructure.Context.AppDbContext,
-  RhemAliceFood.Domain.Interfaces.EconomicGroupRepository,
-  RhemAliceFood.Domain.Interfaces.CompanyRepository,
-  RhemAliceFood.Domain.Interfaces.EstablishmentRepository;
+  RhemAliceFood.Domain.Organization.EconomicGroupRepository,
+  RhemAliceFood.Domain.Organization.CompanyRepository,
+  RhemAliceFood.Domain.Organization.EstablishmentRepository;
 
 type
   {$M+}
@@ -50,12 +50,12 @@ uses
   System.SysUtils, System.IOUtils,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
   RhemAliceFood.Domain.Interfaces.Common,
-  RhemAliceFood.Domain.Entities.EconomicGroup, RhemAliceFood.Domain.Entities.Company,
-  RhemAliceFood.Domain.Entities.Establishment,
+  RhemAliceFood.Domain.Organization.EconomicGroup, RhemAliceFood.Domain.Organization.Company,
+  RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema,
-  RhemAliceFood.Infrastructure.Repositories.EconomicGroup,
-  RhemAliceFood.Infrastructure.Repositories.Company,
-  RhemAliceFood.Infrastructure.Repositories.Establishment;
+  RhemAliceFood.Infrastructure.Organization.EconomicGroupRepository,
+  RhemAliceFood.Infrastructure.Organization.CompanyRepository,
+  RhemAliceFood.Infrastructure.Organization.EstablishmentRepository;
 
 procedure TOrganizationRepositoryTests.Setup;
 var

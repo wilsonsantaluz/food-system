@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Application.Services.Security, RhemAliceFood.Api.Common,
+  System.SysUtils, System.JSON, RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.Core.RequestContext;
 
 function IsLoopback(const AAddress: string): Boolean;
@@ -46,7 +46,7 @@ var
 begin
   Body := TJSONObject.Create;
   Body.AddPair('administrator_required',
-    TJSONBool.Create(TApiScope.Resolve<TSecurityService>(Req).BootstrapAvailable));
+    TJSONBool.Create(TApiScope.Resolve<TBootstrapAdministrator>(Req).Available));
   WriteJson(Res, 200, Body);
 end;
 
@@ -80,7 +80,7 @@ begin
     Json.Free;
   end;
   try
-    Id := TApiScope.Resolve<TSecurityService>(Req).Bootstrap(Login, DisplayName, Password, Context.RequestId);
+    Id := TApiScope.Resolve<TBootstrapAdministrator>(Req).Execute(Login, DisplayName, Password, Context.RequestId);
   finally
     Password := '';
   end;

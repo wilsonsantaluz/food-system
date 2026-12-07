@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
   RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Production,
@@ -30,16 +30,16 @@ type
   TOrderServiceFactory = class(TInterfacedObject, IOrderServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
     FClock: IClock;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer; const AClock: IClock);
     function CreateOrderService: TOrderService;
   end;
 
-constructor TOrderServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+constructor TOrderServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
   const AIdleSeconds: Integer; const AClock: IClock);
 begin
   inherited Create;
@@ -51,30 +51,23 @@ end;
 
 function TOrderServiceFactory.CreateOrderService: TOrderService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
-    Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
-      TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
-      TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)),
-      // ST04: o consumidor de estoque compartilha a MESMA unidade de trabalho e conexão, então a
-      // baixa da venda roda dentro da transação do pagamento (rollback do pedido desfaz a baixa).
-      TOrderStockConsumer.Create(TStockService.Create(Work,
-        TStockRepository.Create(Database.Connection),
-        TRecordRepository.Create(Database.Connection),
-        TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), nil)));
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
+  Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
+    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    FSecurity.CreateAuthenticator, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
+    TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
+    TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)),
+    // ST04: o consumidor de estoque compartilha a MESMA unidade de trabalho e conexão, então a
+    // baixa da venda roda dentro da transação do pagamento (rollback do pedido desfaz a baixa).
+    TOrderStockConsumer.Create(TStockService.Create(Work,
+      TStockRepository.Create(Database.Connection),
+      TRecordRepository.Create(Database.Connection),
+      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), nil)));
 end;
 
 class function TOrdersModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

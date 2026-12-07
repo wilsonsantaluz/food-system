@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Services.Production;
+﻿unit RhemAliceFood.Application.Services.Production;
 
 // Fase D: produção por item/estação, independente do estado comercial. Transações curtas,
 // autorização no servidor, lock do item e evento na mesma transação. O pagamento não altera
@@ -8,7 +8,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, System.DateUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Production;
 
@@ -60,7 +60,7 @@ type
     FRepository: IProductionRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function LoadLocked(const AContext: TAccessContext; const AId: string): TProductionItem;
@@ -71,7 +71,7 @@ type
     function Reload(const AContext: TAccessContext; const AId: string): TProductionItem;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IProductionRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Board(const AToken, AEstablishmentId, ASectorId, AStatus: string; const ALimit: Integer;
       const ARequestId, AOrigin: string): TArray<TProductionItem>;
@@ -126,7 +126,7 @@ begin
 end;
 
 constructor TProductionService.Create(const AWork: IUnitOfWork; const ARepository: IProductionRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;
@@ -138,7 +138,6 @@ end;
 
 destructor TProductionService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

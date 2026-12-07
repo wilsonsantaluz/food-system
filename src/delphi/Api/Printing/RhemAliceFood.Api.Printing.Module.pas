@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.Printing, RhemAliceFood.Api.Printing.Controller,
   RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Repositories.Orders,
@@ -27,15 +27,15 @@ type
   TPrintServiceFactory = class(TInterfacedObject, IPrintServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
   public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
     function CreatePrintService: TPrintService;
   end;
 
-constructor TPrintServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+constructor TPrintServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
   const AIdleSeconds: Integer);
 begin
   inherited Create;
@@ -46,21 +46,14 @@ end;
 
 function TPrintServiceFactory.CreatePrintService: TPrintService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TPrintService.Create(Work, TPrintRepository.Create(Database.Connection),
-      TOrderRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TPrintService.Create(Work, TPrintRepository.Create(Database.Connection),
+    TOrderRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
 end;
 
 class function TPrintingModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

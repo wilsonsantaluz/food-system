@@ -77,7 +77,7 @@ uses
   FireDAC.Stan.Error, FireDAC.Stan.Intf,
   RhemAliceFood.Api.Core.HttpSys,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
+  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Organization.Types,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Services.FiscalSettings,

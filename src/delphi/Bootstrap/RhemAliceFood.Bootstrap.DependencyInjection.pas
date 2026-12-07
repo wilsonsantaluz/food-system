@@ -30,18 +30,22 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Services.Security, RhemAliceFood.Infrastructure.Context.Database,
+  System.SysUtils, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Identity.AuthenticateSession,
+  RhemAliceFood.Application.Identity.SignIn,
+  RhemAliceFood.Application.Identity.SignOut,
+  RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Infrastructure.Security.PinKey, RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Infrastructure.Notification.Mail, RhemAliceFood.Bootstrap.Security,
   RhemAliceFood.Api.Modules, RhemAliceFood.Api.Middlewares, RhemAliceFood.Api.Organization.Module,
-  RhemAliceFood.Api.Users.Module, RhemAliceFood.Api.Catalog.Module, RhemAliceFood.Api.Fiscal.Module,
+  RhemAliceFood.Api.Users.Module, RhemAliceFood.Api.Roles.Module, RhemAliceFood.Api.Catalog.Module, RhemAliceFood.Api.Fiscal.Module,
   RhemAliceFood.Api.Orders.Module, RhemAliceFood.Api.Cash.Module, RhemAliceFood.Api.Customers.Module,
   RhemAliceFood.Api.Printing.Module, RhemAliceFood.Api.Production.Module, RhemAliceFood.Api.Stock.Module,
   RhemAliceFood.Api.Reports.Module, RhemAliceFood.Api.PublicPanel.Module, RhemAliceFood.Api.SelfService.Module,
   RhemAliceFood.Api.Identity.Controller, RhemAliceFood.Api.Identity.SetupController,
   RhemAliceFood.Api.Organization.Controller, RhemAliceFood.Api.Organization.CompaniesController,
   RhemAliceFood.Api.Organization.EconomicGroupsController,
-  RhemAliceFood.Api.Organization.EstablishmentsController, RhemAliceFood.Api.Users.Controller,
+  RhemAliceFood.Api.Organization.EstablishmentsController, RhemAliceFood.Api.Users.Controller, RhemAliceFood.Api.Roles.Controller,
   RhemAliceFood.Api.Catalog.Controller, RhemAliceFood.Api.Fiscal.DocumentsController,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Api.Cash.Controller,
   RhemAliceFood.Api.Customers.Controller, RhemAliceFood.Api.Customers.RegistryController, RhemAliceFood.Api.Printing.Controller,
@@ -74,6 +78,7 @@ begin
   Modules := [
     TOrganizationModule.Compose(Context),
     TUsersModule.Compose(Context),
+    TRolesModule.Compose(Context),
     TCatalogModule.Compose(Context),
     TFiscalModule.Compose(Context),
     TOrdersModule.Compose(Context),
@@ -129,14 +134,27 @@ begin
     procedure(const ARequest: THorseRequest)
     var
       Register: TProc<THorseRequest>;
-      Security: ISecurityServiceFactory;
     begin
       // Serviços do escopo da requisição (criados sob demanda, liberados pelo Horse).
-      Security := Context.Security;
-      ARequest.Services.AddFactory(TSecurityService,
+      ARequest.Services.AddFactory(TAuthenticateSession,
         function: TObject
         begin
-          Result := Security.CreateService;
+          Result := Identity.CreateAuthenticateSession;
+        end);
+      ARequest.Services.AddFactory(TSignIn,
+        function: TObject
+        begin
+          Result := Identity.CreateSignIn;
+        end);
+      ARequest.Services.AddFactory(TSignOut,
+        function: TObject
+        begin
+          Result := Identity.CreateSignOut;
+        end);
+      ARequest.Services.AddFactory(TBootstrapAdministrator,
+        function: TObject
+        begin
+          Result := Identity.CreateBootstrapAdministrator;
         end);
       for Register in Modules do
         Register(ARequest);
@@ -148,7 +166,8 @@ begin
     TEconomicGroupsController.Create,
     TCompaniesController.Create,
     TEstablishmentsController.Create,
-    TAccessController.Create,
+    TUsersController.Create,
+    TRolesController.Create,
     TRecordsController.Create,
     TCustomerRegistryController.Create,
     TFiscalController.Create,

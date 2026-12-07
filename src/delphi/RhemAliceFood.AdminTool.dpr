@@ -8,7 +8,14 @@ uses
   RhemAliceFood.Application.Core.Errors in 'Application\Core\RhemAliceFood.Application.Core.Errors.pas',
   RhemAliceFood.Application.Core.Access in 'Application\Core\RhemAliceFood.Application.Core.Access.pas',
   RhemAliceFood.Application.Core.Random in 'Application\Core\RhemAliceFood.Application.Core.Random.pas',
-  RhemAliceFood.Application.Services.Security in 'Application\Services\RhemAliceFood.Application.Services.Security.pas',
+  RhemAliceFood.Application.Identity.AuthenticateSession in 'Application\Identity\RhemAliceFood.Application.Identity.AuthenticateSession.pas',
+  RhemAliceFood.Application.Identity.BootstrapAdministrator in 'Application\Identity\RhemAliceFood.Application.Identity.BootstrapAdministrator.pas',
+  RhemAliceFood.Application.Identity.Credentials in 'Application\Identity\RhemAliceFood.Application.Identity.Credentials.pas',
+  RhemAliceFood.Application.Identity.Ports in 'Application\Identity\RhemAliceFood.Application.Identity.Ports.pas',
+  RhemAliceFood.Application.Identity.RecoverAdministrator in 'Application\Identity\RhemAliceFood.Application.Identity.RecoverAdministrator.pas',
+  RhemAliceFood.Application.Identity.SignIn in 'Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas',
+  RhemAliceFood.Application.Identity.SignOut in 'Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas',
+  RhemAliceFood.Application.Identity.Types in 'Application\Identity\RhemAliceFood.Application.Identity.Types.pas',
   RhemAliceFood.Infrastructure.Context.Database in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
@@ -16,7 +23,7 @@ uses
   RhemAliceFood.Infrastructure.Migrations.ConsumerImport in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.ConsumerImport.pas',
   RhemAliceFood.Infrastructure.Migrations.SqliteImport in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SqliteImport.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas',
-  RhemAliceFood.Infrastructure.Repositories.Identity in 'Infrastructure\Repositories\RhemAliceFood.Infrastructure.Repositories.Identity.pas',
+  RhemAliceFood.Infrastructure.Identity.Repository in 'Infrastructure\Identity\RhemAliceFood.Infrastructure.Identity.Repository.pas',
   RhemAliceFood.Bootstrap.Security in 'Bootstrap\RhemAliceFood.Bootstrap.Security.pas';
 
 function ReadPassword: string;
@@ -39,8 +46,10 @@ end;
 var
   Config: TDatabaseConfig;
   Database: TDbUnitOfWork;
-  Factory: ISecurityServiceFactory;
-  Service: TSecurityService;
+  Factory: TIdentityServiceFactory;
+  Owner: IIdentityFactory;
+  Bootstrapper: TBootstrapAdministrator;
+  Recoverer: TRecoverAdministrator;
   Command, Expected, Confirmation, Login, DisplayName, Password, Repeated, RequestId, Source: string;
   Imported: TImportSummary;
   Consumer: TConsumerImportSummary;
@@ -125,14 +134,32 @@ begin
     try TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
     finally Database.Free; end;
     Factory := TIdentityServiceFactory.Create(Config, TPath.Combine(ExtractFilePath(ParamStr(0)), 'libsodium.dll'));
-    Service := Factory.CreateService;
+    Owner := Factory;
     try
       RequestId := GUIDToString(TGUID.NewGuid);
       if Command = 'bootstrap' then
-        Service.Bootstrap(Login, DisplayName, Password, RequestId)
-      else Service.RecoverInitialAdministrator(Login, Password, RequestId);
+      begin
+        Bootstrapper := Factory.CreateBootstrapAdministrator;
+        try
+          Bootstrapper.Execute(Login, DisplayName, Password, RequestId);
+        finally
+          Bootstrapper.Free;
+        end;
+      end
+      else
+      begin
+        Recoverer := Factory.CreateRecoverAdministrator;
+        try
+          Recoverer.Execute(Login, Password, RequestId);
+        finally
+          Recoverer.Free;
+        end;
+      end;
       WriteLn('Operacao local concluida. Request ID: ' + RequestId);
-    finally Service.Free; Password := ''; Repeated := ''; end;
+    finally
+      Password := '';
+      Repeated := '';
+    end;
   except
     on E: ESecurityValidation do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;
     on E: EBootstrapUnavailable do begin WriteLn(ErrOutput, E.Message); ExitCode := 1; end;

@@ -1,6 +1,7 @@
 ﻿unit RhemAliceFood.Api.Organization.Module;
 
-// Composição da feature Organization: serviço por requisição com contexto de persistência próprio.
+// Composição da feature Organization: cada caso de uso com contexto de persistência próprio
+// (Trysil/TAppDbContext) e repositórios por entidade.
 
 interface
 
@@ -17,75 +18,58 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Infrastructure.Security.OrganizationAccess,
-  RhemAliceFood.Application.Services.Organization, RhemAliceFood.Api.Organization.Controller,
-  RhemAliceFood.Infrastructure.Context.AppDbContext, RhemAliceFood.Infrastructure.Repositories.EconomicGroup,
-  RhemAliceFood.Infrastructure.Repositories.Company, RhemAliceFood.Infrastructure.Repositories.Establishment,
-  RhemAliceFood.Infrastructure.Repositories.Audit;
+  RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Organization.UseCase,
+  RhemAliceFood.Application.Organization.GetOrganization,
+  RhemAliceFood.Application.Organization.ListOrganizations,
+  RhemAliceFood.Application.Organization.CreateOrganization,
+  RhemAliceFood.Application.Organization.UpdateOrganization,
+  RhemAliceFood.Infrastructure.Context.AppDbContext,
+  RhemAliceFood.Infrastructure.Organization.Access,
+  RhemAliceFood.Infrastructure.Organization.EconomicGroupRepository,
+  RhemAliceFood.Infrastructure.Organization.CompanyRepository,
+  RhemAliceFood.Infrastructure.Organization.EstablishmentRepository,
+  RhemAliceFood.Infrastructure.Audit.Log;
 
-type
-  // Grupos, empresas e estabelecimentos: Trysil (TAppDbContext) + repositórios por entidade.
-  TOrganizationServiceFactory = class(TInterfacedObject, IOrganizationServiceFactory)
-  private
-    FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
-    FClock: IClock;
-    FIdleSeconds: Integer;
-  public
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
-      const AClock: IClock; const AIdleSeconds: Integer);
-    function CreateOrganizationService: TOrganizationService;
-  end;
-
-constructor TOrganizationServiceFactory.Create(const AConfig: TDatabaseConfig;
-  const ASecurity: ISecurityServiceFactory; const AClock: IClock; const AIdleSeconds: Integer);
-begin
-  inherited Create;
-  FConfig := AConfig;
-  FSecurity := ASecurity;
-  FClock := AClock;
-  FIdleSeconds := AIdleSeconds;
-  TAppDbContext.RegisterDatabase(FConfig);
-end;
-
-function TOrganizationServiceFactory.CreateOrganizationService: TOrganizationService;
+procedure Register(const ARequest: THorseRequest; const AClass: TOrganizationUseCaseClass;
+  const AContext: TModuleContext);
 var
-  Security: TSecurityService;
-  Db: TAppDbContext;
-  Work: IUnitOfWork;
+  Context: TModuleContext;
+  UseCaseClass: TOrganizationUseCaseClass;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Db := TAppDbContext.Create(FConfig);
-    Work := Db;
-    Result := TOrganizationService.Create(Work,
-      TEconomicGroupRepository.Create(Db),
-      TCompanyRepository.Create(Db),
-      TEstablishmentRepository.Create(Db),
-      TOrganizationAccessService.Create(Db, FClock, FIdleSeconds),
-      TAuditRepository.Create(Db),
-      Security);
-  except
-    Security.Free;
-    raise;
-  end;
+  Context := AContext;
+  UseCaseClass := AClass;
+  ARequest.Services.AddFactory(UseCaseClass,
+    function: TObject
+    var
+      Db: TAppDbContext;
+      Work: IUnitOfWork;
+    begin
+      Db := TAppDbContext.Create(Context.Config);
+      Work := Db;
+      Result := UseCaseClass.Create(Work,
+        TEconomicGroupRepository.Create(Db),
+        TCompanyRepository.Create(Db),
+        TEstablishmentRepository.Create(Db),
+        TOrganizationAccessService.Create(Db, Context.Clock, Context.IdleSeconds),
+        TAuditRepository.Create(Db),
+        Context.Security.CreateAuthenticator);
+    end);
 end;
 
 class function TOrganizationModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 var
-  Factory: IOrganizationServiceFactory;
+  Context: TModuleContext;
 begin
-  Factory := TOrganizationServiceFactory.Create(AContext.Config, AContext.Security, AContext.Clock,
-    AContext.IdleSeconds);
+  Context := AContext;
+  TAppDbContext.RegisterDatabase(Context.Config);
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TOrganizationService,
-        function: TObject
-        begin
-          Result := Factory.CreateOrganizationService;
-        end);
+      Register(ARequest, TGetOrganization, Context);
+      Register(ARequest, TListOrganizations, Context);
+      Register(ARequest, TCreateOrganization, Context);
+      Register(ARequest, TUpdateOrganization, Context);
     end;
 end;
 

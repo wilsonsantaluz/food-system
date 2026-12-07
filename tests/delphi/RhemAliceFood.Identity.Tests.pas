@@ -3,7 +3,14 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Application.Services.Security,
+  DUnitX.TestFramework, RhemAliceFood.Application.Identity.Types,
+  RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Identity.AuthenticateSession,
+  RhemAliceFood.Application.Identity.SignIn,
+  RhemAliceFood.Application.Identity.SignOut,
+  RhemAliceFood.Application.Identity.BootstrapAdministrator,
+  RhemAliceFood.Application.Identity.RecoverAdministrator,
+  RhemAliceFood.Application.Core.Access,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
 
 type
@@ -11,6 +18,23 @@ type
   public
     Value: Int64;
     function UnixSeconds: Int64;
+  end;
+
+  // Atalho do teste: monta cada caso de uso sobre a mesma conexão.
+  TIdentityDriver = class
+  public
+    Work: IUnitOfWork;
+    Repository: IIdentityRepository;
+    Hasher: IPasswordHasher;
+    Tokens: ITokenGenerator;
+    Clock: IClock;
+    Policy: TSessionPolicy;
+    DummyHash: string;
+    function Bootstrap(const ALogin, ADisplayName, APassword, ARequestId: string): string;
+    function SignIn(const ALogin, APassword, AOrigin, ARequestId: string): TIssuedSession;
+    function Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
+    procedure SignOut(const AToken, AOrigin, ARequestId: string);
+    procedure RecoverInitialAdministrator(const ALogin, APassword, ARequestId: string);
   end;
 
   {$M+}
@@ -24,7 +48,7 @@ type
     FTokens: ITokenGenerator;
     FClock: TFixtureClock;
     FClockOwner: IClock;
-    FService: TSecurityService;
+    FService: TIdentityDriver;
     function SignIn: TIssuedSession;
     function Count(const ASql: string): Integer;
   public
@@ -49,16 +73,71 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Access,
   RhemAliceFood.Application.Core.Errors,
   System.SysUtils, System.IOUtils, System.Hash,
-  RhemAliceFood.Infrastructure.Repositories.Identity, RhemAliceFood.Infrastructure.Security.Sodium,
+  RhemAliceFood.Infrastructure.Identity.Repository, RhemAliceFood.Infrastructure.Security.Sodium,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
 
 const FixturePassword = 'Public unit test fixture password';
 
 function TFixtureClock.UnixSeconds: Int64;
 begin Result := Value; end;
+
+function TIdentityDriver.Bootstrap(const ALogin, ADisplayName, APassword, ARequestId: string): string;
+var
+  UseCase: TBootstrapAdministrator;
+begin
+  UseCase := TBootstrapAdministrator.Create(Work, Repository, Hasher, Clock);
+  try
+    Result := UseCase.Execute(ALogin, ADisplayName, APassword, ARequestId);
+  finally
+    UseCase.Free;
+  end;
+end;
+
+function TIdentityDriver.SignIn(const ALogin, APassword, AOrigin, ARequestId: string): TIssuedSession;
+var
+  UseCase: TSignIn;
+begin
+  UseCase := TSignIn.Create(Work, Repository, Hasher, Tokens, Clock, Policy, DummyHash);
+  try
+    Result := UseCase.Execute(ALogin, APassword, AOrigin, ARequestId);
+  finally
+    UseCase.Free;
+  end;
+end;
+
+function TIdentityDriver.Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
+var
+  UseCase: ISessionAuthenticator;
+begin
+  UseCase := TAuthenticateSession.Create(Work, Repository, Clock, Policy);
+  Result := UseCase.Authenticate(AToken, AOrigin, ARequestId);
+end;
+
+procedure TIdentityDriver.SignOut(const AToken, AOrigin, ARequestId: string);
+var
+  UseCase: TSignOut;
+begin
+  UseCase := TSignOut.Create(Work, Repository, Clock, TAuthenticateSession.Create(Work, Repository, Clock, Policy));
+  try
+    UseCase.Execute(AToken, AOrigin, ARequestId);
+  finally
+    UseCase.Free;
+  end;
+end;
+
+procedure TIdentityDriver.RecoverInitialAdministrator(const ALogin, APassword, ARequestId: string);
+var
+  UseCase: TRecoverAdministrator;
+begin
+  UseCase := TRecoverAdministrator.Create(Work, Repository, Hasher, Clock);
+  try
+    UseCase.Execute(ALogin, APassword, ARequestId);
+  finally
+    UseCase.Free;
+  end;
+end;
 
 procedure TIdentityTests.Setup;
 var
@@ -74,8 +153,14 @@ begin
   FHasher := Crypto; FTokens := Crypto;
   FClock := TFixtureClock.Create; FClock.Value := 1700000000; FClockOwner := FClock;
   Policy.AbsoluteSeconds := 28800; Policy.IdleSeconds := 1800;
-  FService := TSecurityService.Create(FWork, TIdentityRepository.Create(FDatabase.Connection),
-    FHasher, FTokens, FClockOwner, Policy, FHasher.HashPassword(FTokens.NewToken));
+  FService := TIdentityDriver.Create;
+  FService.Work := FWork;
+  FService.Repository := TIdentityRepository.Create(FDatabase.Connection);
+  FService.Hasher := FHasher;
+  FService.Tokens := FTokens;
+  FService.Clock := FClockOwner;
+  FService.Policy := Policy;
+  FService.DummyHash := FHasher.HashPassword(FTokens.NewToken);
   FService.Bootstrap('fixture.admin', 'Fixture Administrator', FixturePassword, 'fixture-bootstrap');
 end;
 

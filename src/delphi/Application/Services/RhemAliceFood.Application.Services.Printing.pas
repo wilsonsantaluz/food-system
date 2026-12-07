@@ -14,7 +14,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Printing;
 
 type
@@ -74,14 +74,14 @@ type
     FOrders: IOrderRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     function LoadJob(const AContext: TAccessContext; const AId: string): TPrintJob;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IPrintRepository;
       const AOrders: IOrderRepository; const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer;
-      ASecurity: TSecurityService);
+      const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     // AStatus: '' (todos), open (pending + failed), pending, printed ou failed. AOrderId opcional. Mais antigos primeiro.
     function List(const AToken, AEstablishmentId, AStatus, AOrderId: string; const ALimit: Integer;
@@ -297,7 +297,7 @@ end;
 
 constructor TPrintService.Create(const AWork: IUnitOfWork; const ARepository: IPrintRepository;
   const AOrders: IOrderRepository; const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer;
-  ASecurity: TSecurityService);
+  const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;
@@ -310,7 +310,6 @@ end;
 
 destructor TPrintService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

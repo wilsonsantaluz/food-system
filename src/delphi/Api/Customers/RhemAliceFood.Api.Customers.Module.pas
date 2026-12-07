@@ -19,7 +19,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Records, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Services.Records, RhemAliceFood.Application.Services.Orders,
   RhemAliceFood.Application.Customers.Ports, RhemAliceFood.Application.Customers.GetCustomerAccount,
   RhemAliceFood.Application.Customers.ReceiveCustomerPayment, RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Infrastructure.Customers.Repository, RhemAliceFood.Infrastructure.Repositories.Records,
@@ -113,7 +113,7 @@ begin
       Work: IUnitOfWork;
       Sessions: ISessionAuthenticator;
     begin
-      Sessions := TSessionAuthenticator.Create(AContext.Security.CreateService);
+      Sessions := AContext.Security.CreateAuthenticator;
       Database := TDbUnitOfWork.Create(AContext.Config);
       Work := Database;
       Result := AClass.Create(Work, TCustomerRegistry.Create(Database.Connection),
@@ -147,7 +147,7 @@ begin
           Work: IUnitOfWork;
           Sessions: ISessionAuthenticator;
         begin
-          Sessions := TSessionAuthenticator.Create(Context.Security.CreateService);
+          Sessions := Context.Security.CreateAuthenticator;
           Database := TDbUnitOfWork.Create(Context.Config);
           Work := Database;
           Result := TGetCustomerAccount.Create(Work, TCustomerRepository.Create(Database.Connection),
@@ -161,7 +161,7 @@ begin
           Work: IUnitOfWork;
           Sessions: ISessionAuthenticator;
         begin
-          Sessions := TSessionAuthenticator.Create(Context.Security.CreateService);
+          Sessions := Context.Security.CreateAuthenticator;
           Database := TDbUnitOfWork.Create(Context.Config);
           Work := Database;
           Result := TReceiveCustomerPayment.Create(Work, TCustomerRepository.Create(Database.Connection),

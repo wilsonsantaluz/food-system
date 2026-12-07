@@ -6,7 +6,14 @@ uses
   RhemAliceFood.Application.Core.Errors in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Errors.pas',
   RhemAliceFood.Application.Core.Access in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Access.pas',
   RhemAliceFood.Application.Core.Random in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Random.pas',
-  RhemAliceFood.Application.Services.Security in '..\..\src\delphi\Application\Services\RhemAliceFood.Application.Services.Security.pas',
+  RhemAliceFood.Application.Identity.AuthenticateSession in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.AuthenticateSession.pas',
+  RhemAliceFood.Application.Identity.BootstrapAdministrator in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.BootstrapAdministrator.pas',
+  RhemAliceFood.Application.Identity.Credentials in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.Credentials.pas',
+  RhemAliceFood.Application.Identity.Ports in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.Ports.pas',
+  RhemAliceFood.Application.Identity.RecoverAdministrator in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.RecoverAdministrator.pas',
+  RhemAliceFood.Application.Identity.SignIn in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas',
+  RhemAliceFood.Application.Identity.SignOut in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas',
+  RhemAliceFood.Application.Identity.Types in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.Types.pas',
   RhemAliceFood.Infrastructure.Security.Sodium in '..\..\src\delphi\Infrastructure\Security\RhemAliceFood.Infrastructure.Security.Sodium.pas';
 var
   Crypto: TSodiumCrypto;

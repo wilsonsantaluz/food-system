@@ -25,7 +25,10 @@ implementation
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, System.JSON, System.DateUtils,
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Api.Common,
+  RhemAliceFood.Application.Identity.Types,
+  RhemAliceFood.Application.Identity.SignIn,
+  RhemAliceFood.Application.Identity.SignOut,
+  RhemAliceFood.Application.Identity.AuthenticateSession, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.Core.RequestContext;
 
 procedure TSessionsController.RegisterRoutes;
@@ -56,7 +59,7 @@ begin
     if not (Value is TJSONString) then
       raise EApiBadRequest.Create('invalid_password');
     Password := Value.Value;
-    Issued := TApiScope.Resolve<TSecurityService>(Req).SignIn(Login, Password,
+    Issued := TApiScope.Resolve<TSignIn>(Req).Execute(Login, Password,
       Context.RemoteIp, Context.RequestId);
   finally
     Json.Free;
@@ -76,7 +79,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Identity := TApiScope.Resolve<TSecurityService>(Req).Authenticate(BearerToken(Req),
+  Identity := TApiScope.Resolve<TAuthenticateSession>(Req).Authenticate(BearerToken(Req),
     Context.RemoteIp, Context.RequestId);
   Body := TJSONObject.Create;
   Body.AddPair('id', Identity.UserId);
@@ -90,7 +93,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TSecurityService>(Req).SignOut(BearerToken(Req), Context.RemoteIp, Context.RequestId);
+  TApiScope.Resolve<TSignOut>(Req).Execute(BearerToken(Req), Context.RemoteIp, Context.RequestId);
   WriteNoContent(Res);
 end;
 

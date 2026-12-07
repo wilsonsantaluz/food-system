@@ -1,16 +1,20 @@
-unit RhemAliceFood.Bootstrap.Security;
+﻿unit RhemAliceFood.Bootstrap.Security;
 
 // Composição da autenticação (ADR-0012), compartilhada pelo servidor e pelo AdminTool.
 // Objetos de processo: libsodium (semáforo interno), relógio, política de sessão e hash
-// "dummy" de login. Por requisição: um TSecurityService com sua própria conexão.
+// "dummy" de login. Cada caso de uso recebe a própria conexão; o chamador é dono dele.
 
 interface
 
 uses
-  RhemAliceFood.Application.Services.Security, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Identity.AuthenticateSession, RhemAliceFood.Application.Identity.SignIn,
+  RhemAliceFood.Application.Identity.SignOut, RhemAliceFood.Application.Identity.BootstrapAdministrator,
+  RhemAliceFood.Application.Identity.RecoverAdministrator, RhemAliceFood.Infrastructure.Context.Database;
 
 type
-  TIdentityServiceFactory = class(TInterfacedObject, ISecurityServiceFactory)
+  TIdentityServiceFactory = class(TInterfacedObject, IIdentityFactory)
   private
     FConfig: TDatabaseConfig;
     FHasher: IPasswordHasher;
@@ -18,10 +22,15 @@ type
     FClock: IClock;
     FPolicy: TSessionPolicy;
     FDummyHash: string;
+    procedure Open(out AWork: IUnitOfWork; out ARepository: IIdentityRepository);
   public
     constructor Create(const AConfig: TDatabaseConfig; const ALibraryPath: string);
-    // O chamador é dono do serviço devolvido.
-    function CreateService: TSecurityService;
+    function CreateAuthenticator: ISessionAuthenticator;
+    function CreateAuthenticateSession: TAuthenticateSession;
+    function CreateSignIn: TSignIn;
+    function CreateSignOut: TSignOut;
+    function CreateBootstrapAdministrator: TBootstrapAdministrator;
+    function CreateRecoverAdministrator: TRecoverAdministrator;
     function PasswordHasher: IPasswordHasher;
     property Clock: IClock read FClock;
     property Tokens: ITokenGenerator read FTokens;
@@ -31,8 +40,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Infrastructure.Repositories.Identity,
+  RhemAliceFood.Infrastructure.Identity.Repository,
   RhemAliceFood.Infrastructure.Security.Sodium;
 
 constructor TIdentityServiceFactory.Create(const AConfig: TDatabaseConfig; const ALibraryPath: string);
@@ -49,16 +57,64 @@ begin
   FDummyHash := FHasher.HashPassword(FTokens.NewToken);
 end;
 
-function TIdentityServiceFactory.CreateService: TSecurityService;
+procedure TIdentityServiceFactory.Open(out AWork: IUnitOfWork; out ARepository: IIdentityRepository);
 var
   Database: TDbUnitOfWork;
+begin
+  Database := TDbUnitOfWork.Create(FConfig);
+  AWork := Database;
+  ARepository := TIdentityRepository.Create(Database.Connection);
+end;
+
+function TIdentityServiceFactory.CreateAuthenticateSession: TAuthenticateSession;
+var
   Work: IUnitOfWork;
   Repository: IIdentityRepository;
 begin
-  Database := TDbUnitOfWork.Create(FConfig);
-  Work := Database;
-  Repository := TIdentityRepository.Create(Database.Connection);
-  Result := TSecurityService.Create(Work, Repository, FHasher, FTokens, FClock, FPolicy, FDummyHash);
+  Open(Work, Repository);
+  Result := TAuthenticateSession.Create(Work, Repository, FClock, FPolicy);
+end;
+
+function TIdentityServiceFactory.CreateAuthenticator: ISessionAuthenticator;
+begin
+  Result := CreateAuthenticateSession;
+end;
+
+function TIdentityServiceFactory.CreateSignIn: TSignIn;
+var
+  Work: IUnitOfWork;
+  Repository: IIdentityRepository;
+begin
+  Open(Work, Repository);
+  Result := TSignIn.Create(Work, Repository, FHasher, FTokens, FClock, FPolicy, FDummyHash);
+end;
+
+function TIdentityServiceFactory.CreateSignOut: TSignOut;
+var
+  Work: IUnitOfWork;
+  Repository: IIdentityRepository;
+begin
+  Open(Work, Repository);
+  Result := TSignOut.Create(Work, Repository, FClock,
+    TAuthenticateSession.Create(Work, Repository, FClock, FPolicy));
+end;
+
+function TIdentityServiceFactory.CreateBootstrapAdministrator: TBootstrapAdministrator;
+var
+  Work: IUnitOfWork;
+  Repository: IIdentityRepository;
+begin
+  Open(Work, Repository);
+  Result := TBootstrapAdministrator.Create(Work, Repository, FHasher, FClock);
+end;
+
+function TIdentityServiceFactory.CreateRecoverAdministrator: TRecoverAdministrator;
+var
+  Work: IUnitOfWork;
+  Repository: IIdentityRepository;
+begin
+  Open(Work, Repository);
+  Result := TRecoverAdministrator.Create(Work, Repository, FHasher, FClock);
 end;
 
 function TIdentityServiceFactory.PasswordHasher: IPasswordHasher;

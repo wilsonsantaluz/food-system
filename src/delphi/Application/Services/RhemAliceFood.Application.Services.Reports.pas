@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Services.Reports;
+﻿unit RhemAliceFood.Application.Services.Reports;
 
 // Relatório de vendas (somente leitura) do console administrativo. Todo valor monetário é
 // inteiro em centavos e toda quantidade é inteira em milésimos; nunca há ponto flutuante.
@@ -12,7 +12,6 @@ uses
   RhemAliceFood.Domain.Rules.Reports,
   RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions;
 
@@ -72,12 +71,12 @@ type
     FRepository: ISalesReportRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: ISalesReportRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     // Período inclusivo em datas comerciais locais (orders.business_date). Sem limites, usa
     // os últimos 30 dias terminando hoje. Exige a permissão orders.read.
@@ -95,7 +94,7 @@ uses
   RhemAliceFood.Application.Core.Errors;
 
 constructor TReportsService.Create(const AWork: IUnitOfWork; const ARepository: ISalesReportRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;
@@ -107,7 +106,6 @@ end;
 
 destructor TReportsService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

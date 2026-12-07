@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Services.Stock;
+﻿unit RhemAliceFood.Application.Services.Stock;
 
 // Domínio de estoque (Frente B): razão imutável, saldo como projeção transacional, custo médio
 // ponderado. Quantidades em milésimos da unidade base (Int64) e custos em centavos por unidade
@@ -13,7 +13,6 @@ uses
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Security,
   RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Domain.Exceptions;
 
@@ -185,7 +184,7 @@ type
     FRepository: IStockRepository;
     FRecords: IRecordRepository;
     FAuthorizer: IAuthorizer;
-    FSecurity: TSecurityService;
+    FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     procedure Fail(const E: Exception);
     procedure RequireWarehouse(const AContext: TAccessContext; const AWarehouseId: string);
@@ -215,7 +214,7 @@ type
       const ALines: TArray<TOrderStockLine>);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Balances(const AToken, AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer; const ARequestId, AOrigin: string): TArray<TStockBalance>;
@@ -308,7 +307,7 @@ begin
 end;
 
 constructor TStockService.Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; ASecurity: TSecurityService);
+  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;
@@ -320,7 +319,6 @@ end;
 
 destructor TStockService.Destroy;
 begin
-  FSecurity.Free;
   inherited;
 end;
 

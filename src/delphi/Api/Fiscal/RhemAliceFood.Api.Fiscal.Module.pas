@@ -18,7 +18,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Interfaces.ServerLog,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Services.Security,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Api.Fiscal.DocumentsController,
@@ -34,7 +34,7 @@ type
   TFiscalServiceFactory = class(TInterfacedObject, IFiscalServiceFactory, IFiscalDocumentServiceFactory)
   private
     FConfig: TDatabaseConfig;
-    FSecurity: ISecurityServiceFactory;
+    FSecurity: IIdentityFactory;
     FIdleSeconds: Integer;
     FVault: ISecretVault;
     FInspector: ICertificateInspector;
@@ -42,13 +42,13 @@ type
   public
     // Fase 8: RHEMALICE_FOOD_FISCAL_SIMULATOR=1 troca a SEFAZ pelo simulador (cenários em
     // <dados>\fiscal-simulator.txt); a montagem e a assinatura continuam reais.
-    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+    constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer; const ADataDirectory: string);
     function CreateFiscalSettingsService: TFiscalSettingsService;
     function CreateFiscalDocumentService: TFiscalDocumentService;
   end;
 
-constructor TFiscalServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: ISecurityServiceFactory;
+constructor TFiscalServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
   const AIdleSeconds: Integer; const ADataDirectory: string);
 begin
   inherited Create;
@@ -64,41 +64,27 @@ end;
 
 function TFiscalServiceFactory.CreateFiscalDocumentService: TFiscalDocumentService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TFiscalDocumentService.Create(Work, TFiscalDocumentRepository.Create(Database.Connection),
-      TFiscalSettingsRepository.Create(Database.Connection), TOrderRepository.Create(Database.Connection),
-      TPrintRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
-      TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), Security, FVault, FProvider);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TFiscalDocumentService.Create(Work, TFiscalDocumentRepository.Create(Database.Connection),
+    TFiscalSettingsRepository.Create(Database.Connection), TOrderRepository.Create(Database.Connection),
+    TPrintRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+    TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator, FVault, FProvider);
 end;
 
 function TFiscalServiceFactory.CreateFiscalSettingsService: TFiscalSettingsService;
 var
-  Security: TSecurityService;
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
-  Security := FSecurity.CreateService;
-  try
-    Database := TDbUnitOfWork.Create(FConfig);
-    Work := Database;
-    Result := TFiscalSettingsService.Create(Work, TFiscalSettingsRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
-      Security, FVault, FInspector, FProvider);
-  except
-    Security.Free;
-    raise;
-  end;
+  Database := TDbUnitOfWork.Create(FConfig);
+  Work := Database;
+  Result := TFiscalSettingsService.Create(Work, TFiscalSettingsRepository.Create(Database.Connection),
+    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    FSecurity.CreateAuthenticator, FVault, FInspector, FProvider);
 end;
 
 class function TFiscalModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

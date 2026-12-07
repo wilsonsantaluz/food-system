@@ -6,7 +6,7 @@ interface
 
 uses
   DUnitX.TestFramework, RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Domain.Entities.EconomicGroup, RhemAliceFood.Domain.Entities.Company;
+  RhemAliceFood.Domain.Organization.EconomicGroup, RhemAliceFood.Domain.Organization.Company;
 
 type
   {$M+}
@@ -46,7 +46,7 @@ implementation
 uses
   System.SysUtils, System.IOUtils, System.Rtti,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.ValueObjects.Cnpj, RhemAliceFood.Domain.Entities.Establishment,
+  RhemAliceFood.Domain.ValueObjects.Cnpj, RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
 
 // Simula uma entidade carregada do banco com a versão informada (fora do ORM).

@@ -1,9 +1,9 @@
-unit RhemAliceFood.Infrastructure.Security.Sodium;
+﻿unit RhemAliceFood.Infrastructure.Security.Sodium;
 
 interface
 
 uses
-  System.SysUtils, System.SyncObjs, Winapi.Windows, RhemAliceFood.Application.Services.Security;
+  System.SysUtils, System.SyncObjs, Winapi.Windows, RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports;
 
 type
   ENativeCryptoUnavailable = class(Exception);
