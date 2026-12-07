@@ -59,7 +59,7 @@ uses
   System.JSON, System.DateUtils, Vcl.ComCtrls, Vcl.Graphics, Vcl.StyleAPI, Vcl.Styles,
   RhemAliceFood.Desktop.Core.StyleSource, RhemAliceFood.UI.Theme,
   RhemAliceFood.Desktop.Shell.Main, RhemAliceFood.Desktop.Core.Icons, RhemAliceFood.Desktop.Shell.Login, RhemAliceFood.Desktop.Reports.DashboardFrame, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
-  RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.SessionClient.Tests,
+  RhemAliceFood.Desktop.Catalog.MenusController, RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.SessionClient.Tests,
   RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Controls, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Cash.OpenForm,
   RhemAliceFood.Desktop.Orders.ItemPickerForm, RhemAliceFood.Desktop.Orders.PaymentForm, RhemAliceFood.Desktop.Orders.NewOrderForm,
   RhemAliceFood.Desktop.SelfService.ServiceRequestsForm, RhemAliceFood.Desktop.Operations.NetworkForm,
@@ -461,9 +461,9 @@ procedure TDesktopTests.LocalTimesAreSentAsUtc;
 var Local: TDateTime; Text: string;
 begin
   Local := EncodeDateTime(2026, 3, 1, 12, 0, 0, 0);
-  Text := LocalToUtcIso(DateOf(Local), TimeOf(Local));
+  Text := LocalToUtcIso(Local);
   Assert.AreEqual(FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Local)), Text);
-  Assert.AreEqual('01/03/2026 12:00', UtcIsoToLocalText(Text));
+  Assert.AreEqual('01/03/2026 12:00', FormatDateTime('dd/mm/yyyy hh:nn', UtcIsoToLocal(Text, 0)));
   Assert.AreEqual('salon', ChannelCode(0)); Assert.AreEqual('delivery', ChannelCode(1));
 end;
 

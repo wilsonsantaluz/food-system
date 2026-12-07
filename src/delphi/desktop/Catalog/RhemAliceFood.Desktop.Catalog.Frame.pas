@@ -11,6 +11,7 @@ uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.Graphics,
   RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud, RhemAliceFood.Desktop.Catalog.OptionsFrame,
+  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.Catalog.Controller,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.ImagePicker;
 
 type
@@ -166,21 +167,22 @@ type
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
     FLookups: TLookups;
-    FLookupRunner, FImageRunner, FThumbRunner: TApiRunner;
+    FController: TCatalogController;
     FCategories, FUnits, FProducts, FAvailability: TGridCrudController;
-    FNames: TDictionary<string, string>;
     FThumbs: TObjectDictionary<string, TGraphic>;
-    FNoImage: TDictionary<string, Boolean>;
-    FImageId, FPendingImage: string;
-    function CompanyPath(const ARoute: string): string;
-    function EstablishmentPath(const ARoute: string): string;
     procedure ShowStatus(AText: string);
+    procedure BindController;
     procedure LoadLookups;
-    procedure LoadProductImage(const AProductId: string);
+    procedure FillLookups(const ACategories, AUnits, AProducts: TJSONArray);
     procedure LoadThumbnails;
     procedure StoreThumbnail(const AProductId: string; const ABytes: TBytes);
     procedure UpdateMetrics;
     procedure ApplyCategoryCounts;
+    function ProductForm: TProductForm;
+    function BuildProduct: TJSONObject;
+    function BuildCategory: TJSONObject;
+    function BuildUnit: TJSONObject;
+    function BuildAvailability: TJSONObject;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -195,14 +197,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.Math, Winapi.Windows;
-
-function RequirePosition(const AEdit: TEdit): Integer;
-begin
-  if Trim(AEdit.Text) = '' then Exit(0);
-  if not TryStrToInt(AEdit.Text, Result) or (Result < 0) or (Result > 9999) then
-    raise EInputError.Create('A ordem deve ser um número entre 0 e 9999.');
-end;
+  System.Math, Winapi.Windows, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Catalog.Gateway;
 
 function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
   const ANewTitle, AEditTitle: string): TGridCrudController;
@@ -217,12 +212,13 @@ constructor TCatalogFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FLookupRunner := TApiRunner.Create(Self);
-  FImageRunner := TApiRunner.Create(Self);
-  FThumbRunner := TApiRunner.Create(Self);
-  FNames := TDictionary<string, string>.Create;
   FThumbs := TObjectDictionary<string, TGraphic>.Create([doOwnsValues]);
-  FNoImage := TDictionary<string, Boolean>.Create;
+  FController := TCatalogController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner,
+    function: ICatalogGateway
+    begin
+      Result := NewCatalogGateway(FSession);
+    end);
+  BindController;
   FScreen := TCrudScreen.Create(Self);
   FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
 
@@ -231,7 +227,7 @@ begin
     'Novo produto', 'Dados do produto');
   FProducts.OnEditorState := function: string begin Result := (CaptureEditorState([EditProductCode, EditProductDescription, CheckProductActive, CheckProductPreparation]) + #0 + FLookups.SelectedId(ComboProductCategory) + #0 + FLookups.SelectedId(ComboProductUnit)); end;
   FProducts.EditorAutoHide := True;
-  FProducts.OnPath := function: string begin Result := CompanyPath('products'); end;
+  FProducts.OnPath := function: string begin Result := CompanyPath(FSession, 'products'); end;
   FProducts.OnClear := procedure
     begin
       EditProductCode.Clear; EditProductDescription.Clear;
@@ -240,7 +236,7 @@ begin
       CheckProductPreparation.Checked := False;
       FieldProductDescription.ErrorText := ''; FieldProductCode.ErrorText := '';
       FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
-      FImageId := '';
+      FController.SelectProduct('');
       PickerProduct.ReadOnly := True;
       PickerProduct.EmptyText := 'Salve o produto para adicionar a imagem.';
       PickerProduct.ClearImage('');
@@ -257,27 +253,10 @@ begin
       FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
       PickerProduct.ReadOnly := False;
       PickerProduct.EmptyText := 'Arraste uma imagem ou clique para selecionar';
-      LoadProductImage(JsonText(ARow, 'id'));
+      FController.SelectProduct(JsonText(ARow, 'id'));
+      FController.LoadImage;
     end;
-  FProducts.OnBuild := function: TJSONObject
-    begin
-      FieldProductDescription.ErrorText := ''; FieldProductCode.ErrorText := '';
-      FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
-      if Trim(EditProductDescription.Text) = '' then FieldProductDescription.ErrorText := 'Informe a descrição.';
-      if Trim(EditProductCode.Text) = '' then FieldProductCode.ErrorText := 'Informe o código.';
-      if FLookups.SelectedId(ComboProductCategory) = '' then FieldProductCategory.ErrorText := 'Selecione a categoria.';
-      if FLookups.SelectedId(ComboProductUnit) = '' then FieldProductUnit.ErrorText := 'Selecione a unidade.';
-      if (FieldProductDescription.ErrorText <> '') or (FieldProductCode.ErrorText <> '') or
-        (FieldProductCategory.ErrorText <> '') or (FieldProductUnit.ErrorText <> '') then
-        raise EInputError.Create('Revise os campos destacados.');
-      Result := TJSONObject.Create
-        .AddPair('code', Trim(EditProductCode.Text))
-        .AddPair('description', Trim(EditProductDescription.Text))
-        .AddPair('category_id', FLookups.SelectedId(ComboProductCategory))
-        .AddPair('unit_id', FLookups.SelectedId(ComboProductUnit))
-        .AddPair('requires_preparation', TJSONBool.Create(CheckProductPreparation.Checked));
-      Result.AddPair('active', TJSONBool.Create(CheckProductActive.Checked or FProducts.IsNew));
-    end;
+  FProducts.OnBuild := function: TJSONObject begin Result := BuildProduct; end;
   FProducts.OnSaved := procedure begin LoadLookups; end;
   FProducts.OnRowsLoaded := procedure begin UpdateMetrics; LoadThumbnails; end;
   FScreen.AddView(4, procedure begin OptionsEditor.RefreshClick(nil); end);
@@ -287,7 +266,7 @@ begin
   FCategories := NewController(Self, GridCategory, CategoryEditor, ButtonCategorySave, ButtonCategoryCancel,
     'Nova categoria', 'Dados da categoria');
   FCategories.OnEditorState := function: string begin Result := CaptureEditorState([EditCategoryName, EditCategoryPosition, CheckCategoryActive]); end;
-  FCategories.OnPath := function: string begin Result := CompanyPath('categories'); end;
+  FCategories.OnPath := function: string begin Result := CompanyPath(FSession, 'categories'); end;
   FCategories.OnClear := procedure
     begin
       EditCategoryName.Clear; EditCategoryPosition.Text := '0'; CheckCategoryActive.Checked := True;
@@ -300,19 +279,7 @@ begin
       CheckCategoryActive.Checked := JsonBool(ARow, 'active');
       FieldCategoryName.ErrorText := '';
     end;
-  FCategories.OnBuild := function: TJSONObject
-    begin
-      if Trim(EditCategoryName.Text) = '' then
-      begin
-        FieldCategoryName.ErrorText := 'Informe o nome da categoria.';
-        raise EInputError.Create('Informe o nome da categoria.');
-      end;
-      FieldCategoryName.ErrorText := '';
-      Result := TJSONObject.Create
-        .AddPair('name', Trim(EditCategoryName.Text))
-        .AddPair('position', TJSONNumber.Create(RequirePosition(EditCategoryPosition)))
-        .AddPair('active', TJSONBool.Create(CheckCategoryActive.Checked or FCategories.IsNew));
-    end;
+  FCategories.OnBuild := function: TJSONObject begin Result := BuildCategory; end;
   FCategories.OnSaved := procedure begin LoadLookups; end;
   FCategories.OnRowsLoaded := procedure begin ApplyCategoryCounts; end;
   FScreen.Add(1, FCategories, 'Nova categoria', EditCategoryName);
@@ -321,7 +288,7 @@ begin
   FUnits := NewController(Self, GridUnit, UnitEditor, ButtonUnitSave, ButtonUnitCancel,
     'Nova unidade', 'Dados da unidade');
   FUnits.OnEditorState := function: string begin Result := CaptureEditorState([EditUnitCode, EditUnitDescription, CheckUnitActive]); end;
-  FUnits.OnPath := function: string begin Result := CompanyPath('units'); end;
+  FUnits.OnPath := function: string begin Result := CompanyPath(FSession, 'units'); end;
   FUnits.OnClear := procedure
     begin
       EditUnitCode.Clear; EditUnitDescription.Clear; CheckUnitActive.Checked := True;
@@ -334,18 +301,7 @@ begin
       CheckUnitActive.Checked := JsonBool(ARow, 'active');
       FieldUnitCode.ErrorText := ''; FieldUnitDescription.ErrorText := '';
     end;
-  FUnits.OnBuild := function: TJSONObject
-    begin
-      FieldUnitCode.ErrorText := ''; FieldUnitDescription.ErrorText := '';
-      if Trim(EditUnitCode.Text) = '' then FieldUnitCode.ErrorText := 'Informe o código.';
-      if Trim(EditUnitDescription.Text) = '' then FieldUnitDescription.ErrorText := 'Informe a descrição.';
-      if (FieldUnitCode.ErrorText <> '') or (FieldUnitDescription.ErrorText <> '') then
-        raise EInputError.Create('Informe código e descrição da unidade.');
-      Result := TJSONObject.Create
-        .AddPair('code', Trim(EditUnitCode.Text))
-        .AddPair('description', Trim(EditUnitDescription.Text))
-        .AddPair('active', TJSONBool.Create(CheckUnitActive.Checked or FUnits.IsNew));
-    end;
+  FUnits.OnBuild := function: TJSONObject begin Result := BuildUnit; end;
   FUnits.OnSaved := procedure begin LoadLookups; end;
   FScreen.Add(2, FUnits, 'Nova unidade', EditUnitCode);
 
@@ -353,7 +309,7 @@ begin
   FAvailability := NewController(Self, GridAvailability, AvailabilityEditor, ButtonAvailabilitySave,
     ButtonAvailabilityCancel, 'Nova disponibilidade', 'Disponibilidade no estabelecimento');
   FAvailability.OnEditorState := function: string begin Result := (CaptureEditorState([CheckAvailabilityActive, CheckAvailabilityAvailable]) + #0 + FLookups.SelectedId(ComboAvailabilityProduct)); end;
-  FAvailability.OnPath := function: string begin Result := EstablishmentPath('product-availability'); end;
+  FAvailability.OnPath := function: string begin Result := EstablishmentPath(FSession, 'product-availability'); end;
   FAvailability.OnClear := procedure
     begin
       ComboAvailabilityProduct.ItemIndex := -1; CheckAvailabilityAvailable.Checked := False;
@@ -366,42 +322,126 @@ begin
       CheckAvailabilityActive.Checked := JsonBool(ARow, 'active');
       FieldAvailabilityProduct.ErrorText := '';
     end;
-  FAvailability.OnBuild := function: TJSONObject
-    begin
-      if FLookups.SelectedId(ComboAvailabilityProduct) = '' then
-      begin
-        FieldAvailabilityProduct.ErrorText := 'Selecione o produto.';
-        raise EInputError.Create('Selecione o produto.');
-      end;
-      FieldAvailabilityProduct.ErrorText := '';
-      Result := TJSONObject.Create
-        .AddPair('product_id', FLookups.SelectedId(ComboAvailabilityProduct))
-        .AddPair('available', TJSONBool.Create(CheckAvailabilityAvailable.Checked))
-        .AddPair('active', TJSONBool.Create(CheckAvailabilityActive.Checked or FAvailability.IsNew));
-    end;
+  FAvailability.OnBuild := function: TJSONObject begin Result := BuildAvailability; end;
   FScreen.Add(3, FAvailability, 'Nova disponibilidade', ComboAvailabilityProduct);
 end;
 
 destructor TCatalogFrame.Destroy;
 begin
-  FNames.Free;
+  // O controller espera as chamadas em andamento antes de os controles sumirem.
+  FreeAndNil(FController);
   FThumbs.Free;
-  FNoImage.Free;
   inherited;
 end;
 
-function TCatalogFrame.CompanyPath(const ARoute: string): string;
+procedure TCatalogFrame.BindController;
 begin
-  Result := '';
-  if (FSession <> nil) and (FSession.CompanyId <> '') then
-    Result := '/v1/companies/' + FSession.CompanyId + '/' + ARoute;
+  FController.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FController.OnLookups := procedure(ACategories, AUnits, AProducts: TJSONArray)
+    begin
+      FillLookups(ACategories, AUnits, AProducts);
+    end;
+  FController.OnImageLoading := procedure(AText: string) begin PickerProduct.SetBusy(AText); end;
+  FController.OnImageEmpty := procedure(AText: string) begin PickerProduct.ClearImage(AText); end;
+  FController.OnImage := procedure(AProductId: string; ABytes: TBytes; ACaption: string)
+    begin
+      PickerProduct.LoadFromBytes(ABytes, ACaption);
+      StoreThumbnail(AProductId, ABytes);
+      GridProduct.Invalidate;
+    end;
+  FController.OnThumbnail := procedure(AProductId: string; ABytes: TBytes)
+    begin
+      if ABytes = nil then FThumbs.Remove(AProductId)
+      else StoreThumbnail(AProductId, ABytes);
+    end;
+  FController.OnThumbnailsLoaded := procedure
+    begin
+      GridProduct.Invalidate;
+      UpdateMetrics;
+    end;
 end;
 
-function TCatalogFrame.EstablishmentPath(const ARoute: string): string;
+function TCatalogFrame.ProductForm: TProductForm;
 begin
-  Result := '';
-  if (FSession <> nil) and (FSession.EstablishmentId <> '') then
-    Result := '/v1/establishments/' + FSession.EstablishmentId + '/' + ARoute;
+  Result.Code := EditProductCode.Text;
+  Result.Description := EditProductDescription.Text;
+  Result.CategoryId := FLookups.SelectedId(ComboProductCategory);
+  Result.UnitId := FLookups.SelectedId(ComboProductUnit);
+  Result.RequiresPreparation := CheckProductPreparation.Checked;
+  Result.Active := CheckProductActive.Checked;
+end;
+
+function TCatalogFrame.BuildProduct: TJSONObject;
+begin
+  FieldProductDescription.ErrorText := ''; FieldProductCode.ErrorText := '';
+  FieldProductCategory.ErrorText := ''; FieldProductUnit.ErrorText := '';
+  try
+    Result := FController.ProductBody(ProductForm, FProducts.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldProductDescription.ErrorText := E.HintFor('description');
+      FieldProductCode.ErrorText := E.HintFor('code');
+      FieldProductCategory.ErrorText := E.HintFor('category');
+      FieldProductUnit.ErrorText := E.HintFor('unit');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TCatalogFrame.BuildCategory: TJSONObject;
+var Form: TCategoryForm;
+begin
+  Form.Name := EditCategoryName.Text;
+  Form.Position := EditCategoryPosition.Text;
+  Form.Active := CheckCategoryActive.Checked;
+  FieldCategoryName.ErrorText := '';
+  try
+    Result := FController.CategoryBody(Form, FCategories.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldCategoryName.ErrorText := E.HintFor('name');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TCatalogFrame.BuildUnit: TJSONObject;
+var Form: TUnitForm;
+begin
+  Form.Code := EditUnitCode.Text;
+  Form.Description := EditUnitDescription.Text;
+  Form.Active := CheckUnitActive.Checked;
+  FieldUnitCode.ErrorText := ''; FieldUnitDescription.ErrorText := '';
+  try
+    Result := FController.UnitBody(Form, FUnits.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldUnitCode.ErrorText := E.HintFor('code');
+      FieldUnitDescription.ErrorText := E.HintFor('description');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TCatalogFrame.BuildAvailability: TJSONObject;
+var Form: TAvailabilityForm;
+begin
+  Form.ProductId := FLookups.SelectedId(ComboAvailabilityProduct);
+  Form.Available := CheckAvailabilityAvailable.Checked;
+  Form.Active := CheckAvailabilityActive.Checked;
+  FieldAvailabilityProduct.ErrorText := '';
+  try
+    Result := FController.AvailabilityBody(Form, FAvailability.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldAvailabilityProduct.ErrorText := E.HintFor('product');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
 end;
 
 procedure TCatalogFrame.ShowStatus(AText: string);
@@ -420,55 +460,30 @@ end;
 procedure TCatalogFrame.SessionChanged;
 begin
   OptionsEditor.SessionChanged;
-  FThumbs.Clear; FNoImage.Clear;
+  FThumbs.Clear;
+  FController.ForgetImages(True);
   LoadLookups;
 end;
 
 procedure TCatalogFrame.LoadLookups;
-var Token, Base: string; Client: TApiClient;
 begin
-  Base := CompanyPath('');
-  if (FSession = nil) or (FSession.Token = '') or (Base = '') then
+  if (FSession = nil) or (FSession.Token = '') or (FSession.CompanyId = '') then
   begin
     FScreen.ClearAll;
     if (FSession = nil) or (FSession.Token = '') then ShowStatus('Entre no sistema para consultar os cadastros.')
     else ShowStatus('Selecione a empresa no cabeçalho.');
     Exit;
   end;
-  Token := FSession.Token; Client := FSession.Client;
-  FLookupRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject;
-    begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('categories', Client.Get(Token, Base + 'categories?page_size=100'));
-        Data.AddPair('units', Client.Get(Token, Base + 'units?page_size=100'));
-        Data.AddPair('products', Client.Get(Token, Base + 'products?page_size=100'));
-      except
-        Data.Free; raise;
-      end;
-      Result := Data;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONObject; Item: TJSONValue; Key: string;
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Data := TJSONObject(AResult);
-      FLookups.Fill(ComboProductCategory, (Data.GetValue('categories') as TJSONObject).GetValue('data') as TJSONArray, ['name']);
-      FLookups.Fill(ComboProductUnit, (Data.GetValue('units') as TJSONObject).GetValue('data') as TJSONArray, ['code', 'description']);
-      FLookups.Fill(ComboAvailabilityProduct, (Data.GetValue('products') as TJSONObject).GetValue('data') as TJSONArray, ['code', 'description']);
-      // Nomes para as colunas de referência (categoria, unidade e produto) dos grids.
-      FNames.Clear;
-      for Key in ['categories', 'units', 'products'] do
-        for Item in (Data.GetValue(Key) as TJSONObject).GetValue('data') as TJSONArray do
-          if Key = 'categories' then FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'))
-          else if Key = 'units' then FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'description'))
-          else FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'),
-            JsonText(Item as TJSONObject, 'description') + ' (' + JsonText(Item as TJSONObject, 'code') + ')');
-      MetricCategories.Title := IntToStr(((Data.GetValue('categories') as TJSONObject).GetValue('data') as TJSONArray).Count);
-      FScreen.TabChanged;
-    end);
+  FController.LoadLookups;
+end;
+
+procedure TCatalogFrame.FillLookups(const ACategories, AUnits, AProducts: TJSONArray);
+begin
+  FLookups.Fill(ComboProductCategory, ACategories, ['name']);
+  FLookups.Fill(ComboProductUnit, AUnits, ['code', 'description']);
+  FLookups.Fill(ComboAvailabilityProduct, AProducts, ['code', 'description']);
+  MetricCategories.Title := IntToStr(ACategories.Count);
+  FScreen.TabChanged;
 end;
 
 procedure TCatalogFrame.UpdateMetrics;
@@ -486,37 +501,20 @@ begin
 end;
 
 procedure TCatalogFrame.ApplyCategoryCounts;
-var Row, Product: TJSONObject; Counts: TDictionary<string, Integer>; Count: Integer; Id: string;
 begin
   // Coluna calculada "Produtos" (ordenável) a partir da lista de produtos já carregada.
-  Counts := TDictionary<string, Integer>.Create;
-  try
-    for Product in GridProduct.Model.Rows do
-    begin
-      Id := JsonText(Product, 'category_id');
-      if not Counts.TryGetValue(Id, Count) then Count := 0;
-      Counts.AddOrSetValue(Id, Count + 1);
-    end;
-    for Row in GridCategory.Model.Rows do
-    begin
-      if not Counts.TryGetValue(JsonText(Row, 'id'), Count) then Count := 0;
-      Row.RemovePair('product_count').Free;
-      Row.AddPair('product_count', TJSONNumber.Create(Count));
-    end;
-  finally
-    Counts.Free;
-  end;
+  FController.CountProducts(GridCategory.Model.Rows.ToArray, GridProduct.Model.Rows.ToArray);
   GridCategory.Rebuild;
 end;
 
 procedure TCatalogFrame.GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn; var AText: string);
 begin
   if (AColumn.FieldName = 'category_id') or (AColumn.FieldName = 'unit_id') or (AColumn.FieldName = 'product_id') then
-    if not FNames.TryGetValue(JsonText(ARow, AColumn.FieldName), AText) then AText := ''
+    AText := FController.NameOf(JsonText(ARow, AColumn.FieldName))
   else if AColumn.FieldName = 'requires_preparation' then
   begin
     if JsonBool(ARow, 'requires_preparation') then AText := 'Sim'
-    else AText := 'N' + #227 + 'o';
+    else AText := 'Não';
   end;
 end;
 
@@ -547,7 +545,6 @@ begin
     Thumb.SetSize(Side, Side);
     Thumb.Canvas.Draw((Side - W) div 2, (Side - H) div 2, Scaled);
     FThumbs.AddOrSetValue(AProductId, Thumb);
-    FNoImage.Remove(AProductId);
   finally
     Scaled.Free;
     Stream.Free;
@@ -556,168 +553,27 @@ begin
 end;
 
 procedure TCatalogFrame.LoadThumbnails;
-var Ids: TArray<string>; Row: TJSONObject; Token, Base: string; Client: TApiClient;
+var Ids: TArray<string>; Row: TJSONObject;
 begin
-  if (FSession = nil) or (FSession.Token = '') then Exit;
   Ids := [];
   for Row in GridProduct.Model.Rows do
-    if not FThumbs.ContainsKey(JsonText(Row, 'id')) and not FNoImage.ContainsKey(JsonText(Row, 'id')) then
-      Ids := Ids + [JsonText(Row, 'id')];
-  if Length(Ids) = 0 then Exit;
-  Token := FSession.Token; Client := FSession.Client; Base := CompanyPath('');
-  // Uma chamada por produto em segundo plano; bytes trafegam em base64 até a thread da tela.
-  FThumbRunner.Run(
-    function: TJSONValue
-    var Result_: TJSONObject; Id: string; List: TJSONObject; Items: TJSONArray;
-    begin
-      Result_ := TJSONObject.Create;
-      try
-        for Id in Ids do
-        begin
-          List := Client.Get(Token, Base + 'products/' + Id + '/images');
-          try
-            Items := List.GetValue('data') as TJSONArray;
-            if Items.Count = 0 then Result_.AddPair(Id, TJSONNull.Create)
-            else Result_.AddPair(Id, EncodeBase64(Client.GetBytes(Token,
-              Base + 'product-images/' + JsonText(Items.Items[0] as TJSONObject, 'id') + '/content')));
-          finally
-            List.Free;
-          end;
-        end;
-      except
-        Result_.Free; raise;
-      end;
-      Result := Result_;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Pair: TJSONPair;
-    begin
-      if AError <> '' then begin ShowStatus('Miniaturas não carregadas: ' + AError); Exit; end;
-      for Pair in TJSONObject(AResult) do
-        if Pair.JsonValue is TJSONNull then FNoImage.AddOrSetValue(Pair.JsonString.Value, True)
-        else StoreThumbnail(Pair.JsonString.Value, DecodeBase64(Pair.JsonValue.Value));
-      GridProduct.Invalidate;
-      UpdateMetrics;
-    end);
-end;
-
-procedure TCatalogFrame.LoadProductImage(const AProductId: string);
-var Token, Base: string; Client: TApiClient;
-begin
-  FImageId := '';
-  PickerProduct.ClearImage('');
-  PickerProduct.SetBusy('Carregando imagem...');
-  Token := FSession.Token; Client := FSession.Client; Base := CompanyPath('');
-  if FImageRunner.Busy then
-  begin
-    FPendingImage := AProductId; // carrega depois da operação atual (troca rápida de seleção)
-    Exit;
-  end;
-  if not FImageRunner.Run(
-    function: TJSONValue
-    var List: TJSONObject; Items: TJSONArray; First: TJSONObject;
-    begin
-      List := Client.Get(Token, Base + 'products/' + AProductId + '/images');
-      try
-        Items := List.GetValue('data') as TJSONArray;
-        if Items.Count > 0 then
-        begin
-          First := Items.Items[0] as TJSONObject;
-          First.AddPair('content_base64', EncodeBase64(Client.GetBytes(Token,
-            Base + 'product-images/' + JsonText(First, 'id') + '/content')));
-        end;
-      except
-        List.Free; raise;
-      end;
-      Result := List;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Items: TJSONArray; First: TJSONObject; Bytes: TBytes; Pending: string;
-    begin
-      Pending := FPendingImage; FPendingImage := '';
-      if (Pending <> '') and (Pending = FProducts.CurrentId) and (Pending <> AProductId) then
-      begin
-        TThread.ForceQueue(nil, procedure begin if FProducts.CurrentId = Pending then LoadProductImage(Pending); end);
-        Exit;
-      end;
-      if FProducts.CurrentId <> AProductId then Exit; // outro produto foi selecionado nesse meio-tempo
-      if AError <> '' then begin PickerProduct.ClearImage(AError); Exit; end;
-      Items := TJSONObject(AResult).GetValue('data') as TJSONArray;
-      if Items.Count = 0 then
-      begin
-        PickerProduct.ClearImage('Sem imagem cadastrada.');
-        Exit;
-      end;
-      First := Items.Items[0] as TJSONObject;
-      Bytes := DecodeBase64(JsonText(First, 'content_base64'));
-      FImageId := JsonText(First, 'id');
-      PickerProduct.LoadFromBytes(Bytes, Format('%d x %d px · %d KB', [JsonInt(First, 'width'),
-        JsonInt(First, 'height'), (JsonInt(First, 'byte_size') + 1023) div 1024]));
-      StoreThumbnail(AProductId, Bytes);
-      GridProduct.Invalidate;
-    end) then
-    PickerProduct.SetBusy('Aguarde a operação em andamento.');
+    Ids := Ids + [JsonText(Row, 'id')];
+  FController.LoadThumbnails(Ids);
 end;
 
 procedure TCatalogFrame.PickerProductImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
-var Body, Token, Path, ProductId, Previous, Base: string; Client: TApiClient; Json: TJSONObject;
+var Done: string;
 begin
   if FProducts.IsNew then Exit;
-  Json := TJSONObject.Create.AddPair('media_type', AImage.MediaType).AddPair('data_base64', EncodeBase64(AImage.Bytes));
-  try Body := Json.ToJSON; finally Json.Free; end;
-  Token := FSession.Token; Client := FSession.Client; ProductId := FProducts.CurrentId;
-  Base := CompanyPath('');
-  Path := Base + 'products/' + ProductId + '/images';
-  Previous := FImageId;
-  PickerProduct.SetBusy('Enviando imagem...');
-  if not FImageRunner.Run(
-    function: TJSONValue
-    begin
-      Result := Client.Post(Token, Path, Body);
-      // Substituição: a nova imagem passa a ser a principal e a anterior é removida pela API.
-      if Previous <> '' then Client.Delete(Token, Base + 'product-images/' + Previous);
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        PickerProduct.SetBusy('');
-        ShowStatus('Imagem não enviada: ' + AError);
-        Exit;
-      end;
-      if AImage.Resized then
-        ShowStatus(Format('Imagem reduzida para %d x %d px e salva pela API.', [AImage.Width, AImage.Height]))
-      else ShowStatus('Imagem salva pela API.');
-      LoadProductImage(ProductId);
-    end) then
-    PickerProduct.SetBusy('Aguarde a operação em andamento.');
+  if AImage.Resized then
+    Done := Format('Imagem reduzida para %d x %d px e salva pela API.', [AImage.Width, AImage.Height])
+  else Done := 'Imagem salva pela API.';
+  FController.ReplaceImage(AImage.MediaType, AImage.Bytes, Done);
 end;
 
 procedure TCatalogFrame.PickerProductRemove(Sender: TObject);
-var Token, Path, ProductId: string; Client: TApiClient;
 begin
-  if FImageId = '' then Exit;
-  Token := FSession.Token; Client := FSession.Client; ProductId := FProducts.CurrentId;
-  Path := CompanyPath('product-images/' + FImageId);
-  PickerProduct.SetBusy('Removendo imagem...');
-  if not FImageRunner.Run(
-    function: TJSONValue begin Client.Delete(Token, Path); Result := nil; end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        PickerProduct.SetBusy('');
-        ShowStatus('Imagem não removida: ' + AError);
-        Exit;
-      end;
-      FThumbs.Remove(ProductId);
-      FNoImage.AddOrSetValue(ProductId, True);
-      GridProduct.Invalidate;
-      UpdateMetrics;
-      ShowStatus('Imagem removida.');
-      LoadProductImage(ProductId);
-    end) then
-    PickerProduct.SetBusy('Aguarde a operação em andamento.');
+  FController.RemoveImage;
 end;
 
 procedure TCatalogFrame.PickerProductValidationError(Sender: TObject; const AMessage: string);
@@ -748,7 +604,7 @@ end;
 procedure TCatalogFrame.ButtonRefreshClick(Sender: TObject);
 begin
   if TComponent(Sender).Tag = 0 then FThumbs.Clear;
-  FNoImage.Clear;
+  FController.ForgetImages(TComponent(Sender).Tag = 0);
   LoadLookups;
 end;
 
