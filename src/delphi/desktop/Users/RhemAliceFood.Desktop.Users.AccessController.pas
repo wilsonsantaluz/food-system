@@ -32,7 +32,7 @@ function DeploymentOrigin(const AReport: TJSONObject): string;
 implementation
 
 uses
-  System.StrUtils, RhemAliceFood.Desktop.Core.Api;
+  System.StrUtils, System.Generics.Collections, RhemAliceFood.Desktop.Core.Api;
 
 function Strip(const AUrl, ASuffix: string): string;
 begin

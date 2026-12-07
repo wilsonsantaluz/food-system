@@ -5,7 +5,7 @@ unit RhemAliceFood.Desktop.Cash.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, System.SysUtils, System.JSON, RhemAliceFood.Desktop.Cash.Gateway,
+  DUnitX.TestFramework, System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Desktop.Cash.Gateway,
   RhemAliceFood.Desktop.Cash.Controller;
 
 type
