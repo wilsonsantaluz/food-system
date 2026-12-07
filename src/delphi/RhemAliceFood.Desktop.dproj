@@ -168,6 +168,9 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="desktop\Organization\RhemAliceFood.Desktop.Organization.Gateway.pas"/>
+        <DCCReference Include="desktop\Organization\RhemAliceFood.Desktop.Organization.Controller.pas"/>
+        <DCCReference Include="desktop\Organization\RhemAliceFood.Desktop.Organization.FiscalController.pas"/>
         <DCCReference Include="desktop\Floor\RhemAliceFood.Desktop.Floor.Gateway.pas"/>
         <DCCReference Include="desktop\Floor\RhemAliceFood.Desktop.Floor.Controller.pas"/>
         <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.Fields.pas"/>

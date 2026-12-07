@@ -9,6 +9,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Vcl.Forms, Vcl.Controls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.Dialogs,
+  RhemAliceFood.Desktop.Organization.Controller, RhemAliceFood.Desktop.Organization.FiscalController,
   RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.ImagePicker;
 
@@ -178,26 +179,24 @@ type
     procedure PickerCompanyLogoValidationError(Sender: TObject; const AMessage: string);
     procedure EditorChanged(Sender: TObject);
   private
-    FLogoRunner: TApiRunner;
     FSession: TDesktopSession;
     FScreen: TCrudScreen;
     FLookups: TLookups;
-    FLookupRunner: TApiRunner;
+    FController: TOrganizationController;
+    FFiscal: TFiscalController;
     FGroups, FCompanies, FEstablishments: TGridCrudController;
-    FNames: TDictionary<string, string>;
-    FCompanyCounts, FEstablishmentCounts: TDictionary<string, Integer>;
-    FFiscalRunner: TApiRunner;
-    FFiscalVersion: Integer;
-    FFiscalEstablishment: string;
-    procedure LoadCompanyLogo(const ACompanyId: string);
+    procedure BindController;
     procedure LoadFiscal;
     procedure ShowFiscal(const AData: TJSONObject);
-    procedure SetFiscalEnabled(const AReadable: Boolean);
-    function FiscalPath: string;
+    procedure SetFiscalEnabled(const AReadable, ASaved: Boolean);
+    function FiscalForm: TFiscalForm;
+    function FiscalEdits: TArray<TEdit>;
     procedure ShowStatus(AText: string);
     procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
-    procedure InjectCount(const AGrid: TRhemDataGrid; const AField: string; const ACounts: TDictionary<string, Integer>);
+    function BuildGroup: TJSONObject;
+    function BuildCompany: TJSONObject;
+    function BuildEstablishment: TJSONObject;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -210,7 +209,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.IOUtils, System.NetEncoding;
+  System.IOUtils, RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.Core.Tasks,
+  RhemAliceFood.Desktop.Organization.Gateway;
 
 function NewController(AOwner: TComponent; AGrid: TRhemDataGrid; AEditor: TRhemCard; ASave, ACancel: TRhemButton;
   const ANewTitle, AEditTitle: string): TGridCrudController;
@@ -226,12 +226,18 @@ constructor TOrganizationFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FLookupRunner := TApiRunner.Create(Self);
-  FNames := TDictionary<string, string>.Create;
-  FCompanyCounts := TDictionary<string, Integer>.Create;
-  FEstablishmentCounts := TDictionary<string, Integer>.Create;
+  FController := TOrganizationController.Create(NewTaskRunner, NewTaskRunner,
+    function: IOrganizationGateway
+    begin
+      Result := NewOrganizationGateway(FSession);
+    end);
+  FFiscal := TFiscalController.Create(NewTaskRunner,
+    function: IOrganizationGateway
+    begin
+      Result := NewOrganizationGateway(FSession);
+    end);
+  BindController;
   FScreen := TCrudScreen.Create(Self);
-  FLogoRunner := TApiRunner.Create(Self);
   FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
 
   // Aba 0: grupos econômicos
@@ -249,19 +255,9 @@ begin
       CheckGroupActive.Checked := JsonBool(ARow, 'active'); CheckGroupActive.Enabled := True;
       FieldGroupName.ErrorText := '';
     end;
-  FGroups.OnBuild := function: TJSONObject
-    begin
-      if Trim(EditGroupName.Text) = '' then
-      begin
-        FieldGroupName.ErrorText := 'Informe o nome do grupo.';
-        raise EInputError.Create('Informe o nome do grupo.');
-      end;
-      FieldGroupName.ErrorText := '';
-      Result := TJSONObject.Create.AddPair('name', Trim(EditGroupName.Text));
-      if not FGroups.IsNew then Result.AddPair('active', TJSONBool.Create(CheckGroupActive.Checked));
-    end;
+  FGroups.OnBuild := function: TJSONObject begin Result := BuildGroup; end;
   FGroups.OnSaved := procedure begin LoadLookups; end;
-  FGroups.OnRowsLoaded := procedure begin InjectCount(GridGroup, 'company_count', FCompanyCounts); end;
+  FGroups.OnRowsLoaded := procedure begin FController.ApplyCompanyCounts(GridGroup.Model.Rows.ToArray); GridGroup.Rebuild; end;
   FScreen.Add(0, FGroups, 'Novo grupo', EditGroupName);
 
   // Aba 1: empresas
@@ -292,31 +288,11 @@ begin
       FieldCompanyName.ErrorText := ''; FieldCompanyGroup.ErrorText := '';
       PickerCompanyLogo.ReadOnly := False;
       PickerCompanyLogo.EmptyText := 'Arraste o logotipo ou clique para selecionar';
-      LoadCompanyLogo(JsonText(ARow, 'id'));
+      FController.LoadLogo(JsonText(ARow, 'id'));
     end;
-  FCompanies.OnBuild := function: TJSONObject
-    begin
-      FieldCompanyName.ErrorText := ''; FieldCompanyGroup.ErrorText := '';
-      if Trim(EditCompanyName.Text) = '' then
-      begin
-        FieldCompanyName.ErrorText := 'Informe o nome da empresa.';
-        raise EInputError.Create('Informe o nome da empresa.');
-      end;
-      Result := TJSONObject.Create.AddPair('name', Trim(EditCompanyName.Text));
-      if FCompanies.IsNew then
-      begin
-        if FLookups.SelectedId(ComboCompanyGroup) = '' then
-        begin
-          Result.Free;
-          FieldCompanyGroup.ErrorText := 'Selecione o grupo econômico.';
-          raise EInputError.Create('Selecione o grupo econômico.');
-        end;
-        Result.AddPair('economic_group_id', FLookups.SelectedId(ComboCompanyGroup));
-      end
-      else Result.AddPair('active', TJSONBool.Create(CheckCompanyActive.Checked));
-    end;
+  FCompanies.OnBuild := function: TJSONObject begin Result := BuildCompany; end;
   FCompanies.OnSaved := procedure begin LoadLookups; end;
-  FCompanies.OnRowsLoaded := procedure begin InjectCount(GridCompany, 'establishment_count', FEstablishmentCounts); end;
+  FCompanies.OnRowsLoaded := procedure begin FController.ApplyEstablishmentCounts(GridCompany.Model.Rows.ToArray); GridCompany.Rebuild; end;
   FScreen.Add(1, FCompanies, 'Nova empresa', EditCompanyName);
 
   // Aba 2: estabelecimentos (filiais)
@@ -340,29 +316,7 @@ begin
       CheckEstablishmentActive.Checked := JsonBool(ARow, 'active'); CheckEstablishmentActive.Enabled := True;
       FieldEstablishmentName.ErrorText := ''; FieldEstablishmentCompany.ErrorText := '';
     end;
-  FEstablishments.OnBuild := function: TJSONObject
-    begin
-      FieldEstablishmentName.ErrorText := ''; FieldEstablishmentCompany.ErrorText := '';
-      if Trim(EditEstablishmentName.Text) = '' then
-      begin
-        FieldEstablishmentName.ErrorText := 'Informe o nome do estabelecimento.';
-        raise EInputError.Create('Informe o nome do estabelecimento.');
-      end;
-      Result := TJSONObject.Create.AddPair('name', Trim(EditEstablishmentName.Text));
-      if Trim(EditEstablishmentCnpj.Text) = '' then Result.AddPair('cnpj', TJSONNull.Create)
-      else Result.AddPair('cnpj', Trim(EditEstablishmentCnpj.Text));
-      if FEstablishments.IsNew then
-      begin
-        if FLookups.SelectedId(ComboEstablishmentCompany) = '' then
-        begin
-          Result.Free;
-          FieldEstablishmentCompany.ErrorText := 'Selecione a empresa.';
-          raise EInputError.Create('Selecione a empresa.');
-        end;
-        Result.AddPair('company_id', FLookups.SelectedId(ComboEstablishmentCompany));
-      end
-      else Result.AddPair('active', TJSONBool.Create(CheckEstablishmentActive.Checked));
-    end;
+  FEstablishments.OnBuild := function: TJSONObject begin Result := BuildEstablishment; end;
   FEstablishments.OnSaved := procedure begin LoadLookups; end;
   FGroups.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FCompanies.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
@@ -370,86 +324,96 @@ begin
   FScreen.Add(2, FEstablishments, 'Novo estabelecimento', EditEstablishmentName);
 
   // Aba 3: parâmetros fiscais (NFC-e) da filial selecionada no cabeçalho
-  FFiscalRunner := TApiRunner.Create(Self);
   FScreen.AddView(3, LoadFiscal);
 end;
 
 destructor TOrganizationFrame.Destroy;
 begin
-  FNames.Free;
-  FCompanyCounts.Free;
-  FEstablishmentCounts.Free;
+  // Os controllers esperam as chamadas em andamento antes de os controles sumirem.
+  FreeAndNil(FController);
+  FreeAndNil(FFiscal);
   inherited;
 end;
 
-procedure TOrganizationFrame.LoadCompanyLogo(const ACompanyId: string);
-var Token, Path: string; Client: TApiClient;
+procedure TOrganizationFrame.BindController;
 begin
-  if (FSession = nil) or (ACompanyId = '') then Exit;
-  Token := FSession.Token; Client := FSession.Client;
-  Path := '/v1/companies/' + ACompanyId + '/logo';
-  PickerCompanyLogo.ClearImage('');
-  PickerCompanyLogo.SetBusy('Carregando logotipo...');
-  if not FLogoRunner.Run(
-    function: TJSONValue
-    var
-      Bytes: TBytes;
+  FController.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FController.OnLogoBusy := procedure(AText: string) begin PickerCompanyLogo.SetBusy(AText); end;
+  FController.OnLogo := procedure(ABytes: TBytes)
     begin
-      // 404: empresa sem logotipo (sem exceção, para o depurador não parar).
-      if Client.TryGetBytes(Token, Path, Bytes) then
-        Result := TJSONObject.Create.AddPair('data', EncodeBase64(Bytes))
-      else
-        Result := TJSONObject.Create;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: string;
+      if ABytes = nil then PickerCompanyLogo.ClearImage('Sem logotipo: o DANFE sai sem ele.')
+      else PickerCompanyLogo.LoadFromBytes(ABytes, 'Logotipo do DANFE');
+    end;
+  FController.OnLookups := procedure(AGroups, ACompanies: TJSONArray; AMetrics: TOrganizationMetrics)
     begin
-      PickerCompanyLogo.SetBusy('');
-      Data := JsonText(AResult as TJSONObject, 'data');
-      if Data = '' then PickerCompanyLogo.ClearImage('Sem logotipo: o DANFE sai sem ele.')
-      else PickerCompanyLogo.LoadFromBytes(TNetEncoding.Base64.DecodeStringToBytes(Data), 'Logotipo do DANFE');
-    end) then
-    PickerCompanyLogo.SetBusy('');
+      FLookups.Fill(ComboCompanyGroup, AGroups, ['name']);
+      FLookups.Fill(ComboEstablishmentCompany, ACompanies, ['name']);
+      MetricGroups.Title := IntToStr(AMetrics.Groups);
+      MetricCompanies.Title := IntToStr(AMetrics.Companies);
+      MetricEstablishments.Title := IntToStr(AMetrics.Establishments);
+      MetricActiveEstablishments.Title := IntToStr(AMetrics.ActiveEstablishments);
+      FScreen.TabChanged;
+    end;
+  FFiscal.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FFiscal.OnData := procedure(AData: TJSONObject) begin ShowFiscal(AData); end;
+  FFiscal.OnState := procedure(AReadable, ASaved: Boolean) begin SetFiscalEnabled(AReadable, ASaved); end;
+end;
+
+function TOrganizationFrame.BuildGroup: TJSONObject;
+begin
+  FieldGroupName.ErrorText := '';
+  try
+    Result := FController.GroupBody(EditGroupName.Text, CheckGroupActive.Checked, FGroups.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldGroupName.ErrorText := E.HintFor('name');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TOrganizationFrame.BuildCompany: TJSONObject;
+begin
+  FieldCompanyName.ErrorText := ''; FieldCompanyGroup.ErrorText := '';
+  try
+    Result := FController.CompanyBody(EditCompanyName.Text, FLookups.SelectedId(ComboCompanyGroup),
+      CheckCompanyActive.Checked, FCompanies.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldCompanyName.ErrorText := E.HintFor('name');
+      FieldCompanyGroup.ErrorText := E.HintFor('parent');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TOrganizationFrame.BuildEstablishment: TJSONObject;
+begin
+  FieldEstablishmentName.ErrorText := ''; FieldEstablishmentCompany.ErrorText := '';
+  try
+    Result := FController.EstablishmentBody(EditEstablishmentName.Text, EditEstablishmentCnpj.Text,
+      FLookups.SelectedId(ComboEstablishmentCompany), CheckEstablishmentActive.Checked, FEstablishments.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldEstablishmentName.ErrorText := E.HintFor('name');
+      FieldEstablishmentCompany.ErrorText := E.HintFor('parent');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
 end;
 
 procedure TOrganizationFrame.PickerCompanyLogoImageSelected(Sender: TObject; const AImage: TRhemPreparedImage);
-var Token, Path, Body, CompanyId: string; Client: TApiClient; Json: TJSONObject;
 begin
-  if FCompanies.IsNew or (FCompanies.CurrentId = '') then Exit;
-  Json := TJSONObject.Create.AddPair('media_type', AImage.MediaType).AddPair('data_base64', EncodeBase64(AImage.Bytes));
-  try Body := Json.ToJSON; finally Json.Free; end;
-  Token := FSession.Token; Client := FSession.Client; CompanyId := FCompanies.CurrentId;
-  Path := '/v1/companies/' + CompanyId + '/logo';
-  PickerCompanyLogo.SetBusy('Enviando logotipo...');
-  if not FLogoRunner.Run(
-    function: TJSONValue begin Client.PutNoContent(Token, Path, Body); Result := nil; end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      PickerCompanyLogo.SetBusy('');
-      if AError <> '' then begin ShowStatus('Logotipo não salvo: ' + AError); Exit; end;
-      ShowStatus('Logotipo salvo: sai no DANFE NFC-e.');
-      LoadCompanyLogo(CompanyId);
-    end) then
-    PickerCompanyLogo.SetBusy('');
+  if FCompanies.IsNew then Exit;
+  FController.SaveLogo(FCompanies.CurrentId, AImage.MediaType, AImage.Bytes);
 end;
 
 procedure TOrganizationFrame.PickerCompanyLogoRemove(Sender: TObject);
-var Token, Path, CompanyId: string; Client: TApiClient;
 begin
-  if FCompanies.CurrentId = '' then Exit;
-  Token := FSession.Token; Client := FSession.Client; CompanyId := FCompanies.CurrentId;
-  Path := '/v1/companies/' + CompanyId + '/logo';
-  PickerCompanyLogo.SetBusy('Removendo logotipo...');
-  if not FLogoRunner.Run(
-    function: TJSONValue begin Client.Delete(Token, Path); Result := nil; end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      PickerCompanyLogo.SetBusy('');
-      if AError <> '' then begin ShowStatus('Logotipo não removido: ' + AError); Exit; end;
-      PickerCompanyLogo.ClearImage('Sem logotipo: o DANFE sai sem ele.');
-      ShowStatus('Logotipo removido.');
-    end) then
-    PickerCompanyLogo.SetBusy('');
+  FController.RemoveLogo(FCompanies.CurrentId);
 end;
 
 procedure TOrganizationFrame.PickerCompanyLogoValidationError(Sender: TObject; const AMessage: string);
@@ -482,47 +446,40 @@ end;
 
 { ---------- aba Fiscal (NFC-e) ---------- }
 
-const
-  // Ordem dos campos de texto da aba Fiscal = nomes JSON da API.
-  FiscalTextFields: array[0..13] of string = ('legal_name', 'trade_name', 'state_registration',
-    'municipal_registration', 'zip_code', 'street', 'street_number', 'complement', 'district', 'city',
-    'city_code', 'state', 'phone', 'csc_id');
-
-function TOrganizationFrame.FiscalPath: string;
+function TOrganizationFrame.FiscalEdits: TArray<TEdit>;
 begin
-  Result := '/v1/establishments/' + FFiscalEstablishment + '/fiscal-settings';
+  // Mesma ordem de FiscalTextFields.
+  Result := [EditLegalName, EditTradeName, EditStateRegistration, EditMunicipalRegistration, EditZipCode,
+    EditStreet, EditStreetNumber, EditComplement, EditDistrict, EditCity, EditCityCode, EditState,
+    EditPhone, EditCscId];
 end;
 
-procedure TOrganizationFrame.SetFiscalEnabled(const AReadable: Boolean);
+procedure TOrganizationFrame.SetFiscalEnabled(const AReadable, ASaved: Boolean);
 var CanWrite: Boolean;
 begin
   CanWrite := AReadable and (FSession <> nil) and FSession.HasPermission('fiscal.write');
   FlowFiscal.Enabled := CanWrite;
   ButtonFiscalSave.Enabled := CanWrite;
-  ButtonCertificateSend.Enabled := CanWrite and (FFiscalVersion > 0);
+  ButtonCertificateSend.Enabled := CanWrite and ASaved;
   ButtonFiscalReload.Enabled := AReadable;
 end;
 
 procedure TOrganizationFrame.ShowFiscal(const AData: TJSONObject);
-var Edits: array[0..13] of TEdit; I: Integer; Certificate: TJSONValue; Info: TJSONObject;
+var Edits: TArray<TEdit>; I: Integer;
 begin
-  Edits[0] := EditLegalName; Edits[1] := EditTradeName; Edits[2] := EditStateRegistration;
-  Edits[3] := EditMunicipalRegistration; Edits[4] := EditZipCode; Edits[5] := EditStreet;
-  Edits[6] := EditStreetNumber; Edits[7] := EditComplement; Edits[8] := EditDistrict; Edits[9] := EditCity;
-  Edits[10] := EditCityCode; Edits[11] := EditState; Edits[12] := EditPhone; Edits[13] := EditCscId;
+  Edits := FiscalEdits;
   EditCscToken.Clear; EditCertificateFile.Clear; EditCertificatePassword.Clear;
+  LabelCertificate.Caption := CertificateText(AData);
   if AData = nil then
   begin
     // Filial ainda sem parâmetros: formulário vazio, a primeira gravação cria.
-    for I := Low(Edits) to High(Edits) do Edits[I].Clear;
+    for I := 0 to High(Edits) do Edits[I].Clear;
     ComboTaxRegime.ItemIndex := -1; ComboEnvironment.ItemIndex := 0; CheckNfceEnabled.Checked := False;
     EditNfceSeries.Text := '1'; EditNfceNextNumber.Text := '1';
-    FFiscalVersion := 0;
     EditCscToken.TextHint := 'Não configurado';
-    LabelCertificate.Caption := 'Certificado: salve os parâmetros e depois envie o arquivo .pfx.';
     Exit;
   end;
-  for I := Low(Edits) to High(Edits) do Edits[I].Text := JsonText(AData, FiscalTextFields[I]);
+  for I := 0 to High(Edits) do Edits[I].Text := JsonText(AData, FiscalTextFields[I]);
   ComboTaxRegime.ItemIndex := JsonInt(AData, 'tax_regime') - 1;
   if JsonText(AData, 'environment') = 'production' then ComboEnvironment.ItemIndex := 1
   else ComboEnvironment.ItemIndex := 0;
@@ -531,51 +488,15 @@ begin
   EditNfceNextNumber.Text := IntToStr(JsonInt(AData, 'nfce_next_number', 1));
   if JsonBool(AData, 'csc_configured') then EditCscToken.TextHint := 'Configurado (em branco mantém)'
   else EditCscToken.TextHint := 'Não configurado';
-  FFiscalVersion := JsonInt(AData, 'version');
-  Certificate := AData.GetValue('certificate');
-  if Certificate is TJSONObject then
-  begin
-    Info := TJSONObject(Certificate);
-    LabelCertificate.Caption := Format('Certificado: %s · CNPJ %s · válido até %s',
-      [JsonText(Info, 'subject'), JsonText(Info, 'document'), Copy(JsonText(Info, 'expires_at'), 1, 10)]);
-  end
-  else LabelCertificate.Caption := 'Certificado: não enviado.';
 end;
 
 procedure TOrganizationFrame.LoadFiscal;
-var Token, Path: string; Client: TApiClient;
+var Id: string;
 begin
-  FFiscalVersion := 0;
-  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') or
-    not FSession.HasPermission('fiscal.read') then
-  begin
-    ShowFiscal(nil);
-    SetFiscalEnabled(False);
-    if (FSession <> nil) and (FSession.Token <> '') and (FSession.EstablishmentId = '') then
-      ShowStatus('Selecione uma filial no cabeçalho para configurar a NFC-e.')
-    else if (FSession <> nil) and (FSession.Token <> '') then
-      ShowStatus('Seu perfil não tem permissão para consultar os parâmetros fiscais.');
-    Exit;
-  end;
-  FFiscalEstablishment := FSession.EstablishmentId;
-  FiscalBody.Title := 'Parâmetros fiscais — ' + FSession.EstablishmentName;
-  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath;
-  SetFiscalEnabled(False);
-  ShowStatus('Carregando parâmetros fiscais...');
-  FFiscalRunner.Run(
-    function: TJSONValue begin Result := Client.TryGet(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if (AError = '') and (AResult = nil) then // filial ainda sem parâmetros fiscais
-      begin
-        ShowFiscal(nil); SetFiscalEnabled(True);
-        ShowStatus('Filial ainda sem parâmetros fiscais: preencha e salve.');
-        Exit;
-      end;
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
-      ShowStatus('Parâmetros fiscais carregados.');
-    end);
+  Id := '';
+  if FSession <> nil then Id := FSession.EstablishmentId;
+  if Id <> '' then FiscalBody.Title := 'Parâmetros fiscais — ' + FSession.EstablishmentName;
+  FFiscal.Load(Id, (FSession <> nil) and FSession.HasPermission('fiscal.read'));
 end;
 
 procedure TOrganizationFrame.ButtonFiscalReloadClick(Sender: TObject);
@@ -583,48 +504,22 @@ begin
   LoadFiscal;
 end;
 
-procedure TOrganizationFrame.ButtonFiscalSaveClick(Sender: TObject);
-var Body: TJSONObject; Edits: array[0..13] of TEdit; I, Series, Next, Version: Integer;
-  Token, Path, Json: string; Client: TApiClient;
+function TOrganizationFrame.FiscalForm: TFiscalForm;
+var Edits: TArray<TEdit>; I: Integer;
 begin
-  if (FSession = nil) or (FFiscalEstablishment = '') then Exit;
-  if not TryStrToInt(Trim(EditNfceSeries.Text), Series) or not TryStrToInt(Trim(EditNfceNextNumber.Text), Next) then
-  begin
-    ShowStatus('Série e próximo número da NFC-e devem ser numéricos.');
-    Exit;
-  end;
-  Edits[0] := EditLegalName; Edits[1] := EditTradeName; Edits[2] := EditStateRegistration;
-  Edits[3] := EditMunicipalRegistration; Edits[4] := EditZipCode; Edits[5] := EditStreet;
-  Edits[6] := EditStreetNumber; Edits[7] := EditComplement; Edits[8] := EditDistrict; Edits[9] := EditCity;
-  Edits[10] := EditCityCode; Edits[11] := EditState; Edits[12] := EditPhone; Edits[13] := EditCscId;
-  Body := TJSONObject.Create;
-  try
-    for I := Low(Edits) to High(Edits) do
-      if Trim(Edits[I].Text) = '' then Body.AddPair(FiscalTextFields[I], TJSONNull.Create)
-      else Body.AddPair(FiscalTextFields[I], Trim(Edits[I].Text));
-    if ComboTaxRegime.ItemIndex < 0 then Body.AddPair('tax_regime', TJSONNull.Create)
-    else Body.AddPair('tax_regime', TJSONNumber.Create(ComboTaxRegime.ItemIndex + 1));
-    if ComboEnvironment.ItemIndex = 1 then Body.AddPair('environment', 'production')
-    else Body.AddPair('environment', 'homologation');
-    Body.AddPair('nfce_enabled', TJSONBool.Create(CheckNfceEnabled.Checked));
-    Body.AddPair('nfce_series', TJSONNumber.Create(Series));
-    Body.AddPair('nfce_next_number', TJSONNumber.Create(Next));
-    // Ausente mantém o CSC gravado; só é enviado quando digitado.
-    if EditCscToken.Text <> '' then Body.AddPair('csc_token', EditCscToken.Text);
-    Json := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath; Version := FFiscalVersion;
-  if not FFiscalRunner.Run(
-    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Json, Version); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
-      ShowStatus('Parâmetros fiscais salvos.');
-    end) then
-    ShowStatus('Aguarde a operação em andamento.');
+  Edits := FiscalEdits;
+  for I := 0 to High(Edits) do Result.Texts[I] := Edits[I].Text;
+  Result.TaxRegime := ComboTaxRegime.ItemIndex + 1;
+  Result.Production := ComboEnvironment.ItemIndex = 1;
+  Result.NfceEnabled := CheckNfceEnabled.Checked;
+  Result.Series := EditNfceSeries.Text;
+  Result.NextNumber := EditNfceNextNumber.Text;
+  Result.CscToken := EditCscToken.Text;
+end;
+
+procedure TOrganizationFrame.ButtonFiscalSaveClick(Sender: TObject);
+begin
+  FFiscal.Save(FiscalForm);
 end;
 
 procedure TOrganizationFrame.EditCertificateFileClick(Sender: TObject);
@@ -633,62 +528,20 @@ begin
 end;
 
 procedure TOrganizationFrame.ButtonCertificateSendClick(Sender: TObject);
-const MaxPfxBytes = 48 * 1024; // em base64 precisa caber no limite de 64 KB da API
-var Pfx: TBytes; Body: TJSONObject; Token, Path, Json: string; Client: TApiClient;
+var Pfx: TBytes; Password: string;
 begin
-  if (FSession = nil) or (FFiscalEstablishment = '') then Exit;
   if (EditCertificateFile.Text = '') or not FileExists(EditCertificateFile.Text) then
   begin
     EditCertificateFileClick(nil);
     if EditCertificateFile.Text = '' then Exit;
   end;
-  if EditCertificatePassword.Text = '' then
-  begin
-    ShowStatus('Informe a senha do certificado.');
-    Exit;
-  end;
   Pfx := TFile.ReadAllBytes(EditCertificateFile.Text);
-  if Length(Pfx) > MaxPfxBytes then
-  begin
-    ShowStatus('Arquivo grande demais para um certificado A1.');
-    Exit;
-  end;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('pfx_base64', EncodeBase64(Pfx));
-    Body.AddPair('password', EditCertificatePassword.Text);
-    Json := Body.ToJSON;
-  finally
-    Body.Free;
-  end;
-  EditCertificatePassword.Clear;
-  Token := FSession.Token; Client := FSession.Client; Path := FiscalPath + '/certificate';
-  if not FFiscalRunner.Run(
-    function: TJSONValue begin Result := Client.PutUpsert(Token, Path, Json, 0); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      ShowFiscal(TJSONObject(AResult)); SetFiscalEnabled(True);
-      ShowStatus('Certificado validado e gravado cifrado.');
-    end) then
-    ShowStatus('Aguarde a operação em andamento.');
-end;
-
-procedure TOrganizationFrame.InjectCount(const AGrid: TRhemDataGrid; const AField: string;
-  const ACounts: TDictionary<string, Integer>);
-var Row: TJSONObject; Count: Integer;
-begin
-  for Row in AGrid.Model.Rows do
-  begin
-    if not ACounts.TryGetValue(JsonText(Row, 'id'), Count) then Count := 0;
-    Row.RemovePair(AField).Free;
-    Row.AddPair(AField, TJSONNumber.Create(Count));
-  end;
-  AGrid.Rebuild;
+  Password := EditCertificatePassword.Text;
+  if Password <> '' then EditCertificatePassword.Clear;
+  FFiscal.SendCertificate(Pfx, Password);
 end;
 
 procedure TOrganizationFrame.LoadLookups;
-var Token: string; Client: TApiClient;
 begin
   if (FSession = nil) or (FSession.Token = '') then
   begin
@@ -696,61 +549,14 @@ begin
     ShowStatus('Entre no sistema para consultar os cadastros.');
     Exit;
   end;
-  Token := FSession.Token; Client := FSession.Client;
-  FLookupRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject;
-    begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('groups', Client.Get(Token, '/v1/economic-groups?page_size=100'));
-        Data.AddPair('companies', Client.Get(Token, '/v1/companies?page_size=100'));
-        Data.AddPair('establishments', Client.Get(Token, '/v1/establishments?page_size=100'));
-      except
-        Data.Free; raise;
-      end;
-      Result := Data;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Data: TJSONObject; Groups, Companies, Units: TJSONArray; Item: TJSONValue; Count, Active: Integer; Key: string;
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Data := TJSONObject(AResult);
-      Groups := (Data.GetValue('groups') as TJSONObject).GetValue('data') as TJSONArray;
-      Companies := (Data.GetValue('companies') as TJSONObject).GetValue('data') as TJSONArray;
-      Units := (Data.GetValue('establishments') as TJSONObject).GetValue('data') as TJSONArray;
-      FLookups.Fill(ComboCompanyGroup, Groups, ['name']);
-      FLookups.Fill(ComboEstablishmentCompany, Companies, ['name']);
-      FNames.Clear; FCompanyCounts.Clear; FEstablishmentCounts.Clear;
-      for Item in Groups do FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
-      for Item in Companies do
-      begin
-        FNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
-        Key := JsonText(Item as TJSONObject, 'economic_group_id');
-        if not FCompanyCounts.TryGetValue(Key, Count) then Count := 0;
-        FCompanyCounts.AddOrSetValue(Key, Count + 1);
-      end;
-      Active := 0;
-      for Item in Units do
-      begin
-        Key := JsonText(Item as TJSONObject, 'company_id');
-        if not FEstablishmentCounts.TryGetValue(Key, Count) then Count := 0;
-        FEstablishmentCounts.AddOrSetValue(Key, Count + 1);
-        if JsonBool(Item as TJSONObject, 'active') then Inc(Active);
-      end;
-      MetricGroups.Title := IntToStr(Groups.Count);
-      MetricCompanies.Title := IntToStr(Companies.Count);
-      MetricEstablishments.Title := IntToStr(Units.Count);
-      MetricActiveEstablishments.Title := IntToStr(Active);
-      FScreen.TabChanged;
-    end);
+  FController.LoadLookups;
 end;
 
 procedure TOrganizationFrame.GridLookupText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;
   var AText: string);
 begin
   if (AColumn.FieldName = 'economic_group_id') or (AColumn.FieldName = 'company_id') then
-    if not FNames.TryGetValue(JsonText(ARow, AColumn.FieldName), AText) then AText := '';
+    AText := FController.NameOf(JsonText(ARow, AColumn.FieldName));
 end;
 
 procedure TOrganizationFrame.TabsMainChange(Sender: TObject);
