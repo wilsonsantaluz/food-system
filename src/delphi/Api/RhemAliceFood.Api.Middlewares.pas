@@ -74,16 +74,16 @@ implementation
 uses
   Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash, System.NetEncoding,
   FireDAC.Stan.Error, FireDAC.Stan.Intf,
-  RhemAliceFood.Api.HttpSys,
+  RhemAliceFood.Api.Core.HttpSys,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Services.Security, RhemAliceFood.Application.Services.Organization,
   RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
-  RhemAliceFood.Api.RequestContext, RhemAliceFood.Api.Controllers.Organization,
-  RhemAliceFood.Api.Controllers.Fiscal, RhemAliceFood.Application.Services.FiscalSettings,
+  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
+  RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,
   RhemAliceFood.Application.Services.Production, RhemAliceFood.Domain.Rules.Production,
-  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.Controllers.TableTerminals;
+  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.SelfService.Controller;
 
 function StaticMediaType(const AExtension: string): string;
 var

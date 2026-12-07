@@ -233,3 +233,20 @@ Pendências:
   Binário de referência com Horse em `build\horse-baseline` (local, não versionado).
 - `RhemAliceFoodTablet.dproj` removido por decisão do proprietário; o README do Android foi ajustado.
 - Artefatos de build versionados em `src/delphi/android/Android64/` contrariam o AGENTS.md.
+
+## Fase 3, parte 1 (2026-12-07): API por feature sobre o Horse
+
+Feito, sem mudança de contrato:
+
+- `Api/<Feature>/` com controller e `Module`; `Api/Core` com controller base, contexto de requisição
+  e HTTP.sys; `Api.Modules` com o contexto entregue aos módulos.
+- `Bootstrap.DependencyInjection` deixou de declarar as factories; cada módulo compõe a sua.
+
+Falta na API: `Api.Common`, `Api.Middlewares` e `Api.Server` seguem na raiz porque conhecem
+features (erros e regras de domínio); controllers Backup, Deployment e Notifications ainda usam
+infraestrutura direto; não há `Contracts` por feature.
+
+Falta no restante da Fase 3: `Core` de domínio e aplicação, desfazer `Services.Records`, tirar a
+dependência de `Access` na infraestrutura e quebrar o ciclo `Orders` <-> `TableTerminals`. Depois,
+Fases 4 a 6.
+

@@ -14,7 +14,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.Generics.Collections,
-  RhemAliceFood.Api.Controllers.Base, RhemAliceFood.Api.Middlewares;
+  RhemAliceFood.Api.Core.Controller, RhemAliceFood.Api.Middlewares;
 
 type
   TRhemAliceFoodApiServer = class
@@ -41,7 +41,7 @@ type
 implementation
 
 uses
-  Winapi.Windows, Horse, RhemAliceFood.Api.HttpSys;
+  Winapi.Windows, Horse, RhemAliceFood.Api.Core.HttpSys;
 
 const
   ShutdownGraceMs = 5000;
