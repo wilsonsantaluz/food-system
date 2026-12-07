@@ -54,6 +54,8 @@ uses
   RhemAliceFood.Desktop.Catalog.OptionsController in 'desktop\Catalog\RhemAliceFood.Desktop.Catalog.OptionsController.pas',
   RhemAliceFood.Desktop.Catalog.MenusGateway in 'desktop\Catalog\RhemAliceFood.Desktop.Catalog.MenusGateway.pas',
   RhemAliceFood.Desktop.Catalog.MenusController in 'desktop\Catalog\RhemAliceFood.Desktop.Catalog.MenusController.pas',
+  RhemAliceFood.Desktop.Floor.Gateway in 'desktop\Floor\RhemAliceFood.Desktop.Floor.Gateway.pas',
+  RhemAliceFood.Desktop.Floor.Controller in 'desktop\Floor\RhemAliceFood.Desktop.Floor.Controller.pas',
   RhemAliceFood.Desktop.Core.Tasks in 'desktop\Core\RhemAliceFood.Desktop.Core.Tasks.pas',
   RhemAliceFood.Desktop.Customers.Gateway in 'desktop\Customers\RhemAliceFood.Desktop.Customers.Gateway.pas',
   RhemAliceFood.Desktop.Customers.Controller in 'desktop\Customers\RhemAliceFood.Desktop.Customers.Controller.pas',

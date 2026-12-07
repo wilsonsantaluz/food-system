@@ -12,7 +12,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, Winapi.Messages,
   Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, Vcl.WinXPanels, Vcl.VirtualImageList,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
+  RhemAliceFood.Desktop.Floor.Controller, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
   RhemAliceFood.UI.Theme, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid;
 
 type
@@ -156,11 +156,9 @@ type
   private
     FSession: TDesktopSession;
     FLookups: TLookups;
-    FLookupRunner, FMapRunner, FActionRunner: TApiRunner;
+    FController: TFloorController;
     FRooms, FTables, FTerminals: TGridCrudController;
     // Fase 9.7: último código de mesa gerado nesta sessão da tela (não pode ser consultado de novo).
-    FRoomNames: TDictionary<string, string>;
-    FTableCounts: TDictionary<string, Integer>;
     // Chamado aberto por mesa (table_id -> texto), recebido do sino do cabeçalho.
     FTableCalls: TDictionary<string, string>;
     procedure CMStyleChanged(var Message: TMessage); message CM_STYLECHANGED;
@@ -172,7 +170,10 @@ type
     procedure ShowStatus(AText: string);
     procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
-    procedure ShowMetrics(const ARooms, ATables: TJSONArray);
+    procedure ShowMetrics(const AMetrics: TFloorMetrics; const AKnown: Boolean);
+    procedure BindController;
+    function BuildRoom: TJSONObject;
+    function BuildTable: TJSONObject;
     procedure ClearMap;
     procedure BuildMap(const ARooms, ATables: TJSONArray);
     procedure ApplyRoomCounts;
@@ -201,45 +202,22 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.DateUtils, Vcl.Graphics, Vcl.Dialogs, RhemAliceFood.UI.Dialog,
+  Winapi.Windows, Vcl.Graphics, RhemAliceFood.UI.Dialog,
   RhemAliceFood.Desktop.Operations.NetworkForm, RhemAliceFood.Desktop.SelfService.TerminalEditForm, RhemAliceFood.Desktop.SelfService.PairingForm,
-  RhemAliceFood.Desktop.PublicPanel.Form, RhemAliceFood.Desktop.Core.Icons;
-
-// Instante UTC da API ('AAAA-MM-DDThh:mm:ssZ') no horário local.
-function LocalText(const AUtc, AFormat: string): string;
-var Value: TDateTime;
-begin
-  Result := '';
-  if (AUtc <> '') and TryISO8601ToDate(AUtc, Value, False) then Result := FormatDateTime(AFormat, Value);
-end;
-
-function PairingStatusText(const AStatus: string): string;
-begin
-  if AStatus = 'paired' then Result := 'Pareado'
-  else if AStatus = 'pending' then Result := 'C' + #243 + 'digo pendente'
-  else if AStatus = 'inactive' then Result := 'Inativo'
-  else Result := 'Sem aparelho';
-end;
-
-function OptionalNumber(const AEdit: TEdit; const AMin, AMax: Integer; const AMessage: string): TJSONValue;
-var Value: Integer;
-begin
-  if Trim(AEdit.Text) = '' then Exit(TJSONNull.Create);
-  if not TryStrToInt(AEdit.Text, Value) or (Value < AMin) or (Value > AMax) then
-    raise EInputError.Create(AMessage);
-  Result := TJSONNumber.Create(Value);
-end;
+  RhemAliceFood.Desktop.PublicPanel.Form, RhemAliceFood.Desktop.Core.Icons,
+  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Floor.Gateway;
 
 constructor TFloorFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FLookupRunner := TApiRunner.Create(Self);
-  FMapRunner := TApiRunner.Create(Self);
-  FActionRunner := TApiRunner.Create(Self);
-  FRoomNames := TDictionary<string, string>.Create;
+  FController := TFloorController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner,
+    function: IFloorGateway
+    begin
+      Result := NewFloorGateway(FSession);
+    end);
+  BindController;
   FTableCalls := TDictionary<string, string>.Create;
-  FTableCounts := TDictionary<string, Integer>.Create;
 
   // Aba 0: ambientes
   FRooms := TGridCrudController.Create(Self);
@@ -261,22 +239,7 @@ begin
       CheckRoomActive.Checked := JsonBool(ARow, 'active');
       FieldRoomName.ErrorText := '';
     end;
-  FRooms.OnBuild := function: TJSONObject
-    begin
-      if Trim(EditRoomName.Text) = '' then
-      begin
-        FieldRoomName.ErrorText := 'Informe o nome do ambiente.';
-        raise EInputError.Create('Informe o nome do ambiente.');
-      end;
-      FieldRoomName.ErrorText := '';
-      Result := TJSONObject.Create.AddPair('name', Trim(EditRoomName.Text));
-      try
-        Result.AddPair('position', OptionalNumber(EditRoomPosition, 0, 9999, 'A ordem deve estar entre 0 e 9999.'));
-      except
-        Result.Free; raise;
-      end;
-      Result.AddPair('active', TJSONBool.Create(CheckRoomActive.Checked or FRooms.IsNew));
-    end;
+  FRooms.OnBuild := function: TJSONObject begin Result := BuildRoom; end;
   FRooms.OnSaved := procedure begin LoadLookups; end;
   FRooms.OnRowsLoaded := procedure begin ApplyRoomCounts; end;
 
@@ -306,30 +269,7 @@ begin
       FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
       LabelTableCode.Caption := JsonText(ARow, 'identification');
     end;
-  FTables.OnBuild := function: TJSONObject
-    begin
-      FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
-      if FLookups.SelectedId(ComboTableRoom) = '' then
-      begin
-        FieldTableRoom.ErrorText := 'Selecione o ambiente.';
-        raise EInputError.Create('Selecione o ambiente.');
-      end;
-      if Trim(EditTableIdentification.Text) = '' then
-      begin
-        FieldTableIdentification.ErrorText := 'Informe a identificação da mesa.';
-        raise EInputError.Create('Informe a identificação da mesa.');
-      end;
-      Result := TJSONObject.Create
-        .AddPair('room_id', FLookups.SelectedId(ComboTableRoom))
-        .AddPair('identification', Trim(EditTableIdentification.Text));
-      try
-        Result.AddPair('capacity', OptionalNumber(EditTableCapacity, 1, 999, 'Lugares deve estar entre 1 e 999 (ou vazio).'));
-        Result.AddPair('position', OptionalNumber(EditTablePosition, 0, 9999, 'A ordem deve estar entre 0 e 9999.'));
-      except
-        Result.Free; raise;
-      end;
-      Result.AddPair('active', TJSONBool.Create(CheckTableActive.Checked or FTables.IsNew));
-    end;
+  FTables.OnBuild := function: TJSONObject begin Result := BuildTable; end;
   FTables.OnSaved := procedure begin LoadLookups; end;
 
   // Aba 3: terminais móveis (Fases 9.2/9.9). O grid ocupa a área principal; cadastro e
@@ -360,10 +300,66 @@ end;
 
 destructor TFloorFrame.Destroy;
 begin
-  FRoomNames.Free;
+  // O controller espera as chamadas em andamento antes de os controles sumirem.
+  FreeAndNil(FController);
   FTableCalls.Free;
-  FTableCounts.Free;
   inherited;
+end;
+
+procedure TFloorFrame.BindController;
+begin
+  FController.OnStatus := procedure(AText: string) begin ShowStatus(AText); end;
+  FController.OnRooms := procedure(ARooms: TJSONArray; AMetrics: TFloorMetrics)
+    begin
+      FLookups.Fill(ComboTableRoom, ARooms, ['name']);
+      ShowMetrics(AMetrics, True);
+      TabsMainChange(nil);
+    end;
+  FController.OnMap := procedure(ARooms, ATables: TJSONArray)
+    begin
+      if ARooms = nil then ClearMap
+      else BuildMap(ARooms, ATables);
+    end;
+  FController.OnTerminalsChanged := procedure(AId: string) begin FTerminals.Refresh(AId); end;
+end;
+
+function TFloorFrame.BuildRoom: TJSONObject;
+var Form: TRoomForm;
+begin
+  Form.Name := EditRoomName.Text;
+  Form.Position := EditRoomPosition.Text;
+  Form.Active := CheckRoomActive.Checked;
+  FieldRoomName.ErrorText := '';
+  try
+    Result := FController.RoomBody(Form, FRooms.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldRoomName.ErrorText := E.HintFor('name');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
+function TFloorFrame.BuildTable: TJSONObject;
+var Form: TTableForm;
+begin
+  Form.RoomId := FLookups.SelectedId(ComboTableRoom);
+  Form.Identification := EditTableIdentification.Text;
+  Form.Capacity := EditTableCapacity.Text;
+  Form.Position := EditTablePosition.Text;
+  Form.Active := CheckTableActive.Checked;
+  FieldTableRoom.ErrorText := ''; FieldTableIdentification.ErrorText := '';
+  try
+    Result := FController.TableBody(Form, FTables.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldTableRoom.ErrorText := E.HintFor('room');
+      FieldTableIdentification.ErrorText := E.HintFor('identification');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
 end;
 
 procedure TFloorFrame.CMStyleChanged(var Message: TMessage);
@@ -387,21 +383,20 @@ end;
 
 procedure TFloorFrame.UpdateTerminalActions(const ARow: TJSONObject);
 var
-  CanWrite, HasRow: Boolean;
+  Actions: TTerminalActions;
   Status: string;
 begin
-  CanWrite := (FSession <> nil) and FSession.HasPermission('terminals.write');
-  HasRow := ARow <> nil;
   Status := '';
-  if HasRow then Status := JsonText(ARow, 'status');
+  if ARow <> nil then Status := JsonText(ARow, 'status');
+  Actions := TerminalActions(Status, (FSession <> nil) and FSession.HasPermission('terminals.write'));
   MenuTerminalPanel.Enabled := (FSession <> nil) and FSession.HasPermission('terminals.read');
   ButtonTerminalPanel.Enabled := MenuTerminalPanel.Enabled;
-  MenuTerminalEdit.Enabled := HasRow and CanWrite;
-  MenuTerminalCode.Enabled := HasRow and CanWrite and (Status <> 'inactive');
-  MenuTerminalRevoke.Enabled := HasRow and CanWrite and ((Status = 'paired') or (Status = 'pending'));
-  MenuTerminalActivate.Enabled := HasRow and CanWrite and (Status = 'inactive');
-  MenuTerminalDeactivate.Enabled := HasRow and CanWrite and (Status <> 'inactive');
-  MenuTerminalDelete.Enabled := HasRow and CanWrite;
+  MenuTerminalEdit.Enabled := Actions.Edit;
+  MenuTerminalCode.Enabled := Actions.Pair;
+  MenuTerminalRevoke.Enabled := Actions.Revoke;
+  MenuTerminalActivate.Enabled := Actions.Activate;
+  MenuTerminalDeactivate.Enabled := Actions.Deactivate;
+  MenuTerminalDelete.Enabled := Actions.Delete;
 end;
 
 function TFloorFrame.Controller(Sender: TObject): TGridCrudController;
@@ -458,89 +453,47 @@ begin
   LoadLookups;
 end;
 
-procedure TFloorFrame.ShowMetrics(const ARooms, ATables: TJSONArray);
-var Item: TJSONValue; Active, Seats: Integer;
+procedure TFloorFrame.ShowMetrics(const AMetrics: TFloorMetrics; const AKnown: Boolean);
 begin
-  Active := 0; Seats := 0;
-  if ARooms <> nil then
-    for Item in ARooms do if JsonBool(Item as TJSONObject, 'active') then Inc(Active);
-  if ATables <> nil then
-    for Item in ATables do
-      if JsonBool(Item as TJSONObject, 'active') then Inc(Seats, JsonInt(Item as TJSONObject, 'capacity'));
-  if ARooms = nil then MetricRooms.Title := '—' else MetricRooms.Title := IntToStr(ARooms.Count);
-  MetricActiveRooms.Title := IntToStr(Active);
-  if ATables = nil then MetricTables.Title := '—' else MetricTables.Title := IntToStr(ATables.Count);
-  MetricSeats.Title := IntToStr(Seats);
+  if AKnown then
+  begin
+    MetricRooms.Title := IntToStr(AMetrics.Rooms);
+    MetricTables.Title := IntToStr(AMetrics.Tables);
+  end
+  else
+  begin
+    MetricRooms.Title := '—';
+    MetricTables.Title := '—';
+  end;
+  MetricActiveRooms.Title := IntToStr(AMetrics.ActiveRooms);
+  MetricSeats.Title := IntToStr(AMetrics.Seats);
 end;
 
 procedure TFloorFrame.ApplyRoomCounts;
-var Row: TJSONObject; Count: Integer;
 begin
   // Coluna calculada "Mesas" (ordenável): quantidade de mesas cadastradas no ambiente.
-  for Row in GridRoom.Model.Rows do
-  begin
-    if not FTableCounts.TryGetValue(JsonText(Row, 'id'), Count) then Count := 0;
-    Row.RemovePair('table_count').Free;
-    Row.AddPair('table_count', TJSONNumber.Create(Count));
-  end;
+  FController.ApplyTableCounts(GridRoom.Model.Rows.ToArray);
   GridRoom.Rebuild;
 end;
 
 procedure TFloorFrame.LoadLookups;
-var Token, Base: string; Client: TApiClient;
 begin
-  Base := EstablishmentPath('');
-  if (FSession = nil) or (FSession.Token = '') or (Base = '') then
+  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') then
   begin
     FRooms.Clear; FTables.Clear; FTerminals.Clear;
-    ShowMetrics(nil, nil);
+    ShowMetrics(Default(TFloorMetrics), False);
     if (FSession = nil) or (FSession.Token = '') then ShowStatus('Entre no sistema para consultar os cadastros.')
     else ShowStatus('Selecione o estabelecimento no cabeçalho.');
     Exit;
   end;
-  Token := FSession.Token; Client := FSession.Client;
-  FLookupRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject;
-    begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('rooms', Client.Get(Token, Base + 'rooms?page_size=100'));
-        Data.AddPair('tables', Client.Get(Token, Base + 'tables?page_size=100'));
-      except
-        Data.Free; raise;
-      end;
-      Result := Data;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    var Rooms, Tables: TJSONArray; Item: TJSONValue; Count: Integer; RoomId, RoomName: string;
-    begin
-      if AError <> '' then begin ShowStatus(AError); Exit; end;
-      Rooms := (TJSONObject(AResult).GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray;
-      Tables := (TJSONObject(AResult).GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray;
-      FLookups.Fill(ComboTableRoom, Rooms, ['name']);
-      FRoomNames.Clear; FTableCounts.Clear;
-      for Item in Rooms do FRoomNames.AddOrSetValue(JsonText(Item as TJSONObject, 'id'), JsonText(Item as TJSONObject, 'name'));
-      for Item in Tables do
-      begin
-        RoomId := JsonText(Item as TJSONObject, 'room_id');
-        if not FTableCounts.TryGetValue(RoomId, Count) then Count := 0;
-        FTableCounts.AddOrSetValue(RoomId, Count + 1);
-        // Mesa do terminal exibida como "Ambiente - Mesa".
-        if FRoomNames.TryGetValue(RoomId, RoomName) then
-          (Item as TJSONObject).AddPair('room_name', RoomName);
-      end;
-      // Fase 9.7: "(nenhum)" = terminal da filial, sem mesa fixa (o garçom inicia no tablet).
-      ShowMetrics(Rooms, Tables);
-      TabsMainChange(nil);
-    end);
+  FController.LoadLookups;
 end;
 
 procedure TFloorFrame.GridTableGetCellText(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;
   var AText: string);
 begin
   if AColumn.FieldName = 'room_id' then
-    if not FRoomNames.TryGetValue(JsonText(ARow, 'room_id'), AText) then AText := '';
+    AText := FController.RoomName(JsonText(ARow, 'room_id'));
 end;
 
 procedure TFloorFrame.ClearMap;
@@ -602,38 +555,11 @@ begin
     if Count = 0 then Section.Height := MulDiv(96, CurrentPPI, 96)
     else Section.Height := ((Count + PerRow - 1) div PerRow) * (TileH + Gap) + MulDiv(16 + 26 + 22 + 8 + 12, CurrentPPI, 96);
   end;
-  if ARooms.Count = 0 then ShowStatus('Nenhum ambiente cadastrado neste estabelecimento.')
-  else ShowStatus(Format('%d ambiente(s) e %d mesa(s) cadastrados.', [ARooms.Count, ATables.Count]));
 end;
 
 procedure TFloorFrame.ButtonMapRefreshClick(Sender: TObject);
-var Token, Base: string; Client: TApiClient;
 begin
-  Base := EstablishmentPath('');
-  if (FSession = nil) or (FSession.Token = '') or (Base = '') then
-  begin
-    ClearMap; ShowStatus('Entre e selecione o estabelecimento para ver o mapa.'); Exit;
-  end;
-  Token := FSession.Token; Client := FSession.Client;
-  FMapRunner.Run(
-    function: TJSONValue
-    var Data: TJSONObject;
-    begin
-      Data := TJSONObject.Create;
-      try
-        Data.AddPair('rooms', Client.Get(Token, Base + 'rooms?page_size=100'));
-        Data.AddPair('tables', Client.Get(Token, Base + 'tables?page_size=100'));
-      except
-        Data.Free; raise;
-      end;
-      Result := Data;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then begin ClearMap; ShowStatus(AError); Exit; end;
-      BuildMap((TJSONObject(AResult).GetValue('rooms') as TJSONObject).GetValue('data') as TJSONArray,
-        (TJSONObject(AResult).GetValue('tables') as TJSONObject).GetValue('data') as TJSONArray);
-    end);
+  FController.LoadMap;
 end;
 
 procedure TFloorFrame.TabsMainChange(Sender: TObject);
@@ -838,8 +764,6 @@ procedure TFloorFrame.DeleteTerminal(const ARow: TJSONObject);
 var
   Id, Name: string;
   Version: Integer;
-  Client: TApiClient;
-  Token, Path: string;
 begin
   if (ARow = nil) or (FSession = nil) then
   begin
@@ -853,33 +777,8 @@ begin
     'Excluir definitivamente o terminal "' + Name + '"?' + sLineBreak + sLineBreak +
     'Terminais com histórico de atendimento, comandas ou chamados são protegidos: use Inativar.',
     rdkError, 'Excluir', 'Cancelar') then Exit;
-  Token := FSession.Token; Client := FSession.Client;
-  Path := TerminalPath + '/' + Id;
-  FActionRunner.Run(
-    function: TJSONValue
-    begin
-      Client.DeleteWithVersion(Token, Path, Version);
-      Result := nil;
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then
-      begin
-        case AStatus of
-          404: ShowStatus('Terminal não encontrado. Atualize a lista e tente novamente.');
-          403: ShowStatus('Sem permissão para excluir terminais nesta filial.');
-          409: ShowStatus('Terminal não excluído: possui atendimento ou histórico. Use Inativar.');
-          412: ShowStatus('O terminal foi alterado por outra pessoa. Atualize a lista.');
-        else
-          ShowStatus('Terminal não excluído: ' + AError);
-        end;
-        Exit;
-      end;
-      ShowStatus('Terminal excluído.');
-      FTerminals.Refresh;
-    end);
+  FController.DeleteTerminal(Id, Version);
 end;
-
 
 function TFloorFrame.TerminalRow: TJSONObject;
 var Rows: TArray<TJSONObject>;
@@ -916,28 +815,15 @@ begin
 end;
 
 procedure TFloorFrame.ButtonTerminalRevokeClick(Sender: TObject);
-var Id, Path, Token: string; Client: TApiClient;
+var Id: string;
 begin
   if TerminalRow = nil then Exit;
   Id := JsonText(TerminalRow, 'id');
-  if (FSession = nil) or (FSession.Token = '') or (Id = '') then Exit;
+  if Id = '' then Exit;
   if not TRhemDialog.Confirm('Revogar credencial',
-    'Revogar a credencial deste terminal? O tablet volta ' + #224 + ' tela de pareamento na pr' + #243 +
-    'xima comunica' + #231 + #227 + 'o e precisar' + #225 + ' de um novo c' + #243 + 'digo.',
+    'Revogar a credencial deste terminal? O tablet volta à tela de pareamento na próxima comunicação e precisará de um novo código.',
     rdkWarning, 'Revogar', 'Cancelar') then Exit;
-  Path := EstablishmentPath('table-terminals/' + Id + '/revoke');
-  Token := FSession.Token; Client := FSession.Client;
-  FActionRunner.Run(
-    function: TJSONValue
-    begin
-      Result := Client.PostAction(Token, Path, '{}', 0); // revoke responde 200
-    end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      if AError <> '' then begin ShowStatus('Credencial n' + #227 + 'o revogada: ' + AError); Exit; end;
-      ShowStatus('Credencial revogada. O tablet precisa ser pareado de novo.');
-      FTerminals.Refresh(Id);
-    end);
+  FController.RevokeTerminal(Id);
 end;
 
 procedure TFloorFrame.StartNewTable;
