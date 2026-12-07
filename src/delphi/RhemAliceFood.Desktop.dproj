@@ -168,6 +168,13 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.Gateway.pas"/>
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.BackupController.pas"/>
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.EmailController.pas"/>
+        <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.NetworkReport.pas"/>
+        <DCCReference Include="desktop\Identity\RhemAliceFood.Desktop.Identity.Gateway.pas"/>
+        <DCCReference Include="desktop\Identity\RhemAliceFood.Desktop.Identity.Controllers.pas"/>
+        <DCCReference Include="desktop\Identity\RhemAliceFood.Desktop.Identity.ServerProcess.pas"/>
         <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.Gateway.pas"/>
         <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.Controllers.pas"/>
         <DCCReference Include="desktop\PublicPanel\RhemAliceFood.Desktop.PublicPanel.Gateway.pas"/>

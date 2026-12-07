@@ -8,7 +8,8 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls, RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Theme;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Operations.BackupController, RhemAliceFood.UI.Controls,
+  RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Theme;
 
 type
   TBackupFrame = class(TFrame, IDesktopPage)
@@ -51,13 +52,8 @@ type
       var ATone: TRhemTone);
   private
     FSession: TDesktopSession;
-    FRunner: TApiRunner;
-    FHistory: TJSONArray;
-    function Path: string;
-    procedure Load;
-    procedure ShowState(const AState: TJSONObject);
-    procedure FillSettings(const ASettings: TJSONObject);
-    procedure ShowHistory(const AHistory: TJSONArray);
+    FController: TBackupController;
+    procedure ShowSettings(const ASettings: TBackupSettings);
     procedure ShowMessage(const AText: string);
     function SelectedFolder: string;
     procedure SetBusy(const ABusy: Boolean);
@@ -73,28 +69,29 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, Winapi.ShellAPI, System.StrUtils, Vcl.FileCtrl, RhemAliceFood.UI.Dialog,
-  RhemAliceFood.Desktop.Operations.EmailSettingsForm;
-
-function FormatBytes(const AValue: Int64): string;
-begin
-  if AValue < 1024 then Result := IntToStr(AValue) + ' B'
-  else if AValue < 1024 * 1024 then Result := FormatFloat('#,##0.0', AValue / 1024) + ' KB'
-  else if AValue < Int64(1024) * 1024 * 1024 then Result := FormatFloat('#,##0.0', AValue / 1024 / 1024) + ' MB'
-  else Result := FormatFloat('#,##0.0', AValue / 1024 / 1024 / 1024) + ' GB';
-end;
+  Winapi.Windows, Winapi.ShellAPI, Vcl.FileCtrl, RhemAliceFood.UI.Dialog,
+  RhemAliceFood.Desktop.Operations.EmailSettingsForm, RhemAliceFood.Desktop.Operations.Gateway,
+  RhemAliceFood.Desktop.Core.Tasks;
 
 constructor TBackupFrame.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
-  FHistory := TJSONArray.Create;
+  FController := TBackupController.Create(NewTaskRunner,
+    function: IOperationsGateway
+    begin
+      Result := NewOperationsGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin ShowMessage(AText); end;
+  FController.OnBusy := procedure(ABusy: Boolean) begin SetBusy(ABusy); end;
+  FController.OnSettings := procedure(ASettings: TBackupSettings) begin ShowSettings(ASettings); end;
+  FController.OnHistory := procedure(ARows: TJSONArray) begin GridHistory.SetRows(ARows); end;
+  FController.OnPolling := procedure(ARunning: Boolean) begin TimerPoll.Enabled := ARunning; end;
 end;
 
 destructor TBackupFrame.Destroy;
 begin
   TimerPoll.Enabled := False;
-  FHistory.Free;
+  FreeAndNil(FController);
   inherited;
 end;
 
@@ -103,21 +100,15 @@ begin
   FSession := ASession;
 end;
 
-function TBackupFrame.Path: string;
-begin
-  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') then Exit('');
-  Result := '/v1/establishments/' + FSession.EstablishmentId + '/backup';
-end;
-
 procedure TBackupFrame.SessionChanged;
 begin
-  if Path = '' then
+  if NewOperationsGateway(FSession) = nil then
   begin
     GridHistory.ClearRows;
     ShowMessage('Entre no sistema para configurar o backup.');
     Exit;
   end;
-  Load;
+  FController.Load;
 end;
 
 procedure TBackupFrame.ShowMessage(const AText: string);
@@ -135,117 +126,15 @@ begin
   if ABusy then Screen.Cursor := crHourGlass else Screen.Cursor := crDefault;
 end;
 
-procedure TBackupFrame.Load;
-var
-  Token, Url: string;
-  Client: TApiClient;
+procedure TBackupFrame.ShowSettings(const ASettings: TBackupSettings);
 begin
-  Url := Path;
-  if Url = '' then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  SetBusy(True);
-  ShowMessage('Consultando a configuração de backup...');
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Url); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      SetBusy(False);
-      if AError <> '' then
-      begin
-        ShowMessage('Não foi possível carregar o backup: ' + AError);
-        Exit;
-      end;
-      if AResult is TJSONObject then
-      begin
-        ShowState(TJSONObject(AResult));
-      end;
-    end);
-end;
-
-procedure TBackupFrame.FillSettings(const ASettings: TJSONObject);
-var
-  I: Integer;
-begin
-  CheckEnabled.Checked := JsonBool(ASettings, 'enabled');
-  EditDirectory.Text := JsonText(ASettings, 'directory');
-  if JsonText(ASettings, 'frequency') = 'weekly' then ComboFrequency.ItemIndex := 1
-  else ComboFrequency.ItemIndex := 0;
-  EditTime.Text := JsonText(ASettings, 'time');
-  I := JsonInt(ASettings, 'weekday', 1);
-  if (I < 1) or (I > 7) then I := 1;
-  ComboWeekday.ItemIndex := I - 1;
-  EditRetention.Text := IntToStr(JsonInt(ASettings, 'retention', 14));
-  CheckNotifyFailure.Checked := JsonBool(ASettings, 'notify_on_failure');
-end;
-
-procedure TBackupFrame.ShowState(const AState: TJSONObject);
-var
-  Value: TJSONValue;
-  Running: Boolean;
-begin
-  Value := AState.GetValue('settings');
-  if Value is TJSONObject then FillSettings(TJSONObject(Value));
-  Running := JsonBool(AState, 'running') or JsonBool(AState, 'restore_running');
-  TimerPoll.Enabled := Running;
-  Value := AState.GetValue('restore');
-  if Value is TJSONObject then
-    if JsonText(TJSONObject(Value), 'status') = 'ready' then
-      ShowMessage('Backup validado. Reinicie o serviço para aplicar a restauração.')
-    else if JsonText(TJSONObject(Value), 'status') = 'failed' then
-      ShowMessage('Restauração não aplicada: ' + JsonText(TJSONObject(Value), 'message'))
-    else if JsonText(TJSONObject(Value), 'status') = 'validating' then
-      ShowMessage('Validando o backup selecionado...');
-  if Running then
-    ShowMessage('Backup em andamento; o histórico é atualizado automaticamente.')
-  else if ButtonRun.Enabled then
-    ShowMessage('Configuração carregada.');
-  Value := AState.GetValue('history');
-  if Value is TJSONArray then ShowHistory(TJSONArray(Value));
-end;
-
-procedure TBackupFrame.ShowHistory(const AHistory: TJSONArray);
-var
-  Rows: TJSONArray;
-  Value: TJSONValue;
-  Item, Row: TJSONObject;
-  Status, Trigger, Folder, Message_: string;
-  Size: Int64;
-begin
-  FHistory.Free;
-  FHistory := TJSONArray(AHistory.Clone);
-  Rows := TJSONArray.Create;
-  try
-    for Value in FHistory do
-      if Value is TJSONObject then
-      begin
-        Item := TJSONObject(Value);
-        Status := JsonText(Item, 'status');
-        if Status = 'success' then Status := 'Concluído'
-        else if Status = 'running' then Status := 'Em andamento'
-        else if Status = 'failed' then Status := 'Falhou'
-        else Status := 'Desconhecido';
-        Trigger := JsonText(Item, 'trigger');
-        if Trigger = 'manual' then Trigger := 'Manual'
-        else if Trigger = 'scheduled' then Trigger := 'Agendado'
-        else Trigger := 'Outro';
-        Folder := JsonText(Item, 'folder');
-        Message_ := JsonText(Item, 'message');
-        Size := JsonInt(Item, 'size_bytes', 0);
-        Row := TJSONObject.Create;
-        Row.AddPair('started_at', JsonText(Item, 'started_at'));
-        Row.AddPair('status_label', Status);
-        Row.AddPair('trigger_label', Trigger);
-        Row.AddPair('size_label', FormatBytes(Size));
-        Row.AddPair('message', Message_);
-        Row.AddPair('folder', Folder);
-        Row.AddPair('status', JsonText(Item, 'status'));
-        Rows.AddElement(Row);
-      end;
-    GridHistory.SetRows(Rows);
-  finally
-    Rows.Free;
-  end;
+  CheckEnabled.Checked := ASettings.Enabled;
+  EditDirectory.Text := ASettings.Directory;
+  ComboFrequency.ItemIndex := Ord(ASettings.Weekly);
+  EditTime.Text := ASettings.Time;
+  ComboWeekday.ItemIndex := ASettings.Weekday - 1;
+  EditRetention.Text := ASettings.Retention;
+  CheckNotifyFailure.Checked := ASettings.NotifyOnFailure;
 end;
 
 function TBackupFrame.SelectedFolder: string;
@@ -263,127 +152,51 @@ end;
 
 procedure TBackupFrame.ButtonRefreshClick(Sender: TObject);
 begin
-  Load;
+  FController.Load;
 end;
 
 procedure TBackupFrame.ButtonSaveClick(Sender: TObject);
 var
-  Body: TJSONObject;
-  Token, Url: string;
-  Client: TApiClient;
-  Weekday, Retention: Integer;
+  Settings: TBackupSettings;
 begin
-  Url := Path;
-  if Url = '' then Exit;
-  if not TryStrToInt(Trim(EditRetention.Text), Retention) or (Retention < 1) then
-  begin
-    ShowMessage('Informe a retenção em quantidade de backups (mínimo 1).');
-    Exit;
-  end;
-  Weekday := ComboWeekday.ItemIndex + 1;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('enabled', TJSONBool.Create(CheckEnabled.Checked));
-    Body.AddPair('directory', Trim(EditDirectory.Text));
-    Body.AddPair('frequency', IfThen(ComboFrequency.ItemIndex = 1, 'weekly', 'daily'));
-    Body.AddPair('time', Trim(EditTime.Text));
-    Body.AddPair('weekday', TJSONNumber.Create(Weekday));
-    Body.AddPair('retention', TJSONNumber.Create(Retention));
-    Body.AddPair('notify_on_failure', TJSONBool.Create(CheckNotifyFailure.Checked));
-    Token := FSession.Token;
-    Client := FSession.Client;
-    SetBusy(True);
-    FRunner.Run(
-      function: TJSONValue begin Result := Client.PutUpsert(Token, Url + '/settings', Body.ToJSON, 0); end,
-      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-      begin
-        SetBusy(False);
-        if AError <> '' then ShowMessage('Não foi possível salvar: ' + AError)
-        else
-        begin
-          ShowMessage('Configuração salva. O serviço aplica o agendamento sem reiniciar.');
-          if AResult is TJSONObject then ShowState(TJSONObject(AResult));
-        end;
-      end);
-  finally
-    Body.Free;
-  end;
+  Settings.Enabled := CheckEnabled.Checked;
+  Settings.Directory := EditDirectory.Text;
+  Settings.Weekly := ComboFrequency.ItemIndex = 1;
+  Settings.Time := EditTime.Text;
+  Settings.Weekday := ComboWeekday.ItemIndex + 1;
+  Settings.Retention := EditRetention.Text;
+  Settings.NotifyOnFailure := CheckNotifyFailure.Checked;
+  FController.Save(Settings);
 end;
 
 procedure TBackupFrame.ButtonRunClick(Sender: TObject);
-var
-  Token, Url: string;
-  Client: TApiClient;
 begin
-  Url := Path;
-  if Url = '' then Exit;
-  if not TRhemDialog.Confirm('Fazer backup agora',
+  if TRhemDialog.Confirm('Fazer backup agora',
     'Iniciar um backup completo do banco, imagens, configuração e segredos?', rdkQuestion,
-    'Iniciar backup', 'Cancelar') then Exit;
-  Token := FSession.Token;
-  Client := FSession.Client;
-  SetBusy(True);
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Post(Token, Url + '/run', '{}'); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      SetBusy(False);
-      if AError <> '' then ShowMessage('Não foi possível iniciar o backup: ' + AError)
-      else
-      begin
-        ShowMessage('Backup iniciado. O andamento aparece no histórico.');
-        TimerPoll.Enabled := True;
-        if AResult is TJSONObject then ShowState(TJSONObject(AResult));
-      end;
-    end);
+    'Iniciar backup', 'Cancelar') then
+    FController.RunNow;
 end;
 
 procedure TBackupFrame.ButtonRestoreClick(Sender: TObject);
 var
   Folder: string;
-  Body: TJSONObject;
-  Token, Url: string;
-  Client: TApiClient;
 begin
-  Url := Path;
-  if Url = '' then Exit;
   Folder := SelectedFolder;
   if Folder = '' then
   begin
     ShowMessage('Selecione um backup no histórico para restaurar.');
     Exit;
   end;
-  if not TRhemDialog.Confirm('Restaurar backup',
+  if TRhemDialog.Confirm('Restaurar backup',
     'Validar e preparar a restauração de:' + sLineBreak + Folder + sLineBreak + sLineBreak +
     'O banco atual será preservado e substituído somente no próximo reinício do serviço.',
-    rdkWarning, 'Preparar restauração', 'Cancelar') then Exit;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('folder', Folder);
-    Token := FSession.Token;
-    Client := FSession.Client;
-    SetBusy(True);
-    FRunner.Run(
-      function: TJSONValue begin Result := Client.Post(Token, Url + '/restore', Body.ToJSON); end,
-      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-      begin
-        SetBusy(False);
-        if AError <> '' then ShowMessage('Não foi possível preparar a restauração: ' + AError)
-        else
-        begin
-          ShowMessage('Validando o backup. Aguarde a conclusão antes de reiniciar o serviço.');
-          TimerPoll.Enabled := True;
-          if AResult is TJSONObject then ShowState(TJSONObject(AResult));
-        end;
-      end);
-  finally
-    Body.Free;
-  end;
+    rdkWarning, 'Preparar restauração', 'Cancelar') then
+    FController.Restore(Folder);
 end;
 
 procedure TBackupFrame.TimerPollTimer(Sender: TObject);
 begin
-  if Path <> '' then Load;
+  FController.Load;
 end;
 
 procedure TBackupFrame.ButtonEmailClick(Sender: TObject);
