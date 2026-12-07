@@ -69,9 +69,9 @@ object PinDisplayForm: TPinDisplayForm
         Margins.Top = 8
         Margins.Right = 0
         Margins.Bottom = 0
-        Padding.Left = 0
+        Padding.Left = 12
         Padding.Top = 0
-        Padding.Right = 0
+        Padding.Right = 12
         Padding.Bottom = 0
         Variant = cvSubtle
         TabOrder = 1
@@ -120,9 +120,9 @@ object PinDisplayForm: TPinDisplayForm
         Margins.Top = 8
         Margins.Right = 0
         Margins.Bottom = 0
-        Padding.Left = 4
+        Padding.Left = 12
         Padding.Top = 4
-        Padding.Right = 4
+        Padding.Right = 12
         Padding.Bottom = 4
         Variant = cvSubtle
         TabOrder = 3

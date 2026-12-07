@@ -148,6 +148,9 @@ if errorlevel 1 goto :compileFailed
 popd
 
 echo Compilacao Delphi concluida: "%OUTPUT_DIR%".
+rem Atualiza a instalacao local (so no build padrao). RHEMALICE_FOOD_NO_DEPLOY=1 desliga.
+if not defined RHEMALICE_FOOD_NO_DEPLOY if not defined RHEMALICE_FOOD_BUILD_DIR powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\scripts\update-installed-server.ps1"
+if errorlevel 1 exit /b 1
 exit /b 0
 
 :compileFailed

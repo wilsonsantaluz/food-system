@@ -283,9 +283,9 @@ object OrganizationFrame: TOrganizationFrame
               Margins.Top = 8
               Margins.Right = 0
               Margins.Bottom = 0
-              Padding.Left = 4
+              Padding.Left = 12
               Padding.Top = 4
-              Padding.Right = 4
+              Padding.Right = 12
               Padding.Bottom = 4
               Variant = cvSubtle
               TabOrder = 90
@@ -663,9 +663,9 @@ object OrganizationFrame: TOrganizationFrame
               Margins.Top = 8
               Margins.Right = 0
               Margins.Bottom = 0
-              Padding.Left = 4
+              Padding.Left = 12
               Padding.Top = 4
-              Padding.Right = 4
+              Padding.Right = 12
               Padding.Bottom = 4
               Variant = cvSubtle
               TabOrder = 90
@@ -948,9 +948,9 @@ object OrganizationFrame: TOrganizationFrame
               Margins.Top = 8
               Margins.Right = 0
               Margins.Bottom = 0
-              Padding.Left = 4
+              Padding.Left = 12
               Padding.Top = 4
-              Padding.Right = 4
+              Padding.Right = 12
               Padding.Bottom = 4
               Variant = cvSubtle
               TabOrder = 90
@@ -1314,9 +1314,9 @@ object OrganizationFrame: TOrganizationFrame
             Margins.Top = 8
             Margins.Right = 0
             Margins.Bottom = 0
-            Padding.Left = 4
+            Padding.Left = 12
             Padding.Top = 4
-            Padding.Right = 4
+            Padding.Right = 12
             Padding.Bottom = 4
             Variant = cvSubtle
             TabOrder = 1

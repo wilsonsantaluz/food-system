@@ -24,6 +24,7 @@
         bkSecondary.
     R6  Fingerprint do arquétipo declarado na unit ("// Arquétipo: consulta|abas|modal"),
         conforme docs/standards/desktop-frame-grammar.md.
+    R7  Respiro: card com superfície e conteúdo não pode ter Padding lateral abaixo de 12.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
@@ -226,6 +227,19 @@ function Test-Dfm([string]$file, [string]$relative, [string]$archetype) {
         $secondary = @($editorButtons | Where-Object { $_.Props['Kind'] -eq 'bkSecondary' })
         if ($primary.Count -eq 0) { Add-Finding $findings $relative 'R5-editor-contract' 'error' $editor.Name 'Editor sem ação primária (Kind = bkPrimary).' }
         if ($secondary.Count -eq 0) { Add-Finding $findings $relative 'R5-editor-contract' 'error' $editor.Name 'Editor sem ação secundária (Kind = bkSecondary).' }
+    }
+    # R7 — respiro interno. Indicadores (tsMetric) e páginas/linhas de layout ficam com o componente.
+    foreach ($obj in $all) {
+        if ($obj.Class -ne 'TRhemCard' -or $obj.Children.Count -eq 0) { continue }
+        # Moldura de grid/lista/gráfico: o próprio controle tem o respiro interno.
+        if (@($obj.Children | Where-Object { $_.Class -in @('TRhemDataGrid', 'TVirtualStringTree', 'TScrollBox', 'TCardPanel') }).Count) { continue }
+        if ($obj.Props['Variant'] -in @('cvPage', 'cvTransparent') -or $obj.Props['TitleStyle'] -eq 'tsMetric') { continue }
+        foreach ($key in @('Padding.Left', 'Padding.Right')) {
+            if ($obj.Props.ContainsKey($key) -and [int]$obj.Props[$key] -lt 12) {
+                Add-Finding $findings $relative 'R7-spacing' 'error' $obj.Name "$key = $($obj.Props[$key]); o mínimo é 12 (conteúdo colado na borda)."
+                break
+            }
+        }
     }
     # R6 — fingerprint do arquétipo declarado na unit (docs/standards/desktop-frame-grammar.md).
     if ($archetype) { Test-Archetype $findings $relative $rootObject $all $archetype }

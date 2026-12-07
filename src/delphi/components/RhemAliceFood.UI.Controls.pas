@@ -58,6 +58,7 @@ type
     FTitleIcon: string;
     FTitleStyle: TRhemTitleStyle;
     FTitleInline: Boolean;
+    FHover: Boolean;
     procedure SetTitleStyle(const Value: TRhemTitleStyle);
     procedure SetTitleInline(const Value: Boolean);
     procedure SetTitle(const Value: string);
@@ -66,6 +67,16 @@ type
     procedure SetTitleIcon(const Value: string);
     procedure CMRhemSurface(var Message: TMessage); message CM_RHEMSURFACE;
     function HeaderHeight: Integer;
+    // Respiro e destaque impostos pelo componente (a VCL não tem folha de estilo): valem para
+    // qualquer .dfm, mesmo com Padding zerado.
+    function MetricsInset: Integer;
+    function ShadowSize: Integer;
+    function MetricColor: TColor;
+    procedure UpdateHover;
+    procedure CMMouseEnter(var Message: TMessage); message CM_MOUSEENTER;
+    procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
+    procedure PaintSurface;
+    procedure PaintMetric;
   protected
     procedure Paint; override;
     procedure AdjustClientRect(var Rect: TRect); override;
@@ -517,6 +528,74 @@ begin
   if Result > 0 then Inc(Result, S(8));
 end;
 
+// Linha de indicadores: afastamento do que está acima (abas, cabeçalho).
+function TRhemCard.MetricsInset: Integer;
+var
+  I: Integer;
+begin
+  for I := 0 to ControlCount - 1 do
+    if (Controls[I] is TRhemCard) and (TRhemCard(Controls[I]).TitleStyle = tsMetric) then
+      Exit(Max(0, S(16) - Padding.Top));
+  Result := 0;
+end;
+
+// Faixa inferior reservada para a sombra dos cartões com superfície.
+function TRhemCard.ShadowSize: Integer;
+begin
+  if (FVariant in [cvCard, cvElevated]) or (FTitleStyle = tsMetric) then
+    Result := S(4)
+  else
+    Result := 0;
+end;
+
+// Cor pela posição do indicador na linha: não depende de propriedade no .dfm.
+function TRhemCard.MetricColor: TColor;
+var
+  I, Index: Integer;
+  T: TRhemTokens;
+begin
+  Index := 0;
+  if Parent <> nil then
+    for I := 0 to Parent.ControlCount - 1 do
+      if (Parent.Controls[I] <> Self) and (Parent.Controls[I] is TRhemCard) and
+        (TRhemCard(Parent.Controls[I]).TitleStyle = tsMetric) and (Parent.Controls[I].Left < Left) then
+        Inc(Index);
+  T := Tokens;
+  case Index mod 4 of
+    0: Result := T.Accent;
+    1: Result := T.Info;
+    2: Result := T.Success;
+  else
+    Result := T.Warning;
+  end;
+end;
+
+// O aviso de saída também chega quando o mouse passa para um filho: vale a posição do cursor.
+procedure TRhemCard.UpdateHover;
+var
+  Value: Boolean;
+begin
+  if (ShadowSize = 0) or not HandleAllocated then
+    Exit;
+  Value := Enabled and PtInRect(ClientRect, ScreenToClient(Mouse.CursorPos));
+  if Value = FHover then
+    Exit;
+  FHover := Value;
+  Invalidate;
+end;
+
+procedure TRhemCard.CMMouseEnter(var Message: TMessage);
+begin
+  inherited;
+  UpdateHover;
+end;
+
+procedure TRhemCard.CMMouseLeave(var Message: TMessage);
+begin
+  inherited;
+  UpdateHover;
+end;
+
 function TRhemCard.IsLayoutOnly: Boolean;
 var
   I: Integer;
@@ -576,7 +655,7 @@ begin
     else if H > Side then
       Side := H;
   end;
-  NewHeight := Padding.Top + HeaderHeight + Stack + Side + Padding.Bottom;
+  NewHeight := Padding.Top + MetricsInset + HeaderHeight + Stack + Side + Padding.Bottom + ShadowSize;
   // Título ao lado dos filhos: a altura também precisa caber o título e a descrição.
   if FTitleInline and ((FTitle <> '') or (FDescription <> '')) then
   begin
@@ -590,7 +669,8 @@ end;
 procedure TRhemCard.AdjustClientRect(var Rect: TRect);
 begin
   inherited;
-  Inc(Rect.Top, HeaderHeight);
+  Inc(Rect.Top, MetricsInset + HeaderHeight);
+  Dec(Rect.Bottom, ShadowSize);
 end;
 
 procedure TRhemCard.SetTitleStyle(const Value: TRhemTitleStyle);
@@ -605,11 +685,88 @@ begin
   FTitleInline := Value; Realign; Invalidate;
 end;
 
+// Superfície com sombra e borda; no hover a borda ganha a cor de destaque.
+procedure TRhemCard.PaintSurface;
+var
+  T: TRhemTokens;
+  R: TRect;
+  Back, Fill, Border, Tone: TColor;
+  Shadow, Radius: Integer;
+  Width_: Single;
+begin
+  T := Tokens;
+  Back := RhemParentSurface(Self);
+  Canvas.Brush.Color := Back;
+  Canvas.FillRect(ClientRect);
+  Radius := S(TRhemMetrics.RadiusLarge);
+  Shadow := ShadowSize;
+  R := ClientRect;
+  Dec(R.Bottom, Shadow);
+  if FHover then
+    RhemFillRoundRect(Canvas, Rect(R.Left + S(2), R.Top + Shadow, R.Right - S(2), R.Bottom + Shadow), Radius,
+      RhemBlend(Back, clBlack, 0.22), clNone)
+  else
+    RhemFillRoundRect(Canvas, Rect(R.Left + S(3), R.Top + Shadow, R.Right - S(3), R.Bottom + Shadow - S(1)), Radius,
+      RhemBlend(Back, clBlack, 0.14), clNone);
+  Fill := SurfaceColor;
+  Border := T.BorderStrong;
+  Width_ := 1;
+  if FTitleStyle = tsMetric then
+  begin
+    Tone := MetricColor;
+    Fill := RhemBlend(Fill, Tone, 0.08);
+    Border := RhemBlend(T.BorderStrong, Tone, 0.45);
+    if FHover then
+      Fill := RhemBlend(SurfaceColor, Tone, 0.16);
+  end
+  else
+    Tone := T.Accent;
+  if FHover then
+  begin
+    Border := Tone;
+    Width_ := 1.6;
+  end;
+  RhemFillRoundRect(Canvas, R, Radius, Fill, Border, Width_);
+end;
+
+// Indicador: faixa na cor, ícone à esquerda, valor grande e legenda empilhados à direita.
+procedure TRhemCard.PaintMetric;
+var
+  T: TRhemTokens;
+  Tone: TColor;
+  X, Y, Right: Integer;
+  Icon: TRect;
+begin
+  T := Tokens;
+  Tone := MetricColor;
+  Y := (Height - ShadowSize) div 2;
+  RhemFillRoundRect(Canvas, Rect(S(1), Y - S(22), S(5), Y + S(22)), S(2), Tone, clNone);
+  X := Max(Padding.Left, S(20));
+  Right := Width - Max(Padding.Right, S(16));
+  if FTitleIcon <> '' then
+  begin
+    Icon := Rect(X, Y - S(20), X + S(40), Y + S(20));
+    RhemFillRoundRect(Canvas, Icon, S(10), RhemBlend(SurfaceColor, Tone, 0.24), clNone);
+    TRhemIcons.Draw(Canvas, FTitleIcon, Icon, S(20), Tone);
+    Inc(X, S(54));
+  end;
+  SetFont(17, T.Text, [fsBold]);
+  RhemDrawText(Canvas, FTitle, Rect(X, Y - S(27), Right, Y + S(3)));
+  SetFont(TRhemMetrics.FontSize, T.TextMuted);
+  RhemDrawText(Canvas, FDescription, Rect(X, Y + S(1), Right, Y + S(23)));
+end;
+
 procedure TRhemCard.Paint;
-var T: TRhemTokens; R, TextR: TRect; X, Y: Integer;
+var T: TRhemTokens; R, TextR: TRect; X: Integer;
 begin
   T := Tokens;
   R := ClientRect;
+  if FTitleStyle = tsMetric then
+  begin
+    PaintSurface;
+    PaintMetric;
+    Exit;
+  end;
   case FVariant of
     cvPage:
       begin
@@ -628,28 +785,13 @@ begin
         RhemFillRoundRect(Canvas, R, S(TRhemMetrics.Radius), T.SurfaceElevated, clNone);
       end;
   else
-    Canvas.Brush.Color := RhemParentSurface(Self);
-    Canvas.FillRect(R);
-    RhemFillRoundRect(Canvas, R, S(TRhemMetrics.RadiusLarge), SurfaceColor, T.Border);
+    PaintSurface;
   end;
   if (FTitle = '') and (FDescription = '') then Exit;
   X := Padding.Left;
-  if FTitleStyle = tsMetric then
-  begin
-    // Indicador: ícone em destaque à esquerda; valor grande e legenda empilhados à direita.
-    Y := Height div 2;
-    if FTitleIcon <> '' then
-    begin
-      RhemFillRoundRect(Canvas, Rect(X, Y - S(20), X + S(40), Y + S(20)), S(10), T.AccentSoft, clNone);
-      TRhemIcons.Draw(Canvas, FTitleIcon, Rect(X, Y - S(20), X + S(40), Y + S(20)), S(20), T.Accent);
-      Inc(X, S(54));
-    end;
-    SetFont(17, T.Text, [fsBold]);
-    RhemDrawText(Canvas, FTitle, Rect(X, Y - S(27), Width - Padding.Right, Y + S(3)));
-    SetFont(TRhemMetrics.FontSize, T.TextMuted);
-    RhemDrawText(Canvas, FDescription, Rect(X, Y + S(1), Width - Padding.Right, Y + S(23)));
-    Exit;
-  end;
+  // Texto nunca encosta na borda de um cartão com superfície.
+  if FVariant in [cvCard, cvElevated, cvSubtle] then
+    X := Max(X, S(16));
   if FTitleStyle = tsPage then TextR := Rect(X, Padding.Top, Width - Padding.Right, Padding.Top + S(34))
   else TextR := Rect(X, Padding.Top, Width - Padding.Right, Padding.Top + S(26));
   if FTitleInline then

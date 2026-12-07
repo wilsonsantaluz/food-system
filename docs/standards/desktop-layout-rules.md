@@ -19,6 +19,17 @@ compensar o espaçamento com posições fixas em Pascal.
 Cancelar usa `Kind = bkSecondary` para delimitar sua área com contorno, inclusive
 sem hover. A habilitação de Salvar/Cancelar segue o RF-10 e o ciclo de vida dos CRUDs.
 
+## Espaçamento (critério de aceite)
+A VCL não tem folha de estilo: todo componente visual precisa de respiro explícito. Uma tela só é
+aceita quando, em 96 DPI:
+- conteúdo de um card com superfície fica a 12 px ou mais das bordas (padrão 16);
+- blocos vizinhos (abas, indicadores, filtros, grid, rodapé) têm 16 px entre si, 8 px no mínimo;
+- nenhum ícone, texto ou controle encosta em borda ou em outro bloco.
+
+O `TRhemCard` já impõe o respiro dos indicadores (`tsMetric`) e da linha que os contém, além de
+cor, sombra, borda e destaque no hover. Não duplicar isso no DFM. O lint (`check-dfm.ps1`, R7)
+reprova card com `Padding` lateral abaixo de 12.
+
 ## Estados
 
 Carregamento, lista vazia, falha de rede, validação e falta de permissão devem ter apresentação coerente. Não substituir a tela inteira por MessageBox para erros recuperáveis. A política de mensagens deve seguir o componente de diálogo existente.
