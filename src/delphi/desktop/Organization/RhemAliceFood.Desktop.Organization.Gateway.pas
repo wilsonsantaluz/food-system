@@ -41,6 +41,9 @@ type
 // Fotografia da sessão; nil sem login.
 function NewOrganizationGateway(const ASession: TDesktopSession): IOrganizationGateway;
 
+// Rota de um cadastro em grade (escopo da instalação).
+function OrganizationRoute(const AResource: string): string;
+
 implementation
 
 function NewOrganizationGateway(const ASession: TDesktopSession): IOrganizationGateway;
@@ -123,6 +126,11 @@ begin
   finally
     Body.Free;
   end;
+end;
+
+function OrganizationRoute(const AResource: string): string;
+begin
+  Result := '/v1/' + AResource;
 end;
 
 end.

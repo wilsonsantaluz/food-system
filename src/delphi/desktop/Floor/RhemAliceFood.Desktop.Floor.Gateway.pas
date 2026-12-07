@@ -30,6 +30,9 @@ type
 // Fotografia da sessão; nil sem login ou sem filial.
 function NewFloorGateway(const ASession: TDesktopSession): IFloorGateway;
 
+// Rota de um cadastro em grade da filial; '' sem filial.
+function FloorRoute(const ASession: TDesktopSession; const AResource: string): string;
+
 implementation
 
 function NewFloorGateway(const ASession: TDesktopSession): IFloorGateway;
@@ -85,6 +88,13 @@ procedure THttpFloorGateway.RevokeTerminal(const AId: string);
 begin
   // revoke responde 200
   FClient.PostAction(FToken, FBase + 'table-terminals/' + AId + '/revoke', '{}', 0).Free;
+end;
+
+function FloorRoute(const ASession: TDesktopSession; const AResource: string): string;
+begin
+  Result := '';
+  if (ASession <> nil) and (ASession.Token <> '') and (ASession.EstablishmentId <> '') then
+    Result := '/v1/establishments/' + ASession.EstablishmentId + '/' + AResource;
 end;
 
 end.

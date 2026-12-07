@@ -243,7 +243,7 @@ begin
   // Aba 0: grupos econômicos
   FGroups := NewController(Self, GridGroup, GroupEditor, ButtonGroupSave, ButtonGroupCancel, 'Novo grupo', 'Dados do grupo');
   FGroups.OnEditorState := function: string begin Result := CaptureEditorState([CheckGroupActive, EditGroupName]); end;
-  FGroups.OnPath := function: string begin Result := '/v1/economic-groups'; end;
+  FGroups.OnPath := function: string begin Result := OrganizationRoute('economic-groups'); end;
   FGroups.OnClear := procedure
     begin
       EditGroupName.Clear; CheckGroupActive.Checked := True; CheckGroupActive.Enabled := False;
@@ -268,7 +268,7 @@ begin
       if FCompanies.IsNew then Result := (CaptureEditorState([EditCompanyName]) + #0 + FLookups.SelectedId(ComboCompanyGroup))
       else Result := CaptureEditorState([EditCompanyName, CheckCompanyActive]);
     end;
-  FCompanies.OnPath := function: string begin Result := '/v1/companies'; end;
+  FCompanies.OnPath := function: string begin Result := OrganizationRoute('companies'); end;
   FCompanies.OnClear := procedure
     begin
       EditCompanyName.Clear; ComboCompanyGroup.ItemIndex := -1; ComboCompanyGroup.Enabled := True;
@@ -299,7 +299,7 @@ begin
   FEstablishments := NewController(Self, GridEstablishment, EstablishmentEditor, ButtonEstablishmentSave,
     ButtonEstablishmentCancel, 'Novo estabelecimento', 'Dados do estabelecimento');
   FEstablishments.OnEditorState := function: string begin Result := (CaptureEditorState([CheckEstablishmentActive, EditEstablishmentCnpj, EditEstablishmentName]) + #0 + FLookups.SelectedId(ComboEstablishmentCompany)); end;
-  FEstablishments.OnPath := function: string begin Result := '/v1/establishments'; end;
+  FEstablishments.OnPath := function: string begin Result := OrganizationRoute('establishments'); end;
   FEstablishments.OnClear := procedure
     begin
       EditEstablishmentName.Clear; EditEstablishmentCnpj.Clear;

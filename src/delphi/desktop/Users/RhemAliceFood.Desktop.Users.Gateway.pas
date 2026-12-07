@@ -48,6 +48,9 @@ type
 // Fotografia da sessão; nil sem login.
 function NewUsersGateway(const ASession: TDesktopSession): IUsersGateway;
 
+// Rota de um cadastro em grade (escopo da instalação).
+function UsersRoute(const AResource: string): string;
+
 implementation
 
 function NewUsersGateway(const ASession: TDesktopSession): IUsersGateway;
@@ -154,6 +157,11 @@ end;
 function THttpUsersGateway.Deployment(const AEstablishmentId: string): TJSONObject;
 begin
   Result := FClient.Get(FToken, '/v1/establishments/' + AEstablishmentId + '/deployment');
+end;
+
+function UsersRoute(const AResource: string): string;
+begin
+  Result := '/v1/' + AResource;
 end;
 
 end.

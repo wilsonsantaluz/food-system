@@ -42,6 +42,9 @@ type
 // Fotografia da sessão; nil sem login ou sem filial.
 function NewPrintingGateway(const ASession: TDesktopSession): IPrintingGateway;
 
+// Rota de um cadastro em grade da filial; '' sem filial.
+function PrintingRoute(const ASession: TDesktopSession; const AResource: string): string;
+
 implementation
 
 function NewPrintingGateway(const ASession: TDesktopSession): IPrintingGateway;
@@ -119,6 +122,13 @@ begin
     FClient.Post(FToken, FBase + 'fiscal/' + APath, ABody).Free
   else
     FClient.PostAction(FToken, FBase + 'fiscal/' + APath, ABody, 0).Free;
+end;
+
+function PrintingRoute(const ASession: TDesktopSession; const AResource: string): string;
+begin
+  Result := '';
+  if (ASession <> nil) and (ASession.Token <> '') and (ASession.EstablishmentId <> '') then
+    Result := '/v1/establishments/' + ASession.EstablishmentId + '/' + AResource;
 end;
 
 end.

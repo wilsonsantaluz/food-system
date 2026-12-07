@@ -166,7 +166,6 @@ type
     function Controller(Sender: TObject): TGridCrudController;
     function ControllerAt(const AIndex: Integer): TGridCrudController;
     function GridAt(const AIndex: Integer): TRhemDataGrid;
-    function EstablishmentPath(const ARoute: string): string;
     procedure ShowStatus(AText: string);
     procedure BrowseChrome(const AEditing: Boolean);
     procedure LoadLookups;
@@ -225,7 +224,7 @@ begin
   FRooms.NewButton := ButtonHeaderNew; FRooms.SaveButton := ButtonRoomSave; FRooms.CancelButton := ButtonRoomCancel;
   FRooms.NewTitle := 'Novo ambiente'; FRooms.EditTitle := 'Dados do ambiente';
   FRooms.OnStatus := ShowStatus;
-  FRooms.OnPath := function: string begin Result := EstablishmentPath('rooms'); end;
+  FRooms.OnPath := function: string begin Result := FloorRoute(FSession, 'rooms'); end;
   FRooms.OnClear := procedure
     begin
       EditRoomName.Clear; EditRoomPosition.Text := '0'; CheckRoomActive.Checked := True;
@@ -249,7 +248,7 @@ begin
   FTables.NewButton := ButtonHeaderNew; FTables.SaveButton := ButtonTableSave; FTables.CancelButton := ButtonTableCancel;
   FTables.NewTitle := 'Nova mesa'; FTables.EditTitle := 'Dados da mesa';
   FTables.OnStatus := ShowStatus;
-  FTables.OnPath := function: string begin Result := EstablishmentPath('tables'); end;
+  FTables.OnPath := function: string begin Result := FloorRoute(FSession, 'tables'); end;
   FTables.OnClear := procedure
     begin
       ComboTableRoom.ItemIndex := -1; EditTableIdentification.Clear; EditTableCapacity.Clear;
@@ -277,7 +276,7 @@ begin
   FTerminals.Grid := GridTerminal;
   FTerminals.NewButton := ButtonHeaderNew;
   FTerminals.OnStatus := ShowStatus;
-  FTerminals.OnPath := function: string begin Result := EstablishmentPath('table-terminals'); end;
+  FTerminals.OnPath := function: string begin Result := FloorRoute(FSession, 'table-terminals'); end;
   FTerminals.OnClear := procedure begin UpdateTerminalActions(nil); end;
   FTerminals.OnLoad := procedure(ARow: TJSONObject) begin UpdateTerminalActions(ARow); end;
   FTerminals.OnBuildActive :=
@@ -420,13 +419,6 @@ begin
     3: Result := GridTerminal;
   else Result := GridTable;
   end;
-end;
-
-function TFloorFrame.EstablishmentPath(const ARoute: string): string;
-begin
-  Result := '';
-  if (FSession <> nil) and (FSession.EstablishmentId <> '') then
-    Result := '/v1/establishments/' + FSession.EstablishmentId + '/' + ARoute;
 end;
 
 procedure TFloorFrame.ShowStatus(AText: string);

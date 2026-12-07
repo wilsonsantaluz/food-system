@@ -169,7 +169,6 @@ type
     procedure ShowDocuments(const ARows: TJSONArray);
     procedure LoadNfce;
     procedure ShowNfce(const ADocument: TJSONObject);
-    function EstablishmentPath(const AResource: string): string;
     procedure ShowStatus(AText: string);
     procedure LoadLookups;
     procedure LoadQueue;
@@ -227,7 +226,7 @@ begin
   FSectors := NewController(Self, GridSector, SectorEditor, ButtonSectorSave, ButtonSectorCancel,
     'Novo setor', 'Dados do setor');
   FSectors.OnEditorState := function: string begin Result := CaptureEditorState([CheckSectorActive, ComboSectorColumns, ComboSectorPrinter, EditSectorAttention, EditSectorCritical, EditSectorHost, EditSectorName, EditSectorPort]); end;
-  FSectors.OnPath := function: string begin Result := EstablishmentPath('production-sectors'); end;
+  FSectors.OnPath := function: string begin Result := PrintingRoute(FSession, 'production-sectors'); end;
   FSectors.OnClear := procedure
     begin
       EditSectorName.Clear; ComboSectorPrinter.Text := ''; EditSectorHost.Clear; EditSectorPort.Clear;
@@ -281,7 +280,7 @@ begin
   FLinks := NewController(Self, GridLink, LinkEditor, ButtonLinkSave, ButtonLinkCancel,
     'Nova categoria no setor', 'Destino da categoria');
   FLinks.OnEditorState := function: string begin Result := (CaptureEditorState([CheckLinkActive]) + #0 + FLookups.SelectedId(ComboLinkCategory) + #0 + FLookups.SelectedId(ComboLinkSector)); end;
-  FLinks.OnPath := function: string begin Result := EstablishmentPath('sector-categories'); end;
+  FLinks.OnPath := function: string begin Result := PrintingRoute(FSession, 'sector-categories'); end;
   FLinks.OnClear := procedure
     begin
       ComboLinkCategory.ItemIndex := -1; ComboLinkSector.ItemIndex := -1; CheckLinkActive.Checked := True;
@@ -376,12 +375,6 @@ begin
   GridJobs.ClearRows;
   ShowJob(nil);
   LoadLookups;
-end;
-
-function TPrintingFrame.EstablishmentPath(const AResource: string): string;
-begin
-  if (FSession = nil) or (FSession.Token = '') or (FSession.EstablishmentId = '') then Exit('');
-  Result := '/v1/establishments/' + FSession.EstablishmentId + '/' + AResource;
 end;
 
 procedure TPrintingFrame.ShowStatus(AText: string);

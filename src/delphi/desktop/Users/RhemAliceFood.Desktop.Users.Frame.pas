@@ -198,7 +198,7 @@ begin
       if FUsers.IsNew then Result := CaptureEditorState([EditUserLogin, EditUserName, EditUserPassword])
       else Result := CaptureEditorState([EditUserName, CheckUserActive]);
     end;
-  FUsers.OnPath := function: string begin Result := '/v1/users'; end;
+  FUsers.OnPath := function: string begin Result := UsersRoute('users'); end;
   FUsers.OnClear := procedure
     begin
       EditUserLogin.Clear; EditUserLogin.Enabled := True;
@@ -242,7 +242,7 @@ begin
       end
       else Result := Result + CaptureEditorState([CheckRoleActive]);
     end;
-  FRoles.OnPath := function: string begin Result := '/v1/roles'; end;
+  FRoles.OnPath := function: string begin Result := UsersRoute('roles'); end;
   FRoles.OnClear := procedure
     var I: Integer;
     begin
