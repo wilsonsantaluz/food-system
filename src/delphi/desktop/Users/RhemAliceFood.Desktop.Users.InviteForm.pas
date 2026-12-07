@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Users.AccessController, RhemAliceFood.UI.Controls;
 
 type
   TInviteUserForm = class(TForm)
@@ -28,10 +28,10 @@ type
     procedure ButtonInviteClick(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FRunner: TApiRunner;
-    procedure Message_(const AText: string);
+    FController: TAccessController;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     class function Execute(ASession: TDesktopSession): Boolean;
   end;
 
@@ -40,12 +40,25 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows;
+  Winapi.Windows, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Users.Gateway;
 
 constructor TInviteUserForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
+  FController := TAccessController.Create(NewTaskRunner,
+    function: IUsersGateway
+    begin
+      Result := NewUsersGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnBusy := procedure(ABusy: Boolean) begin ButtonInvite.Enabled := not ABusy; end;
+  FController.OnInvited := procedure begin ModalResult := mrOk; end;
+end;
+
+destructor TInviteUserForm.Destroy;
+begin
+  FreeAndNil(FController);
+  inherited;
 end;
 
 class function TInviteUserForm.Execute(ASession: TDesktopSession): Boolean;
@@ -66,47 +79,9 @@ begin
   if Key = VK_ESCAPE then ModalResult := mrCancel;
 end;
 
-procedure TInviteUserForm.Message_(const AText: string);
-begin
-  LabelMessage.Caption := AText;
-end;
-
 procedure TInviteUserForm.ButtonInviteClick(Sender: TObject);
-var
-  Body: TJSONObject;
-  Token: string;
-  Client: TApiClient;
 begin
-  if (FSession = nil) or (FSession.Token = '') then Exit;
-  if (Trim(EditLogin.Text) = '') or (Trim(EditName.Text) = '') or (Pos('@', EditEmail.Text) = 0) then
-  begin
-    Message_('Informe login, nome e um e-mail válido.');
-    Exit;
-  end;
-  Body := TJSONObject.Create;
-  try
-    Body.AddPair('login', Trim(EditLogin.Text));
-    Body.AddPair('display_name', Trim(EditName.Text));
-    Body.AddPair('email', Trim(EditEmail.Text));
-    Token := FSession.Token;
-    Client := FSession.Client;
-    ButtonInvite.Enabled := False;
-    Message_('Criando o convite...');
-    FRunner.Run(
-      function: TJSONValue begin Result := Client.Post(Token, '/v1/users/invite', Body.ToJSON); end,
-      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-      begin
-        ButtonInvite.Enabled := True;
-        if AError <> '' then Message_('Não foi possível convidar: ' + AError)
-        else
-        begin
-          Message_('Convite criado. O código foi colocado na fila de e-mail; confira o SMTP se não chegar.');
-          ModalResult := mrOk;
-        end;
-      end);
-  finally
-    Body.Free;
-  end;
+  FController.Invite(EditLogin.Text, EditName.Text, EditEmail.Text);
 end;
 
 end.

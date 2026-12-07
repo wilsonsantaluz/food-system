@@ -8,7 +8,7 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
-  Vcl.ExtCtrls, Vcl.Graphics, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.UI.Controls;
+  Vcl.ExtCtrls, Vcl.Graphics, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Users.AccessController, RhemAliceFood.UI.Controls;
 
 type
   TAccessCenterForm = class(TForm)
@@ -27,12 +27,11 @@ type
     procedure FormResize(Sender: TObject);
   private
     FSession: TDesktopSession;
-    FRunner: TApiRunner;
+    FController: TAccessController;
     FOrigin: string;
     FLoaded: Boolean;
-    FRefreshPending: Boolean;
     procedure Load;
-    procedure ShowDeployment(const AReport: TJSONObject);
+    procedure ShowOrigin(const AOrigin: string);
     procedure BuildCards;
     procedure ClearCards;
     function BaseUrl: string;
@@ -45,6 +44,7 @@ type
     procedure LinkButtonClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     class procedure Execute(ASession: TDesktopSession);
     // Para layout e captura sem sessão: desenha os cartões com o endereço do servidor local.
     procedure Preview;
@@ -55,8 +55,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils, Winapi.ShellAPI, Vcl.Clipbrd, RhemAliceFood.UI.Theme,
-  RhemAliceFood.Desktop.Operations.NetworkForm;
+  Winapi.ShellAPI, Vcl.Clipbrd, RhemAliceFood.UI.Theme,
+  RhemAliceFood.Desktop.Operations.NetworkForm, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Users.Gateway;
 
 type
   TAccessLinkButton = class(TRhemButton)
@@ -72,7 +72,20 @@ const
 constructor TAccessCenterForm.Create(AOwner: TComponent);
 begin
   inherited;
-  FRunner := TApiRunner.Create(Self);
+  FController := TAccessController.Create(NewTaskRunner,
+    function: IUsersGateway
+    begin
+      Result := NewUsersGateway(FSession);
+    end);
+  FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
+  FController.OnBusy := procedure(ABusy: Boolean) begin ButtonRefresh.Enabled := not ABusy; end;
+  FController.OnOrigin := procedure(AOrigin: string) begin ShowOrigin(AOrigin); end;
+end;
+
+destructor TAccessCenterForm.Destroy;
+begin
+  FreeAndNil(FController);
+  inherited;
 end;
 
 class procedure TAccessCenterForm.Execute(ASession: TDesktopSession);
@@ -109,40 +122,13 @@ begin
 end;
 
 procedure TAccessCenterForm.Load;
-var
-  Token, Path: string;
-  Client: TApiClient;
 begin
   if FSession = nil then
   begin
     if FOrigin = '' then Preview;
     Exit;
   end;
-  if (FSession.Token = '') or (FSession.EstablishmentId = '') then
-  begin
-    LabelMessage.Caption := 'Entre e selecione o estabelecimento para ver os endereços.';
-    Exit;
-  end;
-  if FRefreshPending then Exit;
-  FRefreshPending := True;
-  ButtonRefresh.Enabled := False;
-  LabelMessage.Caption := 'Consultando os endereços do servidor...';
-  Token := FSession.Token;
-  Client := FSession.Client;
-  Path := '/v1/establishments/' + FSession.EstablishmentId + '/deployment';
-  FRunner.Run(
-    function: TJSONValue begin Result := Client.Get(Token, Path); end,
-    procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
-    begin
-      FRefreshPending := False;
-      ButtonRefresh.Enabled := True;
-      if AError <> '' then
-      begin
-        LabelMessage.Caption := 'Não foi possível consultar os endereços: ' + AError;
-        Exit;
-      end;
-      if AResult is TJSONObject then ShowDeployment(TJSONObject(AResult));
-    end);
+  FController.LoadAddresses(FSession.EstablishmentId);
 end;
 
 function TAccessCenterForm.BaseUrl: string;
@@ -155,58 +141,11 @@ begin
   Result := BaseUrl + APath;
 end;
 
-procedure TAccessCenterForm.ShowDeployment(const AReport: TJSONObject);
-var
-  TabletUrl, SetupUrl: string;
-  Https: TJSONObject;
-  Addresses: TJSONArray;
-  Value: TJSONValue;
-  Port: Integer;
-  Origin, Prefix: string;
+procedure TAccessCenterForm.ShowOrigin(const AOrigin: string);
 begin
-  TabletUrl := JsonText(AReport, 'tablet_url');
-  SetupUrl := JsonText(AReport, 'setup_url');
-  Origin := '';
-  if TabletUrl <> '' then
-  begin
-    Prefix := '/tablet';
-    if EndsText(Prefix, TabletUrl) then Origin := Copy(TabletUrl, 1, Length(TabletUrl) - Length(Prefix));
-  end;
-  if (Origin = '') and (SetupUrl <> '') then
-  begin
-    Prefix := '/setup';
-    if EndsText(Prefix, SetupUrl) then Origin := Copy(SetupUrl, 1, Length(SetupUrl) - Length(Prefix));
-  end;
-  if Origin = '' then
-  begin
-    Https := nil;
-    if AReport.GetValue('https') is TJSONObject then Https := TJSONObject(AReport.GetValue('https'));
-    if (Https <> nil) and JsonBool(Https, 'enabled') then
-    begin
-      Port := JsonInt(Https, 'port');
-      Addresses := nil;
-      if AReport.GetValue('addresses') is TJSONArray then
-        Addresses := TJSONArray(AReport.GetValue('addresses'));
-      if (Addresses <> nil) and (Addresses.Count > 0) then
-      begin
-        Value := Addresses.Items[0];
-        Origin := 'https://' + Value.Value;
-        if Port <> 443 then Origin := Origin + ':' + IntToStr(Port);
-      end;
-    end;
-  end;
-  if Origin = '' then
-  begin
-    LabelMessage.Caption := 'Nenhum endereço de rede disponível. Confira a conexão e as portas do servidor.';
-    Exit;
-  end;
-  FOrigin := Origin;
+  FOrigin := AOrigin;
   FLoaded := True;
   BuildCards;
-  if TabletUrl = '' then
-    LabelMessage.Caption := 'Endereços do servidor. O tablet ainda não foi publicado; use Rede e tablets.'
-  else
-    LabelMessage.Caption := 'Endereços reais deste servidor. Abra, copie ou escaneie o QR no dispositivo.';
 end;
 
 function TAccessCenterForm.CardWidth: Integer;
