@@ -1,4 +1,4 @@
-unit RhemAliceFood.CustomerRegistry.Tests;
+﻿unit RhemAliceFood.CustomerRegistry.Tests;
 
 // Serviço de clientes (contexto Pessoas) com fakes: transação, versão e referência.
 
@@ -46,6 +46,8 @@ type
     procedure Add(const AEntity: T);
     procedure Update(const AEntity: T);
     procedure Remove(const AEntity: T);
+    function References: TArray<string>;
+    function ReferenceState(const AField, ACompanyId, AEstablishmentId, AId: string): TReferenceState;
   end;
 
   TFakeCustomers = class(TFakeRepository<TCustomer>, ICustomerRepository);
@@ -182,6 +184,16 @@ end;
 
 procedure TFakeRepository<T>.Remove(const AEntity: T);
 begin
+end;
+
+function TFakeRepository<T>.References: TArray<string>;
+begin
+  Result := [];
+end;
+
+function TFakeRepository<T>.ReferenceState(const AField, ACompanyId, AEstablishmentId, AId: string): TReferenceState;
+begin
+  Result := rfMissing;
 end;
 
 function TFakeLedger.Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;

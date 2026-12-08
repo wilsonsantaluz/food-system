@@ -1059,6 +1059,61 @@ begin
       StringReplace(StampTrigger(Table, True, True), 'CREATE TRIGGER', 'CREATE OR ALTER TRIGGER', [])];
 end;
 
+// Chave técnica do Trysil (ADR-0028) para os cadastros de um contexto migrado: rowid preenchido
+// na ordem de criação, gerador seq_<tabela> e gatilho de carimbo que preenche o rowid omitido.
+function TrysilKeys(const ATables: array of string): TArray<string>;
+var
+  Table: string;
+begin
+  Result := [];
+  for Table in ATables do
+    Result := Result + [
+      'CREATE SEQUENCE seq_' + Table,
+      'ALTER TABLE ' + Table + ' ADD rowid INTEGER',
+      'UPDATE ' + Table + ' SET rowid = NEXT VALUE FOR seq_' + Table + ' ORDER BY created_at, id',
+      'ALTER TABLE ' + Table + ' ALTER rowid SET NOT NULL',
+      'ALTER TABLE ' + Table + ' ADD CONSTRAINT uq_' + Table + '_rowid UNIQUE (rowid)',
+      StringReplace(StampTrigger(Table, True, True), 'CREATE TRIGGER', 'CREATE OR ALTER TRIGGER', [])];
+end;
+
+// Contexto Financeiro no Trysil: formas de pagamento.
+function Migration034: TArray<string>;
+begin
+  Result := TrysilKeys(['payment_methods']);
+end;
+
+// Contexto Salão no Trysil: ambientes e mesas.
+function Migration035: TArray<string>;
+begin
+  Result := TrysilKeys(['rooms', 'dining_tables']);
+end;
+
+// Contexto Catálogo no Trysil: cadastros da empresa e da filial.
+function Migration036: TArray<string>;
+begin
+  Result := TrysilKeys(['categories', 'units', 'products', 'menus', 'menu_items', 'option_groups',
+    'option_group_items', 'prices', 'product_availability', 'product_fiscal', 'product_option_groups', 'tax_profiles']);
+end;
+
+// Contexto Estoque no Trysil: cadastros por filial.
+function Migration037: TArray<string>;
+begin
+  Result := TrysilKeys(['stock_warehouses', 'stock_policies', 'stock_conversions', 'stock_recipes',
+    'stock_recipe_lines']);
+end;
+
+// Contexto Produção no Trysil: setores e destino das categorias por filial.
+function Migration038: TArray<string>;
+begin
+  Result := TrysilKeys(['production_sectors', 'sector_categories']);
+end;
+
+// Contexto Vendas no Trysil: zonas de entrega.
+function Migration039: TArray<string>;
+begin
+  Result := TrysilKeys(['delivery_zones']);
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1447,7 +1502,13 @@ begin
     TMigration.New(30, '030_stock', Migration030),
     TMigration.New(31, '031_stock_inventory', Migration031),
     TMigration.New(32, '032_suppliers', Migration032),
-    TMigration.New(33, '033_people_trysil', Migration033)];
+    TMigration.New(33, '033_people_trysil', Migration033),
+    TMigration.New(34, '034_financial_trysil', Migration034),
+    TMigration.New(35, '035_floor_trysil', Migration035),
+    TMigration.New(36, '036_catalog_trysil', Migration036),
+    TMigration.New(37, '037_stock_trysil', Migration037),
+    TMigration.New(38, '038_production_trysil', Migration038),
+    TMigration.New(39, '039_orders_trysil', Migration039)];
 end;
 
 end.

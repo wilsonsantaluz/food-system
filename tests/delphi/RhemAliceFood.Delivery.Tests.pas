@@ -24,7 +24,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Orders.DeliveryZone, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Orders.Entities, RhemAliceFood.Domain.Core.Exceptions,
   System.SysUtils;
 
 procedure TDeliveryRuleTests.ChannelsAndStages;
@@ -88,14 +88,31 @@ end;
 
 procedure TDeliveryRuleTests.DeliveryZoneDefaultsEstimateToZero;
 var
+  Data: TDeliveryZoneData;
   Zone: TDeliveryZone;
 begin
-  Zone := Default(TDeliveryZone);
-  Zone.Description := 'Centro';
-  Zone.FeeCents := 500;
-  ValidateDeliveryZone(Zone);
-  Zone.FeeCents := 1000000;
-  Assert.WillRaise(procedure begin ValidateDeliveryZone(Zone); end, EDomainValidation);
+  Data := Default(TDeliveryZoneData);
+  Data.Description := 'Centro';
+  Data.FeeCents := 500;
+  Zone := TDeliveryZone.Create;
+  try
+    Zone.Define('company', 'establishment', Data, True);
+    Assert.AreEqual(0, Zone.Data.EstimatedMinutes);
+    Data.FeeCents := 1000000;
+    Assert.WillRaise(procedure
+      var
+        Other: TDeliveryZone;
+      begin
+        Other := TDeliveryZone.Create;
+        try
+          Other.Define('company', 'establishment', Data, True);
+        finally
+          Other.Free;
+        end;
+      end, EDomainValidation);
+  finally
+    Zone.Free;
+  end;
 end;
 
 initialization

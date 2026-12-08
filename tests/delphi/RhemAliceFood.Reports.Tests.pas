@@ -6,7 +6,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Reports.SalesRules;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Dashboard.SalesRules;
 
 type
   {$M+}

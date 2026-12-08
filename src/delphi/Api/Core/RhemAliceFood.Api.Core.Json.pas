@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Core.Json;
+﻿unit RhemAliceFood.Api.Core.Json;
 
 // Serialização centralizada dos DTOs (records da Application) por RTTI. Controllers não montam
 // JSON campo a campo.
@@ -9,6 +9,9 @@ unit RhemAliceFood.Api.Core.Json;
 //   não pode ficar em branco; campo terminado em "Id" é referência (minúsculas); números só
 //   inteiros exatos (centavos); "active" é sempre aceito e obrigatório quando ARequireActive.
 //   Ausente/null: '' , 0 ou False. Regras de negócio ficam no domínio.
+// - Forma (Application.Core.Dto): [JsonInline] escreve/lê o record no nível do pai;
+//   [JsonOmitEmpty] omite texto vazio; TOptionalInt/TOptionalInt64 (domínio): zero <-> null (0 explícito no corpo é inválido);
+//   TNullableInt64: sem valor <-> null; TFlagOn ausente = True.
 
 interface
 
@@ -32,7 +35,45 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Generics.Collections, RhemAliceFood.Domain.Core.Exceptions;
+  System.SysUtils, System.Generics.Collections, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Entity, RhemAliceFood.Application.Core.Dto;
+
+type
+  // Campo efetivo de um record (os [JsonInline] já abertos) e o record que o contém.
+  TSlot = record
+    Field: TRttiField;
+    Base: Pointer;
+    Name: string;
+  end;
+
+function HasAttribute(const AField: TRttiField; const AClass: TClass): Boolean;
+var
+  Attribute: TCustomAttribute;
+begin
+  for Attribute in AField.GetAttributes do
+    if Attribute is AClass then
+      Exit(True);
+  Result := False;
+end;
+
+function SlotsOf(const AData: Pointer; const AType: PTypeInfo): TArray<TSlot>;
+var
+  Context: TRttiContext;
+  Field: TRttiField;
+  Slot: TSlot;
+begin
+  Result := [];
+  for Field in Context.GetType(AType).GetFields do
+    if HasAttribute(Field, JsonInlineAttribute) then
+      Result := Result + SlotsOf(PByte(AData) + Field.Offset, Field.FieldType.Handle)
+    else
+    begin
+      Slot.Field := Field;
+      Slot.Base := AData;
+      Slot.Name := TJson.JsonName(Field.Name);
+      Result := Result + [Slot];
+    end;
+end;
 
 procedure Fail(const ACode: string);
 begin
@@ -43,13 +84,19 @@ function ValueOf(const AValue: TValue): TJSONValue; forward;
 
 function ObjectOf(const AData: Pointer; const AType: PTypeInfo): TJSONObject;
 var
-  Context: TRttiContext;
-  Field: TRttiField;
+  Slot: TSlot;
+  Value: TValue;
 begin
   Result := TJSONObject.Create;
   try
-    for Field in Context.GetType(AType).GetFields do
-      Result.AddPair(TJson.JsonName(Field.Name), ValueOf(Field.GetValue(AData)));
+    for Slot in SlotsOf(AData, AType) do
+    begin
+      Value := Slot.Field.GetValue(Slot.Base);
+      if HasAttribute(Slot.Field, JsonOmitEmptyAttribute) and (Value.Kind in [tkUString, tkString, tkLString,
+        tkWString]) and (Value.AsString = '') then
+        Continue;
+      Result.AddPair(Slot.Name, ValueOf(Value));
+    end;
   except
     Result.Free;
     raise;
@@ -71,7 +118,19 @@ begin
 end;
 
 function ValueOf(const AValue: TValue): TJSONValue;
+var
+  Nullable: TNullableInt64;
 begin
+  if ((AValue.TypeInfo = TypeInfo(TOptionalInt)) or (AValue.TypeInfo = TypeInfo(TOptionalInt64))) and
+    (AValue.AsInt64 = 0) then
+    Exit(TJSONNull.Create);
+  if AValue.TypeInfo = TypeInfo(TNullableInt64) then
+  begin
+    Nullable := AValue.AsType<TNullableInt64>;
+    if Nullable.HasValue then
+      Exit(TJSONNumber.Create(Nullable.Value));
+    Exit(TJSONNull.Create);
+  end;
   case AValue.Kind of
     tkUString, tkString, tkLString, tkWString:
       if AValue.AsString = '' then
@@ -84,9 +143,9 @@ begin
       Result := TJSONNumber.Create(AValue.AsInt64);
     tkEnumeration:
       begin
-        if AValue.TypeInfo <> TypeInfo(Boolean) then
+        if (AValue.TypeInfo <> TypeInfo(Boolean)) and (AValue.TypeInfo <> TypeInfo(TFlagOn)) then
           raise EInvalidOpException.Create('json_unsupported_type');
-        Result := TJSONBool.Create(AValue.AsBoolean);
+        Result := TJSONBool.Create(AValue.AsOrdinal <> 0);
       end;
     tkRecord:
       Result := ObjectOf(AValue.GetReferenceToRawData, AValue.TypeInfo);
@@ -98,16 +157,8 @@ begin
 end;
 
 class function TJson.JsonName(const AFieldName: string): string;
-var
-  I: Integer;
 begin
-  Result := '';
-  for I := 1 to Length(AFieldName) do
-  begin
-    if (I > 1) and CharInSet(AFieldName[I], ['A'..'Z']) then
-      Result := Result + '_';
-    Result := Result + LowerCase(AFieldName[I]);
-  end;
+  Result := SnakeCase(AFieldName);
 end;
 
 class function TJson.ToObject(const AData: Pointer; const AType: PTypeInfo): TJSONObject;
@@ -185,29 +236,41 @@ begin
   Result := TJSONBool(AFound).AsBoolean;
 end;
 
+function MakeNumber(const AValue: Int64; const AType: PTypeInfo): TValue;
+var
+  Small: Integer;
+  Large: Int64;
+begin
+  if AType.Kind = tkInt64 then
+  begin
+    Large := AValue;
+    TValue.Make(@Large, AType, Result);
+  end
+  else
+  begin
+    Small := Integer(AValue);
+    TValue.Make(@Small, AType, Result);
+  end;
+end;
+
 class procedure TJson.ReadInto(const ABody: TJSONObject; const AData: Pointer; const AType: PTypeInfo;
   const ARequireActive: Boolean);
 var
-  Context: TRttiContext;
-  Fields: TArray<TRttiField>;
-  Field: TRttiField;
-  Names: TArray<string>;
+  Slots: TArray<TSlot>;
+  Slot: TSlot;
   Name: string;
   Found: TJSONValue;
   Number: Int64;
   I, J: Integer;
   Known: Boolean;
 begin
-  Fields := Context.GetType(AType).GetFields;
-  SetLength(Names, Length(Fields));
-  for I := 0 to High(Fields) do
-    Names[I] := JsonName(Fields[I].Name);
+  Slots := SlotsOf(AData, AType);
   for I := 0 to ABody.Count - 1 do
   begin
     Name := ABody.Pairs[I].JsonString.Value;
     Known := False;
-    for J := 0 to High(Names) do
-      Known := Known or (Names[J] = Name);
+    for J := 0 to High(Slots) do
+      Known := Known or (Slots[J].Name = Name);
     if not Known then
       Fail('invalid_fields');
     for J := 0 to I - 1 do
@@ -215,34 +278,44 @@ begin
         Fail('invalid_fields');
   end;
   // A situação primeiro, como nos demais recursos.
-  for I := 0 to High(Fields) do
-    if Names[I] = 'active' then
-      Fields[I].SetValue(AData, TValue.From<Boolean>(ReadActive(ABody.GetValue('active'), ARequireActive)));
-  for I := 0 to High(Fields) do
+  for Slot in Slots do
+    if Slot.Name = 'active' then
+      Slot.Field.SetValue(Slot.Base, TValue.From<Boolean>(ReadActive(ABody.GetValue('active'), ARequireActive)));
+  for Slot in Slots do
   begin
-    Field := Fields[I];
-    Name := Names[I];
+    Name := Slot.Name;
     if Name = 'active' then
       Continue;
     Found := ABody.GetValue(Name);
-    case Field.FieldType.TypeKind of
+    // Opcional numérico: ausente/null é "não informado"; um zero enviado não pode virar null.
+    if ((Slot.Field.FieldType.Handle = TypeInfo(TOptionalInt)) or
+      (Slot.Field.FieldType.Handle = TypeInfo(TOptionalInt64))) and (Found <> nil) and
+      not (Found is TJSONNull) and (ReadNumber(Found, Name) = 0) then
+      Fail('invalid_field:' + Name);
+    case Slot.Field.FieldType.TypeKind of
       tkUString, tkString, tkLString, tkWString:
-        Field.SetValue(AData, ReadText(Found, Name, Field.Name.EndsWith('Id')));
+        Slot.Field.SetValue(Slot.Base, ReadText(Found, Name, Slot.Field.Name.EndsWith('Id')));
       tkInt64:
-        Field.SetValue(AData, TValue.From<Int64>(ReadNumber(Found, Name)));
+        Slot.Field.SetValue(Slot.Base, MakeNumber(ReadNumber(Found, Name), Slot.Field.FieldType.Handle));
       tkInteger:
         begin
           Number := ReadNumber(Found, Name);
           if (Number < Low(Integer)) or (Number > High(Integer)) then
             Fail('invalid_field:' + Name);
-          Field.SetValue(AData, TValue.From<Integer>(Integer(Number)));
+          Slot.Field.SetValue(Slot.Base, MakeNumber(Number, Slot.Field.FieldType.Handle));
         end;
       tkEnumeration:
+        if Slot.Field.FieldType.Handle = TypeInfo(Boolean) then
+          Slot.Field.SetValue(Slot.Base, TValue.From<Boolean>(ReadFlag(Found, Name)))
+        else if Slot.Field.FieldType.Handle = TypeInfo(TFlagOn) then
         begin
-          if Field.FieldType.Handle <> TypeInfo(Boolean) then
-            raise EInvalidOpException.Create('json_unsupported_type');
-          Field.SetValue(AData, TValue.From<Boolean>(ReadFlag(Found, Name)));
-        end;
+          if (Found = nil) or (Found is TJSONNull) then
+            Slot.Field.SetValue(Slot.Base, TValue.From<TFlagOn>(True))
+          else
+            Slot.Field.SetValue(Slot.Base, TValue.From<TFlagOn>(ReadFlag(Found, Name)));
+        end
+        else
+          raise EInvalidOpException.Create('json_unsupported_type');
     else
       raise EInvalidOpException.Create('json_unsupported_type');
     end;

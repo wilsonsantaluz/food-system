@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Core.Service;
+﻿unit RhemAliceFood.Application.Core.Service;
 
 // Base dos serviços de aplicação no escopo empresa/filial. Fluxo comum de cada operação:
 // autenticar -> transação -> escopo resolvido no servidor -> autorizar -> executar -> commit.
@@ -34,9 +34,15 @@ type
     procedure RunEstablishment(const ACaller: TCaller; const AEstablishmentId, APermission: string;
       const ABranchRead: Boolean; const AAction: TProc<TAccessContext>);
     procedure Audit(const AAction, AId: string; const AContext: TAccessContext);
+    // Passo de um fluxo em várias transações (ex.: gravar antes e depois de chamar a SEFAZ), sem
+    // nova autenticação: o contexto já foi autorizado por Run. Falha desfaz só este passo.
+    procedure InTransaction(const AAction: TProc);
     // Id normalizado; ERecordNotFound quando não é um UUID.
     class function RecordId(const AId: string): string; static;
     class function NewId: string; static;
+    // Instante UTC (ISO 8601, segundos) e data comercial local (AAAA-MM-DD, dia de operação).
+    class function UtcNow: string; static;
+    class function BusinessDate: string; static;
     class procedure CheckQuery(const AQuery: TListQuery; const ASortFields: array of string); static;
     // Referência mantida em uma alteração pode estar inativa (permite inativar o pai).
     class procedure CheckTarget(const AState: TReferenceState; const AField: string;
@@ -50,7 +56,7 @@ type
 implementation
 
 uses
-  System.StrUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Core.Transactions,
+  System.StrUtils, System.DateUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Core.Transactions,
   RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 class function TCaller.Create(const AToken, ARequestId, AOrigin: string): TCaller;
@@ -124,6 +130,21 @@ begin
   Run(ACaller, '', AEstablishmentId, APermission, ABranchRead, AAction);
 end;
 
+procedure TScopedService.InTransaction(const AAction: TProc);
+begin
+  FWork.BeginTransaction;
+  try
+    AAction;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      EndFailedTransaction(FWork, E);
+      raise;
+    end;
+  end;
+end;
+
 procedure TScopedService.Audit(const AAction, AId: string; const AContext: TAccessContext);
 begin
   FDirectory.Audit(AAction, AId, AContext);
@@ -139,6 +160,16 @@ end;
 class function TScopedService.NewId: string;
 begin
   Result := LowerCase(Copy(GUIDToString(TGUID.NewGuid), 2, 36));
+end;
+
+class function TScopedService.UtcNow: string;
+begin
+  Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now));
+end;
+
+class function TScopedService.BusinessDate: string;
+begin
+  Result := FormatDateTime('yyyy"-"mm"-"dd', Now);
 end;
 
 class procedure TScopedService.CheckQuery(const AQuery: TListQuery; const ASortFields: array of string);

@@ -23,7 +23,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.SelfService.AuthorizeBackup,
+  RhemAliceFood.Application.SelfService.Services,
   System.SysUtils, System.StrUtils, System.JSON, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Application.Operations.Ports;
@@ -43,12 +43,8 @@ begin
 end;
 
 procedure TNotificationsController.Authorize(Req: THorseRequest);
-var
-  Context: TApiRequestContext;
 begin
-  Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TAuthorizeBackup>(Req).Execute(BearerToken(Req),
-    Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
+  TApiScope.Resolve<TSelfServiceService>(Req).AuthorizeBackup(RequestCaller(Req), Req.Params['establishment_id']);
 end;
 
 procedure TNotificationsController.RegisterRoutes;

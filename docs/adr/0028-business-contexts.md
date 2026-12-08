@@ -52,6 +52,6 @@ Ordem e estado: [CONTINUATION](../architecture/CONTINUATION.md).
 ## Consequências
 
 - Menos units, factories e chamadas de delegação; um lugar por contexto para ler o fluxo.
-- Enquanto houver contextos legados, convivem `TScopedUseCase<T>` (derivado de `TScopedService`),
-  `Infrastructure.Core.ScopedTable` e `Api.<Feature>.Module`; saem com o último contexto migrado.
+- Identity, Operations, `Infrastructure.Core.ScopedTable` e os `Start`/`Fail` próprios dos serviços
+  convertidos por último continuam como dívida registrada na CONTINUATION.
 - `scripts/check_architecture.py` aceita `<anel>/<tipo>/<Contexto>` (R5) e `Api/Controllers`.

@@ -71,7 +71,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Roles.DeleteRoleBinding,
+  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Roles.Services, RhemAliceFood.Application.Core.Service,
   RhemAliceFood.Application.Roles.PermissionRules;
 
 const
@@ -208,15 +208,15 @@ end;
 
 procedure TRoleUseCaseTests.DeleteBinding;
 var
-  UseCase: TDeleteRoleBinding;
+  Service: TRoleService;
   Access: TRolesFakeAccess;
 begin
   Access := TRolesFakeAccess.Create;
-  UseCase := TDeleteRoleBinding.Create(FWorkRef, FRepositoryRef, Access, Access);
+  Service := TRoleService.Create(FWorkRef, FRepositoryRef, Access, Access);
   try
-    UseCase.Execute('token', BindingId, 'request', 'origin');
+    Service.DeleteRoleBinding(TCaller.Create('token', 'request', 'origin'), BindingId);
   finally
-    UseCase.Free;
+    Service.Free;
   end;
 end;
 

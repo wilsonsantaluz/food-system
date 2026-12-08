@@ -5,17 +5,26 @@ Retrato em 2026-12-08. Decisão: [ADR-0028](../adr/0028-business-contexts.md). H
 
 ## Onde está
 
-- **People migrado** (referência): entidades `Domain/Entities/People`, contratos
-  `Domain/Repositories/People`, `TCustomerService` e `TSupplierService` com DTOs e mappers em
-  `Application/Services/People`, `ReceiveCustomerPayment` em `Application/UseCases/People`,
-  repositórios Trysil e conta-corrente em `Infrastructure/Repositories/People`,
-  `TPeopleController` em `Api/Controllers`, composição em `Bootstrap/RhemAliceFood.Bootstrap.Services`.
-  Migração 033 dá `rowid` + `seq_<tabela>` a customers, customer_addresses e suppliers.
-- Base compartilhada criada: `TScopedEntity` (Domain.Core.Entity), `IScopedRepository<T>`
-  (Domain.Core.Listing), `TScopedService`/`TCaller` (Application.Core.Service),
-  `TEntityRepository`/`TScopedRow`/`TListSpec` (Infrastructure.Core.TrysilRepository),
-  `TJson` (Api.Core.Json), `RequestCaller` (Api.Core.RequestContext).
-- Demais contextos ainda no formato do ADR-0026 (um caso de uso por unit, `Api.<Feature>.Module`).
+Migrados: People (referência), Financial, Dashboard, Floor, Catalog, Stock, Fiscal, Sales
+(comanda, zonas de entrega, produção), autoatendimento, Administration (Organization, Users,
+Roles), Printing e PublicPanel. Cada um tem serviços coesos em `Application/Services/<Contexto>`,
+sem unit por operação, e composição em `Bootstrap/RhemAliceFood.Bootstrap.Services`.
+Migrações aditivas 033 a 039 dão `rowid` + `seq_<tabela>` aos cadastros no Trysil.
+
+Base compartilhada: `TRecordEntity`/`TScopedEntity` (Domain.Core.Entity), `IScopedRepository<T>`
+(Domain.Core.Listing), `TScopedService`/`TRecordService`/`TCaller` (Application.Core),
+`TRecordRepository`/`TListSpec` (Infrastructure.Core.TrysilRepository), `TRecordRoutes` e
+`RequestCaller` (Api.Core).
+
+## O que ficou no formato anterior
+
+- Identity (`SignIn`, `SignOut`, `AuthenticateSession`, `BootstrapAdministrator`,
+  `RecoverAdministrator`) e Operations (`Api.Operations.Module` e seus três controllers).
+- `TOrderService`, `TSelfServiceService`, `TPrintService`, `TPublicPanelService`,
+  `TUserService`, `TRoleService` e `TOrganizationService` mantêm o próprio `Start`/`Run`/`Fail`;
+  passar para `TScopedService` muda o tratamento de transação e auditoria e pede teste por fluxo.
+- `Infrastructure.Core.ScopedTable` é usado só por `Infrastructure.Catalog.Views`.
+- `Domain.Core.Repositories.TListQuery` ainda serve aos repositórios de Organization.
 
 ## Como migrar um contexto (um lote compilável)
 
@@ -30,15 +39,6 @@ Retrato em 2026-12-08. Decisão: [ADR-0028](../adr/0028-business-contexts.md). H
    `Bootstrap.DependencyInjection` e as factories em `Bootstrap.Services`.
 7. Apagar as units antigas, atualizar `.dpr`/`.dproj`, portar os testes, compilar, rodar DUnitX,
    `scripts/test-<area>-api.py` e `python scripts/check_architecture.py`.
-
-Ordem sugerida: Financial (Cash), Dashboard (Reports), Floor, Catalog, Stock, Fiscal, Sales,
-Administration (Organization/Users/Roles; unifica `Domain.Core.Repositories.TListQuery` e o
-`List` antigo do repositório genérico), Printing, PublicPanel.
-
-## Legado que sai com o último contexto
-
-`Application.Core.ScopedUseCase`, `Infrastructure.Core.ScopedTable`, `Api.Core.Resources.TBodyReader`,
-`Api.<Feature>.Module`, `Domain.Core.Repositories`.
 
 ## Decisões em aberto
 

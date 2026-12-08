@@ -294,7 +294,8 @@ def rule_r8(units, rel) -> list[Finding]:
         feature = feature_of(u.name)
         # Either the screen's own controller (Shell.Login -> Shell.Login.Controller)
         # or a controller of the same feature.
-        has_controller = u.lname + ".controller" in names or any(
+        sibling = u.lname.removesuffix("frame").removesuffix("form") + "controller"
+        has_controller = u.lname + ".controller" in names or sibling in names or any(
             n.endswith(".controller") and feature and feature_of(n) == feature
             for n in names)
         if not has_controller:

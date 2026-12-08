@@ -35,7 +35,7 @@ uses
   RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Stock.Ports,
-  RhemAliceFood.Application.Stock.ImportStockNfeWithin;
+  RhemAliceFood.Application.Stock.Services;
 
 const
   CompanyId = '11111111-1111-1111-1111-111111111111';
@@ -141,12 +141,12 @@ begin
   Result.Identity.UserId := UserId;
 end;
 
-function NewService(const ARepository: IStockRepository): TImportStockNfeWithin;
+function NewService(const ARepository: IStockRepository): TStockService;
 var
   Work: IUnitOfWork;
 begin
   Work := TFakeUnitOfWork.Create;
-  Result := TImportStockNfeWithin.Create(Work, ARepository, nil, nil, nil);
+  Result := TStockService.Create(Work, ARepository, nil, nil, nil);
 end;
 
 { TFakeUnitOfWork }
@@ -495,7 +495,7 @@ end;
 procedure TStockNfeTests.RejectsUnknownProduct;
 var
   Repository: TFakeStockRepository;
-  Service: TImportStockNfeWithin;
+  Service: TStockService;
   Context: TAccessContext;
 begin
   Repository := TFakeStockRepository.Create;
@@ -506,7 +506,7 @@ begin
     Assert.WillRaise(
       procedure
       begin
-        Service.Execute(Context, WarehouseId, ValidNfe, 'key-unknown');
+        Service.ImportNfeWithin(Context, WarehouseId, ValidNfe, 'key-unknown');
       end, EDomainValidation);
     Assert.AreEqual(0, Repository.InsertReceiptCount);
   finally
@@ -517,7 +517,7 @@ end;
 procedure TStockNfeTests.RepeatedIdempotencyKeyReturnsTheSameReceipt;
 var
   Repository: TFakeStockRepository;
-  Service: TImportStockNfeWithin;
+  Service: TStockService;
   Context: TAccessContext;
   First, Second: TStockReceipt;
 begin
@@ -525,8 +525,8 @@ begin
   Service := NewService(Repository);
   try
     Context := TestContext;
-    First := Service.Execute(Context, WarehouseId, ValidNfe, 'key-repeat');
-    Second := Service.Execute(Context, WarehouseId, ValidNfe, 'key-repeat');
+    First := Service.ImportNfeWithin(Context, WarehouseId, ValidNfe, 'key-repeat');
+    Second := Service.ImportNfeWithin(Context, WarehouseId, ValidNfe, 'key-repeat');
     Assert.AreEqual(First.Id, Second.Id);
     Assert.AreEqual(AccessKey, First.NfeKey);
     Assert.AreEqual(Int64(3500), First.TotalCents);
@@ -539,19 +539,19 @@ end;
 procedure TStockNfeTests.RejectsDuplicateNfeKey;
 var
   Repository: TFakeStockRepository;
-  Service: TImportStockNfeWithin;
+  Service: TStockService;
   Context: TAccessContext;
 begin
   Repository := TFakeStockRepository.Create;
   Service := NewService(Repository);
   try
     Context := TestContext;
-    Service.Execute(Context, WarehouseId, ValidNfe, 'key-first');
+    Service.ImportNfeWithin(Context, WarehouseId, ValidNfe, 'key-first');
     Assert.WillRaise(
       procedure
       begin
         // Mesmo XML/chave de acesso, outra chave de idempotência: rejeita a duplicidade fiscal.
-        Service.Execute(Context, WarehouseId, ValidNfe, 'key-second');
+        Service.ImportNfeWithin(Context, WarehouseId, ValidNfe, 'key-second');
       end, ERecordConflict);
     Assert.AreEqual(1, Repository.InsertReceiptCount);
   finally

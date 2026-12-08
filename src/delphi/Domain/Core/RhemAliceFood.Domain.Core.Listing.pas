@@ -38,6 +38,9 @@ type
     procedure Update(const AEntity: T);
     // ERecordInUse quando há dependências.
     procedure Remove(const AEntity: T);
+    // Campos (snake_case) que apontam para outros cadastros e o estado do alvo no escopo.
+    function References: TArray<string>;
+    function ReferenceState(const AField, ACompanyId, AEstablishmentId, AId: string): TReferenceState;
   end;
 
 implementation

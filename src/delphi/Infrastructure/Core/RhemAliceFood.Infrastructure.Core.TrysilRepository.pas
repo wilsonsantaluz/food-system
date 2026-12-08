@@ -11,7 +11,7 @@
 interface
 
 uses
-  System.SysUtils, Trysil.Types, Trysil.Attributes,
+  System.SysUtils, System.TypInfo, Trysil.Types, Trysil.Attributes,
   RhemAliceFood.Domain.Core.Listing, RhemAliceFood.Domain.Core.Entity,
   RhemAliceFood.Domain.Core.Repositories,
   RhemAliceFood.Infrastructure.Core.AppDbContext;
@@ -25,6 +25,13 @@ type
     NumericColumns: TArray<string>;   // ordenadas sem LOWER
     FilterColumns: TArray<string>;    // filtros exatos
     DefaultOrder: string;
+  end;
+
+  // Campo de referência a outro cadastro: tabela alvo e se ela é por filial.
+  TTableReference = record
+    Field, Table: string;
+    ByEstablishment: Boolean;
+    class function Create(const AField, ATable: string; const AByEstablishment: Boolean = False): TTableReference; static;
   end;
 
   // TRow é a linha mapeada pelo Trysil; TEntity é a entidade do domínio, sem ORM.
@@ -43,6 +50,10 @@ type
     function ListSpec: TListSpec; virtual;
     // Código da violação de chave estrangeira na gravação.
     function ReferenceError: string; virtual;
+    // Exceções de gatilho do banco que são conflito de negócio (o nome é o código do erro).
+    function ConflictRules: TArray<string>; virtual;
+    // Referências conferidas pelo serviço antes de gravar (References/ReferenceState).
+    function ReferenceSpec: TArray<TTableReference>; virtual;
     // Copia a linha para a entidade (dado gravado fora da aplicação pode ser rejeitado).
     procedure Load(const ARow: TRow; const AEntity: TEntity); virtual; abstract;
     procedure Store(const AEntity: TEntity; const ARow: TRow); virtual; abstract;
@@ -59,6 +70,8 @@ type
     procedure Add(const AEntity: TEntity);
     procedure Update(const AEntity: TEntity);
     procedure Remove(const AEntity: TEntity);
+    function References: TArray<string>;
+    function ReferenceState(const AField, ACompanyId, AEstablishmentId, AId: string): TReferenceState;
   end;
 
   // Colunas comuns dos cadastros por empresa. A subclasse declara [TTable] e [TSequence].
@@ -82,6 +95,13 @@ type
     Version: TTVersion;
   end;
 
+  // Cadastro por filial: a filial também é escopo.
+  TEstablishmentRow = class(TScopedRow)
+  public
+    [TColumn('establishment_id')]
+    EstablishmentId: String;
+  end;
+
   // Repositório de cadastro por empresa: cuida das colunas comuns; a subclasse, dos campos.
   TEntityRepository<TRow: TScopedRow; TEntity: TScopedEntity, constructor> = class(TRepository<TRow, TEntity>)
   strict protected
@@ -93,13 +113,33 @@ type
     procedure StoreFields(const AEntity: TEntity; const ARow: TRow); virtual; abstract;
   end;
 
+  // Cadastro cujo conteúdo é um record de dados (TEntity = TRecordEntity<TData>): os campos do
+  // record são copiados para os da linha com o mesmo nome (TRowMapper). Sem código por campo.
+  TRecordRepository<TRow: TScopedRow; TData: record; TEntity: TScopedEntity, constructor> =
+    class(TEntityRepository<TRow, TEntity>)
+  strict protected
+    procedure LoadFields(const ARow: TRow; const AEntity: TEntity); override;
+    procedure StoreFields(const AEntity: TEntity; const ARow: TRow); override;
+  end;
+
+  // Cópia por RTTI entre o record de dados e a linha (campos de mesmo nome):
+  // texto <-> String ou TTNullable<String> (vazio = NULL); Boolean <-> Integer 0/1;
+  // número <-> número; TOptionalInt/TOptionalInt64 <-> TTNullable (zero = NULL).
+  TRowMapper = class
+  public
+    class procedure ToRow(const AData: Pointer; const ADataType: PTypeInfo; const ARow: TObject); static;
+    class procedure FromRow(const ARow: TObject; const AData: Pointer; const ADataType: PTypeInfo); static;
+  end;
+
 // Texto opcional: vazio é gravado como NULL.
 function NullIfEmpty(const AText: string): TTNullable<String>;
+// Coluna em SQL escrito pelo repositório ("position" é palavra reservada no Firebird).
+function SqlColumn(const AName: string): string;
 
 implementation
 
 uses
-  System.StrUtils, Data.DB, FireDAC.Stan.Error, Trysil.Filter, Trysil.Generics.Collections, Trysil.Exceptions,
+  System.StrUtils, System.Rtti, System.Variants, Data.DB, FireDAC.Stan.Error, Trysil.Filter, Trysil.Generics.Collections, Trysil.Exceptions,
   RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Infrastructure.Core.Database;
 
 function NullIfEmpty(const AText: string): TTNullable<String>;
@@ -108,6 +148,14 @@ begin
     Result := nil
   else
     Result := AText;
+end;
+
+function SqlColumn(const AName: string): string;
+begin
+  if SameText(AName, 'position') then
+    Result := '"POSITION"'
+  else
+    Result := AName;
 end;
 
 constructor TRepository<TRow, TEntity>.Create(const ADb: TAppDbContext);
@@ -125,9 +173,14 @@ begin
 end;
 
 procedure TRepository<TRow, TEntity>.Translate(const E: Exception);
+var
+  Rule: string;
 begin
   if E is ETConcurrentUpdateException then
     raise EVersionConflict.Create('version_conflict');
+  for Rule in ConflictRules do
+    if Pos(Rule, E.Message) > 0 then
+      raise EDuplicateRecord.Create(Rule);
   if IsDuplicateKey(E) then
     raise EDuplicateRecord.Create('duplicate_record');
   if E is EFDDBEngineException then
@@ -148,9 +201,53 @@ begin
   Result.DefaultOrder := 'id';
 end;
 
+function TRepository<TRow, TEntity>.ConflictRules: TArray<string>;
+begin
+  Result := [];
+end;
+
 function TRepository<TRow, TEntity>.ReferenceError: string;
 begin
   Result := 'invalid_parent';
+end;
+
+function TRepository<TRow, TEntity>.ReferenceSpec: TArray<TTableReference>;
+begin
+  Result := [];
+end;
+
+function TRepository<TRow, TEntity>.References: TArray<string>;
+var
+  Reference: TTableReference;
+begin
+  Result := [];
+  for Reference in ReferenceSpec do
+    Result := Result + [Reference.Field];
+end;
+
+function TRepository<TRow, TEntity>.ReferenceState(const AField, ACompanyId, AEstablishmentId,
+  AId: string): TReferenceState;
+var
+  Reference: TTableReference;
+  Found: Variant;
+begin
+  for Reference in ReferenceSpec do
+    if Reference.Field = AField then
+    begin
+      if Reference.ByEstablishment then
+        Found := FDb.Connection.ExecSQLScalar('SELECT active FROM ' + Reference.Table +
+          ' WHERE id = :id AND company_id = :c AND establishment_id = :e', [AId, ACompanyId, AEstablishmentId])
+      else
+        Found := FDb.Connection.ExecSQLScalar('SELECT active FROM ' + Reference.Table +
+          ' WHERE id = :id AND company_id = :c', [AId, ACompanyId]);
+      // Sem linha o FireDAC devolve Empty, não Null.
+      if VarIsEmpty(Found) or VarIsNull(Found) then
+        Exit(rfMissing);
+      if Integer(Found) = 1 then
+        Exit(rfActive);
+      Exit(rfInactive);
+    end;
+  raise EArgumentException.Create('unknown_reference:' + AField);
 end;
 
 function TRepository<TRow, TEntity>.Materialize(const ARow: TRow): TEntity;
@@ -280,7 +377,7 @@ begin
   begin
     if not MatchStr(AQuery.Filters[I].Name, Spec.FilterColumns) then
       raise EDomainValidation.Create('invalid_filter');
-    Conditions := Conditions + [AQuery.Filters[I].Name + ' = :f' + IntToStr(I)];
+    Conditions := Conditions + [SqlColumn(AQuery.Filters[I].Name) + ' = :f' + IntToStr(I)];
   end;
 
   Order := Spec.DefaultOrder;
@@ -288,9 +385,9 @@ begin
   begin
     if (AQuery.SortField <> 'active') and not MatchStr(AQuery.SortField, Spec.SortColumns) then
       raise EDomainValidation.Create('invalid_sort');
-    Order := AQuery.SortField;
+    Order := SqlColumn(AQuery.SortField);
     // Texto sem distinção de maiúsculas.
-    if (Order <> 'active') and not MatchStr(Order, Spec.NumericColumns) then
+    if (AQuery.SortField <> 'active') and not MatchStr(AQuery.SortField, Spec.NumericColumns) then
       Order := 'LOWER(' + Order + ')';
     if AQuery.SortDescending then
       Order := Order + ' DESC';
@@ -389,8 +486,14 @@ end;
 { TEntityRepository<TRow, TEntity> }
 
 procedure TEntityRepository<TRow, TEntity>.Load(const ARow: TRow; const AEntity: TEntity);
+var
+  Establishment: string;
 begin
-  AEntity.RestoreState(ARow.Id, ARow.CompanyId, ARow.Active = 1, ARow.Version, ARow.CreatedAt, ARow.UpdatedAt);
+  Establishment := '';
+  if TObject(ARow) is TEstablishmentRow then
+    Establishment := TEstablishmentRow(TObject(ARow)).EstablishmentId;
+  AEntity.RestoreState(ARow.Id, ARow.CompanyId, ARow.Active = 1, ARow.Version, ARow.CreatedAt, ARow.UpdatedAt,
+    Establishment);
   LoadFields(ARow, AEntity);
 end;
 
@@ -398,6 +501,8 @@ procedure TEntityRepository<TRow, TEntity>.Store(const AEntity: TEntity; const A
 begin
   ARow.Id := AEntity.Id;
   ARow.CompanyId := AEntity.CompanyId;
+  if TObject(ARow) is TEstablishmentRow then
+    TEstablishmentRow(TObject(ARow)).EstablishmentId := AEntity.EstablishmentId;
   ARow.Active := Ord(AEntity.Active);
   ARow.CreatedAt := AEntity.CreatedAt;
   ARow.UpdatedAt := AEntity.UpdatedAt;
@@ -417,6 +522,153 @@ end;
 function TEntityRepository<TRow, TEntity>.ReferenceError: string;
 begin
   Result := 'invalid_reference';
+end;
+
+{ TRecordRepository<TRow, TData, TEntity> }
+
+procedure TRecordRepository<TRow, TData, TEntity>.LoadFields(const ARow: TRow; const AEntity: TEntity);
+var
+  Data: TData;
+begin
+  Data := Default(TData);
+  TRowMapper.FromRow(ARow, @Data, TypeInfo(TData));
+  TRecordEntity<TData>(TObject(AEntity)).Restore(Data);
+end;
+
+procedure TRecordRepository<TRow, TData, TEntity>.StoreFields(const AEntity: TEntity; const ARow: TRow);
+var
+  Data: TData;
+begin
+  Data := TRecordEntity<TData>(TObject(AEntity)).Data;
+  TRowMapper.ToRow(@Data, TypeInfo(TData), ARow);
+end;
+
+{ TTableReference }
+
+class function TTableReference.Create(const AField, ATable: string; const AByEstablishment: Boolean): TTableReference;
+begin
+  Result.Field := AField;
+  Result.Table := ATable;
+  Result.ByEstablishment := AByEstablishment;
+end;
+
+{ TRowMapper }
+
+function IsNullableText(const AType: PTypeInfo): Boolean;
+begin
+  Result := AType = TypeInfo(TTNullable<String>);
+end;
+
+function IsNullableInt(const AType: PTypeInfo): Boolean;
+begin
+  Result := AType = TypeInfo(TTNullable<Integer>);
+end;
+
+function IsNullableInt64(const AType: PTypeInfo): Boolean;
+begin
+  Result := AType = TypeInfo(TTNullable<Int64>);
+end;
+
+function NumberOf(const AValue: TValue): Int64;
+begin
+  if AValue.Kind = tkEnumeration then
+    Result := AValue.AsOrdinal
+  else
+    Result := AValue.AsInt64;
+end;
+
+function MakeNumber(const AValue: Int64; const AType: PTypeInfo): TValue;
+var
+  Small: Integer;
+  Large: Int64;
+  Flag: Boolean;
+begin
+  if AType.Kind = tkEnumeration then
+  begin
+    Flag := AValue = 1;
+    TValue.Make(@Flag, AType, Result);
+  end
+  else if AType.Kind = tkInt64 then
+  begin
+    Large := AValue;
+    TValue.Make(@Large, AType, Result);
+  end
+  else
+  begin
+    Small := Integer(AValue);
+    TValue.Make(@Small, AType, Result);
+  end;
+end;
+
+class procedure TRowMapper.ToRow(const AData: Pointer; const ADataType: PTypeInfo; const ARow: TObject);
+var
+  Context: TRttiContext;
+  RowType: TRttiType;
+  Source, Target: TRttiField;
+  Value: TValue;
+  Number: Int64;
+  Target_: PTypeInfo;
+begin
+  RowType := Context.GetType(ARow.ClassType);
+  for Source in Context.GetType(ADataType).GetFields do
+  begin
+    Target := RowType.GetField(Source.Name);
+    if Target = nil then
+      raise EInvalidOpException.Create('unmapped_field:' + Source.Name);
+    Value := Source.GetValue(AData);
+    Target_ := Target.FieldType.Handle;
+    if IsNullableText(Target_) then
+      Target.SetValue(ARow, TValue.From<TTNullable<String>>(NullIfEmpty(Value.AsString)))
+    else if IsNullableInt(Target_) then
+    begin
+      Number := NumberOf(Value);
+      if Number = 0 then
+        Target.SetValue(ARow, TValue.From<TTNullable<Integer>>(nil))
+      else
+        Target.SetValue(ARow, TValue.From<TTNullable<Integer>>(Integer(Number)));
+    end
+    else if IsNullableInt64(Target_) then
+    begin
+      Number := NumberOf(Value);
+      if Number = 0 then
+        Target.SetValue(ARow, TValue.From<TTNullable<Int64>>(nil))
+      else
+        Target.SetValue(ARow, TValue.From<TTNullable<Int64>>(Number));
+    end
+    else if Target_.Kind in [tkInteger, tkInt64, tkEnumeration] then
+      Target.SetValue(ARow, MakeNumber(NumberOf(Value), Target_))
+    else
+      Target.SetValue(ARow, Value.AsString);
+  end;
+end;
+
+class procedure TRowMapper.FromRow(const ARow: TObject; const AData: Pointer; const ADataType: PTypeInfo);
+var
+  Context: TRttiContext;
+  RowType: TRttiType;
+  Source, Target: TRttiField;
+  Value: TValue;
+  Source_: PTypeInfo;
+begin
+  RowType := Context.GetType(ARow.ClassType);
+  for Target in Context.GetType(ADataType).GetFields do
+  begin
+    Source := RowType.GetField(Target.Name);
+    if Source = nil then
+      raise EInvalidOpException.Create('unmapped_field:' + Target.Name);
+    Value := Source.GetValue(ARow);
+    Source_ := Source.FieldType.Handle;
+    if IsNullableText(Source_) then
+      Target.SetValue(AData, Value.AsType<TTNullable<String>>.GetValueOrDefault)
+    else if IsNullableInt(Source_) then
+      Target.SetValue(AData, MakeNumber(Value.AsType<TTNullable<Integer>>.GetValueOrDefault, Target.FieldType.Handle))
+    else if IsNullableInt64(Source_) then
+      Target.SetValue(AData, MakeNumber(Value.AsType<TTNullable<Int64>>.GetValueOrDefault, Target.FieldType.Handle))
+    else if Target.FieldType.Handle.Kind in [tkInteger, tkInt64, tkEnumeration] then
+      Target.SetValue(AData, MakeNumber(NumberOf(Value), Target.FieldType.Handle))
+    else
+      Target.SetValue(AData, Value.AsString);
+  end;
 end;
 
 end.

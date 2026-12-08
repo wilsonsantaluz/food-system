@@ -44,7 +44,7 @@ var
 implementation
 
 uses
-  RhemAliceFood.Application.SelfService.AuthorizeDeployment,
+  RhemAliceFood.Application.SelfService.Services,
   System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Operations.DeploymentRules, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Api.Core.Http,
@@ -93,8 +93,7 @@ var
   I: Integer;
 begin
   Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TAuthorizeDeployment>(Req).Execute(BearerToken(Req),
-    Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
+  TApiScope.Resolve<TSelfServiceService>(Req).AuthorizeDeployment(RequestCaller(Req), Req.Params['establishment_id']);
   Settings := DeploymentSettings;
 
   ServiceInfo := TApiScope.Resolve<TDeploymentProbe>(Req).Service(Settings.ServiceName);

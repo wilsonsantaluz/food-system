@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.SelfService.AuthorizeBackup,
+  RhemAliceFood.Application.SelfService.Services,
   System.SysUtils, System.JSON, System.IOUtils, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.SelfService.Ports,
@@ -46,12 +46,8 @@ begin
 end;
 
 procedure TBackupController.Authorize(Req: THorseRequest);
-var
-  Context: TApiRequestContext;
 begin
-  Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TAuthorizeBackup>(Req).Execute(BearerToken(Req),
-    Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
+  TApiScope.Resolve<TSelfServiceService>(Req).AuthorizeBackup(RequestCaller(Req), Req.Params['establishment_id']);
 end;
 
 procedure TBackupController.RegisterRoutes;
