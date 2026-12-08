@@ -1,0 +1,4 @@
+- Pagamento integrado por maquininha (Smart TEF), com simulador para testar pelo celular. Vem desligado; o Smart TEF ainda não está homologado.
+- Estorno na maquininha desfaz o recebimento, devolve no caixa e cancela a NFC-e.
+- O caixa não fecha enquanto houver cobrança sem desfecho na maquininha.
+- Opção por filial para permitir ou bloquear o lançamento manual das formas integradas.
