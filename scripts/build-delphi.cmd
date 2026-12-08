@@ -87,6 +87,9 @@ if exist "%PROJECT_ROOT%\src\web\dist\index.html" robocopy "%PROJECT_ROOT%\src\w
 if errorlevel 8 exit /b 1
 if not exist "%OUTPUT_DIR%\libsodium.dll" if exist "%PROJECT_ROOT%\build\delphi\libsodium.dll" copy /Y "%PROJECT_ROOT%\build\delphi\libsodium.dll" "%OUTPUT_DIR%\libsodium.dll" >nul
 
+rem Versao mostrada pelo Desktop e usada no aviso de atualizacao.
+copy /Y "%PROJECT_ROOT%\VERSION" "%OUTPUT_DIR%\version.txt" >nul
+
 pushd "%PROJECT_ROOT%\src\delphi"
 "%DELPHI_BIN%\dcc32.exe" %BUILD_FLAG% -Q %HORSE_DEFINE% -NS"%DELPHI_NAMESPACES%" -U"%OUTPUT_DIR%\dcu;%DELPHI_LIB%;%TRYSIL_UNITS%;%HORSE%;%ACBR_PATHS%" -I"%HORSE%;%ACBR_PATHS%" -R"%ACBR_PATHS%" -E"%OUTPUT_DIR%" -N0"%OUTPUT_DIR%\dcu" RhemAliceFood.Server.dpr
 if errorlevel 1 goto :compileFailed

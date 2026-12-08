@@ -278,7 +278,7 @@ begin
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
   DashboardFrame.OnTable := DashboardTable;
-  StatusBarMain.Panels[2].Text := 'RhemAlice-Food v' + AppVersion;
+  StatusBarMain.Panels[2].Text := 'RhemAlice-Food ' + AppVersion;
   SetApiStatus('API não verificada');
   ApplyPalette;
   ShowPage(0);

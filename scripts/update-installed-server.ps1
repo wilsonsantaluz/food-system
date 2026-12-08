@@ -18,7 +18,7 @@ Stop-Service $Service
 if ($processId) { Wait-Process -Id $processId -Timeout 60 -ErrorAction SilentlyContinue }
 $busy = @()
 try {
-    foreach ($name in 'RhemAliceFood.Server.exe', 'RhemAliceFood.AdminTool.exe', 'RhemAliceFood.Desktop.exe') {
+    foreach ($name in 'RhemAliceFood.Server.exe', 'RhemAliceFood.AdminTool.exe', 'RhemAliceFood.Desktop.exe', 'version.txt') {
         try { Copy-Item (Join-Path $Source $name) (Join-Path $target $name) -Force }
         catch { $busy += $name }
     }

@@ -64,6 +64,17 @@ var
   FScheduler: TThread;
   FStopEvent: TEvent;
 
+// version.txt ao lado do executável (vazio em build sem o arquivo).
+function InstalledVersion: string;
+var
+  FileName: string;
+begin
+  FileName := ExtractFilePath(ParamStr(0)) + 'version.txt';
+  Result := '';
+  if TFile.Exists(FileName) then
+    Result := Trim(TFile.ReadAllText(FileName));
+end;
+
 function NowText: string;
 begin
   Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
@@ -373,7 +384,7 @@ begin
       Info.AddPair('created_at', NowText);
       Info.AddPair('trigger', ATrigger);
       Info.AddPair('database', ExtractFileName(BackupContext.DatabasePath));
-      Info.AddPair('version', '0.9.28');
+      Info.AddPair('version', InstalledVersion);
       WriteAtomic(InfoFile, Info.ToJSON);
     finally
       Info.Free;

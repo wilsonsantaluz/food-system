@@ -58,15 +58,15 @@ type
     property Token: string read FToken;
   end;
 
-const
-  AppVersion = '0.9.28';
+// Versão instalada (version.txt ao lado do executável, gravado pelo build e pela publicação).
+function AppVersion: string;
 
 implementation
 
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.SysUtils, Vcl.Graphics, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Core.Icons,
+  Winapi.Windows, System.SysUtils, System.IOUtils, Vcl.Graphics, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Core.Icons,
   RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm,
   RhemAliceFood.Desktop.Core.Tasks;
 
@@ -84,6 +84,16 @@ begin
   finally
     Form.Free;
   end;
+end;
+
+function AppVersion: string;
+var FileName: string;
+begin
+  FileName := ExtractFilePath(ParamStr(0)) + 'version.txt';
+  if FileExists(FileName) then
+    Result := Trim(TFile.ReadAllText(FileName))
+  else
+    Result := 'de desenvolvimento';
 end;
 
 procedure TLoginForm.FormCreate(Sender: TObject);
