@@ -3,7 +3,7 @@
 // Contexto de persistência (equivalente ao DbContext do Entity Framework), com Trysil
 // (BSD-3-Clause, ADR-0014) sobre o Firebird 5 Embedded do produto (ADR-0016). Um por requisição.
 //
-// - As entidades carregadas ou criadas pertencem ao contexto (identity map) e são
+// - Linhas do Trysil e entidades do domínio pertencem ao contexto e são
 //   liberadas com ele: repositórios e serviços nunca chamam Free em entidades.
 // - A conexão é uma subclasse de TTFirebirdSQLConnection com a MESMA configuração de
 //   TDbUnitOfWork: read committed com espera de lock (WAIT).
@@ -19,7 +19,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client,
+  System.SysUtils, System.Generics.Collections, FireDAC.Comp.Client,
   Trysil.Context, Trysil.Data.SqlSyntax, Trysil.Data.FireDAC.FirebirdSQL,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Core.Database;
 
@@ -40,6 +40,8 @@ type
   private
     FConnection: TRhemFirebirdConnection;
     FContext: TTContext;
+    FEntities: TDictionary<TObject, TObject>; // linha do ORM -> entidade do domínio (dona)
+    FRows: TDictionary<TObject, TObject>;     // entidade -> linha
     function GetNative: TFDConnection;
   public
     // Registra a definição de conexão do banco (uma vez por caminho); seguro entre threads.
@@ -50,6 +52,10 @@ type
     procedure Commit;
     procedure Rollback;
     function IsActive: Boolean;
+    // A entidade passa a pertencer ao contexto e é liberada com ele.
+    procedure Attach(const ARow, AEntity: TObject);
+    function TryGetEntity(const ARow: TObject; out AEntity: TObject): Boolean;
+    function RowOf(const AEntity: TObject): TObject;
     property Context: TTContext read FContext;
     property Connection: TFDConnection read GetNative;
   end;
@@ -60,7 +66,7 @@ function UtcTimestamp: string;
 implementation
 
 uses
-  System.Classes, System.DateUtils, System.Generics.Collections,
+  System.Classes, System.DateUtils,
   FireDAC.Stan.Option, FireDAC.ConsoleUI.Wait, FireDAC.Phys.FB, Trysil.Data.SqlSyntax.FirebirdSQL;
 
 type
@@ -154,6 +160,8 @@ begin
   FConnection := TRhemFirebirdConnection.Create(RegisterDatabase(AConfig));
   // Identity map ligado: o contexto é dono de todas as entidades (como o DbContext do EF).
   FContext := TTContext.Create(FConnection, True);
+  FEntities := TObjectDictionary<TObject, TObject>.Create([doOwnsValues]);
+  FRows := TDictionary<TObject, TObject>.Create;
 end;
 
 destructor TAppDbContext.Destroy;
@@ -162,10 +170,28 @@ begin
     if Assigned(FConnection) and Assigned(FConnection.Native) and FConnection.Native.InTransaction then
       FConnection.Native.Rollback;
   finally
+    FRows.Free;
+    FEntities.Free;
     FContext.Free;
     FConnection.Free;
     inherited;
   end;
+end;
+
+procedure TAppDbContext.Attach(const ARow, AEntity: TObject);
+begin
+  FEntities.Add(ARow, AEntity);
+  FRows.Add(AEntity, ARow);
+end;
+
+function TAppDbContext.TryGetEntity(const ARow: TObject; out AEntity: TObject): Boolean;
+begin
+  Result := FEntities.TryGetValue(ARow, AEntity);
+end;
+
+function TAppDbContext.RowOf(const AEntity: TObject): TObject;
+begin
+  Result := FRows[AEntity];
 end;
 
 function TAppDbContext.GetNative: TFDConnection;

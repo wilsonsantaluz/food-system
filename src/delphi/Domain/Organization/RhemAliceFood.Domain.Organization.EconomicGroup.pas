@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Organization.EconomicGroup;
+﻿unit RhemAliceFood.Domain.Organization.EconomicGroup;
 
 // Grupo econômico: raiz da hierarquia grupo → empresa → estabelecimento (BR-3-01).
 // Entidade mapeada pelo Trysil (como uma entidade do Entity Framework); regras ficam aqui.
@@ -6,37 +6,15 @@ unit RhemAliceFood.Domain.Organization.EconomicGroup;
 
 interface
 
-uses
-  Trysil.Types, Trysil.Attributes;
-
 type
-  [TTable('economic_groups')]
-  [TSequence('seq_economic_groups')]
   TEconomicGroup = class
   strict private
-    // Chave técnica do ORM (coluna rowid + gerador seq_<tabela>). A chave de negócio é Id (UUID).
-    [TPrimaryKey]
-    [TColumn('rowid')]
-    FRowId: TTPrimaryKey;
-
-    [TColumn('id')]
     FId: String;
-
-    [TColumn('name')]
     FName: String;
-
-    [TColumn('active')]
     FActive: Integer;
-
-    [TColumn('created_at')]
     FCreatedAt: String;
-
-    [TColumn('updated_at')]
     FUpdatedAt: String;
-
-    [TVersionColumn]
-    [TColumn('version')]
-    FVersion: TTVersion;
+    FVersion: Integer;
 
     function GetActive: Boolean;
   public
@@ -46,13 +24,16 @@ type
     procedure Change(const AName: string; const AActive: Boolean; const AExpectedVersion: Integer);
     // Reconstituição: rejeita dado inválido gravado fora da aplicação.
     procedure Validate;
+    // Reconstrói a entidade a partir do que está gravado; chame Validate em seguida.
+    procedure Restore(const AId, AName: string; const AActive: Boolean;
+      const ACreatedAt, AUpdatedAt: string; const AVersion: Integer);
     // Instantes UTC definidos pela persistência.
     procedure Stamp(const ACreatedAt, AUpdatedAt: string);
 
     property Id: String read FId;
     property Name: String read FName;
     property Active: Boolean read GetActive;
-    property Version: TTVersion read FVersion;
+    property Version: Integer read FVersion;
     property CreatedAt: String read FCreatedAt;
     property UpdatedAt: String read FUpdatedAt;
   end;
@@ -98,6 +79,17 @@ procedure TEconomicGroup.Stamp(const ACreatedAt, AUpdatedAt: string);
 begin
   FCreatedAt := ACreatedAt;
   FUpdatedAt := AUpdatedAt;
+end;
+
+procedure TEconomicGroup.Restore(const AId, AName: string; const AActive: Boolean;
+  const ACreatedAt, AUpdatedAt: string; const AVersion: Integer);
+begin
+  FId := AId;
+  FName := AName;
+  FActive := Ord(AActive);
+  FCreatedAt := ACreatedAt;
+  FUpdatedAt := AUpdatedAt;
+  FVersion := AVersion;
 end;
 
 end.

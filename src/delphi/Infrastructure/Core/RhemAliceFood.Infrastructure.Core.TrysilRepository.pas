@@ -13,26 +13,29 @@ uses
   RhemAliceFood.Infrastructure.Context.AppDbContext;
 
 type
-  TRepository<T: class> = class(TInterfacedObject)
+  // TRow é a linha mapeada pelo Trysil; TEntity é a entidade do domínio, sem ORM.
+  TRepository<TRow: class; TEntity: class, constructor> = class(TInterfacedObject)
   strict private
     FDb: TAppDbContext;
     FDbRef: IInterface; // mantém o contexto vivo enquanto o repositório existir
     procedure RequireTransaction;
     procedure Translate(const E: Exception);
+    function Materialize(const ARow: TRow): TEntity;
+    function RowOf(const AEntity: TEntity): TRow;
   strict protected
     // Coluna do pai para TListQuery.ParentId; '' quando a entidade não tem pai.
     function ParentColumn: string; virtual;
-    // Valida a entidade lida do banco (dado gravado fora da aplicação é rejeitado).
-    procedure Loaded(const AEntity: T); virtual; abstract;
-    procedure MarkCreated(const AEntity: T; const AAt: string); virtual; abstract;
-    procedure MarkUpdated(const AEntity: T; const AAt: string); virtual; abstract;
+    // Copia a linha para a entidade e valida (dado gravado fora da aplicação é rejeitado).
+    procedure Load(const ARow: TRow; const AEntity: TEntity); virtual; abstract;
+    procedure Store(const AEntity: TEntity; const ARow: TRow); virtual; abstract;
+    procedure Stamp(const AEntity: TEntity; const AAt: string; const ACreating: Boolean); virtual; abstract;
   public
     constructor Create(const ADb: TAppDbContext);
-    function New: T;
-    function FindById(const AId: string): T;
-    function List(const AQuery: TListQuery): TListResult<T>;
-    procedure Add(const AEntity: T);
-    procedure Update(const AEntity: T);
+    function New: TEntity;
+    function FindById(const AId: string): TEntity;
+    function List(const AQuery: TListQuery): TListResult<TEntity>;
+    procedure Add(const AEntity: TEntity);
+    procedure Update(const AEntity: TEntity);
   end;
 
 implementation
@@ -41,21 +44,21 @@ uses
   Data.DB, FireDAC.Stan.Error, Trysil.Filter, Trysil.Generics.Collections, Trysil.Exceptions,
   RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Infrastructure.Core.Database;
 
-constructor TRepository<T>.Create(const ADb: TAppDbContext);
+constructor TRepository<TRow, TEntity>.Create(const ADb: TAppDbContext);
 begin
   inherited Create;
   FDb := ADb;
   FDbRef := ADb;
 end;
 
-procedure TRepository<T>.RequireTransaction;
+procedure TRepository<TRow, TEntity>.RequireTransaction;
 begin
   // Tudo roda na transação aberta pelo serviço (BEGIN IMMEDIATE, ADR-0006).
   if not FDb.IsActive then
     raise EInvalidOpException.Create('repository_requires_transaction');
 end;
 
-procedure TRepository<T>.Translate(const E: Exception);
+procedure TRepository<TRow, TEntity>.Translate(const E: Exception);
 begin
   if E is ETConcurrentUpdateException then
     raise EVersionConflict.Create('version_conflict');
@@ -67,44 +70,63 @@ begin
     end;
 end;
 
-function TRepository<T>.ParentColumn: string;
+function TRepository<TRow, TEntity>.ParentColumn: string;
 begin
   Result := '';
 end;
 
-function TRepository<T>.New: T;
+function TRepository<TRow, TEntity>.Materialize(const ARow: TRow): TEntity;
+var
+  Entity: TObject;
+begin
+  // Uma entidade por linha carregada, como o identity map do Trysil.
+  if FDb.TryGetEntity(ARow, Entity) then
+    Exit(TEntity(Entity));
+  Result := TEntity.Create;
+  FDb.Attach(ARow, Result);
+  Load(ARow, Result);
+end;
+
+function TRepository<TRow, TEntity>.RowOf(const AEntity: TEntity): TRow;
+begin
+  Result := TRow(FDb.RowOf(AEntity));
+end;
+
+function TRepository<TRow, TEntity>.New: TEntity;
+var
+  Row: TRow;
 begin
   // O Trysil reserva a chave técnica na criação: precisa da transação aberta.
   RequireTransaction;
-  Result := FDb.Context.CreateEntity<T>;
+  Row := FDb.Context.CreateEntity<TRow>;
+  Result := TEntity.Create;
+  FDb.Attach(Row, Result);
 end;
 
-function TRepository<T>.FindById(const AId: string): T;
+function TRepository<TRow, TEntity>.FindById(const AId: string): TEntity;
 var
   Filter: TTFilter;
-  Items: TTList<T>;
+  Items: TTList<TRow>;
 begin
   RequireTransaction;
   Result := nil;
   Filter := TTFilter.Create('id = :id');
   Filter.AddParameter('id', ftWideString, 36, AId);
-  Items := FDb.Context.CreateEntityList<T>;
+  Items := FDb.Context.CreateEntityList<TRow>;
   try
-    FDb.Context.Select<T>(Items, Filter);
+    FDb.Context.Select<TRow>(Items, Filter);
     if Items.Count = 1 then
-      Result := Items[0];
+      Result := Materialize(Items[0]);
   finally
-    Items.Free; // a lista não é dona das entidades (identity map)
+    Items.Free; // a lista não é dona das linhas (identity map)
   end;
-  if Assigned(Result) then
-    Loaded(Result);
 end;
 
-function TRepository<T>.List(const AQuery: TListQuery): TListResult<T>;
+function TRepository<TRow, TEntity>.List(const AQuery: TListQuery): TListResult<TEntity>;
 var
   Conditions: TArray<string>;
   Filter: TTFilter;
-  Items: TTList<T>;
+  Items: TTList<TRow>;
   I: Integer;
 begin
   RequireTransaction;
@@ -125,32 +147,30 @@ begin
   if (ParentColumn <> '') and (AQuery.ParentId <> '') then
     Filter.AddParameter('parent', ftWideString, 36, AQuery.ParentId);
 
-  Result.Total := FDb.Context.SelectCount<T>(Filter);
-  Items := FDb.Context.CreateEntityList<T>;
+  Result.Total := FDb.Context.SelectCount<TRow>(Filter);
+  Items := FDb.Context.CreateEntityList<TRow>;
   try
-    FDb.Context.Select<T>(Items, Filter);
+    FDb.Context.Select<TRow>(Items, Filter);
     SetLength(Result.Items, Items.Count);
     for I := 0 to Items.Count - 1 do
-    begin
-      Loaded(Items[I]);
-      Result.Items[I] := Items[I];
-    end;
+      Result.Items[I] := Materialize(Items[I]);
   finally
     Items.Free;
   end;
 end;
 
-procedure TRepository<T>.Add(const AEntity: T);
+procedure TRepository<TRow, TEntity>.Add(const AEntity: TEntity);
 var
-  At: string;
+  Row: TRow;
 begin
   RequireTransaction;
-  At := UtcTimestamp;
-  MarkCreated(AEntity, At);
+  Stamp(AEntity, UtcTimestamp, True);
+  Row := RowOf(AEntity);
+  Store(AEntity, Row);
   try
-    FDb.Context.Insert<T>(AEntity);
+    FDb.Context.Insert<TRow>(Row);
     // Relê a linha: versão inicial (1) e valores aplicados pelo banco.
-    FDb.Context.Refresh<T>(AEntity);
+    FDb.Context.Refresh<TRow>(Row);
   except
     on E: Exception do
     begin
@@ -158,14 +178,19 @@ begin
       raise;
     end;
   end;
+  Load(Row, AEntity);
 end;
 
-procedure TRepository<T>.Update(const AEntity: T);
+procedure TRepository<TRow, TEntity>.Update(const AEntity: TEntity);
+var
+  Row: TRow;
 begin
   RequireTransaction;
-  MarkUpdated(AEntity, UtcTimestamp);
+  Stamp(AEntity, UtcTimestamp, False);
+  Row := RowOf(AEntity);
+  Store(AEntity, Row);
   try
-    FDb.Context.Update<T>(AEntity);
+    FDb.Context.Update<TRow>(Row);
   except
     on E: Exception do
     begin
@@ -173,6 +198,7 @@ begin
       raise;
     end;
   end;
+  Load(Row, AEntity); // nova versão
 end;
 
 end.
