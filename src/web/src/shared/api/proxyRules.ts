@@ -67,11 +67,15 @@ function consoleMutationAllowed(clean: string): boolean {
   return consoleMutations.some(pattern => pattern.test(clean));
 }
 
+// Recebimento do fiado: só o POST de criação.
+const customerReceipts = new RegExp(`^/v1/establishments/${uuid}/customers/${uuid}/receipts$`);
+
 /** Escrita permitida no proxy: o restante da autorização é da API. */
 export function proxyAllowsWrite(path: string): boolean {
   const clean = path.split("?")[0];
   if (!isSafePath(clean)) return false;
-  return operationalWrites.test(clean) || adminWriteAllowed(clean) || consoleWriteAllowed(clean);
+  return operationalWrites.test(clean) || customerReceipts.test(clean) || adminWriteAllowed(clean) ||
+    consoleWriteAllowed(clean);
 }
 
 export function proxyAllows(method: string, path: string): boolean {

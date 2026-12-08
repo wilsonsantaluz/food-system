@@ -4,6 +4,7 @@
 //   /v1/companies/{c}/customers[/{id}]                ?q=nome, telefone ou documento; ?document=
 //   /v1/companies/{c}/customer-addresses[/{id}]       ?customer_id=
 //   /v1/companies/{c}/customers/{id}/account          ?limit=
+//   /v1/companies/{c}/customer-accounts               saldos do fiado e total
 //   /v1/establishments/{e}/customers/{id}/receipts    recebimento do fiado
 //   /v1/companies/{c}/suppliers[/{id}]                ?document=
 // Só transporte: lê DTOs, chama o serviço e escreve a resposta (RhemAliceFood.Api.Core.Json).
@@ -26,6 +27,7 @@ type
     procedure CreateAddress(Req: THorseRequest; Res: THorseResponse);
     procedure UpdateAddress(Req: THorseRequest; Res: THorseResponse);
     procedure DeleteAddress(Req: THorseRequest; Res: THorseResponse);
+    procedure ListBalances(Req: THorseRequest; Res: THorseResponse);
     procedure ReadAccount(Req: THorseRequest; Res: THorseResponse);
     procedure ReceivePayment(Req: THorseRequest; Res: THorseResponse);
     procedure ListSuppliers(Req: THorseRequest; Res: THorseResponse);
@@ -96,6 +98,7 @@ begin
   THorse.Put('/v1/companies/:company_id/customers/:id', UpdateCustomer);
   THorse.Delete('/v1/companies/:company_id/customers/:id', DeleteCustomer);
   THorse.Get('/v1/companies/:company_id/customers/:id/account', ReadAccount);
+  THorse.Get('/v1/companies/:company_id/customer-accounts', ListBalances);
   THorse.Post('/v1/establishments/:establishment_id/customers/:id/receipts', ReceivePayment);
   THorse.Get('/v1/companies/:company_id/customer-addresses', ListAddresses);
   THorse.Post('/v1/companies/:company_id/customer-addresses', CreateAddress);
@@ -211,6 +214,12 @@ begin
 end;
 
 { Conta-corrente }
+
+procedure TPeopleController.ListBalances(Req: THorseRequest; Res: THorseResponse);
+begin
+  WriteJson(Res, 200, TJson.From<TCustomerBalancesDto>(Customers(Req).ListBalances(RequestCaller(Req),
+    Req.Params['company_id'])));
+end;
 
 procedure TPeopleController.ReadAccount(Req: THorseRequest; Res: THorseResponse);
 var

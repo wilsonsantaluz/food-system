@@ -57,6 +57,7 @@ type
   public
     function Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     function Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    function Balances(const ACompanyId: string): TArray<TCustomerAccountInfo>;
     function Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
     function HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
     procedure InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);
@@ -204,6 +205,11 @@ end;
 function TFakeLedger.Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
 begin
   Result := False;
+end;
+
+function TFakeLedger.Balances(const ACompanyId: string): TArray<TCustomerAccountInfo>;
+begin
+  Result := nil;
 end;
 
 function TFakeLedger.Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;

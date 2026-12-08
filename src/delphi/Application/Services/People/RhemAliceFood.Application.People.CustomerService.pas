@@ -45,6 +45,8 @@ type
       const AInput: TCustomerAddressInput; const AExpectedVersion: Integer): TCustomerAddressDto;
     procedure DeleteAddress(const ACaller: TCaller; const ACompanyId, AId: string; const AExpectedVersion: Integer);
 
+    // Saldos do fiado da empresa e o total a receber.
+    function ListBalances(const ACaller: TCaller; const ACompanyId: string): TCustomerBalancesDto;
     // Saldo e extrato (ALimit lançamentos, 1..200, mais recentes primeiro).
     function GetAccount(const ACaller: TCaller; const ACompanyId, ACustomerId: string;
       const ALimit: Integer): TCustomerAccountDto;
@@ -285,6 +287,18 @@ begin
 end;
 
 { Conta-corrente }
+
+function TCustomerService.ListBalances(const ACaller: TCaller; const ACompanyId: string): TCustomerBalancesDto;
+var
+  Found: TCustomerBalancesDto;
+begin
+  RunCompany(ACaller, ACompanyId, ReadPermission, True,
+    procedure(AContext: TAccessContext)
+    begin
+      Found := TPeopleMapper.ToBalances(FLedger.Balances(AContext.Scope.CompanyId));
+    end);
+  Result := Found;
+end;
 
 function TCustomerService.GetAccount(const ACaller: TCaller; const ACompanyId, ACustomerId: string;
   const ALimit: Integer): TCustomerAccountDto;

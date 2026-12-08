@@ -164,6 +164,14 @@ class CustomersApiTests(unittest.TestCase):
         self.assertEqual(1, len(self.ok("GET", f"{customers}/{maria['id']}/account?limit=1")[1]["entries"]))
         self.ok("GET", f"{customers}/{maria['id']}/account?limit=0", status=422)
 
+        # Saldos do fiado: quem deve ou tem limite, por nome, com o total a receber.
+        balances = self.ok("GET", cbase + "/customer-accounts")[1]
+        self.assertEqual(3000, balances["total_balance_cents"])
+        self.assertEqual([("Inativo", 0, 9000), ("Maria", 3000, 2000)],
+                         [(c["name"], c["balance_cents"], c["available_cents"]) for c in balances["data"]])
+        _, waiter = self.member(ebase.rsplit("/", 1)[1], ["orders.read"])
+        self.as_user(waiter, "GET", cbase + "/customer-accounts", status=403)
+
         # Fechamento: fiado não entra no caixa; o recebimento entra em dinheiro com o cliente.
         closed = self.ok("POST", f"{cash}/{session['id']}/close",
                          {"counted": [{"payment_method_id": self.pm["DIN"], "amount_cents": 2290}]},

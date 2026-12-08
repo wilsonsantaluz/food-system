@@ -16,7 +16,7 @@ type
 
   // Cliente como a conta-corrente o enxerga (a linha fica travada durante o lançamento).
   TCustomerAccountInfo = record
-    Id, CompanyId, Name: string;
+    Id, CompanyId, Name, Phone: string;
     Active: Boolean;
     CreditLimitCents, BalanceCents: Int64;
   end;

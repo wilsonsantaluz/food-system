@@ -11,7 +11,7 @@ dela e atualizar a tabela ao terminar.
 
 | Fase | Assunto | Estado |
 |---|---|---|
-| F1 | Fiado e formas de pagamento | **Aprovada em 2026-12-08, não iniciada** |
+| F1 | Fiado e formas de pagamento | **Em andamento: fatia 1 de 5 concluída** |
 | F2 | Categorias e contas a pagar | Aguarda F1 |
 | F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda F2 |
 | F4 | Relatórios e DRE simplificado | Aguarda F3 |
@@ -44,7 +44,9 @@ Fatias, nesta ordem, cada uma testada e commitada:
 
 1. **Receber pela web:** lista de clientes com saldo, limite, percentual usado e total geral
    (conferir se a API já entrega o saldo na lista; senão, criar a consulta); extrato; receber
-   parcial ou total.
+   parcial ou total. **Feita:** `GET /v1/companies/{c}/customer-accounts` e tela
+   `/admin/gestao/fiado`; o teste de tela é `test-web-registrations.py WebCustomerAccounts`.
+   Não verificado: aparência no tema escuro e em tela estreita; extrato mostra só os 200 últimos.
 2. **Dívida manual:** débito sem pedido, respeitando o limite, com motivo obrigatório e permissão.
 3. **Estorno:** de recebimento (sai do caixa) e de dívida manual. Débito vindo de pedido não se
    estorna por aqui. Precisa de coluna que ligue o estorno ao lançamento original.

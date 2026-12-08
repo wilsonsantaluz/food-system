@@ -23,6 +23,7 @@ type
     class function ToDto(const AItems: TListResult<TSupplier>): TListResult<TSupplierDto>; overload; static;
     class function ToDto(const ACustomer: TCustomerAccountInfo;
       const AEntries: TArray<TLedgerEntry>): TCustomerAccountDto; overload; static;
+    class function ToBalances(const ACustomers: TArray<TCustomerAccountInfo>): TCustomerBalancesDto; static;
   end;
 
 implementation
@@ -143,6 +144,26 @@ begin
   SetLength(Result.Items, Length(AItems.Items));
   for I := 0 to High(AItems.Items) do
     Result.Items[I] := ToDto(AItems.Items[I]);
+end;
+
+class function TPeopleMapper.ToBalances(const ACustomers: TArray<TCustomerAccountInfo>): TCustomerBalancesDto;
+var
+  I: Integer;
+begin
+  Result.TotalBalanceCents := 0;
+  SetLength(Result.Data, Length(ACustomers));
+  for I := 0 to High(ACustomers) do
+  begin
+    Result.Data[I].CustomerId := ACustomers[I].Id;
+    Result.Data[I].Name := ACustomers[I].Name;
+    Result.Data[I].Phone := ACustomers[I].Phone;
+    Result.Data[I].Active := ACustomers[I].Active;
+    Result.Data[I].CreditLimitCents := ACustomers[I].CreditLimitCents;
+    Result.Data[I].BalanceCents := ACustomers[I].BalanceCents;
+    Result.Data[I].AvailableCents := TCustomerRules.Available(ACustomers[I].BalanceCents,
+      ACustomers[I].CreditLimitCents);
+    Inc(Result.TotalBalanceCents, ACustomers[I].BalanceCents);
+  end;
 end;
 
 class function TPeopleMapper.ToDto(const ACustomer: TCustomerAccountInfo;

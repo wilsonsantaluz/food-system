@@ -79,6 +79,9 @@ describe("Vite proxy rules (development only)", () => {
     expect(proxyAllows("PUT", `${company}/products/33333333-3333-3333-3333-333333333333`)).toBe(true);
     expect(proxyAllows("POST", `${est}/stock-receipts`)).toBe(false);
     expect(proxyAllows("POST", `${est}/stock/receipts`)).toBe(true);
+    const receipts = `${est}/customers/11111111-1111-4111-8111-111111111111/receipts`;
+    expect(proxyAllows("POST", receipts)).toBe(true);
+    expect(proxyAllows("DELETE", receipts)).toBe(false);
     expect(proxyAllows("PUT", `${est}/stock-warehouses/44444444-4444-4444-4444-444444444444`)).toBe(true);
     expect(proxyAllows("DELETE", `${est}/table-terminals/55555555-5555-5555-5555-555555555555`)).toBe(true);
     expect(proxyAllows("POST", `${est}/table-terminals`)).toBe(true);

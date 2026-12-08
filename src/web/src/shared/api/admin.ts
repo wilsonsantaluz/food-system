@@ -512,6 +512,24 @@ function queryString(query: ListQuery): string {
   return text ? `?${text}` : "";
 }
 
+export type CustomerBalance = {
+  customer_id: string; name: string; phone: string | null; active: boolean;
+  credit_limit_cents: number; balance_cents: number; available_cents: number;
+};
+export type CustomerBalances = { total_balance_cents: number; data: CustomerBalance[] };
+export type LedgerEntry = {
+  id: string; kind: "debit" | "credit"; amount_cents: number; balance_cents: number;
+  order_id: string | null; method_code: string | null; note: string | null; created_at: string;
+};
+export type CustomerAccount = Omit<CustomerBalance, "phone"> & { entries: LedgerEntry[] };
+export type ReceiptMethod = {
+  id: string; description: string; requires_reference: boolean; on_account: boolean;
+};
+export type CustomerReceiptInput = {
+  payment_method_id: string; amount_cents: number; reference: string; note: string;
+  idempotency_key: string;
+};
+
 export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
   async function call<T>(method: string, path: string, token: string, body?: unknown,
     expected: number | readonly number[] = 200, version?: number): Promise<T> {
@@ -623,6 +641,24 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<{ data: StockMovement[] }>("GET",
         `/v1/establishments/${requireId(establishmentId, "establishment")}/stock/movements${text ? `?${text}` : ""}`,
         token).then(result => result.data);
+    },
+    customerBalances(token: string, companyId: string): Promise<CustomerBalances> {
+      return call<CustomerBalances>("GET", `${base("company", companyId)}/customer-accounts`, token);
+    },
+    customerAccount(token: string, companyId: string, customerId: string): Promise<CustomerAccount> {
+      return call<CustomerAccount>("GET",
+        `${base("company", companyId)}/customers/${requireId(customerId)}/account?limit=200`, token);
+    },
+    receiptMethods(token: string, companyId: string): Promise<ReceiptMethod[]> {
+      return call<{ data: ReceiptMethod[] }>("GET",
+        `${base("company", companyId)}/payment-methods?page_size=100&active=true`, token)
+        .then(result => result.data.filter(method => !method.on_account));
+    },
+    receiveFromCustomer(token: string, establishmentId: string, customerId: string,
+      input: CustomerReceiptInput): Promise<CustomerAccount> {
+      return call<CustomerAccount>("POST",
+        `${base("establishment", establishmentId)}/customers/${requireId(customerId)}/receipts`,
+        token, input, 201);
     },
     receive(token: string, establishmentId: string, input: {
       warehouseId: string; supplierName?: string; document?: string; idempotencyKey: string;

@@ -9,7 +9,22 @@ import unittest
 _spec = importlib.util.spec_from_file_location("test_security_api", Path(__file__).with_name("test-security-api.py"))
 security = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(security)
+_spec = importlib.util.spec_from_file_location("test_customers_api", Path(__file__).with_name("test-customers-api.py"))
+customers = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(customers)
 WEB = Path(__file__).resolve().parent.parent / "src" / "web"
+
+
+def playwright(case, spec, flag):
+    env = os.environ.copy()
+    env.update({"RHEMALICE_FOOD_API_PORT": str(case.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
+                "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD, flag: "1"})
+    npx = "npx.cmd" if sys.platform == "win32" else "npx"
+    result = subprocess.run([npx, "playwright", "test", spec, "--reporter=line"], cwd=WEB,
+                            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            timeout=400)
+    sys.stdout.buffer.write(result.stdout[-4000:].encode("utf-8", "replace"))
+    case.assertEqual(0, result.returncode, result.stderr[-2000:])
 
 
 class WebRegistrations(unittest.TestCase):
@@ -28,15 +43,28 @@ class WebRegistrations(unittest.TestCase):
         group = self.post("/v1/economic-groups", {"name": "Grupo"})
         company = self.post("/v1/companies", {"name": "Cozinha Base", "economic_group_id": group["id"]})
         self.post("/v1/establishments", {"name": "Cozinha em Cena", "company_id": company["id"]})
-        env = os.environ.copy()
-        env.update({"RHEMALICE_FOOD_API_PORT": str(self.port), "RHEMALICE_FOOD_E2E_LOGIN": security.LOGIN,
-                    "RHEMALICE_FOOD_E2E_PASSWORD": security.PUBLIC_PASSWORD, "RHEMALICE_FOOD_E2E_REGISTRY": "1"})
-        npx = "npx.cmd" if sys.platform == "win32" else "npx"
-        result = subprocess.run([npx, "playwright", "test", "registrations.spec.ts", "--reporter=line"], cwd=WEB,
-                                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                timeout=400)
-        sys.stdout.buffer.write(result.stdout[-4000:].encode("utf-8", "replace"))
-        self.assertEqual(0, result.returncode, result.stderr[-2000:])
+        playwright(self, "registrations.spec.ts", "RHEMALICE_FOOD_E2E_REGISTRY")
+
+
+class WebCustomerAccounts(customers.CustomersApiTests):
+    """Fiado pela tela: a venda é semeada pela API e o recebimento é feito no navegador."""
+
+    def test_receive_by_screen(self):
+        orders, products, _ = self.fixture()
+        ebase, cbase = self.bases(orders)
+        maria = self.ok("POST", cbase + "/customers", {"name": "Maria", "credit_limit_cents": 5000}, status=201)[1]
+        session = self.ok("POST", ebase + "/cash-sessions", {"opening_cents": 0}, status=201)[1]
+        path, _ = self.counter_order(orders, products["P1"])
+        self.pay(path, "FIADO", 4590, customer_id=maria["id"])
+        playwright(self, "customer-accounts.spec.ts", "RHEMALICE_FOOD_E2E_FIADO")
+        self.assertEqual(0, self.ok("GET", f"{cbase}/customers/{maria['id']}/account")[1]["balance_cents"])
+        totals = self.ok("GET", f"{ebase}/cash-sessions/{session['id']}")[1]["totals"]
+        self.assertEqual([("DIN", 4590)], [(t["method_code"], t["expected_cents"]) for t in totals])
+
+
+# Os testes de API herdados rodam em test-customers-api.py.
+del customers.CustomersApiTests.test_customer_registry_search_and_addresses
+del customers.CustomersApiTests.test_on_account_sale_limit_statement_and_receipt
 
 
 if __name__ == "__main__":

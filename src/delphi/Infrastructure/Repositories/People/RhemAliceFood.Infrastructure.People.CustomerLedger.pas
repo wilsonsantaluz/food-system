@@ -19,6 +19,7 @@ type
     constructor Create(const ADb: TAppDbContext);
     function Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     function Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    function Balances(const ACompanyId: string): TArray<TCustomerAccountInfo>;
     function Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
     function HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
     procedure InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);
@@ -128,6 +129,37 @@ end;
 function TCustomerLedger.Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
 begin
   Result := ReadCustomerAccount(FConnection, ACompanyId, AId, True, ACustomer);
+end;
+
+function TCustomerLedger.Balances(const ACompanyId: string): TArray<TCustomerAccountInfo>;
+var
+  Q: TFDQuery;
+  Customer: TCustomerAccountInfo;
+begin
+  Result := nil;
+  Q := NewQuery(FConnection, 'SELECT * FROM (SELECT c.id, c.name, c.phone, c.active, c.credit_limit_cents, ' +
+    'COALESCE((SELECT FIRST 1 l.balance_cents FROM customer_ledger l WHERE l.customer_id = c.id ' +
+    'ORDER BY l.rowid DESC), 0) AS balance_cents FROM customers c WHERE c.company_id = :c) a ' +
+    'WHERE a.balance_cents <> 0 OR a.credit_limit_cents > 0 ORDER BY a.name, a.id');
+  try
+    Q.ParamByName('c').AsString := ACompanyId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Customer := Default(TCustomerAccountInfo);
+      Customer.Id := Q.FieldByName('id').AsString;
+      Customer.CompanyId := ACompanyId;
+      Customer.Name := Q.FieldByName('name').AsString;
+      Customer.Phone := Q.FieldByName('phone').AsString;
+      Customer.Active := Q.FieldByName('active').AsInteger = 1;
+      Customer.CreditLimitCents := Q.FieldByName('credit_limit_cents').AsLargeInt;
+      Customer.BalanceCents := Q.FieldByName('balance_cents').AsLargeInt;
+      Result := Result + [Customer];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
 end;
 
 function TCustomerLedger.Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;

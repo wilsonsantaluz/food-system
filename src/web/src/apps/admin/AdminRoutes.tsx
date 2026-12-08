@@ -11,6 +11,7 @@ import { ConfiguracoesPage } from "./ConfiguracoesPage";
 import { FiscalDocumentsPage } from "./FiscalDocumentsPage";
 import { CashReportPage } from "./CashReportPage";
 import { CardPaymentsPage } from "./CardPaymentsPage";
+import { CustomerAccountsPage } from "./CustomerAccountsPage";
 import { SalesReportPage } from "./SalesReportPage";
 import { ProductImagesPage } from "./ProductImagesPage";
 import { ServiceBoardPage } from "./ServiceBoardPage";
@@ -51,6 +52,7 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/catalogo/imagens": ProductImagesPage,
   "/admin/gestao/vendas": SalesReportPage,
   "/admin/gestao/financeiro": CashReportPage,
+  "/admin/gestao/fiado": CustomerAccountsPage,
   "/admin/gestao/maquininhas": CardPaymentsPage,
   "/admin/gestao/fiscal": FiscalDocumentsPage,
 };

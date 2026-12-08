@@ -29,6 +29,8 @@ type
     function Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
     // Igual a Find, mas trava a linha do cliente até o fim da transação.
     function Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    // Clientes que podem comprar fiado (com limite) ou devem, por nome, com o saldo atual.
+    function Balances(const ACompanyId: string): TArray<TCustomerAccountInfo>;
     function Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
     function HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
     // Grava o movimento do caixa (recebimento na forma) e o crédito na conta-corrente.

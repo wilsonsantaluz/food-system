@@ -64,6 +64,17 @@ type
     Entries: TArray<TLedgerEntryDto>;   // mais recentes primeiro
   end;
 
+  TCustomerBalanceDto = record
+    CustomerId, Name, Phone: string;
+    Active: Boolean;
+    CreditLimitCents, BalanceCents, AvailableCents: Int64;
+  end;
+
+  TCustomerBalancesDto = record
+    TotalBalanceCents: Int64;
+    Data: TArray<TCustomerBalanceDto>;
+  end;
+
   TReceivePaymentInput = record
     PaymentMethodId: string;
     AmountCents: Int64;
