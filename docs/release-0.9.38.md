@@ -1,0 +1,4 @@
+- Corrige o erro ao incluir item no cardápio depois de trocar de empresa ou filial: os combos agora trazem sempre os dados da filial atual.
+- Web: nova tela Itens do cardápio (Catálogo).
+- Web: cadastro recém-criado aparece na hora nos campos de seleção.
+- Web: em Disponibilidade volta a ser possível desligar um produto na filial.
