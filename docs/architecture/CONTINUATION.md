@@ -47,7 +47,7 @@ paginação, `?q=`, `?sort=` e filtros. O Desktop e a web dependem disso.
 - `Repositories.Records.TargetOf` resolve `categories`, `units` e `products` para os recursos genéricos restantes.
 - `FireDAC.ExecSQLScalar` sem linhas devolve `Empty`, não `Null`.
 - O verificador de arquitetura conta `Domain.Exceptions`, `Domain.Rules`, `Api.Common` e `Infrastructure.Context`
-  como features: R2, R3 e R4 cresceram no 5B. Baseline aguarda decisão do proprietário.- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
+  como features: R2, R3 e R4 sobem a cada lote até essas units irem para `Core`.- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
   se perde (as demais features confirmam). Decidir se deve ser corrigido.
 
 - `TRecordRepository.CheckReferences` resolve o alvo por `TResourceCatalog.ByRoute`. Tirar um
