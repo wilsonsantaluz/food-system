@@ -3,7 +3,7 @@
 interface
 
 uses
-  FireDAC.Comp.Client, RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Infrastructure.Context.Database;
+  FireDAC.Comp.Client, RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TSystemClock = class(TInterfacedObject, IClock)

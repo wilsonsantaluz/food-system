@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 procedure TCustomerRuleTests.Check(const ADocument, AEmail, APhone: string);
 var

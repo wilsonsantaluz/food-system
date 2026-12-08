@@ -33,7 +33,7 @@ uses
   RhemAliceFood.Application.Stock.ProduceStock,
   RhemAliceFood.Application.Stock.GetRecipeExplosion,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Stock.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Api.Stock.Controller, RhemAliceFood.Infrastructure.Repositories.Stock,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 

@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateUnitOfMeasure,
   RhemAliceFood.Application.Catalog.DeleteUnitOfMeasure,
   RhemAliceFood.Api.Catalog.UnitOfMeasureContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TUnitsOfMeasureController.RegisterRoutes;
 begin

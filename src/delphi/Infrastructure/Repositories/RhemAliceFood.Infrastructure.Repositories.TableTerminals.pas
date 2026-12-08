@@ -78,7 +78,7 @@ implementation
 
 uses
   System.Variants, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Infrastructure.Core.Database;
 
 const
   PairingKey = 'tablet.pair';

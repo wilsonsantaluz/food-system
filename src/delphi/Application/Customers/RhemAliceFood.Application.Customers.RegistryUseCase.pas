@@ -36,7 +36,7 @@ implementation
 
 uses
   System.StrUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Core.Transactions,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 constructor TRegistryUseCase.Create(const AWork: IUnitOfWork; const ARegistry: ICustomerRegistry;
   const AScope: ICustomerScope; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);

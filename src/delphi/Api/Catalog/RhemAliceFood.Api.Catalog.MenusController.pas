@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateMenu,
   RhemAliceFood.Application.Catalog.DeleteMenu,
   RhemAliceFood.Api.Catalog.MenuContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TMenusController.RegisterRoutes;
 begin

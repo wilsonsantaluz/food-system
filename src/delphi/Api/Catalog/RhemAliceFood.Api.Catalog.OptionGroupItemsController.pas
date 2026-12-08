@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateOptionGroupItem,
   RhemAliceFood.Application.Catalog.DeleteOptionGroupItem,
   RhemAliceFood.Api.Catalog.OptionGroupItemContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TOptionGroupItemsController.RegisterRoutes;
 begin

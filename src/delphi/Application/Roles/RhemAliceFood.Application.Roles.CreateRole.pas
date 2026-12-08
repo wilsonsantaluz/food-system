@@ -22,7 +22,7 @@ uses
   RhemAliceFood.Application.Identity.Types,
   RhemAliceFood.Application.Roles.Ports,
   RhemAliceFood.Application.Roles.PermissionRules,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Formats;
 
 function TCreateRole.Execute(const AToken: string; const ARole: TRoleView; const ARequestId,
   AOrigin: string): TRoleView;

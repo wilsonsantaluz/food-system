@@ -11,7 +11,7 @@ uses
   RhemAliceFood.Application.Identity.BootstrapAdministrator,
   RhemAliceFood.Application.Identity.RecoverAdministrator,
   RhemAliceFood.Application.Core.Access,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TFixtureClock = class(TInterfacedObject, IClock)

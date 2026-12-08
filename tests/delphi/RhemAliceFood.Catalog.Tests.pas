@@ -37,7 +37,7 @@ implementation
 uses
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Catalog.CreatePrice, RhemAliceFood.Domain.Catalog.UnitOfMeasure,
-  RhemAliceFood.Domain.Catalog.OptionGroup, RhemAliceFood.Domain.Exceptions, RhemAliceFood.RegistryFakes;
+  RhemAliceFood.Domain.Catalog.OptionGroup, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.RegistryFakes;
 
 const
   Product = '33333333-3333-4333-8333-333333333333';

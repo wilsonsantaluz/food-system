@@ -22,8 +22,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TUpdateTerminal.Execute(const AToken, AEstablishmentId, AId, AName: string;
   const AActive: Boolean; const AExpectedVersion: Integer; const ARequestId, AOrigin: string): TTableTerminal;

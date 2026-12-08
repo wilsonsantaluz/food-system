@@ -32,7 +32,7 @@ uses
   System.Hash,
   FireDAC.Stan.Param,
   Data.DB,
-  RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Infrastructure.Core.Database;
 
 class function TMigration.New(const AVersion: Integer; const AName: string;
   const AStatements: array of string): TMigration;

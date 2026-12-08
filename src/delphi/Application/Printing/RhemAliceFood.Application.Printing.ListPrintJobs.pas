@@ -21,7 +21,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Generics.Collections,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats;
 
 function TListPrintJobs.Execute(const AToken, AEstablishmentId, AStatus, AOrderId: string; const ALimit: Integer;
   const ARequestId, AOrigin: string): TArray<TPrintJob>;

@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Floor.UpdateDiningTable,
   RhemAliceFood.Application.Floor.DeleteDiningTable,
   RhemAliceFood.Api.Floor.DiningTableContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TDiningTablesController.RegisterRoutes;
 begin

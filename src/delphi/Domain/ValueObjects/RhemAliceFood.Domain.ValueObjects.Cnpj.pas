@@ -19,7 +19,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 function CnpjDigit(const AText: string; const ALength: Integer): Char;
 var

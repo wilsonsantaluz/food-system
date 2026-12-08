@@ -25,9 +25,9 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Customers.Types,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Application.Customers.Types,
   RhemAliceFood.Application.Customers.GetCustomerAccount, RhemAliceFood.Application.Customers.ReceiveCustomerPayment,
-  RhemAliceFood.Api.Customers.Contracts, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Api.Customers.Contracts, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 procedure TCustomersController.RegisterRoutes;
 begin

@@ -16,8 +16,8 @@ function CustomerAddressResponse(const AAddress: TCustomerAddress): TJSONObject;
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Api.Common;
+  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Api.Core.Http;
 
 type
   TFields = record

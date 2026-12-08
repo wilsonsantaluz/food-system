@@ -58,7 +58,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Orders.Ports;
 
 function TCashSession.IsOpen: Boolean;

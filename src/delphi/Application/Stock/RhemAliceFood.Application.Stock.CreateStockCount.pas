@@ -7,9 +7,9 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, System.DateUtils, System.Hash,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock, RhemAliceFood.Domain.Rules.Nfe,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Stock, RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Application.Stock.Ports, RhemAliceFood.Application.Stock.UseCase;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Application.Stock.Ports, RhemAliceFood.Application.Stock.UseCase;
 
 type
   TCreateStockCount = class(TStockUseCase)

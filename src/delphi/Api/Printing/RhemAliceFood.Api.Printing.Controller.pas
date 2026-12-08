@@ -38,9 +38,9 @@ uses
   RhemAliceFood.Application.Printing.PrintOrderTicket,
   RhemAliceFood.Application.Printing.PrintTrackingReceipt,
   RhemAliceFood.Application.PublicPanel.IssueOrderTracking,
-  System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.PublicPanel.Ports,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/print-jobs';

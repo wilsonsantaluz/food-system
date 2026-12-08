@@ -20,8 +20,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals;
 
 function TSavePanelSettings.Execute(const AToken, AEstablishmentId: string;
   const ASettings: TPublicPanelSettings; const AExpectedVersion: Integer; const ARequestId,

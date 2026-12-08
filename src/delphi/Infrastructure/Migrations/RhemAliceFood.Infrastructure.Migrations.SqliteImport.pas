@@ -12,7 +12,7 @@
 interface
 
 uses
-  RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TImportSummary = record

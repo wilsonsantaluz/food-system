@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateProductFiscal,
   RhemAliceFood.Application.Catalog.DeleteProductFiscal,
   RhemAliceFood.Api.Catalog.ProductFiscalContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TProductFiscalsController.RegisterRoutes;
 begin

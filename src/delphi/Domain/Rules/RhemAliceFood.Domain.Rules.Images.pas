@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Rules.Resources;
+  System.SysUtils, RhemAliceFood.Domain.Core.Formats;
 
 const
   MaxImageBytes = 524288;

@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Resources;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Core.Formats;
 
 type
   {$M+}
@@ -22,7 +22,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, RhemAliceFood.Domain.Rules.Images,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Infrastructure.Migrations.Runner,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Infrastructure.Migrations.Runner,
   RhemAliceFood.Infrastructure.Migrations.Schema;
 
 const

@@ -11,7 +11,7 @@ uses
   Winapi.Windows, System.SysUtils, System.Classes, System.JSON, System.Variants, Data.DB,
   FireDAC.Comp.Client, FireDAC.Stan.Param,
   RhemAliceFood.Application.Core.UnitOfWork in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas',
-  RhemAliceFood.Infrastructure.Context.Database in '..\..\src\delphi\Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas';
+  RhemAliceFood.Infrastructure.Core.Database in '..\..\src\delphi\Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas';
 
 function Positional(const ASql: string): string;
 var

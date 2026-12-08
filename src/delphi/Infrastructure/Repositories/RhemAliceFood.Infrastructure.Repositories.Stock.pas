@@ -10,7 +10,7 @@ uses
   System.SysUtils, System.Variants, FireDAC.Comp.Client, FireDAC.Stan.Param,
   RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Application.Stock.Ports,
-  RhemAliceFood.Domain.Exceptions;
+  RhemAliceFood.Domain.Core.Exceptions;
 
 type
   TStockRepository = class(TInterfacedObject, IStockRepository)

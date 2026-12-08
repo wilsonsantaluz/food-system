@@ -13,7 +13,7 @@ function CustomerAccountResponse(const AAccount: TCustomerAccount): TJSONObject;
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Api.Common;
+  System.SysUtils, RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Api.Core.Http;
 
 function OptionalText(const ABody: TJSONObject; const AName: string): string;
 var

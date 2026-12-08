@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdatePrice,
   RhemAliceFood.Application.Catalog.DeletePrice,
   RhemAliceFood.Api.Catalog.PriceContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TPricesController.RegisterRoutes;
 begin

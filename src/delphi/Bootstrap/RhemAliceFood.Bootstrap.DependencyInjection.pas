@@ -34,7 +34,7 @@ uses
   RhemAliceFood.Application.Identity.AuthenticateSession,
   RhemAliceFood.Application.Identity.SignIn,
   RhemAliceFood.Application.Identity.SignOut,
-  RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Security.PinKey, RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Infrastructure.Notification.Mail, RhemAliceFood.Bootstrap.Security,
   RhemAliceFood.Api.Modules, RhemAliceFood.Api.Middlewares, RhemAliceFood.Api.Organization.Module,

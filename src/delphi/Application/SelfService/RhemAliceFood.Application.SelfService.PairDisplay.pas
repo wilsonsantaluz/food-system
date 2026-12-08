@@ -22,8 +22,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TPairDisplay.Execute(const ACode, APlatform, AModel, ARequestId, AOrigin: string;
   out ASecret: string): TTerminalIdentity;

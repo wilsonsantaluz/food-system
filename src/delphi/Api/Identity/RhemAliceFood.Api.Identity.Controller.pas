@@ -28,7 +28,7 @@ uses
   RhemAliceFood.Application.Identity.Types,
   RhemAliceFood.Application.Identity.SignIn,
   RhemAliceFood.Application.Identity.SignOut,
-  RhemAliceFood.Application.Identity.AuthenticateSession, RhemAliceFood.Api.Common,
+  RhemAliceFood.Application.Identity.AuthenticateSession, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext;
 
 procedure TSessionsController.RegisterRoutes;

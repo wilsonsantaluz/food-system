@@ -22,7 +22,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Generics.Collections,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats;
 
 function HoursAgoText(const AHours: Integer): string;
 begin

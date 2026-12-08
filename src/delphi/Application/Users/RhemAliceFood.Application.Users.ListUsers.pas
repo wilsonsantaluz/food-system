@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Formats;
 
 function TListUsers.Execute(const AToken, ASearch: string; const AActive, APage, APageSize: Integer;
   const ARequestId, AOrigin: string): TUserPage;

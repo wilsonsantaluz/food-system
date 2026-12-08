@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Floor.UpdateRoom,
   RhemAliceFood.Application.Floor.DeleteRoom,
   RhemAliceFood.Api.Floor.RoomContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TRoomsController.RegisterRoutes;
 begin

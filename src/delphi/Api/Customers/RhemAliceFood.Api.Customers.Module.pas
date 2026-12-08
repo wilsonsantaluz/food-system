@@ -22,7 +22,7 @@ uses
   RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.Customers.Ports,
   RhemAliceFood.Application.Customers.GetCustomerAccount,
-  RhemAliceFood.Application.Customers.ReceiveCustomerPayment, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Customers.ReceiveCustomerPayment, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Customers.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Repositories.Orders,
   RhemAliceFood.Infrastructure.Customers.Registry, RhemAliceFood.Application.Customers.RegistryUseCase,

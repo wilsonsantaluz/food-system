@@ -20,8 +20,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Fiscal,
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Fiscal,
   RhemAliceFood.Domain.Rules.Printing;
 
 function TRetransmitPendingDocuments.Execute(const AToken, AEstablishmentId, ARequestId,

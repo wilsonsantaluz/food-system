@@ -15,7 +15,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 class function TEntityId.New: string;
 begin

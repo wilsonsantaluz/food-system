@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Api.Common;
+﻿unit RhemAliceFood.Api.Core.Http;
 
 // Utilitários de transporte dos controllers sobre o Horse: token Bearer, leitura de JSON com
 // limite de tamanho, If-Match, paginação, envelopes de resposta e ETag. Não contêm regra de
@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.SysUtils, System.JSON, Horse, RhemAliceFood.Domain.Rules.Resources;
+  System.SysUtils, System.JSON, Horse, RhemAliceFood.Domain.Core.Formats;
 
 type
   EApiBadRequest = class(Exception);

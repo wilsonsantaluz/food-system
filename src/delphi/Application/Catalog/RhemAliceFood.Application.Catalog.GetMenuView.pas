@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Core.Access, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  System.SysUtils, RhemAliceFood.Application.Core.Access, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 function TGetMenuView.Execute(const AToken, AEstablishmentId, AChannel, AAt,
       ARequestId, AOrigin: string): TArray<TMenuViewItem>;

@@ -19,7 +19,7 @@ uses
   System.SysUtils,
   RhemAliceFood.Application.Organization.Ports,
   RhemAliceFood.Application.Organization.Views,
-  RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Domain.Organization.EconomicGroup,
   RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.Establishment;

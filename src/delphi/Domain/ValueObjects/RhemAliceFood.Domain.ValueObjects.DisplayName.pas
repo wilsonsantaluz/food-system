@@ -15,7 +15,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 class function TDisplayName.Clean(const AText: string): string;
 var

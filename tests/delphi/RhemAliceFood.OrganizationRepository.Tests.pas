@@ -7,7 +7,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Context.Database,
+  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Context.AppDbContext,
   RhemAliceFood.Domain.Organization.EconomicGroupRepository,
   RhemAliceFood.Domain.Organization.CompanyRepository,
@@ -48,7 +48,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
   RhemAliceFood.Domain.Interfaces.Common,
   RhemAliceFood.Domain.Organization.EconomicGroup, RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.Establishment,

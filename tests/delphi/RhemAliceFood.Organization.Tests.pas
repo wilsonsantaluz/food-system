@@ -5,7 +5,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Context.Database,
+  DUnitX.TestFramework, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Domain.Organization.EconomicGroup, RhemAliceFood.Domain.Organization.Company;
 
 type
@@ -45,7 +45,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.Rtti,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
   RhemAliceFood.Domain.ValueObjects.Cnpj, RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
 

@@ -97,8 +97,8 @@ uses
   RhemAliceFood.Application.Orders.PayOrder,
   RhemAliceFood.Application.Orders.SplitOrder,
   RhemAliceFood.Application.Orders.CancelOrder,
-  System.SysUtils, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  System.SysUtils, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/orders';

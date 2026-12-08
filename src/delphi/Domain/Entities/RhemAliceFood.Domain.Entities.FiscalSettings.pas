@@ -31,7 +31,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 const
   States: array[0..26] of string = ('AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS',

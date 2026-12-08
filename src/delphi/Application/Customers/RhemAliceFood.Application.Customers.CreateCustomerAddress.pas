@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions;
+  System.SysUtils, RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions;
 
 function TCreateCustomerAddress.Execute(const AToken, ACompanyId: string; const AInput: TCustomerAddress;
   const ARequestId, AOrigin: string): TCustomerAddress;

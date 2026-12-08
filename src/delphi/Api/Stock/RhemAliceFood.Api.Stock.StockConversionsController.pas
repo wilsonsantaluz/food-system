@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Stock.UpdateStockConversion,
   RhemAliceFood.Application.Stock.DeleteStockConversion,
   RhemAliceFood.Api.Stock.StockConversionContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TStockConversionsController.RegisterRoutes;
 begin

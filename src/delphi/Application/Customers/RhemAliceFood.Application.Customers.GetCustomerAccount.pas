@@ -28,7 +28,7 @@ implementation
 
 uses
   System.SysUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Core.Transactions,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 constructor TGetCustomerAccount.Create(const AWork: IUnitOfWork; const ARepository: ICustomerRepository;
   const AScope: ICustomerScope; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);

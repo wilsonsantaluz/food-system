@@ -36,7 +36,7 @@ implementation
 
 uses
   System.SysUtils, System.JSON,
-  RhemAliceFood.Api.Common,
+  RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Application.Users.Types,
   RhemAliceFood.Application.Users.ListUsers,

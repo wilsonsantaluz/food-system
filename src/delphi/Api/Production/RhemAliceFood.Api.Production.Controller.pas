@@ -36,9 +36,9 @@ uses
   RhemAliceFood.Application.Production.RequestProductionCancel,
   RhemAliceFood.Application.Production.AuthorizeProductionCancel,
   RhemAliceFood.Application.Production.DenyProductionCancel,
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Production.Ports,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/production';

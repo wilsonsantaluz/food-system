@@ -68,7 +68,7 @@ function CashPaymentMethodId(const AConnection: TFDConnection; const ACompanyId:
 implementation
 
 uses
-  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Context.Database,
+  System.Variants, Data.DB, FireDAC.Stan.Param, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Customers.Repository;
 
 const

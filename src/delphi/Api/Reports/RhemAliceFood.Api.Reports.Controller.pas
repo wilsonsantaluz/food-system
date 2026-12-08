@@ -21,7 +21,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
+  System.SysUtils, System.JSON, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Application.Reports.Types, RhemAliceFood.Application.Reports.GetSalesReport;
 
 const

@@ -3,7 +3,7 @@
 
 uses
   System.SysUtils, System.IOUtils, Winapi.Windows, FireDAC.Stan.Error,
-  RhemAliceFood.Domain.Exceptions in 'Domain\Exceptions\RhemAliceFood.Domain.Exceptions.pas',
+  RhemAliceFood.Domain.Core.Exceptions in 'Domain\Core\RhemAliceFood.Domain.Core.Exceptions.pas',
   RhemAliceFood.Application.Core.UnitOfWork in 'Application\Core\RhemAliceFood.Application.Core.UnitOfWork.pas',
   RhemAliceFood.Application.Core.Errors in 'Application\Core\RhemAliceFood.Application.Core.Errors.pas',
   RhemAliceFood.Application.Core.Access in 'Application\Core\RhemAliceFood.Application.Core.Access.pas',
@@ -16,7 +16,7 @@ uses
   RhemAliceFood.Application.Identity.SignIn in 'Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas',
   RhemAliceFood.Application.Identity.SignOut in 'Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas',
   RhemAliceFood.Application.Identity.Types in 'Application\Identity\RhemAliceFood.Application.Identity.Types.pas',
-  RhemAliceFood.Infrastructure.Context.Database in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.Database.pas',
+  RhemAliceFood.Infrastructure.Core.Database in 'Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
   RhemAliceFood.Infrastructure.Migrations.SampleData in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SampleData.pas',

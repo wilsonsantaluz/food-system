@@ -74,9 +74,9 @@ implementation
 uses
   RhemAliceFood.Application.Core.Errors, Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash,
   System.NetEncoding, FireDAC.Stan.Error, FireDAC.Stan.Intf, RhemAliceFood.Api.Core.HttpSys,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Organization.Types,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Fiscal.SettingsPorts,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.Fiscal.DocumentPorts,
   RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Application.SelfService.Ports,

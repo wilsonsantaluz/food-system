@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Application.Stock.SupplierPorts, RhemAliceFood.Infrastructure.Stock.SupplierRepository,
   RhemAliceFood.Application.Stock.ListSuppliers, RhemAliceFood.Application.Stock.GetSupplier,

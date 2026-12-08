@@ -11,7 +11,7 @@ uses
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Application.Identity.AuthenticateSession, RhemAliceFood.Application.Identity.SignIn,
   RhemAliceFood.Application.Identity.SignOut, RhemAliceFood.Application.Identity.BootstrapAdministrator,
-  RhemAliceFood.Application.Identity.RecoverAdministrator, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Identity.RecoverAdministrator, RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TIdentityServiceFactory = class(TInterfacedObject, IIdentityFactory)

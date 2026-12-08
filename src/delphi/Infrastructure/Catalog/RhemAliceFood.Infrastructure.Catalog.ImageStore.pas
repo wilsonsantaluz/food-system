@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Infrastructure.Context.Database;
+  System.SysUtils, RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TFileImageStore = class(TInterfacedObject, IImageStore)
@@ -24,7 +24,7 @@ type
 implementation
 
 uses
-  System.IOUtils, RhemAliceFood.Domain.Rules.Resources;
+  System.IOUtils, RhemAliceFood.Domain.Core.Formats;
 
 constructor TFileImageStore.Create(const ADirectory: string);
 begin

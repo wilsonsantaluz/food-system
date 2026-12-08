@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Users.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Security.AccountRecovery, RhemAliceFood.Infrastructure.Security.Random,
   RhemAliceFood.Application.Users.ListUsers, RhemAliceFood.Application.Users.GetUser,

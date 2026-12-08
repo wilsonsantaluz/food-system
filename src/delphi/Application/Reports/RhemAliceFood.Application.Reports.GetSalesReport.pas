@@ -30,9 +30,9 @@ implementation
 uses
   System.SysUtils,
   RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Domain.Reports.SalesRules,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Formats;
 
 constructor TGetSalesReport.Create(const AWork: IUnitOfWork; const ARepository: ISalesReportRepository;
   const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);

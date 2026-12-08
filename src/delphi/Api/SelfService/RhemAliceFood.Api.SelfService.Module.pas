@@ -50,7 +50,7 @@ uses
   RhemAliceFood.Application.SelfService.GetTabletSettings,
   RhemAliceFood.Application.SelfService.SaveTabletSettings,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.SelfService.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Api.SelfService.Controller, RhemAliceFood.Infrastructure.Repositories.TableTerminals,
   RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Catalog.Views,

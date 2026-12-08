@@ -21,8 +21,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TGetTabletMenu.Execute(const ASecret, ARequestId, AOrigin: string): TTabletMenu;
 var

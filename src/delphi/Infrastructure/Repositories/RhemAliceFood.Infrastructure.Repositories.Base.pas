@@ -39,7 +39,7 @@ implementation
 
 uses
   Data.DB, FireDAC.Stan.Error, Trysil.Filter, Trysil.Generics.Collections, Trysil.Exceptions,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Infrastructure.Core.Database;
 
 constructor TRepository<T>.Create(const ADb: TAppDbContext);
 begin

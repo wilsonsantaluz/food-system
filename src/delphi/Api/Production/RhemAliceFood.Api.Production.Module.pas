@@ -27,7 +27,7 @@ uses
   RhemAliceFood.Application.Production.AuthorizeProductionCancel,
   RhemAliceFood.Application.Production.DenyProductionCancel,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Production.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Production.Ports,
   RhemAliceFood.Api.Production.Controller, RhemAliceFood.Infrastructure.Repositories.Production,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 

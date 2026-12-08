@@ -42,8 +42,8 @@ uses
   RhemAliceFood.Application.Cash.ListCashSessions,
   RhemAliceFood.Application.Cash.AddCashMovement,
   RhemAliceFood.Application.Cash.CloseCashSession,
-  System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Rules.Cash, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Rules.Cash, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/cash-sessions';

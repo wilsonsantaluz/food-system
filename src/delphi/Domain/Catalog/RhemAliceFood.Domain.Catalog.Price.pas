@@ -19,7 +19,7 @@ procedure ValidatePrice(const APrice: TPrice);
 implementation
 
 uses
-  RhemAliceFood.Domain.Core.Validation, RhemAliceFood.Domain.Exceptions;
+  RhemAliceFood.Domain.Core.Validation, RhemAliceFood.Domain.Core.Exceptions;
 
 procedure ValidatePrice(const APrice: TPrice);
 begin

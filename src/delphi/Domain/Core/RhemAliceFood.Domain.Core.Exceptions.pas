@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Exceptions;
+unit RhemAliceFood.Domain.Core.Exceptions;
 
 // Exceções de regra de negócio. A mensagem é o código estável devolvido pela API.
 // Os nomes EOrganization* são aliases mantidos para o mapeamento HTTP existente.

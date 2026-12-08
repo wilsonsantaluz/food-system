@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Infrastructure.Context.Database;
+﻿unit RhemAliceFood.Infrastructure.Core.Database;
 
 // Conexão com o banco do produto: Firebird 5 Embedded (ADR-0016). O engine roda dentro do
 // processo (fbclient.dll + plugins\engine13.dll em <exe>\firebird); não há serviço, porta

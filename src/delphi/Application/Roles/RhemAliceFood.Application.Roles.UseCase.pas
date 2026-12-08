@@ -39,7 +39,7 @@ uses
   RhemAliceFood.Application.Core.Errors,
   RhemAliceFood.Application.Core.Transactions,
   RhemAliceFood.Application.Identity.Types,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Formats;
 
 constructor TRoleUseCase.Create(const AWork: IUnitOfWork; const ARepository: IRoleRepository;
   const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);

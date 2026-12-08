@@ -18,7 +18,7 @@ implementation
 uses
   RhemAliceFood.Application.Organization.Ports,
   RhemAliceFood.Application.Organization.Views,
-  RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Domain.ValueObjects.EntityId,
   RhemAliceFood.Domain.Interfaces.Common,
   RhemAliceFood.Domain.Organization.EconomicGroup,

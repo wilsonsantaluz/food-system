@@ -18,7 +18,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Reports.GetSalesReport,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Infrastructure.Reports.Repository,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Infrastructure.Reports.Repository,
   RhemAliceFood.Infrastructure.Organization.Authorizer;
 
 class function TReportsModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

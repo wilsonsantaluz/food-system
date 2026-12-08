@@ -122,10 +122,10 @@ uses
   RhemAliceFood.Application.SelfService.ResolveServiceRequest,
   RhemAliceFood.Application.SelfService.GetTabletSettings,
   RhemAliceFood.Application.SelfService.SaveTabletSettings,
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.SelfService.Ports, RhemAliceFood.Application.Orders.Ports,
-  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Api.Orders.Controller;
 
 const

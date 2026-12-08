@@ -32,7 +32,7 @@ uses
   System.SysUtils,
   RhemAliceFood.Domain.Rules.Nfe,
   RhemAliceFood.Domain.Rules.Stock,
-  RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Application.Stock.ImportStockNfeWithin;

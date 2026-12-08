@@ -63,8 +63,8 @@ uses
   RhemAliceFood.Application.Fiscal.GetCompanyLogo,
   RhemAliceFood.Application.Fiscal.GetEstablishmentLogo,
   RhemAliceFood.Application.Core.Errors, System.SysUtils, System.JSON, System.NetEncoding,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Fiscal.DocumentPorts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Application.Fiscal.DocumentPorts,
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/fiscal';

@@ -25,7 +25,7 @@ uses
   RhemAliceFood.Application.Printing.PrintOrderTicket,
   RhemAliceFood.Application.Printing.PrintTrackingReceipt,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Printing.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Printing.Ports,
   RhemAliceFood.Api.Printing.Controller, RhemAliceFood.Infrastructure.Repositories.Printing,
   RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory;

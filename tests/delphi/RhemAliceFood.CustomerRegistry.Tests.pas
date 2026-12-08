@@ -71,7 +71,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Application.Customers.CreateCustomer, RhemAliceFood.Application.Customers.UpdateCustomer,
   RhemAliceFood.Application.Customers.CreateCustomerAddress;
 

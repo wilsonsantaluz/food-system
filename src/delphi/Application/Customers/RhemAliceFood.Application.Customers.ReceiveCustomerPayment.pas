@@ -34,7 +34,7 @@ implementation
 
 uses
   System.SysUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Core.Transactions,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 constructor TReceiveCustomerPayment.Create(const AWork: IUnitOfWork; const ARepository: ICustomerRepository;
   const AScope: ICustomerScope; const ACashDesk: ICustomerCashDesk; const AAuthorizer: IAuthorizer;

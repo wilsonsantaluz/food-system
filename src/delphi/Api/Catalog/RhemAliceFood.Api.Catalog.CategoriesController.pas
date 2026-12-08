@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateCategory,
   RhemAliceFood.Application.Catalog.DeleteCategory,
   RhemAliceFood.Api.Catalog.CategoryContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TCategoriesController.RegisterRoutes;
 begin

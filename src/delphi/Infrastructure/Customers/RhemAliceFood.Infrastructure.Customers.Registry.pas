@@ -34,8 +34,8 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Infrastructure.Core.Database;
 
 const
   CustomerColumns = 'id,company_id,name,phone,phone2,document,email,note,credit_limit_cents,' +

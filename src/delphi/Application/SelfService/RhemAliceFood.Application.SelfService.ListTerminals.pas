@@ -22,8 +22,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TListTerminals.Execute(const AToken, AEstablishmentId: string; const AQuery: TTerminalListQuery;
   const ARequestId, AOrigin: string; out ATotal: Int64): TArray<TTableTerminal>;

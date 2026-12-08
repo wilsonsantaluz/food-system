@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Domain.Rules.Resources;
+﻿unit RhemAliceFood.Domain.Core.Formats;
 
 // Formatos comuns aos cadastros: identificador canônico e instante UTC.
 

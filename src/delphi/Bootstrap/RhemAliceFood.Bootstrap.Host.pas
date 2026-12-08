@@ -30,7 +30,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils,
-  RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Migrations.Runner,
   RhemAliceFood.Infrastructure.Migrations.Schema,
   RhemAliceFood.Infrastructure.Logging.FileLog,

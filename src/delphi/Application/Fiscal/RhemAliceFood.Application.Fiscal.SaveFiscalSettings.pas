@@ -19,8 +19,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TSaveFiscalSettings.Execute(const AToken: string; const ASettings: TFiscalSettings;
   const ACscToken: string; const AClearCsc: Boolean; const AExpectedVersion: Integer;

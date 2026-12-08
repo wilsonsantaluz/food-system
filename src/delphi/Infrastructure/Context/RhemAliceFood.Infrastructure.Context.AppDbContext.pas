@@ -21,7 +21,7 @@ interface
 uses
   System.SysUtils, FireDAC.Comp.Client,
   Trysil.Context, Trysil.Data.SqlSyntax, Trysil.Data.FireDAC.FirebirdSQL,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TRhemFirebirdConnection = class(TTFirebirdSQLConnection)

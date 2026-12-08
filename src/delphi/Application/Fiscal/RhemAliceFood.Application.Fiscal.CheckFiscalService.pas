@@ -18,8 +18,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TCheckFiscalService.Execute(const AToken, AEstablishmentId, ARequestId,
   AOrigin: string): TFiscalServiceStatus;

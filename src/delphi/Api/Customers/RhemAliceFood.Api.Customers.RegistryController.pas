@@ -29,7 +29,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Domain.Customers.Customer, RhemAliceFood.Domain.Customers.Registry,
   RhemAliceFood.Application.Customers.ListCustomers,
   RhemAliceFood.Application.Customers.GetCustomer,
@@ -41,7 +41,7 @@ uses
   RhemAliceFood.Application.Customers.CreateCustomerAddress,
   RhemAliceFood.Application.Customers.UpdateCustomerAddress,
   RhemAliceFood.Application.Customers.DeleteCustomerAddress,
-  RhemAliceFood.Api.Customers.RegistryContracts, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Api.Customers.RegistryContracts, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 // sort=campo (ascendente) ou sort=-campo (descendente).
 function ReadQuery(const ARequest: THorseRequest; const AFilter: string): TRegistryQuery;

@@ -51,8 +51,8 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.RegularExpressions, Data.DB, FireDAC.Stan.Param,
-  FireDAC.Stan.Error, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Infrastructure.Context.Database;
+  FireDAC.Stan.Error, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Infrastructure.Core.Database;
 
 function Column(const AName: string): string;
 begin

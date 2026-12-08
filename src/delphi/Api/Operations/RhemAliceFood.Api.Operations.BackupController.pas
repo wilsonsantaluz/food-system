@@ -27,8 +27,8 @@ implementation
 
 uses
   RhemAliceFood.Application.SelfService.AuthorizeBackup,
-  System.SysUtils, System.JSON, System.IOUtils, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
-  RhemAliceFood.Domain.Rules.Resources,
+  System.SysUtils, System.JSON, System.IOUtils, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
+  RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Infrastructure.Backup.LocalBackup;
 

@@ -29,12 +29,12 @@ implementation
 
 uses
   System.SysUtils, System.JSON, System.NetEncoding, System.DateUtils,
-  RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
+  RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Catalog.GetCatalogSummary, RhemAliceFood.Application.Catalog.GetMenuView,
   RhemAliceFood.Application.Catalog.ListProductImages, RhemAliceFood.Application.Catalog.AddProductImage,
   RhemAliceFood.Application.Catalog.GetProductImageContent,
   RhemAliceFood.Application.Catalog.DeleteProductImage, RhemAliceFood.Api.Catalog.ViewsContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TCatalogViewsController.RegisterRoutes;
 begin

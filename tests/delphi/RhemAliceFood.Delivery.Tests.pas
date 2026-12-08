@@ -4,7 +4,7 @@ interface
 
 uses
   DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Delivery, RhemAliceFood.Domain.Rules.Orders,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Domain.Core.Formats;
 
 type
   {$M+}
@@ -24,7 +24,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Orders.DeliveryZone, RhemAliceFood.Domain.Exceptions,
+  RhemAliceFood.Domain.Orders.DeliveryZone, RhemAliceFood.Domain.Core.Exceptions,
   System.SysUtils;
 
 procedure TDeliveryRuleTests.ChannelsAndStages;

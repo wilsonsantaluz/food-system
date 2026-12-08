@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Orders.UpdateDeliveryZone,
   RhemAliceFood.Application.Orders.DeleteDeliveryZone,
   RhemAliceFood.Api.Orders.DeliveryZoneContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TDeliveryZonesController.RegisterRoutes;
 begin

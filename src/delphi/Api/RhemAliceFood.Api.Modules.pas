@@ -6,7 +6,7 @@ interface
 
 uses
   RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Security.PinKey;
 
 type

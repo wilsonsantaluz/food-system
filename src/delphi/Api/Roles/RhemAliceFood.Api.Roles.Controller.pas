@@ -29,8 +29,8 @@ implementation
 
 uses
   System.SysUtils, System.JSON,
-  RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Api.Common,
+  RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Application.Roles.Types,
   RhemAliceFood.Application.Roles.ListPermissions,

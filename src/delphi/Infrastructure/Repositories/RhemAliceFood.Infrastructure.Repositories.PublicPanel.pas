@@ -38,7 +38,7 @@ type
 implementation
 
 uses
-  System.Variants, System.DateUtils, RhemAliceFood.Domain.Exceptions;
+  System.Variants, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions;
 
 function Nullable(const AText: string): Variant;
 begin

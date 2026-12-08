@@ -58,8 +58,8 @@ uses
   RhemAliceFood.Application.Stock.ListStockProductions,
   RhemAliceFood.Application.Stock.ProduceStock,
   RhemAliceFood.Application.Stock.GetRecipeExplosion,
-  System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Api.Common,
+  System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Application.Stock.Ports;
 
 const

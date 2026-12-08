@@ -25,7 +25,7 @@ uses
   RhemAliceFood.Application.Cash.AddCashMovement,
   RhemAliceFood.Application.Cash.CloseCashSession,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Cash.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Cash.Ports,
   RhemAliceFood.Api.Cash.Controller, RhemAliceFood.Infrastructure.Repositories.Cash,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 

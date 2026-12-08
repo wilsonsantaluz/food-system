@@ -24,8 +24,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.Hash, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TGetTabletProductImage.Execute(const ASecret, AImageId, AIfNoneMatch, ARequestId, AOrigin: string;
   out AMediaType, AETag: string; out ANotModified: Boolean): TBytes;

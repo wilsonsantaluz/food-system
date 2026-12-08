@@ -19,8 +19,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources;
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats;
 
 function TSaveFiscalCertificate.Execute(const AToken, AEstablishmentId: string; const APfx: TBytes;
   const APassword: string; const ARequestId, AOrigin: string): TFiscalSettings;

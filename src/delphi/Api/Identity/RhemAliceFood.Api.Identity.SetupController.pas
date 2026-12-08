@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.JSON, RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Api.Common,
+  System.SysUtils, System.JSON, RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext;
 
 function IsLoopback(const AAddress: string): Boolean;

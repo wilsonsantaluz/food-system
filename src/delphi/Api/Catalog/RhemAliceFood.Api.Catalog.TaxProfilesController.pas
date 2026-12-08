@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Application.Catalog.UpdateTaxProfile,
   RhemAliceFood.Application.Catalog.DeleteTaxProfile,
   RhemAliceFood.Api.Catalog.TaxProfileContracts,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources;
 
 procedure TTaxProfilesController.RegisterRoutes;
 begin

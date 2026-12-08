@@ -47,7 +47,7 @@ type
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Exceptions,
+  System.SysUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
   RhemAliceFood.Application.Floor.CreateDiningTable, RhemAliceFood.Application.Floor.UpdateDiningTable;
 
 const

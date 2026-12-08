@@ -43,9 +43,9 @@ procedure AddStamp(const ATarget: TJSONObject; const AActive: Boolean; const AVe
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, System.Generics.Collections, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Api.Common;
+  System.SysUtils, System.StrUtils, System.Generics.Collections, RhemAliceFood.Domain.Core.Exceptions,
+  RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Api.Core.Http;
 
 procedure Fail(const ACode: string);
 begin

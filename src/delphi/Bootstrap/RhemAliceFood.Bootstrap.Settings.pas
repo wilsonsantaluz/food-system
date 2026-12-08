@@ -34,7 +34,7 @@ unit RhemAliceFood.Bootstrap.Settings;
 interface
 
 uses
-  RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Infrastructure.Core.Database;
 
 type
   TServerSettings = record

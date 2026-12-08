@@ -50,7 +50,7 @@ uses
   RhemAliceFood.Application.Organization.ListOrganizations,
   RhemAliceFood.Application.Organization.CreateOrganization,
   RhemAliceFood.Application.Organization.UpdateOrganization,
-  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 procedure TOrganizationController.RegisterRoutes;
 begin

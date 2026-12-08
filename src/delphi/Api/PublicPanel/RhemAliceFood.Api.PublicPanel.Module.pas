@@ -26,7 +26,7 @@ uses
   RhemAliceFood.Application.PublicPanel.RevokeOrderTracking,
   RhemAliceFood.Application.PublicPanel.GetPanelLogo,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.PublicPanel.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.PublicPanel.Ports,
   RhemAliceFood.Api.PublicPanel.Controller, RhemAliceFood.Infrastructure.Repositories.PublicPanel,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 

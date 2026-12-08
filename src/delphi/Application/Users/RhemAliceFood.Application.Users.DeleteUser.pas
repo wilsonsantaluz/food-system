@@ -22,7 +22,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Domain.Exceptions;
+  RhemAliceFood.Domain.Core.Exceptions;
 
 procedure TDeleteUser.Execute(const AToken, AId, ARequestId, AOrigin: string);
 begin

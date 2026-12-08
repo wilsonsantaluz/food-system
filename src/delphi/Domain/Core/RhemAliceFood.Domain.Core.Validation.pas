@@ -16,7 +16,7 @@ procedure CheckRange(const AValue: Int64; const AField: string; const AMin, AMax
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources;
+  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats;
 
 procedure InvalidField(const AField: string);
 begin

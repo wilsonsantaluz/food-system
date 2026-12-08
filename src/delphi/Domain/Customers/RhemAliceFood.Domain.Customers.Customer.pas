@@ -30,8 +30,8 @@ procedure ValidateCustomerAddress(const AAddress: TCustomerAddress);
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Orders,
-  RhemAliceFood.Domain.Rules.Resources;
+  System.SysUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Orders,
+  RhemAliceFood.Domain.Core.Formats;
 
 procedure Invalid(const AField: string);
 begin

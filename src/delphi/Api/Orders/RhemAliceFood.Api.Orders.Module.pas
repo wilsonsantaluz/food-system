@@ -46,7 +46,7 @@ uses
   RhemAliceFood.Application.Stock.OrderStockConsumer,
   RhemAliceFood.Application.SelfService.TabletAuthentication,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Orders.Ports,
+  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Application.Production.Ports, RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Infrastructure.Repositories.Orders,
