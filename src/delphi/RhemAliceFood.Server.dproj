@@ -198,6 +198,13 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="Api\Orders\RhemAliceFood.Api.Orders.CardPaymentsController.pas"/>
+        <DCCReference Include="Application\Services\Orders\RhemAliceFood.Application.Orders.CardPayments.pas"/>
+        <DCCReference Include="Application\Services\Orders\RhemAliceFood.Application.Orders.CardPorts.pas"/>
+        <DCCReference Include="Domain\Entities\Orders\RhemAliceFood.Domain.Orders.CardRules.pas"/>
+        <DCCReference Include="Infrastructure\Orders\RhemAliceFood.Infrastructure.Orders.CardSimulator.pas"/>
+        <DCCReference Include="Infrastructure\Orders\RhemAliceFood.Infrastructure.Orders.SmartTef.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\Orders\RhemAliceFood.Infrastructure.Orders.CardRepository.pas"/>
         <DCCReference Include="Api\Core\RhemAliceFood.Api.Core.Errors.pas"/>
         <DCCReference Include="Api\Identity\RhemAliceFood.Api.Identity.Errors.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.DatabaseErrors.pas"/>

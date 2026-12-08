@@ -1,4 +1,4 @@
-object PaymentForm: TPaymentForm
+﻿object PaymentForm: TPaymentForm
   Left = 0
   Top = 0
   BorderIcons = [biSystemMenu, biMaximize]
@@ -435,6 +435,24 @@ object PaymentForm: TPaymentForm
         IconName = 'more-vertical'
         Caption = 'O - Outros'
         OnClick = ButtonMethodClick
+      end
+      object ButtonTerminal: TRhemButton
+        Left = 0
+        Top = 8000
+        Width = 120
+        Height = 36
+        Align = alTop
+        AlignWithMargins = True
+        Margins.Left = 0
+        Margins.Top = 8
+        Margins.Right = 0
+        Margins.Bottom = 0
+        Kind = bkGhost
+        IconName = 'ticket'
+        Caption = 'M - Maquininha'
+        Hint = 'Cobran'#231'as deste pedido na maquininha'
+        Visible = False
+        OnClick = ButtonTerminalClick
       end
     end
     object RightArea: TRhemCard

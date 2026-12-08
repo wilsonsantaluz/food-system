@@ -29,6 +29,7 @@ type
     procedure Close(const ASession: TCashSession);
     function CashMethodId(const ACompanyId: string): string;
     function MethodExists(const ACompanyId, AMethodId: string): Boolean;
+    function HasPendingCard(const ASessionId: string): Boolean;
     procedure MethodLabel(const AMethodId: string; out ACode, ADescription: string);
   end;
 
@@ -305,6 +306,14 @@ function TCashRepository.MethodExists(const ACompanyId, AMethodId: string): Bool
 begin
   Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM payment_methods WHERE id = :id AND company_id = :c',
     [AMethodId, ACompanyId]) = 1;
+end;
+
+function TCashRepository.HasPendingCard(const ASessionId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM payment_intents i WHERE i.cash_session_id = :s AND ' +
+    '(i.status IN (''sending'',''pending'',''processing'',''unknown'',''approved'',''refund_pending'') OR ' +
+    '(i.status = ''refunded'' AND EXISTS(SELECT 1 FROM order_payments p WHERE p.id = i.payment_id AND ' +
+    'p.status = ''confirmed'')))', [ASessionId]) > 0;
 end;
 
 procedure TCashRepository.Touch(const ASessionId: string; const AVersion: Integer);

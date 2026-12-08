@@ -1114,6 +1114,53 @@ begin
   Result := TrysilKeys(['delivery_zones']);
 end;
 
+// Pagamento em maquininha (simulador e Smart TEF): configuração por filial, terminais de pagamento
+// (não são os tablets), formas integradas, intenções de cobrança e o estado do simulador.
+function Migration040: TArray<string>;
+begin
+  Result := [
+    'CREATE TABLE payment_integration (establishment_id VARCHAR(36) NOT NULL PRIMARY KEY, ' +
+      'company_id VARCHAR(36) NOT NULL, enabled SMALLINT DEFAULT 0 NOT NULL CHECK (enabled IN (0,1)), ' +
+      'environment VARCHAR(12) DEFAULT ''simulation'' NOT NULL CHECK (environment IN ' +
+      '(''simulation'',''homologation'',''production'')), store_token BLOB, gateway_key BLOB, ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    'CREATE TABLE payment_terminals (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, name VARCHAR(60) NOT NULL, serial_pos VARCHAR(40), ' +
+      'simulator_key VARCHAR(64) NOT NULL UNIQUE, active SMALLINT DEFAULT 1 NOT NULL CHECK (active IN (0,1)), ' +
+      Stamps + ', FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('payment_terminals'),
+    'CREATE TABLE payment_integration_methods (establishment_id VARCHAR(36) NOT NULL REFERENCES establishments(id), ' +
+      'payment_method_id VARCHAR(36) NOT NULL REFERENCES payment_methods(id), kind VARCHAR(10) NOT NULL ' +
+      'CHECK (kind IN (''CREDIT'',''DEBIT'',''PIX'',''VOUCHER'')), ' +
+      'CONSTRAINT pk_payment_integration_methods PRIMARY KEY (establishment_id, payment_method_id))',
+    'CREATE TABLE payment_intents (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'payment_method_id VARCHAR(36) NOT NULL REFERENCES payment_methods(id), ' +
+      'terminal_id VARCHAR(36) NOT NULL REFERENCES payment_terminals(id), cash_session_id VARCHAR(36) NOT NULL ' +
+      'REFERENCES cash_sessions(id), environment VARCHAR(12) NOT NULL, kind VARCHAR(10) NOT NULL, ' +
+      'amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), installments INTEGER NOT NULL, ' +
+      'status VARCHAR(16) NOT NULL, reason VARCHAR(140), note VARCHAR(140), items VARCHAR(8000), ' +
+      'idempotency_key VARCHAR(64) NOT NULL, external_id VARCHAR(64), nsu VARCHAR(40), ' +
+      'authorization_code VARCHAR(40), brand VARCHAR(30), acquirer VARCHAR(40), acquirer_document VARCHAR(20), ' +
+      'payment_id VARCHAR(36) REFERENCES order_payments(id), created_by VARCHAR(36) NOT NULL, ' +
+      'changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, ' + Stamps + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'CONSTRAINT uq_payment_intents_key UNIQUE (order_id, idempotency_key))',
+    StampTrigger('payment_intents'),
+    'CREATE INDEX ix_payment_intents_status ON payment_intents (status)',
+    'CREATE TABLE payment_simulator_charges (intent_id VARCHAR(36) NOT NULL PRIMARY KEY ' +
+      'REFERENCES payment_intents(id), terminal_id VARCHAR(36) NOT NULL, state VARCHAR(16) NOT NULL, ' +
+      'reason VARCHAR(140), ready_at TIMESTAMP)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''payment_integration.write'', ''establishment'')',
+    GrantToInstallationRole(['payment_integration.write'])];
+end;
+
+// Maquininha: permitir ou nao o lancamento manual das formas integradas (padrao: permite).
+function Migration041: TArray<string>;
+begin
+  Result := ['ALTER TABLE payment_integration ADD block_manual SMALLINT DEFAULT 0 NOT NULL'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1508,7 +1555,9 @@ begin
     TMigration.New(36, '036_catalog_trysil', Migration036),
     TMigration.New(37, '037_stock_trysil', Migration037),
     TMigration.New(38, '038_production_trysil', Migration038),
-    TMigration.New(39, '039_orders_trysil', Migration039)];
+    TMigration.New(39, '039_orders_trysil', Migration039),
+    TMigration.New(40, '040_card_payments', Migration040),
+    TMigration.New(41, '041_card_manual', Migration041)];
 end;
 
 end.

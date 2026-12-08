@@ -63,7 +63,29 @@ type
       out AItemsCents: Int64): TArray<TPaymentItem>;
     // ST04: baixa os itens vendidos no estoque na MESMA transação, quando a comanda é quitada.
     procedure ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
+    // Regras comuns do recebimento (manual e maquininha), na transação do chamador, com a comanda
+    // e o caixa já travados.
+    procedure Settle(const AContext: TAccessContext; var AOrder: TOrder; const ARequest: TPaymentRequest;
+      const ACashSessionId: string; out APaymentId: string);
+    procedure Store(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string);
+    procedure DemandNoCardPending(const AOrderId: string);
+    function ReversalSession(const AOrder: TOrder; const APayment: TOrderPayment; const AFallback: string): string;
   public
+    // Cobrança em maquininha, sem autenticação nem commit: o chamador já autorizou e é dono da
+    // transação. Confere antes de cobrar tudo o que o lançamento vai exigir.
+    function CheckCardPayment(const AContext: TAccessContext; const AOrderId: string;
+      const ARequest: TPaymentRequest; out ACashSessionId: string): TOrder;
+    // Lança o recebimento já aprovado no caixa informado; devolve o id do pagamento.
+    function RecordCardPayment(const AContext: TAccessContext; const AOrderId: string;
+      const ARequest: TPaymentRequest; const ACashSessionId: string): string;
+    // Estorno: devolve o caixa que receberá a saída ('' se não há o que estornar).
+    function CheckCardReversal(const AContext: TAccessContext; const AOrderId, APaymentId: string): string;
+    procedure ReverseCardPayment(const AContext: TAccessContext; const AOrderId, APaymentId,
+      ACashSessionId: string);
+    // Caixa aberto do operador, travado ('' se não houver).
+    function OpenCashSession(const AContext: TAccessContext): string;
+    // Forma cadastrada da empresa, para a configuração da integração.
+    function FindCardMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
       const ARecords: IScopeDirectory; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
@@ -403,9 +425,7 @@ end;
 
 function TOrderService.Finish(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string): TOrder;
 begin
-  Inc(AOrder.Version);
-  FRepository.Update(AOrder);
-  FRecords.Audit(AAction, AOrder.Id, AContext);
+  Store(AContext, AOrder, AAction);
   if not FRepository.Find(AContext.Scope.EstablishmentId, AOrder.Id, True, Result) then
     raise ERecordNotFound.Create('not_found');
   FWork.Commit;
@@ -747,6 +767,7 @@ begin
       raise EOrderConflict.Create('order_not_open');
     if Length(Order.Payments) > 0 then
       raise EOrderConflict.Create('order_has_payments');
+    DemandNoCardPending(Order.Id);
     for Item in Order.Items do
       if Item.Status <> isCancelled then
         raise EOrderConflict.Create('order_has_items');
@@ -1197,18 +1218,15 @@ function TOrderService.PayOrder(const ACaller: TCaller; const AEstablishmentId: 
 var
   Context: TAccessContext;
   Order: TOrder;
-  Payment: TOrderPayment;
   Existing: TOrderPayment;
-  Method: TPaymentMethodInfo;
-  ChangeMethod: string;
-  Customer: TCustomerAccountInfo;
-  Entry: TLedgerEntry;
-  ItemsCents: Int64;
+  Session, PaymentId: string;
+  Reserved: Int64;
 begin
   Context := Start(ACaller.Token, AEstablishmentId, 'payments.write', ACaller.RequestId, ACaller.Origin);
   try
     Order := LockOrder(Context, AId);
-    if (Length(ARequest.IdempotencyKey) < 8) or (Length(ARequest.IdempotencyKey) > 64) then
+    if (Length(ARequest.IdempotencyKey) < 8) or (Length(ARequest.IdempotencyKey) > 64) or
+      ARequest.IdempotencyKey.StartsWith('card:') then
       raise EDomainValidation.Create('invalid_field:idempotency_key');
     // PG-06: reenvio do mesmo pagamento (falha de rede) devolve o estado atual, sem duplicar.
     for Existing in Order.Payments do
@@ -1221,107 +1239,16 @@ begin
       raise EOrderConflict.Create('order_not_closing');
     // CX-01: só recebe quem está com o caixa aberto; o caixa fica travado até o commit, para
     // que um fechamento simultâneo não perca este recebimento.
-    Payment := Default(TOrderPayment);
-    Payment.CashSessionId := FRepository.LockOpenCashSession(Order.EstablishmentId, Context.Identity.UserId);
-    if Payment.CashSessionId = '' then
+    Session := FRepository.LockOpenCashSession(Order.EstablishmentId, Context.Identity.UserId);
+    if Session = '' then
       raise EOrderConflict.Create('cash_not_open');
-    if Length(ARequest.Reference) > 60 then
-      raise EDomainValidation.Create('invalid_field:reference');
-    if Length(ARequest.Note) > 140 then
-      raise EDomainValidation.Create('invalid_field:note');
-    // Fase 2: forma cadastrada da empresa, ativa; a referência (NSU, nº do cheque) pode ser exigida.
-    if not IsCanonicalId(LowerCase(ARequest.PaymentMethodId)) or
-      not FRepository.FindPaymentMethod(Order.CompanyId, LowerCase(ARequest.PaymentMethodId), Method) then
-      raise EDomainValidation.Create('invalid_reference:payment_method_id');
-    if not Method.Active then
-      raise EDomainValidation.Create('payment_method_inactive');
-    if Method.RequiresReference and (Trim(ARequest.Reference) = '') then
-      raise EDomainValidation.Create('required_field:reference');
-    // Fase 3: fiado exige cliente ativo da empresa e lança o débito na conta-corrente,
-    // respeitando o limite (o cliente fica travado até o commit). Outras formas não têm cliente.
-    Customer := Default(TCustomerAccountInfo);
-    if Method.OnAccount then
-    begin
-      if ARequest.CustomerId = '' then
-        raise EDomainValidation.Create('customer_required');
-      if not IsCanonicalId(LowerCase(ARequest.CustomerId)) or
-        not FRepository.LockCustomer(Order.CompanyId, LowerCase(ARequest.CustomerId), Customer) then
-        raise EDomainValidation.Create('invalid_reference:customer_id');
-      if not Customer.Active then
-        raise EDomainValidation.Create('customer_inactive');
-    end
-    else if ARequest.CustomerId <> '' then
-      raise EDomainValidation.Create('invalid_field:customer_id');
-    Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
-    // Fase 7: pagamento por item. O valor continua sendo o informado (pode ter gorjeta ou ser parcial);
-    // os itens ficam registrados e não podem ser quitados duas vezes.
-    if Length(ARequest.Items) > 0 then
-      Payment.Items := PriceItems(Order, ARequest.Items, ItemsCents);
-    Payment.PaymentMethodId := Method.Id;
-    Payment.MethodCode := Method.Code;
-    Payment.MethodDescription := Method.Description;
-    Payment.FiscalCode := Method.FiscalCode;
-    Payment.AmountCents := ARequest.AmountCents;
-    try
-      Payment.ChangeCents := TOrderRules.Change(Order.BalanceCents, ARequest.AmountCents, Method.AllowsChange);
-    except
-      on E: EOrderRule do
-        raise EDomainValidation.Create(E.Message);
-    end;
-    Payment.Reference := Trim(ARequest.Reference);
-    Payment.Note := Trim(ARequest.Note);
-    Payment.IdempotencyKey := ARequest.IdempotencyKey;
-    Payment.CreatedBy := Context.Identity.UserId;
-    Payment.CustomerId := Customer.Id;
-    ChangeMethod := '';
-    if Payment.ChangeCents > 0 then
-    begin
-      ChangeMethod := FRepository.CashMethodId(Order.CompanyId);
-      if ChangeMethod = '' then
-        raise EOrderConflict.Create('cash_method_missing');
-    end;
-    if Method.OnAccount then
-    begin
-      Entry := Default(TLedgerEntry);
-      try
-        Entry.BalanceCents := TCustomerRules.Debit(Customer.BalanceCents, Customer.CreditLimitCents,
-          Payment.AmountCents);
-      except
-        on E: ECustomerRule do
-          raise EDomainValidation.Create(E.Message);
-      end;
-    end;
-    FRepository.InsertPayment(Order.Id, Payment, ChangeMethod);
-    if Method.OnAccount then
-    begin
-      Entry.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
-      Entry.CompanyId := Order.CompanyId;
-      Entry.CustomerId := Customer.Id;
-      Entry.EstablishmentId := Order.EstablishmentId;
-      Entry.Kind := lkDebit;
-      Entry.AmountCents := Payment.AmountCents;
-      Entry.OrderId := Order.Id;
-      Entry.PaymentId := Payment.Id;
-      Entry.CashSessionId := Payment.CashSessionId;
-      Entry.Note := Payment.Note;
-      Entry.CreatedBy := Payment.CreatedBy;
-      FRepository.InsertLedgerEntry(Entry);
-    end;
-    Order.PaidCents := Order.PaidCents + Payment.AmountCents;
-    Order.ChangeCents := Order.ChangeCents + Payment.ChangeCents;
-    if Order.BalanceCents <= 0 then
-    begin
-      Order.Status := osPaid;
-      Order.PaidAt := UtcNowText;
-      // Fase 4: "finalizar ao pagar" leva a retirada ou entrega à etapa final.
-      if Order.FinishOnPayment and TDeliveryRules.HasStages(Order.Channel) and
-        (Order.Stage <> TDeliveryRules.StageText(TDeliveryRules.FinalStage(Order.Channel))) then
-        AddStage(Order, TDeliveryRules.FinalStage(Order.Channel), Context.Identity.UserId);
-      // ST04: baixa de estoque uma única vez, na transição para pago e na mesma transação.
-      // O cancelamento financeiro posterior NÃO devolve o produto consumido (invariante do
-      // domínio: o insumo já saiu; devolução exige comando explícito de estoque).
-      ConsumeStock(Context, Order);
-    end;
+    if FRepository.ManualCardBlocked(Order.EstablishmentId, LowerCase(ARequest.PaymentMethodId)) then
+      raise EOrderConflict.Create('card_manual_blocked');
+    // Saldo com cobrança aguardando na maquininha não é recebido por fora.
+    Reserved := FRepository.ReservedCardCents(Order.Id);
+    if (Reserved > 0) and (ARequest.AmountCents > Order.BalanceCents - Reserved) then
+      raise EOrderConflict.Create('card_payment_pending');
+    Settle(Context, Order, ARequest, Session, PaymentId);
     Result := Finish(Context, Order, 'payments.register');
   except
     on E: Exception do
@@ -1330,6 +1257,241 @@ begin
       raise;
     end;
   end;
+end;
+
+procedure TOrderService.Settle(const AContext: TAccessContext; var AOrder: TOrder; const ARequest: TPaymentRequest;
+  const ACashSessionId: string; out APaymentId: string);
+var
+  Payment: TOrderPayment;
+  Method: TPaymentMethodInfo;
+  ChangeMethod: string;
+  Customer: TCustomerAccountInfo;
+  Entry: TLedgerEntry;
+  ItemsCents: Int64;
+begin
+  Payment := Default(TOrderPayment);
+  if Length(ARequest.Reference) > 60 then
+    raise EDomainValidation.Create('invalid_field:reference');
+  if Length(ARequest.Note) > 140 then
+    raise EDomainValidation.Create('invalid_field:note');
+  // Fase 2: forma cadastrada da empresa, ativa; a referência (NSU, nº do cheque) pode ser exigida.
+  if not IsCanonicalId(LowerCase(ARequest.PaymentMethodId)) or
+    not FRepository.FindPaymentMethod(AOrder.CompanyId, LowerCase(ARequest.PaymentMethodId), Method) then
+    raise EDomainValidation.Create('invalid_reference:payment_method_id');
+  if not Method.Active then
+    raise EDomainValidation.Create('payment_method_inactive');
+  if Method.RequiresReference and (Trim(ARequest.Reference) = '') then
+    raise EDomainValidation.Create('required_field:reference');
+  // Fase 3: fiado exige cliente ativo da empresa e lança o débito na conta-corrente,
+  // respeitando o limite (o cliente fica travado até o commit). Outras formas não têm cliente.
+  Customer := Default(TCustomerAccountInfo);
+  if Method.OnAccount then
+  begin
+    if ARequest.CustomerId = '' then
+      raise EDomainValidation.Create('customer_required');
+    if not IsCanonicalId(LowerCase(ARequest.CustomerId)) or
+      not FRepository.LockCustomer(AOrder.CompanyId, LowerCase(ARequest.CustomerId), Customer) then
+      raise EDomainValidation.Create('invalid_reference:customer_id');
+    if not Customer.Active then
+      raise EDomainValidation.Create('customer_inactive');
+  end
+  else if ARequest.CustomerId <> '' then
+    raise EDomainValidation.Create('invalid_field:customer_id');
+  Payment.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+  APaymentId := Payment.Id;
+  // Fase 7: pagamento por item. O valor continua sendo o informado (pode ter gorjeta ou ser parcial);
+  // os itens ficam registrados e não podem ser quitados duas vezes.
+  if Length(ARequest.Items) > 0 then
+    Payment.Items := PriceItems(AOrder, ARequest.Items, ItemsCents);
+  Payment.PaymentMethodId := Method.Id;
+  Payment.MethodCode := Method.Code;
+  Payment.MethodDescription := Method.Description;
+  Payment.FiscalCode := Method.FiscalCode;
+  Payment.AmountCents := ARequest.AmountCents;
+  try
+    Payment.ChangeCents := TOrderRules.Change(AOrder.BalanceCents, ARequest.AmountCents, Method.AllowsChange);
+  except
+    on E: EOrderRule do
+      raise EDomainValidation.Create(E.Message);
+  end;
+  Payment.Reference := Trim(ARequest.Reference);
+  Payment.Note := Trim(ARequest.Note);
+  Payment.IdempotencyKey := ARequest.IdempotencyKey;
+  Payment.CreatedBy := AContext.Identity.UserId;
+  Payment.CustomerId := Customer.Id;
+  ChangeMethod := '';
+  if Payment.ChangeCents > 0 then
+  begin
+    ChangeMethod := FRepository.CashMethodId(AOrder.CompanyId);
+    if ChangeMethod = '' then
+      raise EOrderConflict.Create('cash_method_missing');
+  end;
+  if Method.OnAccount then
+  begin
+    Entry := Default(TLedgerEntry);
+    try
+      Entry.BalanceCents := TCustomerRules.Debit(Customer.BalanceCents, Customer.CreditLimitCents,
+        Payment.AmountCents);
+    except
+      on E: ECustomerRule do
+        raise EDomainValidation.Create(E.Message);
+    end;
+  end;
+  Payment.CashSessionId := ACashSessionId;
+  FRepository.InsertPayment(AOrder.Id, Payment, ChangeMethod);
+  if Method.OnAccount then
+  begin
+    Entry.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    Entry.CompanyId := AOrder.CompanyId;
+    Entry.CustomerId := Customer.Id;
+    Entry.EstablishmentId := AOrder.EstablishmentId;
+    Entry.Kind := lkDebit;
+    Entry.AmountCents := Payment.AmountCents;
+    Entry.OrderId := AOrder.Id;
+    Entry.PaymentId := Payment.Id;
+    Entry.CashSessionId := Payment.CashSessionId;
+    Entry.Note := Payment.Note;
+    Entry.CreatedBy := Payment.CreatedBy;
+    FRepository.InsertLedgerEntry(Entry);
+  end;
+  AOrder.PaidCents := AOrder.PaidCents + Payment.AmountCents;
+  AOrder.ChangeCents := AOrder.ChangeCents + Payment.ChangeCents;
+  if AOrder.BalanceCents <= 0 then
+  begin
+    AOrder.Status := osPaid;
+    AOrder.PaidAt := UtcNowText;
+    // Fase 4: "finalizar ao pagar" leva a retirada ou entrega à etapa final.
+    if AOrder.FinishOnPayment and TDeliveryRules.HasStages(AOrder.Channel) and
+      (AOrder.Stage <> TDeliveryRules.StageText(TDeliveryRules.FinalStage(AOrder.Channel))) then
+      AddStage(AOrder, TDeliveryRules.FinalStage(AOrder.Channel), AContext.Identity.UserId);
+    // ST04: baixa de estoque uma única vez, na transição para pago e na mesma transação.
+    // O cancelamento financeiro posterior NÃO devolve o produto consumido (invariante do
+    // domínio: o insumo já saiu; devolução exige comando explícito de estoque).
+    ConsumeStock(AContext, AOrder);
+  end;
+end;
+
+function TOrderService.FindCardMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
+begin
+  Result := FRepository.FindPaymentMethod(ACompanyId, AId, AMethod);
+end;
+
+function TOrderService.OpenCashSession(const AContext: TAccessContext): string;
+begin
+  Result := FRepository.LockOpenCashSession(AContext.Scope.EstablishmentId, AContext.Identity.UserId);
+end;
+
+function TOrderService.CheckCardPayment(const AContext: TAccessContext; const AOrderId: string;
+  const ARequest: TPaymentRequest; out ACashSessionId: string): TOrder;
+var
+  Method: TPaymentMethodInfo;
+  ItemsCents: Int64;
+begin
+  Result := LockOrder(AContext, AOrderId);
+  if Result.Status <> osClosing then
+    raise EOrderConflict.Create('order_not_closing');
+  ACashSessionId := OpenCashSession(AContext);
+  if ACashSessionId = '' then
+    raise EOrderConflict.Create('cash_not_open');
+  if Length(ARequest.Note) > 140 then
+    raise EDomainValidation.Create('invalid_field:note');
+  if not IsCanonicalId(LowerCase(ARequest.PaymentMethodId)) or
+    not FRepository.FindPaymentMethod(Result.CompanyId, LowerCase(ARequest.PaymentMethodId), Method) then
+    raise EDomainValidation.Create('invalid_reference:payment_method_id');
+  if not Method.Active or Method.OnAccount then
+    raise EDomainValidation.Create('payment_method_inactive');
+  if ARequest.AmountCents <= 0 then
+    raise EDomainValidation.Create('invalid_field:amount_cents');
+  // A maquininha não dá troco: o valor, somado ao que já está sendo cobrado, cabe no saldo.
+  if ARequest.AmountCents > Result.BalanceCents - FRepository.ReservedCardCents(Result.Id) then
+    raise EOrderConflict.Create('card_amount_exceeds_balance');
+  if Length(ARequest.Items) > 0 then
+    PriceItems(Result, ARequest.Items, ItemsCents);
+end;
+
+function TOrderService.RecordCardPayment(const AContext: TAccessContext; const AOrderId: string;
+  const ARequest: TPaymentRequest; const ACashSessionId: string): string;
+var
+  Order: TOrder;
+  Existing: TOrderPayment;
+begin
+  Order := LockOrder(AContext, AOrderId);
+  for Existing in Order.Payments do
+    if Existing.IdempotencyKey = ARequest.IdempotencyKey then
+      Exit(Existing.Id);
+  if Order.Status <> osClosing then
+    raise EOrderConflict.Create('order_not_closing');
+  if (ACashSessionId = '') or not FRepository.LockCashSession(ACashSessionId) then
+    raise EOrderConflict.Create('cash_not_open');
+  if ARequest.AmountCents > Order.BalanceCents then
+    raise EOrderConflict.Create('card_amount_exceeds_balance');
+  Settle(AContext, Order, ARequest, ACashSessionId, Result);
+  Store(AContext, Order, 'payments.register');
+end;
+
+// Caixa que recebe a saída do estorno: o do recebimento, se ainda aberto; senão o informado.
+function TOrderService.ReversalSession(const AOrder: TOrder; const APayment: TOrderPayment;
+  const AFallback: string): string;
+begin
+  if (AOrder.Status = osPaid) and (AOrder.TableId <> '') and
+    (FRepository.CurrentTableOrder(AOrder.EstablishmentId, AOrder.TableId) <> '') then
+    raise EOrderConflict.Create('card_refund_table_busy');
+  if (APayment.CashSessionId <> '') and FRepository.LockCashSession(APayment.CashSessionId) then
+    Exit(APayment.CashSessionId);
+  if (AFallback <> '') and FRepository.LockCashSession(AFallback) then
+    Exit(AFallback);
+  raise EOrderConflict.Create('cash_not_open');
+end;
+
+function TOrderService.CheckCardReversal(const AContext: TAccessContext; const AOrderId,
+  APaymentId: string): string;
+var
+  Order: TOrder;
+  Payment: TOrderPayment;
+begin
+  Order := LockOrder(AContext, AOrderId);
+  for Payment in Order.Payments do
+    if Payment.Id = APaymentId then
+      Exit(ReversalSession(Order, Payment, OpenCashSession(AContext)));
+  Result := '';
+end;
+
+procedure TOrderService.ReverseCardPayment(const AContext: TAccessContext; const AOrderId, APaymentId,
+  ACashSessionId: string);
+var
+  Order: TOrder;
+  Payment: TOrderPayment;
+begin
+  Order := LockOrder(AContext, AOrderId);
+  // Já estornado não aparece mais entre os recebimentos: repetir não faz nada.
+  for Payment in Order.Payments do
+    if Payment.Id = APaymentId then
+    begin
+      FRepository.ReversePayment(Order.Id, Payment, ReversalSession(Order, Payment, ACashSessionId),
+        AContext.Identity.UserId);
+      Order.PaidCents := Order.PaidCents - Payment.AmountCents;
+      Order.ChangeCents := Order.ChangeCents - Payment.ChangeCents;
+      if Order.Status = osPaid then
+      begin
+        Order.Status := osClosing;
+        Order.PaidAt := '';
+      end;
+      Store(AContext, Order, 'payments.refund');
+      Exit;
+    end;
+end;
+
+procedure TOrderService.Store(const AContext: TAccessContext; var AOrder: TOrder; const AAction: string);
+begin
+  Inc(AOrder.Version);
+  FRepository.Update(AOrder);
+  FRecords.Audit(AAction, AOrder.Id, AContext);
+end;
+
+procedure TOrderService.DemandNoCardPending(const AOrderId: string);
+begin
+  if FRepository.ReservedCardCents(AOrderId) > 0 then
+    raise EOrderConflict.Create('card_payment_pending');
 end;
 
 function TOrderService.ReopenOrder(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AExpectedVersion: Integer): TOrder;
@@ -1345,6 +1507,7 @@ begin
       raise EOrderConflict.Create('order_not_closing');
     if Length(Order.Payments) > 0 then
       raise EOrderConflict.Create('order_has_payments');
+    DemandNoCardPending(Order.Id);
     Order.Status := osOpen;
     Order.ServiceFeeBps := FRepository.ServiceFeeBps(Order.EstablishmentId);
     if Order.Channel <> 'salon' then

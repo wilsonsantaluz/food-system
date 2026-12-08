@@ -424,6 +424,8 @@ begin
         raise EVersionConflict.Create('version_conflict');
       if not Session.IsOpen then
         raise ECashConflict.Create('cash_closed');
+      if FCash.HasPendingCard(Session.Id) then
+        raise ECashConflict.Create('cash_card_pending');
       // Contagem por forma cadastrada da empresa (inclusive inativa, que pode ter recebido antes).
       for Count in Counts do
         if not IsCanonicalId(Count.Method) or not FCash.MethodExists(Session.CompanyId, Count.Method) then

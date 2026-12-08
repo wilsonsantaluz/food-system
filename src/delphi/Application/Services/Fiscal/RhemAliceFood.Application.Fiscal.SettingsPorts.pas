@@ -71,6 +71,9 @@ type
 
   TNfcePayment = record
     FiscalCode, Description: string; // tPag; a descrição vai em xPag quando tPag = 99
+    // Grupo card da NFC-e, só para pagamento integrado confirmado pelo provedor.
+    Integrated: Boolean;
+    AcquirerDocument, Brand, Authorization: string;
     AmountCents: Int64;
   end;
 

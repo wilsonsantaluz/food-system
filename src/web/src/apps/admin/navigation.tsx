@@ -202,6 +202,8 @@ export const adminModules: AdminNavModule[] = [
     items: [
       { label: "Caixa e recebimentos", path: "/admin/gestao/financeiro",
         icon: <AccountBalanceWalletRounded fontSize="small" /> },
+      { label: "Maquininhas", path: "/admin/gestao/maquininhas",
+        icon: <AccountBalanceWalletRounded fontSize="small" /> },
     ],
   },
   {

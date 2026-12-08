@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, formatCents } from "../../../shared/api/client";
 import type { OrdersApi, CustomerOption, Order, PaymentMethod } from "../../../features/orders/api";
 import { centsInput, inputCents } from "./money";
+import { CardChargeForm, CardChargeList, useCardPayments } from "./CardCharges";
 
 const fiscalLabel: Record<string, string> = {
   authorized: "Autorizada", pending: "Pendente", contingency: "Em contingência", rejected: "Rejeitada",
@@ -18,7 +19,8 @@ function newKey(): string {
 }
 
 export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers, api, token, establishmentId,
-  companyId, onClose, onUpdate, onOpenCash }: {
+  companyId, canRefund = false, onClose, onUpdate, onOpenCash }: {
+  canRefund?: boolean;
   open: boolean; order: Order; methods: PaymentMethod[]; cashOpen: boolean; canReadCustomers: boolean;
   api: OrdersApi; token: string; establishmentId: string; companyId: string;
   onClose: () => void; onUpdate: (order: Order) => void; onOpenCash: () => void;
@@ -41,6 +43,10 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
   const [message, setMessage] = useState("");
 
   const method = methods.find(item => item.id === methodId) ?? null;
+  const cards = useCardPayments({ open, token, establishmentId, orderId: order.id,
+    onRecorded: () => void api.read(token, establishmentId, order.id).then(onUpdate).catch(() => undefined) });
+  const integrated = method !== null && cards.integrated(method.id) !== undefined;
+  const manual = !integrated || !cards.options?.block_manual;
   const amountCents = inputCents(amount);
   const discountCents = discount.trim() === "" ? 0 : inputCents(discount);
   const isOpen = order.status === "open";
@@ -211,14 +217,14 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
                   </Button>)}
                 </Stack>}
             </Box>}
-            {["PIX", "DEB", "CRE", "TRF"].includes(method.code) && <Alert severity="info">
-              O PDV registra a forma de pagamento. Confirme a transação no meio de pagamento; não há
-              integração TEF/PIX nesta versão.
+            {!integrated && ["PIX", "DEB", "CRE", "TRF"].includes(method.code) && <Alert severity="info">
+              O PDV registra a forma de pagamento. Confirme a transação no meio de pagamento; esta forma não está
+              ligada à maquininha.
             </Alert>}
             <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
               <TextField label="Valor informado (R$)" value={amount} onChange={event => { setAmount(event.target.value); setPendingKey(""); }}
                 inputMode="decimal" sx={{ flex: 1 }} error={amountCents === null} />
-              {method.requires_reference && <TextField label="Referência" value={reference}
+              {manual && method.requires_reference && <TextField label="Referência" value={reference}
                 onChange={event => setReference(event.target.value)} inputProps={{ maxLength: 60 }} sx={{ flex: 1 }} required />}
             </Stack>
             <TextField label="Observação do pagamento" value={note} onChange={event => setNote(event.target.value)}
@@ -226,12 +232,17 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
             {changePreview > 0 && <Alert severity="info">Troco estimado: {formatCents(changePreview)}. O valor final é o do servidor.</Alert>}
             {amountCents !== null && !method.allows_change && amountCents > order.balance_cents &&
               <Alert severity="warning">Esta forma não permite valor acima do saldo.</Alert>}
-            <Button variant="contained" size="large" disabled={!canPay} onClick={() => void receive()}
-              sx={{ minHeight: 52 }}>
-              {busy ? "Registrando..." : "Confirmar recebimento"}
-            </Button>
+            {integrated && <CardChargeForm cards={cards} token={token} establishmentId={establishmentId} orderId={order.id}
+                  methodId={method.id} amountCents={amountCents} balanceCents={order.balance_cents} note={note}
+                  disabled={!cashOpen || busy} />}
+            {manual && <Button variant={integrated ? "outlined" : "contained"} size="large" disabled={!canPay}
+              onClick={() => void receive()} sx={{ minHeight: 52 }}>
+              {busy ? "Registrando..." : integrated ? "Registrar sem a maquininha" : "Confirmar recebimento"}
+            </Button>}
           </Stack>}
         </Box>}
+
+        <CardChargeList cards={cards} token={token} establishmentId={establishmentId} canRefund={canRefund} />
 
         {order.payments.length > 0 && <Box>
           <Divider sx={{ mb: 1 }} />

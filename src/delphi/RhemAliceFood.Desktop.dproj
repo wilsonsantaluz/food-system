@@ -207,6 +207,10 @@
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.View.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Controller.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.EntryControllers.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.CardController.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.CardForm.pas">
+            <Form>CardForm</Form>
+        </DCCReference>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentController.pas"/>
         <DCCReference Include="desktop\Customers\RhemAliceFood.Desktop.Customers.PickerController.pas"/>
         <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.Gateway.pas"/>

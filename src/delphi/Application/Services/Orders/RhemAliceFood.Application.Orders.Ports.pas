@@ -46,6 +46,9 @@ type
     Items: TArray<TPaymentItem>;
     // Cliente do fiado (Fase 3): só nos pagamentos em forma on_account.
     CustomerId: string;
+    // Pagamento aprovado em maquininha: dados confirmados pelo provedor, usados na NFC-e.
+    CardIntegrated, CardSimulated: Boolean;
+    CardAcquirerDocument, CardBrand, CardAuthorization: string;
     // Forma cadastrada (Fase 2); FiscalCode é o tPag gravado no momento do pagamento.
     PaymentMethodId, MethodCode, MethodDescription, FiscalCode: string;
     AmountCents, ChangeCents: Int64;
@@ -263,6 +266,15 @@ type
     function MarkSent(const AOrderId, AAt: string): Integer;
     // CX-01: trava e devolve o caixa aberto do operador na filial ('' se não houver).
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
+    // Trava o caixa informado; False se já estiver fechado.
+    function LockCashSession(const AId: string): Boolean;
+    // Forma integrada à maquininha com o lançamento manual desligado na filial.
+    function ManualCardBlocked(const AEstablishmentId, APaymentMethodId: string): Boolean;
+    // Estorno: o recebimento passa a "refunded" e a saída é lançada no caixa informado.
+    procedure ReversePayment(const AOrderId: string; const APayment: TOrderPayment;
+      const ACashSessionId, AUserId: string);
+    // Valor da comanda em cobranças de maquininha ainda sem desfecho ou sem lançamento.
+    function ReservedCardCents(const AOrderId: string): Int64;
     // Forma de pagamento da empresa (ativa ou não); False se não existir.
     function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
     // Forma 01 (dinheiro) da empresa: a gaveta do caixa, de onde sai o troco ('' se não houver).

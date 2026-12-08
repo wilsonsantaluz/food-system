@@ -26,6 +26,11 @@ type
     function SearchCustomers(const AText: string; const APageSize: Integer): TJSONObject;
     function CustomerAddresses(const ACustomerId: string): TJSONObject;
     function CustomerAccount(const ACustomerId: string): TJSONObject;
+    // Maquininha: opções da filial, cobranças do pedido ({data}), nova cobrança e comandos.
+    function CardOptions: TJSONObject;
+    function CardPayments(const AOrderId: string): TJSONObject;
+    function StartCardPayment(const AOrderId, ABody: string): TJSONObject;
+    function CardCommand(const AId, AVerb: string): TJSONObject;
   end;
 
   THttpOrdersGateway = class(TInterfacedObject, IOrdersGateway)
@@ -48,6 +53,11 @@ type
     function SearchCustomers(const AText: string; const APageSize: Integer): TJSONObject;
     function CustomerAddresses(const ACustomerId: string): TJSONObject;
     function CustomerAccount(const ACustomerId: string): TJSONObject;
+    // Maquininha: opções da filial, cobranças do pedido ({data}), nova cobrança e comandos.
+    function CardOptions: TJSONObject;
+    function CardPayments(const AOrderId: string): TJSONObject;
+    function StartCardPayment(const AOrderId, ABody: string): TJSONObject;
+    function CardCommand(const AId, AVerb: string): TJSONObject;
   end;
 
 // Fotografia da sessão; nil sem login ou sem filial.
@@ -157,6 +167,26 @@ end;
 function THttpOrdersGateway.CustomerAccount(const ACustomerId: string): TJSONObject;
 begin
   Result := FClient.Get(FToken, FCompany + '/customers/' + ACustomerId + '/account?limit=1');
+end;
+
+function THttpOrdersGateway.CardOptions: TJSONObject;
+begin
+  Result := FClient.Get(FToken, FBase + '/payment-integration/options');
+end;
+
+function THttpOrdersGateway.CardPayments(const AOrderId: string): TJSONObject;
+begin
+  Result := FClient.Get(FToken, FBase + '/card-payments?order_id=' + AOrderId);
+end;
+
+function THttpOrdersGateway.StartCardPayment(const AOrderId, ABody: string): TJSONObject;
+begin
+  Result := FClient.Post(FToken, OrderPath(AOrderId, '/card-payments'), ABody);
+end;
+
+function THttpOrdersGateway.CardCommand(const AId, AVerb: string): TJSONObject;
+begin
+  Result := FClient.Post(FToken, FBase + '/card-payments/' + AId + '/' + AVerb, '{}');
 end;
 
 end.

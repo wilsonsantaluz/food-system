@@ -447,6 +447,11 @@ begin
   begin
     if Payment.Status <> 'confirmed' then Continue;
     Pay.FiscalCode := Payment.FiscalCode;
+    // Dados do simulador nunca vão para o documento.
+    Pay.Integrated := Payment.CardIntegrated and not Payment.CardSimulated;
+    Pay.AcquirerDocument := Payment.CardAcquirerDocument;
+    Pay.Brand := Payment.CardBrand;
+    Pay.Authorization := Payment.CardAuthorization;
     Pay.Description := Payment.MethodDescription;
     Pay.AmountCents := Payment.AmountCents;
     Result.Payments := Result.Payments + [Pay];
@@ -884,6 +889,10 @@ begin
         end;
         raise EOrderConflict.Create('nfce_disabled');
       end;
+      if Settings.Production then
+        for var Paid in Order.Payments do
+          if Paid.CardSimulated then
+            raise EOrderConflict.Create('simulated_payment_in_production');
       LoadEmitter(Context.Scope.EstablishmentId, Settings, Cnpj, Pfx, Password, Csc);
       if not FRepository.ReserveNumber(Context.Scope.EstablishmentId, Series, Number) then
         raise EOrderConflict.Create('nfce_disabled');

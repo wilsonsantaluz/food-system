@@ -43,6 +43,36 @@ const tabletErrors: Record<string, string> = {
   cross_origin_not_allowed: "Abra o aplicativo pelo endereço do próprio servidor.",
 };
 
+// Pagamento em maquininha (também usado como motivo da situação de uma cobrança).
+const cardErrors: Record<string, string> = {
+  card_payment_pending: "Há cobrança em andamento na maquininha para esta comanda.",
+  card_payment_unknown: "Há uma cobrança sem resposta nesta comanda. Aguarde o resultado antes de cobrar de novo.",
+  card_amount_exceeds_balance: "O valor ultrapassa o saldo disponível da comanda.",
+  card_integration_disabled: "O pagamento por maquininha está desligado nesta filial.",
+  card_method_not_integrated: "Esta forma de pagamento não usa a maquininha.",
+  terminal_busy: "A maquininha está ocupada.",
+  card_cancel_unavailable: "A cobrança não pode mais ser cancelada. Consulte a situação.",
+  card_refund_unavailable: "Esta transação não pode ser estornada agora.",
+  card_refund_rejected: "O estorno foi recusado.",
+  card_pix_refund_unsupported: "A adquirente não permite estornar este PIX.",
+  card_no_answer: "O provedor não respondeu.",
+  card_not_received: "O provedor não recebeu a cobrança.",
+  card_credentials_missing: "Credenciais do Smart TEF não configuradas.",
+  card_provider_denied: "O Smart TEF recusou as credenciais.",
+  card_provider_refused: "O Smart TEF recusou a cobrança.",
+  card_terminal_serial_missing: "Informe o número de série da maquininha.",
+  card_amount_below_minimum: "O valor mínimo na maquininha é R$ 1,00.",
+  card_amount_mismatch: "O valor confirmado difere do cobrado. Confira antes de lançar.",
+  card_not_approved: "A cobrança não está aprovada.",
+  simulator_forbidden_in_production: "O simulador não é permitido com a NFC-e em produção.",
+  cash_card_pending: "Há cobrança na maquininha sem desfecho neste caixa. Resolva antes de fechar.",
+  card_manual_blocked: "Esta forma só é recebida pela maquininha nesta filial.",
+  card_refund_table_busy: "A mesa já tem outro pedido aberto; encerre-o antes de estornar.",
+  card_refund_fiscal_pending: "Falta cancelar a NFC-e deste estorno.",
+  simulator_action_unavailable: "Essa ação não vale para a situação atual.",
+  order_not_closing: "A comanda não está em fechamento.",
+};
+
 export function friendlyError(status: number, code: string, retryAfter?: number): string {
   if (status === 0) return "API local indisponível. Verifique se o servidor está em execução.";
   if (code === "pairing_temporarily_limited") {
@@ -53,6 +83,7 @@ export function friendlyError(status: number, code: string, retryAfter?: number)
   if (code === "invalid_credentials") return "Usuário ou senha inválidos.";
   if (code === "invalid_session") return "Sessão expirada. Entre novamente.";
   if (code === "cash_not_open") return "Abra o caixa do operador antes de receber.";
+  if (cardErrors[code]) return cardErrors[code];
   if (code === "order_not_open") return "A comanda não está mais aberta. Atualize a tela.";
   if (code === "order_not_closing") return "A comanda precisa estar em fechamento para receber.";
   if (code === "order_without_items") return "A comanda não tem itens para fechar.";

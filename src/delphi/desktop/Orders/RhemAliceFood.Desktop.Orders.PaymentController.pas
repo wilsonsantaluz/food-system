@@ -17,6 +17,7 @@ type
     FOrder: TJSONObject;
     FMethods: TJSONArray;
     FPayItems: TJSONArray;
+    FCardOptions: TJSONObject;
     FBusy, FCashOpen, FChanged: Boolean;
     procedure SetOrder(const AOrder: TJSONObject);
     procedure Request(const ACall: TFunc<IOrdersGateway, TJSONObject>; const ADone: string);
@@ -59,6 +60,16 @@ type
     procedure SplitSelected(const AItems: TArray<TJSONObject>);
     procedure ClearSplit;
 
+    // Integração com maquininha; sem resposta ou desligada, o recebimento segue manual.
+    procedure LoadCardOptions(const ADone: TProc);
+    // CREDIT, DEBIT, PIX ou VOUCHER quando a forma passa pela maquininha; '' nas demais.
+    function CardKind(const AMethodId: string): string;
+    function CardEnabled: Boolean;
+    function SplitItems: string;
+    // Recarrega o pedido depois de um recebimento feito pelo servidor.
+    procedure Reload;
+    property CardOptions: TJSONObject read FCardOptions;
+
     property Order: TJSONObject read FOrder;
     property CashOpen: Boolean read FCashOpen;
     property Changed: Boolean read FChanged;
@@ -90,6 +101,7 @@ begin
   FTasks := nil;
   FCashTasks := nil;
   FAuxTasks := nil;
+  FCardOptions.Free;
   FPayItems.Free;
   FOrder.Free;
   inherited;
@@ -598,6 +610,65 @@ end;
 procedure TPaymentController.ClearSplit;
 begin
   FreeAndNil(FPayItems);
+end;
+
+procedure TPaymentController.LoadCardOptions(const ADone: TProc);
+var
+  Gateway: IOrdersGateway;
+  Done: TProc;
+  Data: TJSONObject;
+begin
+  Gateway := FGateway();
+  if Gateway = nil then
+    Exit;
+  Done := ADone;
+  Data := nil;
+  FAuxTasks.Run(
+    procedure
+    begin
+      Data := Gateway.CardOptions;
+    end,
+    procedure(AError: string)
+    begin
+      if AError = '' then
+      begin
+        FreeAndNil(FCardOptions);
+        FCardOptions := Data;
+        Data := nil;
+      end;
+      FreeAndNil(Data);
+      Done();
+    end);
+end;
+
+function TPaymentController.CardEnabled: Boolean;
+begin
+  Result := (FCardOptions <> nil) and JsonBool(FCardOptions, 'enabled');
+end;
+
+function TPaymentController.CardKind(const AMethodId: string): string;
+var
+  Value: TJSONValue;
+begin
+  Result := '';
+  if CardEnabled and (FCardOptions.GetValue('methods') is TJSONArray) then
+    for Value in TJSONArray(FCardOptions.GetValue('methods')) do
+      if JsonText(Value as TJSONObject, 'payment_method_id') = AMethodId then
+        Exit(JsonText(Value as TJSONObject, 'kind'));
+end;
+
+function TPaymentController.SplitItems: string;
+begin
+  if FPayItems = nil then
+    Result := ''
+  else
+    Result := FPayItems.ToJSON;
+end;
+
+procedure TPaymentController.Reload;
+begin
+  FChanged := True;
+  Resync('');
 end;
 
 end.

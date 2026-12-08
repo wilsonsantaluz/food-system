@@ -276,7 +276,8 @@ export function PdvPage({ module, theme, onToggleTheme }: {
       api={cashApi} token={token} establishmentId={establishmentId} onChanged={cashChanged}
       initialTab={cashClose ? "close" : "session"} />
     {order && <PaymentDialog open={paymentOpen} order={order} methods={methodsData} cashOpen={cashSession !== null}
-      canReadCustomers={permissions.includes("customers.read")} api={ordersApi} token={token}
+      canReadCustomers={permissions.includes("customers.read")} canRefund={permissions.includes("payments.refund")}
+      api={ordersApi} token={token}
       establishmentId={establishmentId} companyId={companyId} onClose={() => setPaymentOpen(false)}
       onUpdate={paymentUpdated} onOpenCash={() => { setPaymentOpen(false); setCashClose(false); setCashOpen(true); }} />}
     {order && <SplitDialog open={splitOpen} order={order} api={ordersApi} token={token}

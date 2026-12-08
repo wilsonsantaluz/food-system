@@ -66,6 +66,8 @@ uses
   RhemAliceFood.Desktop.Orders.View in 'desktop\Orders\RhemAliceFood.Desktop.Orders.View.pas',
   RhemAliceFood.Desktop.Orders.Controller in 'desktop\Orders\RhemAliceFood.Desktop.Orders.Controller.pas',
   RhemAliceFood.Desktop.Orders.EntryControllers in 'desktop\Orders\RhemAliceFood.Desktop.Orders.EntryControllers.pas',
+  RhemAliceFood.Desktop.Orders.CardController in 'desktop\Orders\RhemAliceFood.Desktop.Orders.CardController.pas',
+  RhemAliceFood.Desktop.Orders.CardForm in 'desktop\Orders\RhemAliceFood.Desktop.Orders.CardForm.pas' {CardForm},
   RhemAliceFood.Desktop.Orders.PaymentController in 'desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentController.pas',
   RhemAliceFood.Desktop.Customers.PickerController in 'desktop\Customers\RhemAliceFood.Desktop.Customers.PickerController.pas',
   RhemAliceFood.Desktop.Printing.Gateway in 'desktop\Printing\RhemAliceFood.Desktop.Printing.Gateway.pas',

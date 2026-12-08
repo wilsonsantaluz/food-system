@@ -47,6 +47,8 @@ type
     function CashMethodId(const ACompanyId: string): string;
     // A forma pertence à empresa (ativa ou não)?
     function MethodExists(const ACompanyId, AMethodId: string): Boolean;
+    // Cobrança em maquininha deste caixa ainda sem desfecho.
+    function HasPendingCard(const ASessionId: string): Boolean;
     // Código e descrição da forma (para o resumo do caixa aberto).
     procedure MethodLabel(const AMethodId: string; out ACode, ADescription: string);
   end;

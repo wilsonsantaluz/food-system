@@ -43,6 +43,22 @@ uses
   System.DateUtils, Winapi.Windows, Winapi.ActiveX, ACBrNFe, ACBrDFeSSL, ACBrDFeUtil, ACBrUtil.Base,
   ACBrDFe.Conversao, ACBrNFe.Conversao, ACBrNFe.Classes, ACBrNFe.EventoClass;
 
+// tBand da NF-e a partir do nome da bandeira informado pelo provedor.
+function BrandCode(const ABrand: string): string;
+var
+  Name: string;
+begin
+  Name := UpperCase(ABrand);
+  if Name.Contains('VISA') then Result := '01'
+  else if Name.Contains('MASTER') then Result := '02'
+  else if Name.Contains('AMEX') or Name.Contains('AMERICAN') then Result := '03'
+  else if Name.Contains('SOROCRED') then Result := '04'
+  else if Name.Contains('DINERS') then Result := '05'
+  else if Name.Contains('ELO') then Result := '06'
+  else if Name.Contains('HIPER') then Result := '07'
+  else Result := '99';
+end;
+
 function BytesToAnsi(const ABytes: TBytes): AnsiString;
 begin
   SetLength(Result, Length(ABytes));
@@ -329,6 +345,13 @@ begin
               tPag := StrToFormaPagamento(Ok, Payment.FiscalCode);
               if Payment.FiscalCode = '99' then xPag := Copy(Payment.Description, 1, 60);
               vPag := Money(Payment.AmountCents);
+              if Payment.Integrated then
+              begin
+                tpIntegra := tiPagIntegrado;
+                CNPJ := OnlyDigits(Payment.AcquirerDocument);
+                tBand := StrToBandeiraCartao(Ok, BrandCode(Payment.Brand));
+                cAut := Copy(Payment.Authorization, 1, 128);
+              end;
             end;
           pag.vTroco := Money(ARequest.ChangeCents);
           InfAdic.infCpl := ARequest.AdditionalInfo;

@@ -253,6 +253,38 @@ begin
   end;
 end;
 
+// Lista de records (TArray<record>); ausente/null fica vazia.
+procedure ReadRecords(const AFound: TJSONValue; const ASlot: TSlot);
+var
+  Element: PTypeInfo;
+  Items: Pointer;
+  Count: NativeInt;
+  I, Size: Integer;
+  Value: TValue;
+begin
+  if (AFound = nil) or (AFound is TJSONNull) then
+    Exit;
+  Element := TRttiDynamicArrayType(ASlot.Field.FieldType).ElementType.Handle;
+  if not (AFound is TJSONArray) or (TJSONArray(AFound).Count > 200) or (Element.Kind <> tkRecord) then
+    Fail('invalid_field:' + ASlot.Name);
+  Size := TRttiDynamicArrayType(ASlot.Field.FieldType).ElementType.TypeSize;
+  Items := nil;
+  Count := TJSONArray(AFound).Count;
+  DynArraySetLength(Items, ASlot.Field.FieldType.Handle, 1, @Count);
+  try
+    for I := 0 to Count - 1 do
+    begin
+      if not (TJSONArray(AFound).Items[I] is TJSONObject) then
+        Fail('invalid_field:' + ASlot.Name);
+      TJson.ReadInto(TJSONObject(TJSONArray(AFound).Items[I]), PByte(Items) + I * Size, Element, False);
+    end;
+    TValue.Make(@Items, ASlot.Field.FieldType.Handle, Value);
+    ASlot.Field.SetValue(ASlot.Base, Value);
+  finally
+    DynArrayClear(Items, ASlot.Field.FieldType.Handle);
+  end;
+end;
+
 class procedure TJson.ReadInto(const ABody: TJSONObject; const AData: Pointer; const AType: PTypeInfo;
   const ARequireActive: Boolean);
 var
@@ -316,6 +348,8 @@ begin
         end
         else
           raise EInvalidOpException.Create('json_unsupported_type');
+      tkDynArray:
+        ReadRecords(Found, Slot);
     else
       raise EInvalidOpException.Create('json_unsupported_type');
     end;

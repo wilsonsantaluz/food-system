@@ -45,6 +45,7 @@ type
     ButtonMeal: TRhemButton;
     ButtonOnAccount: TRhemButton;
     ButtonOther: TRhemButton;
+    ButtonTerminal: TRhemButton;
     RightArea: TRhemCard;
     SummaryCard: TRhemCard;
     GridSummary: TRhemDataGrid;
@@ -63,6 +64,7 @@ type
     procedure ButtonFinishPrintClick(Sender: TObject);
     procedure ButtonSplitClick(Sender: TObject);
     procedure ButtonItemsValueClick(Sender: TObject);
+    procedure ButtonTerminalClick(Sender: TObject);
   private
     FSession: TDesktopSession;
     FController: TPaymentController;
@@ -71,6 +73,8 @@ type
     procedure UpdateButtons;
     procedure ShowCash(const AOpen: Boolean; const AText: string);
     function OfferOpenCash: Boolean;
+    // True quando o operador escolheu lançar sem a maquininha.
+    function ChargeOnTerminal(const AMethodId, AMethodName: string; const AAmount: Int64): Boolean;
   public
     destructor Destroy; override;
     // AOrder e AMethods não mudam de dono. Devolve True se o pedido mudou (recarregar a tela).
@@ -86,7 +90,7 @@ uses
   RhemAliceFood.Desktop.Cash.OpenForm, RhemAliceFood.Desktop.Orders.PaymentEntryForm,
   RhemAliceFood.Desktop.Customers.PickerForm, RhemAliceFood.Desktop.Orders.FeesForm,
   RhemAliceFood.Desktop.Orders.EntryControllers, RhemAliceFood.Desktop.Orders.Gateway,
-  RhemAliceFood.Desktop.Core.Tasks;
+  RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Orders.CardForm;
 
 procedure TPaymentForm.Bind(const AOrder: TJSONObject; const AMethods: TJSONArray);
 begin
@@ -203,8 +207,13 @@ begin
     begin
       OfferOpenCash;
     end);
-  // Pedido ainda aberto: fecha a conta para já receber.
-  FController.CloseIfOpen;
+  FController.LoadCardOptions(
+    procedure
+    begin
+      ButtonTerminal.Visible := FController.CardEnabled;
+      // Pedido ainda aberto: fecha a conta para já receber.
+      FController.CloseIfOpen;
+    end);
 end;
 
 procedure TPaymentForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -230,12 +239,13 @@ begin
     'D': Button := ButtonMeal;
     'F': Button := ButtonOnAccount;
     'O': Button := ButtonOther;
+    'M': Button := ButtonTerminal;
   else
     Exit;
   end;
   Key := #0;
   if Button.Visible and Button.Enabled then
-    ButtonMethodClick(Button);
+    Button.OnClick(Button);
 end;
 
 procedure TPaymentForm.ButtonMethodClick(Sender: TObject);
@@ -285,11 +295,45 @@ begin
         Kind := pekCard;
       end;
     end;
+    // Forma integrada: quem confirma é a maquininha.
+    if (Method <> nil) and (FController.CardKind(JsonText(Method, 'id')) <> '') and
+      not ChargeOnTerminal(JsonText(Method, 'id'), JsonText(Method, 'description'), FController.Balance) then
+      Exit;
     if TPaymentEntryForm.Execute(Kind, Method, Others, FController.Balance, Entry) then
-      FController.Pay(Entry, '');
+    begin
+      if (Method <> nil) or (FController.CardKind(Entry.MethodId) = '') or
+        ChargeOnTerminal(Entry.MethodId, 'Outros', Entry.AmountCents) then
+        FController.Pay(Entry, '');
+    end;
   finally
     Others.Free;
   end;
+end;
+
+function TPaymentForm.ChargeOnTerminal(const AMethodId, AMethodName: string; const AAmount: Int64): Boolean;
+var
+  Request: TCardChargeRequest;
+  Recorded: Boolean;
+begin
+  Request := Default(TCardChargeRequest);
+  Request.OrderId := JsonText(FController.Order, 'id');
+  Request.MethodId := AMethodId;
+  Request.MethodName := AMethodName;
+  Request.Kind := FController.CardKind(AMethodId);
+  Request.Amount := AAmount;
+  Request.Balance := FController.Balance;
+  if AMethodId <> '' then
+    Request.Items := FController.SplitItems;
+  Request.AllowManual := (AMethodId <> '') and not JsonBool(FController.CardOptions, 'block_manual');
+  if TCardForm.Execute(FSession, FController.CardOptions, Request, Recorded, Result) and (AMethodId <> '') then
+    FController.ClearSplit;
+  if Recorded or ((AMethodId <> '') and not Result) then
+    FController.Reload;
+end;
+
+procedure TPaymentForm.ButtonTerminalClick(Sender: TObject);
+begin
+  ChargeOnTerminal('', '', 0);
 end;
 
 procedure TPaymentForm.ButtonFeesClick(Sender: TObject);

@@ -36,6 +36,11 @@ type
     function OptionGroups(const ACompanyId, AProductId: string): TArray<TOptionGroup>;
     function MarkSent(const AOrderId, AAt: string): Integer;
     function LockOpenCashSession(const AEstablishmentId, AUserId: string): string;
+    function LockCashSession(const AId: string): Boolean;
+    function ReservedCardCents(const AOrderId: string): Int64;
+    function ManualCardBlocked(const AEstablishmentId, APaymentMethodId: string): Boolean;
+    procedure ReversePayment(const AOrderId: string; const APayment: TOrderPayment;
+      const ACashSessionId, AUserId: string);
     function FindPaymentMethod(const ACompanyId, AId: string; out AMethod: TPaymentMethodInfo): Boolean;
     function CashMethodId(const ACompanyId: string): string;
     procedure InsertPayment(const AOrderId: string; const APayment: TOrderPayment; const AChangeMethodId: string);
@@ -387,8 +392,10 @@ begin
     Q.Close;
     Q.SQL.Text := 'SELECT p.id, p.payment_method_id, m.code AS method_code, m.description AS method_description, ' +
       'p.fiscal_code, p.amount_cents, p.change_cents, p.reference, p.note, p.idempotency_key, p.status, ' +
-      'p.created_by, p.created_at, p.cash_session_id, p.customer_id FROM order_payments p ' +
-      'JOIN payment_methods m ON m.id = p.payment_method_id WHERE p.order_id = :id ORDER BY p.created_at, p.id';
+      'p.created_by, p.created_at, p.cash_session_id, p.customer_id, i.environment AS card_environment, ' +
+      'i.acquirer_document, i.brand, i.authorization_code FROM order_payments p ' +
+      'JOIN payment_methods m ON m.id = p.payment_method_id LEFT JOIN payment_intents i ON i.payment_id = p.id ' +
+      'WHERE p.order_id = :id AND p.status = ''confirmed'' ORDER BY p.created_at, p.id';
     Q.ParamByName('id').AsString := AOrder.Id;
     Q.Open;
     while not Q.Eof do
@@ -409,6 +416,11 @@ begin
       Payment.CreatedAt := Q.FieldByName('created_at').AsString;
       Payment.CashSessionId := Q.FieldByName('cash_session_id').AsString;
       Payment.CustomerId := Q.FieldByName('customer_id').AsString;
+      Payment.CardIntegrated := not Q.FieldByName('card_environment').IsNull;
+      Payment.CardSimulated := Q.FieldByName('card_environment').AsString = 'simulation';
+      Payment.CardAcquirerDocument := Q.FieldByName('acquirer_document').AsString;
+      Payment.CardBrand := Q.FieldByName('brand').AsString;
+      Payment.CardAuthorization := Q.FieldByName('authorization_code').AsString;
       AOrder.Payments := AOrder.Payments + [Payment];
       Q.Next;
     end;
@@ -721,6 +733,79 @@ begin
       Result := ''
     else
       Result := Q.FieldByName('id').AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.LockCashSession(const AId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('SELECT id FROM cash_sessions WHERE id = :id AND status = ''open'' WITH LOCK');
+  try
+    Q.ParamByName('id').AsString := AId;
+    Q.Open;
+    Result := not Q.Eof;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.ReservedCardCents(const AOrderId: string): Int64;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('SELECT CAST(COALESCE(SUM(amount_cents), 0) AS BIGINT) AS total FROM payment_intents ' +
+    'WHERE order_id = :id AND status IN (''sending'',''pending'',''processing'',''unknown'',''approved'')');
+  try
+    Q.ParamByName('id').AsString := AOrderId;
+    Q.Open;
+    Result := Q.FieldByName('total').AsLargeInt;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TOrderRepository.ManualCardBlocked(const AEstablishmentId, APaymentMethodId: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('SELECT m.kind FROM payment_integration i JOIN payment_integration_methods m ' +
+    'ON m.establishment_id = i.establishment_id WHERE i.establishment_id = :e AND i.enabled = 1 ' +
+    'AND i.block_manual = 1 AND m.payment_method_id = :m');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('m').AsString := APaymentMethodId;
+    Q.Open;
+    Result := not Q.Eof;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TOrderRepository.ReversePayment(const AOrderId: string; const APayment: TOrderPayment;
+  const ACashSessionId, AUserId: string);
+var
+  Q: TFDQuery;
+begin
+  Q := NewQuery('UPDATE order_payments SET status = ''refunded'' WHERE id = :id');
+  try
+    Q.ParamByName('id').AsString := APayment.Id;
+    Q.ExecSQL;
+    // Saída na mesma forma do recebimento: o esperado do caixa volta ao que era.
+    Q.SQL.Text := 'INSERT INTO cash_movements (id, session_id, kind, method, amount_cents, reason, order_id, ' +
+      'payment_id, created_by) VALUES (:id, :session, ''withdrawal'', :method, :amount, :reason, :order_id, ' +
+      ':payment_id, :created_by)';
+    Q.ParamByName('id').AsString := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    Q.ParamByName('session').AsString := ACashSessionId;
+    Q.ParamByName('method').AsString := APayment.PaymentMethodId;
+    Q.ParamByName('amount').AsLargeInt := APayment.AmountCents;
+    Q.ParamByName('reason').AsString := 'Estorno na maquininha';
+    Q.ParamByName('order_id').AsString := AOrderId;
+    Q.ParamByName('payment_id').AsString := APayment.Id;
+    Q.ParamByName('created_by').AsString := AUserId;
+    Q.ExecSQL;
   finally
     Q.Free;
   end;

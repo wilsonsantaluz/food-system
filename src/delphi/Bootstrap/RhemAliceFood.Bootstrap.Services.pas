@@ -8,7 +8,7 @@
 interface
 
 uses
-  System.SysUtils, Horse, RhemAliceFood.Api.Modules;
+  System.SysUtils, System.Classes, System.SyncObjs, Horse, RhemAliceFood.Api.Modules;
 
 type
   TServiceRegistry = class
@@ -20,6 +20,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Api.Orders.CardPaymentsController,
   RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.People.CustomerService, RhemAliceFood.Application.People.SupplierService,
@@ -54,7 +55,10 @@ uses
   RhemAliceFood.Infrastructure.Organization.CompanyRepository,
   RhemAliceFood.Infrastructure.Organization.EconomicGroupRepository,
   RhemAliceFood.Infrastructure.Organization.EstablishmentRepository,
-  RhemAliceFood.Infrastructure.Organization.Access, RhemAliceFood.Infrastructure.Audit.Log;
+  RhemAliceFood.Infrastructure.Organization.Access, RhemAliceFood.Infrastructure.Audit.Log,
+  RhemAliceFood.Application.Orders.CardPorts, RhemAliceFood.Application.Orders.CardPayments,
+  RhemAliceFood.Infrastructure.Orders.CardRepository, RhemAliceFood.Infrastructure.Orders.CardSimulator,
+  RhemAliceFood.Infrastructure.Orders.SmartTef;
 
 type
   // Dependências comuns de um serviço no escopo empresa/filial, todas sobre o mesmo contexto.
@@ -65,6 +69,16 @@ type
     Authorizer: IAuthorizer;
     Sessions: ISessionAuthenticator;
     class function Create(const AContext: TModuleContext): TScopedDeps; static;
+  end;
+
+  // O cofre (DPAPI) já usado pelo fiscal, visto pela cobrança em maquininha.
+  TCardSecretsAdapter = class(TInterfacedObject, ICardSecrets)
+  private
+    FVault: ISecretVault;
+  public
+    constructor Create(const AVault: ISecretVault);
+    function Protect(const AData: TBytes): TBytes;
+    function Unprotect(const AData: TBytes): TBytes;
   end;
 
   // Caixa e formas de pagamento vistos pelo recebimento do fiado (repositório de pedidos).
@@ -84,6 +98,22 @@ begin
   Result.Directory := TScopeDirectory.Create(Result.Db.Connection);
   Result.Authorizer := TScopedAuthorizer.Create(Result.Db.Connection, AContext.IdleSeconds);
   Result.Sessions := AContext.Security.CreateAuthenticator;
+end;
+
+constructor TCardSecretsAdapter.Create(const AVault: ISecretVault);
+begin
+  inherited Create;
+  FVault := AVault;
+end;
+
+function TCardSecretsAdapter.Protect(const AData: TBytes): TBytes;
+begin
+  Result := FVault.Protect(AData);
+end;
+
+function TCardSecretsAdapter.Unprotect(const AData: TBytes): TBytes;
+begin
+  Result := FVault.Unprotect(AData);
 end;
 
 constructor TCustomerCashDeskAdapter.Create(const AOrders: IOrderRepository);
@@ -303,6 +333,24 @@ begin
           ALog.Error(Format('%s nfce_auto_emit_failed: %s: %s', [Caller.RequestId, E.ClassName, E.Message]));
       end;
     end;
+  CardRefundHook :=
+    function(const ARequest: THorseRequest; const AEstablishmentId, ADocumentId: string): Boolean
+    var
+      Caller: TCaller;
+    begin
+      Caller := RequestCaller(ARequest);
+      try
+        TApiScope.Resolve<TFiscalDocumentService>(ARequest).Cancel(Caller, AEstablishmentId, ADocumentId,
+          'Estorno do pagamento na maquininha');
+        Result := True;
+      except
+        on E: Exception do
+        begin
+          ALog.Error(Format('%s nfce_refund_cancel_failed: %s: %s', [Caller.RequestId, E.ClassName, E.Message]));
+          Result := False;
+        end;
+      end;
+    end;
 end;
 
 // Autoatendimento: terminais, tablets da mesa, painéis e chamados.
@@ -341,6 +389,90 @@ begin
     end);
 end;
 
+function NewOrderService(const AContext: TModuleContext; const D: TScopedDeps): TOrderService; forward;
+
+// Cobrança em maquininha: o serviço de comandas usa o mesmo contexto, para o recebimento aprovado
+// entrar na mesma transação da cobrança.
+function NewCardService(const AContext: TModuleContext; const D: TScopedDeps): TCardPaymentService;
+begin
+  Result := TCardPaymentService.Create(D.Work, TCardPaymentRepository.Create(D.Db.Connection),
+    NewOrderService(AContext, D), D.Directory, D.Authorizer, D.Sessions, TCardSecretsAdapter.Create(TDpapiVault.Create),
+    TSimulatedPaymentGateway.Create(D.Db.Connection), TSmartTefGateway.Create);
+end;
+
+procedure AddCardPayments(const ARequest: THorseRequest; const AContext: TModuleContext);
+begin
+  AddService(ARequest, AContext, TCardPaymentService,
+    function(const D: TScopedDeps): TObject
+    begin
+      Result := NewCardService(AContext, D);
+    end);
+  AddService(ARequest, AContext, TPaymentSimulatorService,
+    function(const D: TScopedDeps): TObject
+    begin
+      Result := TPaymentSimulatorService.Create(D.Work, TSimulatedPaymentGateway.Create(D.Db.Connection));
+    end);
+end;
+
+type
+  // Acompanha as cobranças sem desfecho (inclusive depois de reiniciar o servidor). Cada passada
+  // abre o próprio contexto de persistência; a conexão não é compartilhada com as requisições.
+  TCardWatcher = class(TThread)
+  private
+    FContext: TModuleContext;
+    FStop: TEvent;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const AContext: TModuleContext);
+    destructor Destroy; override;
+  end;
+
+var
+  CardWatcher: TCardWatcher;
+
+constructor TCardWatcher.Create(const AContext: TModuleContext);
+begin
+  FContext := AContext;
+  FStop := TEvent.Create(nil, True, False, '');
+  inherited Create(False);
+end;
+
+destructor TCardWatcher.Destroy;
+begin
+  Terminate;
+  FStop.SetEvent;
+  inherited;
+  FStop.Free;
+end;
+
+procedure TCardWatcher.Execute;
+var
+  Service: TCardPaymentService;
+  Intent: TCardIntent;
+begin
+  while FStop.WaitFor(5000) = wrTimeout do
+  try
+    Service := NewCardService(FContext, TScopedDeps.Create(FContext));
+    try
+      for Intent in Service.Watched do
+      try
+        if Terminated then
+          Break;
+        Service.Reconcile(Intent.EstablishmentId, Intent.View.Id);
+      except
+        on E: Exception do
+          FContext.Log.Error('card_watch_failed ' + Intent.View.Id + ' ' + E.ClassName);
+      end;
+    finally
+      Service.Free;
+    end;
+  except
+    on E: Exception do
+      FContext.Log.Error('card_watch_failed ' + E.ClassName + ': ' + E.Message);
+  end;
+end;
+
 // Vendas: comanda e zonas de entrega. A fila de impressão, a cozinha, o tablet e a baixa de
 // estoque compartilham o MESMO contexto: a baixa da venda roda na transação do pagamento.
 procedure AddOrders(const ARequest: THorseRequest; const AContext: TModuleContext);
@@ -354,14 +486,19 @@ begin
   AddService(ARequest, AContext, TOrderService,
     function(const D: TScopedDeps): TObject
     begin
-      Result := TOrderService.Create(D.Work, TOrderRepository.Create(D.Db.Connection), D.Directory,
-        TCatalogViews.Create(D.Db.Connection), D.Authorizer, D.Sessions,
-        TProductionQueue.Create(TPrintRepository.Create(D.Db.Connection)),
-        TTabletAuthenticator.Create(TTableTerminalRepository.Create(D.Db.Connection), AContext.Clock),
-        TKitchenProductionQueue.Create(TProductionRepository.Create(D.Db.Connection)),
-        TOrderStockConsumer.Create(TStockService.Create(D.Work, TStockRepository.Create(D.Db.Connection),
-          D.Directory, D.Authorizer, nil)));
+      Result := NewOrderService(AContext, D);
     end);
+end;
+
+function NewOrderService(const AContext: TModuleContext; const D: TScopedDeps): TOrderService;
+begin
+  Result := TOrderService.Create(D.Work, TOrderRepository.Create(D.Db.Connection), D.Directory,
+    TCatalogViews.Create(D.Db.Connection), D.Authorizer, D.Sessions,
+    TProductionQueue.Create(TPrintRepository.Create(D.Db.Connection)),
+    TTabletAuthenticator.Create(TTableTerminalRepository.Create(D.Db.Connection), AContext.Clock),
+    TKitchenProductionQueue.Create(TProductionRepository.Create(D.Db.Connection)),
+    TOrderStockConsumer.Create(TStockService.Create(D.Work, TStockRepository.Create(D.Db.Connection),
+      D.Directory, D.Authorizer, nil)));
 end;
 
 // Transversais: impressão e painel público.
@@ -415,6 +552,8 @@ begin
   TAppDbContext.RegisterDatabase(Context.Config);
   Fiscal := TFiscalShared.Create(Context);
   HookFiscalEmission(Context.Log);
+  FreeAndNil(CardWatcher);
+  CardWatcher := TCardWatcher.Create(Context);
   Result :=
     procedure(ARequest: THorseRequest)
     begin
@@ -483,6 +622,7 @@ begin
       AddSelfService(ARequest, Context);
       AddProduction(ARequest, Context);
       AddOrders(ARequest, Context);
+      AddCardPayments(ARequest, Context);
       AddPrintingAndPanel(ARequest, Context);
       AddAdministration(ARequest, Context);
       // Salão
@@ -506,5 +646,10 @@ begin
         end);
     end;
 end;
+
+initialization
+
+finalization
+  FreeAndNil(CardWatcher);
 
 end.
