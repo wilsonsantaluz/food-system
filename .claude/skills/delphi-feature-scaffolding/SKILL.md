@@ -27,11 +27,10 @@ Structure and checklist: `docs/architecture/FEATURE-STRUCTURE.md`. Names:
    (audit §5, phases 1–4) and needs the owner's authorization. Do not
    improvise a Core type inside the feature, and do not add the feature to a
    legacy aggregator without the owner's decision.
-3. **Generator.** For a CRUD feature, start with `python scripts/new_feature.py --name Supplier --plural Suppliers --dry-run`,
-   then without `--dry-run`. It copies the Customers slice (fields name and
-   e-mail) with migration, tests and registrations, and refuses an existing
-   feature. Then adapt fields, captions and rules; the steps below are the
-   checklist for that review.
+3. **Generator.** For a per-establishment registry, start with
+   `python scripts/new_feature.py --name Brand --plural Brands` (`--dry-run` first). It copies the
+   server slice of `Floor.Room` (name and position) and registers it. Migration, permissions,
+   tests and desktop screen are manual; the steps below are the checklist.
 
 ## 1. Plan the slice
 

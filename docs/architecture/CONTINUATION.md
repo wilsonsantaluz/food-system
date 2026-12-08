@@ -1,60 +1,49 @@
 # Continuação da refatoração por feature
 
-Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactoring-roadmap.md)
-(as seções de andamento prevalecem sobre o texto da proposta).
+Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactoring-roadmap.md).
 
 ## Onde está
 
-- Integrado em `main` em 2026-12-07. Os próximos lotes são feitos direto em `main`.
-- Servidor sobre Horse. Dext suspenso (branch `spike/dext-transport`); não retomar.
-- Desktop: view + controller + gateway em todas as telas.
-- Servidor: `Customers` (fatia de referência) e o lote 5A (`Organization`, `Identity`, `Users`, `Roles`,
-  `Audit`) no formato novo; `Reports` (do lote 5E) também; lote 5B (`Catalog`, `Floor`) concluído.
-- Cadastro com escopo (modelo para 5C/5D): `Application.Core.ScopedUseCase`, `Infrastructure.Core.ScopedTable` e
-  `Api.Core.Resources`; referência em `Floor`. O motor genérico restante fica em `Api/Records`.
-- Trysil fica (restrito à infraestrutura). CRUD genérico sai. Componentes `RhemAliceFood.UI.*` ficam.
+A migração do servidor para a estrutura por feature está concluída: um caso de uso por unit,
+sem motor genérico de cadastros, sem agregados de serviços, domínio sem ORM, API sem acesso
+direto à infraestrutura fora dos módulos. Desktop em view + controller + gateway; web já
+organizada por feature. Horse mantido; Dext suspenso. Trysil só na infraestrutura.
 
-## Próximos lotes (um por vez, com build, testes e commit)
+## Como criar uma feature
 
-| Lote | Features | O que desmontar |
-| --- | --- | --- |
-| 5C | Stock, Production, Printing | `stock-*` (5), `suppliers`, `production-sectors`, `sector-categories`; `Services.Stock`, `Services.Production`, `Services.Printing` |
-| 5D | Orders, Cash | `delivery-zones`, `payment-methods`; `Services.Orders`, `Services.Cash` |
-| 5E | SelfService, PublicPanel | `Services.TableTerminals`, `Services.PublicPanel` |
-| 5F | Fiscal, Operations | `Services.FiscalDocuments`, `Services.FiscalSettings`; Backup, Deployment e Notifications sem infraestrutura no controller |
+`python scripts/new_feature.py --name Brand --plural Brands` gera a parte do servidor de um
+cadastro por filial (modelo: `Floor.Room`) e registra nos projetos e no Bootstrap. Migração,
+permissões, testes e tela são manuais.
 
-Depois: `Api.Common`, `Api.Middlewares` e `Api.Server` sem conhecer features; apagar
-`Services.Records` e `TResourceCatalog`; gerador de feature; Fase 6.
+Contrato HTTP: rotas, campos, códigos de erro, `ETag`/`If-Match`, `Location`, paginação, `?q=`,
+`?sort=` e filtros são consumidos pelo Desktop e pela web.
 
-## Receita (a partir de Customers)
+Exceção nova de uma feature: tratá-la em `Api.<Feature>.Errors` (não em `Api.Middlewares`).
 
-1. Ler os testes de API da área e rodá-los antes (linha de base).
-2. `Domain/<F>`: tipos, validação e porta do repositório.
-3. `Application/<F>`: um caso de uso por unit; base comum para sessão, transação e autorização
-   (`Customers.RegistryUseCase`); portas para o que for de outra feature.
-4. `Infrastructure/<F>`: SQL parametrizado, sempre filtrando o escopo; sem commit.
-5. `Api/<F>`: contracts, controller e module; registrar o controller no Bootstrap.
-6. Registrar units no `.dpr` e `.dproj`; testes de caso de uso com fakes.
-7. Remover o recurso de `TResourceCatalog` e o código morto do agregado.
+## Dívida que o verificador ainda aponta
 
-Contrato HTTP não muda: mesmas rotas, campos, códigos de erro, `ETag`/`If-Match`, `Location`,
-paginação, `?q=`, `?sort=` e filtros. O Desktop e a web dependem disso.
+R1, R5, R6, R11, R12 e agregados estão zerados e bloqueiam. Restam, sem poder crescer:
+
+- R3/R4: dependências entre features (ex.: pedidos usa catálogo, clientes e estoque;
+  autoatendimento usa pedidos). Remover exige portas próprias em cada consumidor.
+- R2 (2): o Shell do Desktop usa o autoatendimento.
+- R7 (4) e R8 (2): referências de projeto do Desktop/Android e duas telas sem controller.
+- R10: units acima de 400 linhas, principalmente controllers de autoatendimento e pedidos.
+
+## Decisões em aberto
+
+- Consolidar as migrações num esquema único descarta bancos existentes: não foi feito.
+- Instalador, atualização e desempenho (Fase 6 do roteiro) não foram tratados.
+- `GetSalesReport` perde a auditoria de acesso negado por causa do rollback.
+- Corpo inválido enviado por usuário sem permissão pode responder 422 em vez de 403.
+- Aprovação visual das telas; substituir ou não o DPAPI; artefatos versionados em
+  `src/delphi/android/Android64/`.
 
 ## Armadilhas
 
-- `Orders` e `TableTerminals` consomem `Domain.Catalog.Views` (cardápio, produto e imagens); em 5D/5E cada um
-  deve declarar a própria porta.
-- `Repositories.Records.TargetOf` resolve `categories`, `units` e `products` para os recursos genéricos restantes.
 - `FireDAC.ExecSQLScalar` sem linhas devolve `Empty`, não `Null`.
-- O verificador de arquitetura conta `Domain.Exceptions`, `Domain.Rules`, `Api.Common` e `Infrastructure.Context`
-  como features: R2, R3 e R4 sobem a cada lote até essas units irem para `Core`.- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
-  se perde (as demais features confirmam). Decidir se deve ser corrigido.
-
-- `TRecordRepository.CheckReferences` resolve o alvo por `TResourceCatalog.ByRoute`. Tirar um
-  recurso que outro recurso genérico referencia (ex.: `products`) quebra o dependente em execução:
-  migrar os dependentes no mesmo lote ou dar ao motor a consulta do alvo.
-- `scripts\build-delphi.cmd` atualiza a instalação local (para e reinicia o serviço). Para só
-  compilar: `RHEMALICE_FOOD_NO_DEPLOY=1`.
+- `scripts\build-delphi.cmd` atualiza a instalação local. Para só compilar:
+  `RHEMALICE_FOOD_NO_DEPLOY=1`.
 - Vários arquivos têm BOM e CRLF; `build-delphi.cmd` não é UTF-8.
 
 ## Validar
@@ -62,19 +51,8 @@ paginação, `?q=`, `?sort=` e filtros. O Desktop e a web dependem disso.
 ```text
 scripts\build-delphi.cmd
 build\delphi\RhemAliceFood.Tests.exe -exit:Continue
-build\delphi\RhemAliceFood.Desktop.TestRunner.exe -exit:Continue
 python scripts\check_architecture.py
-powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
 python scripts\test-<area>-api.py
 ```
 
-Referência: servidor 161/161; Desktop 84 passam e 1 falha antiga (`ShellNavigatesAndCollapses`).
-Também falhavam antes da refatoração: `test-web-e2e.py` (16), `test-migration-upgrade.py`,
-`test-sample-data.py` e `test_local_network_access`.
-
-## Pendências do proprietário
-
-
-- Aprovação visual das telas (espaçamento e cards).
-- Substituir ou não o DPAPI.
-- Artefatos versionados em `src/delphi/android/Android64/`.
+Referência: servidor 161/161 e as 20 suítes de API citadas pelo nome das áreas.
