@@ -1,4 +1,4 @@
-program RhemAliceFood.DbProbe;
+﻿program RhemAliceFood.DbProbe;
 
 // Utilitário SOMENTE DE TESTE: executa uma instrução SQL no banco Firebird Embedded indicado e
 // devolve as linhas em JSON. Os testes Python (x64) não carregam o fbclient Win32; usam este

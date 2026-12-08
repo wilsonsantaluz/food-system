@@ -1,4 +1,4 @@
-unit RhemAliceFood.Bootstrap.WindowsService;
+﻿unit RhemAliceFood.Bootstrap.WindowsService;
 
 // Modo serviço do Windows (Vcl.SvcMgr, Service Control Manager). Usa o mesmo TServerHost do
 // modo console: nenhum código de servidor é duplicado. O serviço inicia sem usuário logado,

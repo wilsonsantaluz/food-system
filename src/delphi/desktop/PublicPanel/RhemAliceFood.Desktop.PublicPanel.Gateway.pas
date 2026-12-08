@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.PublicPanel.Gateway;
+﻿unit RhemAliceFood.Desktop.PublicPanel.Gateway;
 
 // Contrato HTTP/JSON do painel público: configuração por filial e terminais de exibição.
 

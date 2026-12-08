@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.StationController;
+﻿unit RhemAliceFood.Desktop.Printing.StationController;
 
 // Configuração desta estação: endereço do servidor (station.ini) e impressora do caixa.
 

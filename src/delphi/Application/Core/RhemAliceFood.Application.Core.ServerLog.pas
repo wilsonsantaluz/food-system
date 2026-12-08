@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Core.ServerLog;
+﻿unit RhemAliceFood.Application.Core.ServerLog;
 
 // Log operacional do servidor (requisições, inicialização, falhas). Nunca recebe corpo,
 // senha, token, hash nem conteúdo do banco. Implementações devem ser thread-safe.

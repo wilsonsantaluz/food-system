@@ -81,6 +81,33 @@ type
     PriceRightColumn: TRhemCard;
     PriceFromRow: TRhemCard;
     FieldPriceFromDate: TRhemFormField;
+    PopupZoneActions: TPopupMenu;
+    MenuZoneEdit: TMenuItem;
+    MenuZoneDeactivate: TMenuItem;
+    MenuZoneActivate: TMenuItem;
+    CardZones: TCard;
+    ZonesBody: TRhemCard;
+    ZoneEditor: TRhemCard;
+    ZoneEditorActions: TRhemCard;
+    ButtonZoneSave: TRhemButton;
+    ButtonZoneCancel: TRhemButton;
+    FieldZoneDescription: TRhemFormField;
+    EditZoneDescription: TEdit;
+    FieldZoneFee: TRhemFormField;
+    EditZoneFee: TEdit;
+    FieldZoneMinutes: TRhemFormField;
+    EditZoneMinutes: TEdit;
+    CheckZoneActive: TCheckBox;
+    ZoneList: TRhemCard;
+    ZoneToolbar: TRhemCard;
+    SearchZone: TRhemSearchBox;
+    StatusZone: TRhemTabBar;
+    ButtonZoneRefresh: TRhemButton;
+    ButtonZoneExport: TRhemButton;
+    ButtonZoneColumns: TRhemButton;
+    ButtonZoneFilter: TRhemButton;
+    PagerZone: TRhemPagination;
+    GridZone: TRhemDataGrid;
     DateTimePriceFromDate: TDateTimePicker;
     FieldPriceFromTime: TRhemFormField;
     DateTimePriceFromTime: TDateTimePicker;
@@ -164,7 +191,7 @@ type
     FScreen: TCrudScreen;
     FLookups: TLookups;
     FController: TMenusController;
-    FMenus, FItems, FPrices: TGridCrudController;
+    FMenus, FItems, FPrices, FZones: TGridCrudController;
     procedure ShowStatus(AText: string);
     procedure BrowseChrome(const AEditing: Boolean);
     procedure BindController;
@@ -173,6 +200,7 @@ type
     procedure FillLookups(const AMenus, AProducts: TJSONArray; const AMetrics: TMenuMetrics);
     function BuildMenu: TJSONObject;
     function BuildItem: TJSONObject;
+    function BuildZone: TJSONObject;
     function BuildPrice: TJSONObject;
   public
     constructor Create(AOwner: TComponent); override;
@@ -278,7 +306,7 @@ begin
       DateTimePriceFromDate.Date := Date; DateTimePriceFromTime.Time := EncodeTime(0, 0, 0, 0);
       CheckPriceHasEnd.Checked := False; CheckPriceHasEndClick(nil);
       EditPriceAmount.Clear; CheckPriceActive.Checked := True;
-      FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := '';
+      FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := ''; FieldPriceUntilDate.ErrorText := '';
     end;
   FPrices.OnLoad := procedure(ARow: TJSONObject)
     var Value: TDateTime;
@@ -296,16 +324,40 @@ begin
       CheckPriceHasEndClick(nil);
       EditPriceAmount.Text := FormatCents(JsonInt(ARow, 'amount_cents'));
       CheckPriceActive.Checked := JsonBool(ARow, 'active');
-      FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := '';
+      FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := ''; FieldPriceUntilDate.ErrorText := '';
     end;
   FPrices.OnBuild := function: TJSONObject begin Result := BuildPrice; end;
   FPrices.OnSaved := procedure begin LoadLookups; end;
   FScreen.Add(2, FPrices, 'Novo preço', ComboPriceProduct);
 
+  // Aba 4: regiões de entrega da filial (exigidas pelos pedidos de entrega)
+  FZones := NewController(Self, GridZone, ZoneEditor, ButtonZoneSave, ButtonZoneCancel, 'Nova região', 'Região de entrega');
+  FZones.OnEditorState := function: string
+    begin
+      Result := CaptureEditorState([CheckZoneActive, EditZoneDescription, EditZoneFee, EditZoneMinutes]);
+    end;
+  FZones.OnPath := function: string begin Result := EstablishmentPath(FSession, 'delivery-zones'); end;
+  FZones.OnClear := procedure
+    begin
+      EditZoneDescription.Clear; EditZoneFee.Clear; EditZoneMinutes.Clear; CheckZoneActive.Checked := True;
+      FieldZoneDescription.ErrorText := ''; FieldZoneFee.ErrorText := '';
+    end;
+  FZones.OnLoad := procedure(ARow: TJSONObject)
+    begin
+      EditZoneDescription.Text := JsonText(ARow, 'description');
+      EditZoneFee.Text := FormatCents(JsonInt(ARow, 'fee_cents'));
+      EditZoneMinutes.Text := JsonText(ARow, 'estimated_minutes');
+      CheckZoneActive.Checked := JsonBool(ARow, 'active');
+      FieldZoneDescription.ErrorText := ''; FieldZoneFee.ErrorText := '';
+    end;
+  FZones.OnBuild := function: TJSONObject begin Result := BuildZone; end;
+  FScreen.Add(4, FZones, 'Nova região', EditZoneDescription);
+
   // Aba 3: prévia (consulta, não é cadastro)
   FMenus.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FItems.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FPrices.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
+  FZones.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FScreen.AddView(3, procedure begin ButtonPreviewClick(nil); end);
 end;
 
@@ -376,6 +428,26 @@ begin
   end;
 end;
 
+function TMenusFrame.BuildZone: TJSONObject;
+var Form: TZoneForm;
+begin
+  Form.Description := EditZoneDescription.Text;
+  Form.Fee := EditZoneFee.Text;
+  Form.Minutes := EditZoneMinutes.Text;
+  Form.Active := CheckZoneActive.Checked;
+  FieldZoneDescription.ErrorText := ''; FieldZoneFee.ErrorText := '';
+  try
+    Result := FController.ZoneBody(Form, FZones.IsNew);
+  except
+    on E: EFieldError do
+    begin
+      FieldZoneDescription.ErrorText := E.HintFor('description');
+      FieldZoneFee.ErrorText := E.HintFor('fee');
+      raise EInputError.Create(E.Message);
+    end;
+  end;
+end;
+
 function TMenusFrame.BuildPrice: TJSONObject;
 var Form: TPriceForm;
 begin
@@ -386,7 +458,7 @@ begin
   Form.ValidUntil := DateOf(DateTimePriceUntilDate.Date) + TimeOf(DateTimePriceUntilTime.Time);
   Form.HasEnd := CheckPriceHasEnd.Checked;
   Form.Active := CheckPriceActive.Checked;
-  FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := '';
+  FieldPriceProduct.ErrorText := ''; FieldPriceAmount.ErrorText := ''; FieldPriceUntilDate.ErrorText := '';
   try
     Result := FController.PriceBody(Form, FPrices.IsNew);
   except
@@ -394,6 +466,7 @@ begin
     begin
       FieldPriceProduct.ErrorText := E.HintFor('product');
       FieldPriceAmount.ErrorText := E.HintFor('amount');
+      FieldPriceUntilDate.ErrorText := E.HintFor('until');
       raise EInputError.Create(E.Message);
     end;
   end;
@@ -414,6 +487,7 @@ procedure TMenusFrame.AttachSession(ASession: TDesktopSession);
 begin
   FSession := ASession;
   FMenus.Session := ASession; FItems.Session := ASession; FPrices.Session := ASession;
+  FZones.Session := ASession;
 end;
 
 procedure TMenusFrame.SessionChanged;
@@ -470,7 +544,16 @@ begin
 end;
 
 procedure TMenusFrame.CheckPriceHasEndClick(Sender: TObject);
+var From: TDateTime;
 begin
+  // O seletor de fim não pode oferecer uma data anterior ao início (a API recusa).
+  From := DateOf(DateTimePriceFromDate.Date) + TimeOf(DateTimePriceFromTime.Time);
+  if CheckPriceHasEnd.Checked and
+    (DateOf(DateTimePriceUntilDate.Date) + TimeOf(DateTimePriceUntilTime.Time) <= From) then
+  begin
+    DateTimePriceUntilDate.Date := IncYear(DateOf(From));
+    DateTimePriceUntilTime.Time := TimeOf(From);
+  end;
   FieldPriceUntilDate.Enabled := CheckPriceHasEnd.Checked;
   FieldPriceUntilTime.Enabled := CheckPriceHasEnd.Checked;
   EditorChanged(Sender);
@@ -557,6 +640,7 @@ begin
   if FMenus <> nil then FMenus.UpdateActions;
   if FItems <> nil then FItems.UpdateActions;
   if FPrices <> nil then FPrices.UpdateActions;
+  if FZones <> nil then FZones.UpdateActions;
 end;
 
 

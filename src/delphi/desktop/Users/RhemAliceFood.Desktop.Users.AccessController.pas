@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Users.AccessController;
+﻿unit RhemAliceFood.Desktop.Users.AccessController;
 
 // Central de acesso e convite: o endereço dos módulos Web vem da implantação informada pela API.
 

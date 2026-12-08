@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.People.Repositories;
+﻿unit RhemAliceFood.Infrastructure.People.Repositories;
 
 // Persistência dos cadastros do contexto Pessoas com o Trysil, pelo repositório genérico.
 // Linhas mapeadas (rowid = chave técnica do ORM, gerador seq_<tabela>, migração 033); texto

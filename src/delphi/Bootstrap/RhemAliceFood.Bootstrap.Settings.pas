@@ -1,4 +1,4 @@
-unit RhemAliceFood.Bootstrap.Settings;
+﻿unit RhemAliceFood.Bootstrap.Settings;
 
 // Configuração do servidor (equivalente ao appsettings.json + variáveis de ambiente do
 // ASP.NET Core). Fontes, em ordem de precedência:

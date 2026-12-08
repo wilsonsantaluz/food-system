@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Customers.Controller;
+﻿unit RhemAliceFood.Desktop.Customers.Controller;
 
 // Estado, validação e comandos da tela Clientes. Não conhece controles nem HTTP.
 

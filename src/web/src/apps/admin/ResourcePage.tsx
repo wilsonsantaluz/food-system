@@ -11,13 +11,13 @@ import type { ResourceRow } from "../../shared/api/admin";
 import { adminApi } from "./adminApi";
 import type { FieldDef, ResourceDef } from "./resources";
 import {
-  BooleanField, ConfirmDialog, CurrencyField, EntityModal, FormField, QuantityField, SelectField,
+  BooleanField, ConfirmDialog, CurrencyField, DateTimeField, EntityModal, FormField, QuantityField, SelectField,
 } from "../../shared/components/admin/forms";
 import { DataGrid, type Column, type SortState } from "../../shared/components/admin/DataGrid";
 import {
   ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
-import { formatDateTime, formatMilli } from "../../shared/components/admin/format";
+import { formatDateTime, formatMilli, fromLocalInput, toLocalInput } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
 import { ProductImageField } from "./ProductImageField";
 
@@ -58,6 +58,9 @@ function initialForm(def: ResourceDef, row?: ResourceRow): FormState {
       case "quantity":
         state[field.name] = typeof raw === "number" ? raw : null;
         break;
+      case "datetime":
+        state[field.name] = typeof raw === "string" ? toLocalInput(raw) : "";
+        break;
       default:
         state[field.name] = raw === null || raw === undefined ? "" : String(raw);
     }
@@ -79,6 +82,9 @@ function buildInput(def: ResourceDef, form: FormState): Record<string, unknown> 
       case "money":
       case "quantity":
         input[field.name] = value === null || value === undefined ? null : value;
+        break;
+      case "datetime":
+        input[field.name] = fromLocalInput(String(value ?? ""));
         break;
       default:
         {
@@ -106,6 +112,10 @@ function validate(def: ResourceDef, form: FormState): string {
       return `${field.label} deve ter até ${field.maxLength} caracteres.`;
     }
   }
+  const from = String(form.valid_from ?? "");
+  const until = String(form.valid_until ?? "");
+  // Mesmo formato AAAA-MM-DDTHH:mm: a ordem textual é a cronológica.
+  if (from && until && until <= from) return "Vigente até deve ser posterior a Vigente desde.";
   return "";
 }
 
@@ -119,6 +129,7 @@ function cellValue(field: FieldDef | undefined, row: ResourceRow,
     case "money": return typeof raw === "number" ? formatCents(raw) : String(raw);
     case "quantity": return typeof raw === "number" ? formatMilli(raw) : String(raw);
     case "choice": return field.options?.find(option => option.value === raw)?.label ?? String(raw);
+    case "datetime": return formatDateTime(String(raw));
     case "reference": {
       if (!field.reference) return String(raw);
       return labels.get(`${field.reference.scope}:${field.reference.route}`)?.get(String(raw))
@@ -298,6 +309,10 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
           onChange={next => setField(field.name, next)} options={refOptions}
           required={field.required} helperText={field.helper} />;
       }
+      case "datetime":
+        return <DateTimeField key={field.name} label={field.label} value={String(value ?? "")}
+          onChange={next => setField(field.name, next)} required={field.required}
+          helperText={field.helper} defaultTime={field.defaultTime} />;
       default:
         return <FormField key={field.name} label={field.label} value={String(value ?? "")}
           onChange={next => setField(field.name, next)} required={field.required}

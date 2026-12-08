@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Catalog.OptionsController;
+﻿unit RhemAliceFood.Desktop.Catalog.OptionsController;
 
 // Perguntas, escolhas e vínculo com produtos: carga, texto das linhas, validação e gravação.
 

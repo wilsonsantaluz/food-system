@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Core.Controller;
+﻿unit RhemAliceFood.Api.Core.Controller;
 
 // Base dos controllers HTTP (equivalente a ControllerBase + MapControllers do ASP.NET Core).
 // Cada controller registra as próprias rotas no Horse (verbo + caminho + método handler).

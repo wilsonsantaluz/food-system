@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.Output;
+﻿unit RhemAliceFood.Desktop.Printing.Output;
 
 // Saída física: ESC/POS (impressora do Windows ou de rede) e DANFE NFC-e (ACBr + Fortes).
 

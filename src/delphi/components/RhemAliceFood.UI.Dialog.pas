@@ -1,4 +1,4 @@
-unit RhemAliceFood.UI.Dialog;
+﻿unit RhemAliceFood.UI.Dialog;
 
 // Diálogo modal reutilizável do produto (substitui MessageDlg/InputQuery/ShowMessage).
 // Composição Rhema: card, ícone semântico, título, mensagem, entrada opcional e barra de

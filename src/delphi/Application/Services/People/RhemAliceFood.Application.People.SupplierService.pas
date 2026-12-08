@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.People.SupplierService;
+﻿unit RhemAliceFood.Application.People.SupplierService;
 
 // Serviço de fornecedores, no escopo da empresa. Quem está vinculado a uma filial consulta;
 // alterar exige acesso à empresa.

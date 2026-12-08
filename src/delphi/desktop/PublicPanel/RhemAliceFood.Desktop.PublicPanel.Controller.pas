@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.PublicPanel.Controller;
+﻿unit RhemAliceFood.Desktop.PublicPanel.Controller;
 
 // Configuração do painel público. A projeção pública é decidida no servidor.
 

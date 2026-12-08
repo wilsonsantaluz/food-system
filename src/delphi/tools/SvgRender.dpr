@@ -1,4 +1,4 @@
-program SvgRender;
+﻿program SvgRender;
 
 // Ferramenta de desenvolvimento: converte cada *.svg de uma pasta em PNG no tamanho
 // declarado no próprio SVG (largura/altura), usando o Skia que acompanha o Delphi.

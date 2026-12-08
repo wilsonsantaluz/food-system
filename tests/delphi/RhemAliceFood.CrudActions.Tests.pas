@@ -272,7 +272,7 @@ begin
           Inc(Count);
         end;
     end;
-    Assert.AreEqual(17, Count);
+    Assert.AreEqual(18, Count);
     Assert.IsTrue(Fields >= 35, 'Persistent fields must be wired in the actual DFM resources');
   finally Form.Free; Session.Free; end;
 end;

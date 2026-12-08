@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Organization.FiscalController;
+﻿unit RhemAliceFood.Desktop.Organization.FiscalController;
 
 // Parâmetros fiscais (NFC-e) da filial selecionada e envio do certificado A1.
 

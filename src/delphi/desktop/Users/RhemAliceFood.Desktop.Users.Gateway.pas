@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Users.Gateway;
+﻿unit RhemAliceFood.Desktop.Users.Gateway;
 
 // Contrato HTTP/JSON de usuários, perfis, vínculos, PIN, convite e endereços de acesso.
 

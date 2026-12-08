@@ -96,6 +96,20 @@ export function formatDateTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : dateFormat.format(date);
 }
 
+/** Instante da API (UTC) no formato local de um input datetime-local. */
+export function toLocalInput(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** Valor local do input para o instante UTC com segundos exigido pela API; vazio vira null. */
+export function fromLocalInput(value: string): string | null {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return null;
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 /** Data comercial (AAAA-MM-DD) exibida como DD/MM/AAAA, sem deslocamento de fuso. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";

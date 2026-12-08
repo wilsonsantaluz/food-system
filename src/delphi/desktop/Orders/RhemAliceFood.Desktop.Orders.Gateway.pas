@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Orders.Gateway;
+﻿unit RhemAliceFood.Desktop.Orders.Gateway;
 
 // Contrato HTTP/JSON dos pedidos e do que as janelas de pedido consultam (cardápio, mesas,
 // clientes, caixa do operador). Os objetos devolvidos são do chamador.

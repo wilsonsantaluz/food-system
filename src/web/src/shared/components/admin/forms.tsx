@@ -123,6 +123,34 @@ export function FormField({
       : undefined} />;
 }
 
+type DateTimeFieldProps = {
+  label: string;
+  /** "AAAA-MM-DDTHH:mm" local, ou vazio. */
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  helperText?: string;
+  defaultTime?: string;
+};
+
+// Data e hora separadas: o datetime-local nativo fica vazio enquanto faltar a hora,
+// e o dia escolhido no calendário seria descartado sem aviso.
+export function DateTimeField({
+  label, value, onChange, required, helperText, defaultTime = "00:00",
+}: DateTimeFieldProps) {
+  const [date = "", time = ""] = value.split("T");
+  const join = (day: string, hour: string) => day ? `${day}T${hour || defaultTime}` : "";
+  return <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+    <TextField label={label} type="date" value={date} required={required} helperText={helperText}
+      onChange={event => onChange(join(event.target.value, time))}
+      InputLabelProps={{ shrink: true }} sx={{ flex: 1 }} />
+    <TextField label="Hora" type="time" value={time} disabled={!date}
+      onChange={event => onChange(join(date, event.target.value))}
+      InputLabelProps={{ shrink: true }} inputProps={{ "aria-label": `Hora: ${label}` }}
+      sx={{ width: 120 }} />
+  </Box>;
+}
+
 type SelectFieldProps = {
   label: string;
   value: string;

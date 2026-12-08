@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.People.Customer;
+﻿unit RhemAliceFood.Domain.People.Customer;
 
 // Cliente da empresa e seus endereços, com as regras de validação. Texto vazio = não informado.
 // Entidades do contexto de persistência da requisição: nunca liberar manualmente.

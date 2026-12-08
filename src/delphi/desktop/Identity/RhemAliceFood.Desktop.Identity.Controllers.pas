@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Identity.Controllers;
+﻿unit RhemAliceFood.Desktop.Identity.Controllers;
 
 // Primeiro administrador e recuperação de senha. A resposta do pedido de código é sempre
 // genérica, sem revelar se o login existe.

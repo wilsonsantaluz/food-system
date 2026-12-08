@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.NfceController;
+﻿unit RhemAliceFood.Desktop.Printing.NfceController;
 
 // NFC-e da filial: lista, detalhe e comandos junto à SEFAZ (executados pela API).
 

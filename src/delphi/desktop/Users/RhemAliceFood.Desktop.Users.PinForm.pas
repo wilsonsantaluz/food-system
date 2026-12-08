@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Users.PinForm;
+﻿unit RhemAliceFood.Desktop.Users.PinForm;
 
 // Modal operacional do PIN de atendimento: exibe em claro apenas o valor recém-gerado pelo
 // servidor. Não consulta a API, não guarda o PIN e não reabre valores antigos.

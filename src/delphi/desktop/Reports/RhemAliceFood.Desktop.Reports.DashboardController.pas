@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Reports.DashboardController;
+﻿unit RhemAliceFood.Desktop.Reports.DashboardController;
 
 // Resumo do dia da filial: consulta e totaliza o que a API devolve para o dashboard.
 

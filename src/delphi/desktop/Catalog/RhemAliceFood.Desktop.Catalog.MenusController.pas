@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Catalog.MenusController;
+﻿unit RhemAliceFood.Desktop.Catalog.MenusController;
 
 // Cardápios, itens, preços com vigência e prévia: validação, indicadores e consultas.
 // Datas são digitadas no horário local e enviadas em UTC; valores em centavos.
@@ -18,6 +18,11 @@ type
   TMenuItemForm = record
     MenuId, ProductId, Position: string;
     Available, Active: Boolean;
+  end;
+
+  TZoneForm = record
+    Description, Fee, Minutes: string;
+    Active: Boolean;
   end;
 
   TPriceForm = record
@@ -47,6 +52,7 @@ type
     constructor Create(const ALookupTasks, AViewTasks: ITaskRunner; const AGateway: TFunc<IMenusGateway>);
     destructor Destroy; override;
     function MenuBody(const AForm: TMenuForm; const AIsNew: Boolean): TJSONObject;
+    function ZoneBody(const AForm: TZoneForm; const AIsNew: Boolean): TJSONObject;
     function ItemBody(const AForm: TMenuItemForm; const AIsNew: Boolean): TJSONObject;
     function PriceBody(const AForm: TPriceForm; const AIsNew: Boolean): TJSONObject;
     procedure LoadLookups(const ANow: TDateTime);
@@ -143,6 +149,27 @@ begin
     .AddPair('active', TJSONBool.Create(AForm.Active or AIsNew));
 end;
 
+function TMenusController.ZoneBody(const AForm: TZoneForm; const AIsNew: Boolean): TJSONObject;
+var
+  Check: TFieldCheck;
+  Cents: Int64;
+  Minutes: Integer;
+begin
+  Check := Default(TFieldCheck);
+  Check.Require(AForm.Description, 'description', 'Informe o nome da região.');
+  if not ParseCents(AForm.Fee, Cents) or (Cents > 999999) then
+    Check.Fail('fee', 'Use o formato 8,00 (até 9.999,99).');
+  Check.Done('Revise o nome da região e a taxa (use 0 para entrega grátis).');
+  Minutes := StrToIntDef(Trim(AForm.Minutes), 0);
+  if (Minutes < 0) or (Minutes > 1440) then
+    raise EFieldError.Create('O prazo deve ficar entre 0 e 1440 minutos.', []);
+  Result := TJSONObject.Create
+    .AddPair('description', Trim(AForm.Description))
+    .AddPair('fee_cents', TJSONNumber.Create(Cents))
+    .AddPair('estimated_minutes', TJSONNumber.Create(Minutes))
+    .AddPair('active', TJSONBool.Create(AForm.Active or AIsNew));
+end;
+
 function TMenusController.PriceBody(const AForm: TPriceForm; const AIsNew: Boolean): TJSONObject;
 var
   Check: TFieldCheck;
@@ -153,6 +180,11 @@ begin
   if not ParseCents(AForm.Amount, Cents) then
     Check.Fail('amount', 'Use o formato 12,50.');
   Check.Done('Revise produto e valor (formato 12,50, sem valores negativos).');
+  if AForm.HasEnd and (AForm.ValidUntil <= AForm.ValidFrom) then
+  begin
+    Check.Fail('until', 'Deve ser posterior ao início.');
+    Check.Done('O fim da vigência deve ser posterior ao início.');
+  end;
   Result := TJSONObject.Create
     .AddPair('product_id', AForm.ProductId)
     .AddPair('channel', AForm.Channel)

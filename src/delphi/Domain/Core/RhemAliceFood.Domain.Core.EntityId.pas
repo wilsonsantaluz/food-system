@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Core.EntityId;
+﻿unit RhemAliceFood.Domain.Core.EntityId;
 
 // Identificador global: UUID canônico, minúsculo, 36 caracteres, sem chaves (ADR-0004).
 

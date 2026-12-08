@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Shell.Controllers;
+﻿unit RhemAliceFood.Desktop.Shell.Controllers;
 
 // Sessão (contextos e encerramento), acesso (login) e vigia dos chamados das mesas.
 

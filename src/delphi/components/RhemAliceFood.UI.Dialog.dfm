@@ -103,7 +103,7 @@ object RhemDialogForm: TRhemDialogForm
         Align = alTop
         Alignment = taCenter
         AutoSize = False
-        Caption = 'Título'
+        Caption = 'T'#237'tulo'
         Font.Charset = DEFAULT_CHARSET
         Font.Color = clWindowText
         Font.Height = -19

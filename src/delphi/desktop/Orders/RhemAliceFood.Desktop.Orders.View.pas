@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Orders.View;
+﻿unit RhemAliceFood.Desktop.Orders.View;
 
 // Apresentação do pedido sem controles: abas, resumo, linhas dos grids e próxima etapa.
 

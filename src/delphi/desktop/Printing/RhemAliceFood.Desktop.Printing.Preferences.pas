@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.Preferences;
+﻿unit RhemAliceFood.Desktop.Printing.Preferences;
 
 // Preferências de impressão desta estação (printing.txt): linha 1 = impressora do caixa,
 // linha 2 = impressão automática. Usadas pela tela Impressão, pelo caixa e pela estação.

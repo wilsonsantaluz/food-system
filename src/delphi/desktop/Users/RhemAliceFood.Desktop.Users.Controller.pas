@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Users.Controller;
+﻿unit RhemAliceFood.Desktop.Users.Controller;
 
 // Usuários e perfis: validação, textos, vínculos, senha e PIN de atendimento.
 

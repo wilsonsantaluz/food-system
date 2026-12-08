@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Operations.Gateway;
+﻿unit RhemAliceFood.Desktop.Operations.Gateway;
 
 // Contrato HTTP/JSON de backup, e-mail e diagnóstico de implantação.
 

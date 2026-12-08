@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Catalog.Controller;
+﻿unit RhemAliceFood.Desktop.Catalog.Controller;
 
 // Cadastros do catálogo: validação e corpo de cada formulário, nomes das referências,
 // indicadores e o ciclo das imagens. Nenhum controle visual aqui.

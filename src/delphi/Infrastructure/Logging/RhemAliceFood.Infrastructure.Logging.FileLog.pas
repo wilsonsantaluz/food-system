@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Logging.FileLog;
+﻿unit RhemAliceFood.Infrastructure.Logging.FileLog;
 
 // Log persistente em arquivo diário (<LogDir>\server-AAAA-MM-DD.log), UTF-8, uma linha por
 // evento, com horário UTC. Opcionalmente ecoa no console (modo console/debug).

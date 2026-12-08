@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Cash.Controller;
+﻿unit RhemAliceFood.Desktop.Cash.Controller;
 
 // Estado e comandos do caixa do operador. A API valida e calcula; aqui só a entrada.
 

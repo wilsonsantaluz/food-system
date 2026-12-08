@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Core.DisplayName;
+﻿unit RhemAliceFood.Domain.Core.DisplayName;
 
 // Nome de exibição: aparado, obrigatório, até 160 caracteres, sem caracteres de controle.
 // Não é razão social nem documento fiscal (database-model.md).

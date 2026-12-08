@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Users.InviteForm;
+﻿unit RhemAliceFood.Desktop.Users.InviteForm;
 
 // Convite de primeiro acesso: cria o usuário com senha interna aleatória e envia um código
 // de uso único. Nenhuma senha é exibida ou transmitida em texto.

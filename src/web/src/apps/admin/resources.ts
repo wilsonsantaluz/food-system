@@ -3,7 +3,8 @@
 import type { ResourceScope } from "../../shared/api/admin";
 
 export type FieldKind =
-  | "text" | "digits" | "integer" | "money" | "quantity" | "boolean" | "choice" | "reference";
+  | "text" | "digits" | "integer" | "money" | "quantity" | "boolean" | "choice" | "reference"
+  | "datetime";
 
 export type FieldDef = {
   name: string;
@@ -17,6 +18,8 @@ export type FieldDef = {
   reference?: { route: string; scope: ResourceScope; labelField?: string };
   helper?: string;
   placeholder?: string;
+  /** Hora assumida quando só o dia é escolhido (kind "datetime"). */
+  defaultTime?: string;
 };
 
 export type ResourceDef = {
@@ -151,13 +154,25 @@ export const resourceDefs: ResourceDef[] = [
       { name: "product_id", label: "Produto", kind: "reference", required: true,
         reference: reference("products") },
       { name: "channel", label: "Canal", kind: "choice", required: true, options: channels },
-      { name: "valid_from", label: "Vigente desde", kind: "text", required: true,
-        helper: "Data e hora no formato ISO, como 2026-12-01T00:00." },
-      { name: "valid_until", label: "Vigente até", kind: "text",
+      { name: "valid_from", label: "Vigente desde", kind: "datetime", required: true },
+      { name: "valid_until", label: "Vigente até", kind: "datetime", defaultTime: "23:59",
         helper: "Opcional. Ao vencer, o preço deixa de valer." },
       { name: "amount_cents", label: "Valor", kind: "money", required: true },
     ],
     columns: ["product_id", "channel", "amount_cents", "valid_from", "valid_until"],
+  },
+  {
+    key: "delivery-zones", route: "delivery-zones", scope: "establishment",
+    permission: "delivery_zones",
+    title: "Regiões de entrega", singular: "região",
+    description: "Taxa e prazo por região; obrigatórias nos pedidos de entrega.",
+    searchPlaceholder: "Buscar região…", sort: "description",
+    fields: [
+      { name: "description", label: "Nome da região", kind: "text", required: true, maxLength: 80 },
+      { name: "fee_cents", label: "Taxa de entrega", kind: "money", required: true },
+      { name: "estimated_minutes", label: "Prazo estimado (min)", kind: "integer", min: 0, max: 1440 },
+    ],
+    columns: ["description", "fee_cents", "estimated_minutes"],
   },
   {
     key: "menus", route: "menus", scope: "establishment", permission: "menus",

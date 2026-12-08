@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Customers.PickerController;
+﻿unit RhemAliceFood.Desktop.Customers.PickerController;
 
 // Escolha do cliente para fiado: pesquisa, saldo da conta e limite disponível.
 

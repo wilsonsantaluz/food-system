@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.SelfService.Gateway;
+﻿unit RhemAliceFood.Desktop.SelfService.Gateway;
 
 // Contrato HTTP/JSON dos terminais (tablets e telas) e dos chamados das mesas.
 

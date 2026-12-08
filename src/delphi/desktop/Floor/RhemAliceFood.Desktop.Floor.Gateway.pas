@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Floor.Gateway;
+﻿unit RhemAliceFood.Desktop.Floor.Gateway;
 
 // Contrato HTTP/JSON do salão (ambientes, mesas e terminais). Objetos devolvidos são do chamador.
 

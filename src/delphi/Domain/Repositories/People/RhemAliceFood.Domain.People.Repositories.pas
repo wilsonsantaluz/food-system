@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.People.Repositories;
+﻿unit RhemAliceFood.Domain.People.Repositories;
 
 // Contratos de persistência do contexto Pessoas. Cadastros usam o repositório genérico
 // (IScopedRepository<T>, escopo = empresa); a conta-corrente tem contrato próprio.

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.People.CustomerService;
+﻿unit RhemAliceFood.Application.People.CustomerService;
 
 // Serviço de clientes: cadastro, endereços e consulta da conta-corrente, sempre no escopo da
 // empresa. Quem está vinculado a uma filial também mantém clientes (o cliente é da empresa).

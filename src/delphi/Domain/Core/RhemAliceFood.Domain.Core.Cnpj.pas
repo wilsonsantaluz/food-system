@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Core.Cnpj;
+﻿unit RhemAliceFood.Domain.Core.Cnpj;
 
 // CNPJ opcional do estabelecimento (BR-3-02): 14 posições sem máscara, 12 alfanuméricas
 // e dois dígitos verificadores numéricos, pelo algoritmo oficial alfanumérico.

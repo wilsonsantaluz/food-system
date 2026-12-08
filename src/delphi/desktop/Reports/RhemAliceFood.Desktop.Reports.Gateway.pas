@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Reports.Gateway;
+﻿unit RhemAliceFood.Desktop.Reports.Gateway;
 
 // Consultas do dashboard da filial.
 

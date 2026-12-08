@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.QueueController;
+﻿unit RhemAliceFood.Desktop.Printing.QueueController;
 
 // Fila de impressão: lista, escolha da impressora, envio e resultado. O servidor monta o texto.
 

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.Audit.Ports;
+﻿unit RhemAliceFood.Application.Audit.Ports;
 
 // Trilha de auditoria (ADR-0006): gravada na mesma transação da alteração.
 // Nunca contém corpo de requisição, senha, token ou hash.

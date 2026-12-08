@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Shell.Gateway;
+﻿unit RhemAliceFood.Desktop.Shell.Gateway;
 
 // Sessão do usuário na API: contextos e encerramento.
 

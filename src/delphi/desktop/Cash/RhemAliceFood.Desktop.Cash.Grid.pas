@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Cash.Grid;
+﻿unit RhemAliceFood.Desktop.Cash.Grid;
 
 // Linhas dos grids do caixa e o cupom do resumo (48 colunas). Sem controles.
 

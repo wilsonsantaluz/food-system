@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Floor.Controller;
+﻿unit RhemAliceFood.Desktop.Floor.Controller;
 
 // Salão: validação de ambientes e mesas, indicadores, mapa e ações dos terminais.
 

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Identity.Gateway;
+﻿unit RhemAliceFood.Desktop.Identity.Gateway;
 
 // Contrato HTTP/JSON das operações sem sessão: primeiro administrador e recuperação de senha.
 

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Operations.BackupController;
+﻿unit RhemAliceFood.Desktop.Operations.BackupController;
 
 // Configuração, execução e histórico de backup. O serviço do servidor executa; aqui só se pede.
 

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Identity.Controller;
+﻿unit RhemAliceFood.Api.Identity.Controller;
 
 // Sessões (ADR-0006):
 //   POST   /v1/sessions           login {login, password} -> 201 {token, expires_at, idle_timeout_seconds}

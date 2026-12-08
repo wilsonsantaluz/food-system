@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Catalog.Tests;
+﻿unit RhemAliceFood.Desktop.Catalog.Tests;
 
 // Controllers do catálogo (validação, opções e imagens) com gateway falso.
 

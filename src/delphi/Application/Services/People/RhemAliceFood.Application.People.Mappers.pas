@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.People.Mappers;
+﻿unit RhemAliceFood.Application.People.Mappers;
 
 // Conversão explícita entre entidades do contexto Pessoas e DTOs. As entidades pertencem ao
 // contexto de persistência; os DTOs saem do serviço por valor.

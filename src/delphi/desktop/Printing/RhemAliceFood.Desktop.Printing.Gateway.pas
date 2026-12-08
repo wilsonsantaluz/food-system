@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.Gateway;
+﻿unit RhemAliceFood.Desktop.Printing.Gateway;
 
 // Contrato HTTP/JSON da impressão e da NFC-e da filial. Os objetos devolvidos são do chamador.
 

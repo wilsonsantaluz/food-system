@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Core.Fields;
+﻿unit RhemAliceFood.Desktop.Core.Fields;
 
 // Erros de preenchimento levantados pelos controllers: a view mapeia a chave para o campo.
 

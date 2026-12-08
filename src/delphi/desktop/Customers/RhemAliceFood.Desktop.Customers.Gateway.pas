@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Customers.Gateway;
+﻿unit RhemAliceFood.Desktop.Customers.Gateway;
 
 // Contrato HTTP/JSON da tela Clientes: caminhos, leitura e montagem dos registros.
 

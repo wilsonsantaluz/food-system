@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Shell.Context;
+﻿unit RhemAliceFood.Desktop.Shell.Context;
 
 // Contextos do usuário (empresas e estabelecimentos) e módulos que o perfil enxerga.
 

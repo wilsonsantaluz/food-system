@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.People.Controller;
+﻿unit RhemAliceFood.Api.People.Controller;
 
 // Rotas do contexto Pessoas (contratos HTTP inalterados):
 //   /v1/companies/{c}/customers[/{id}]                ?q=nome, telefone ou documento; ?document=

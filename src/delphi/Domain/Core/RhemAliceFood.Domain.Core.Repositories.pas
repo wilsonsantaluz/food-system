@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.Core.Repositories;
+﻿unit RhemAliceFood.Domain.Core.Repositories;
 
 // Tipos comuns dos contratos de repositório.
 //

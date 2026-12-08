@@ -142,7 +142,8 @@ object MenusFrame: TMenusFrame
           'menus'
           'list'
           'currency'
-          'bolt')
+          'bolt'
+          'tag')
       CardPanel = CardPanelMain
       TabOrder = 2
       OnChange = TabsMainChange
@@ -1850,6 +1851,377 @@ object MenusFrame: TMenusFrame
           end
         end
       end
+      object CardZones: TCard
+        Left = 0
+        Top = 0
+        Width = 1072
+        Height = 470
+        Caption = 'Entrega'
+        CardIndex = 4
+        TabOrder = 4
+        object ZonesBody: TRhemCard
+          Left = 0
+          Top = 0
+          Width = 1072
+          Height = 470
+          Align = alClient
+          Padding.Left = 0
+          Padding.Top = 16
+          Padding.Right = 0
+          Padding.Bottom = 0
+          Variant = cvPage
+          TabOrder = 0
+          object ZoneEditor: TRhemCard
+            Left = 732
+            Top = 16
+            Width = 340
+            Height = 454
+            Align = alRight
+            AlignWithMargins = True
+            Margins.Left = 16
+            Margins.Top = 0
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Padding.Left = 20
+            Padding.Top = 20
+            Padding.Right = 20
+            Padding.Bottom = 16
+            Title = 'Regi'#227'o de entrega'
+            Description = 'Selecione um registro na lista ou clique em Novo.'
+            Enabled = False
+            TabOrder = 1
+            object ZoneEditorActions: TRhemCard
+              Left = 20
+              Top = 400
+              Width = 300
+              Height = 40
+              Align = alBottom
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 8
+              Margins.Right = 0
+              Margins.Bottom = 0
+              Padding.Left = 12
+              Padding.Top = 4
+              Padding.Right = 12
+              Padding.Bottom = 4
+              Variant = cvSubtle
+              TabOrder = 90
+              object ButtonZoneSave: TRhemButton
+                Tag = 4
+                Left = 180
+                Top = 0
+                Width = 120
+                Height = 40
+                Align = alRight
+                Kind = bkPrimary
+                IconName = 'save'
+                Caption = 'Salvar'
+                Enabled = False
+                Hint = 'Gravar as altera'#231#245'es na API (Ctrl+S)'
+                TabOrder = 1
+                OnClick = ButtonSaveClick
+              end
+              object ButtonZoneCancel: TRhemButton
+                Tag = 4
+                Left = 56
+                Top = 0
+                Width = 116
+                Height = 40
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Kind = bkSecondary
+                IconName = 'x'
+                Caption = 'Cancelar'
+                Enabled = False
+                Hint = 'Descartar as altera'#231#245'es do editor'
+                TabOrder = 0
+                OnClick = ButtonCancelClick
+              end
+            end
+            object FieldZoneDescription: TRhemFormField
+              Left = 0
+              Top = 0
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Nome da regi'#227'o'
+              Required = True
+              TabOrder = 0
+              object EditZoneDescription: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 80
+                TabOrder = 0
+                OnChange = EditorChanged
+              end
+            end
+            object FieldZoneFee: TRhemFormField
+              Left = 0
+              Top = 80
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Taxa de entrega (R$)'
+              Required = True
+              TabOrder = 1
+              object EditZoneFee: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 10
+                TabOrder = 0
+                OnChange = EditorChanged
+              end
+            end
+            object FieldZoneMinutes: TRhemFormField
+              Left = 0
+              Top = 160
+              Width = 300
+              Height = 58
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 12
+              Caption = 'Prazo estimado (minutos)'
+              TabOrder = 2
+              object EditZoneMinutes: TEdit
+                Left = 12
+                Top = 31
+                Width = 276
+                Height = 21
+                MaxLength = 4
+                NumbersOnly = True
+                TabOrder = 0
+                OnChange = EditorChanged
+              end
+            end
+            object CheckZoneActive: TCheckBox
+              Left = 0
+              Top = 240
+              Width = 300
+              Height = 24
+              Align = alTop
+              AlignWithMargins = True
+              Margins.Left = 0
+              Margins.Top = 0
+              Margins.Right = 0
+              Margins.Bottom = 8
+              Caption = 'Regi'#227'o ativa'
+              TabOrder = 3
+              OnClick = EditorChanged
+            end
+          end
+          object ZoneList: TRhemCard
+            Left = 0
+            Top = 16
+            Width = 716
+            Height = 454
+            Align = alClient
+            Padding.Left = 1
+            Padding.Top = 0
+            Padding.Right = 1
+            Padding.Bottom = 1
+            TabOrder = 0
+            object ZoneToolbar: TRhemCard
+              Left = 1
+              Top = 0
+              Width = 714
+              Height = 64
+              Align = alTop
+              Padding.Left = 16
+              Padding.Top = 14
+              Padding.Right = 16
+              Padding.Bottom = 14
+              Variant = cvTransparent
+              TabOrder = 0
+              object SearchZone: TRhemSearchBox
+                Left = 16
+                Top = 14
+                Width = 200
+                Height = 36
+                Align = alClient
+                Constraints.MinWidth = 160
+                TextHint = 'Pesquisar regi'#245'es...'
+                TabOrder = 0
+              end
+              object StatusZone: TRhemTabBar
+                Left = 0
+                Top = 14
+                Width = 214
+                Height = 36
+                Align = alLeft
+                AlignWithMargins = True
+                Margins.Left = 0
+                Margins.Top = 0
+                Margins.Right = 12
+                Margins.Bottom = 0
+                Tabs.Strings = (
+                    'Todos'
+                    'Ativos'
+                    'Inativos')
+                Style = tsSegmented
+                TabOrder = 1
+              end
+              object ButtonZoneRefresh: TRhemButton
+                Tag = 4
+                Left = 490
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'refresh'
+                IconOnly = True
+                Caption = 'Atualizar'
+                Hint = 'Recarregar a lista da API'
+                ShowHint = True
+                OnClick = ButtonRefreshClick
+              end
+              object ButtonZoneExport: TRhemButton
+                Tag = 4
+                Left = 446
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'download'
+                IconOnly = True
+                Caption = 'Exportar CSV'
+                Hint = 'Exportar a lista filtrada em CSV'
+                ShowHint = True
+                OnClick = ButtonExportClick
+              end
+              object ButtonZoneColumns: TRhemButton
+                Tag = 4
+                Left = 402
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'columns'
+                IconOnly = True
+                Caption = 'Configurar colunas'
+                Hint = 'Mostrar ou ocultar colunas'
+                ShowHint = True
+                OnClick = ButtonColumnsClick
+              end
+              object ButtonZoneFilter: TRhemButton
+                Tag = 4
+                Left = 358
+                Top = 14
+                Width = 36
+                Height = 36
+                Align = alRight
+                AlignWithMargins = True
+                Margins.Left = 8
+                Margins.Top = 0
+                Margins.Right = 0
+                Margins.Bottom = 0
+                IconName = 'filter'
+                IconOnly = True
+                Caption = 'Filtrar por coluna'
+                Hint = 'Filtrar por coluna'
+                ShowHint = True
+                OnClick = ButtonFilterClick
+              end
+            end
+            object PagerZone: TRhemPagination
+              Left = 1
+              Top = 405
+              Width = 714
+              Height = 48
+              Align = alBottom
+            end
+            object GridZone: TRhemDataGrid
+              Tag = 4
+              Left = 1
+              Top = 64
+              Width = 714
+              Height = 341
+              Align = alClient
+              Header.AutoSizeIndex = 0
+              Header.Height = 42
+              Header.Options = [hoAutoResize, hoColumnResize, hoDblClickResize, hoHotTrack, hoOwnerDraw, hoVisible]
+              SearchBox = SearchZone
+              Pagination = PagerZone
+              StatusTabs = StatusZone
+              RowActions = PopupZoneActions
+              MultiSelect = True
+              EmptyTitle = 'Nenhuma regi'#227'o de entrega'
+              EmptyDescription = 'Cadastre ao menos uma para registrar pedidos de entrega.'
+              TabOrder = 1
+              OnRowActivate = GridRowActivate
+              Header.Columns = <
+                item
+                  Position = 0
+                  Text = 'Regi'#227'o'
+                  Width = 260
+                  FieldName = 'description'
+                end
+                item
+                  Position = 1
+                  Text = 'Taxa'
+                  Width = 120
+                  FieldName = 'fee_cents'
+                  Kind = ckMoney
+                end
+                item
+                  Position = 2
+                  Text = 'Prazo (min)'
+                  Width = 110
+                  FieldName = 'estimated_minutes'
+                  Kind = ckNumber
+                end
+                item
+                  Position = 3
+                  Text = 'Situa'#231#227'o'
+                  Width = 110
+                  FieldName = 'active'
+                  Kind = ckStatus
+                end
+                item
+                  Position = 4
+                  Width = 52
+                  Kind = ckActions
+                end>
+            end
+          end
+        end
+      end
     end
   end
   object PopupMenuActions: TPopupMenu
@@ -1867,6 +2239,25 @@ object MenusFrame: TMenusFrame
     end
     object MenuMenuActivate: TMenuItem
       Tag = 0
+      Caption = 'Ativar selecionados'
+      OnClick = MenuActivateClick
+    end
+  end
+  object PopupZoneActions: TPopupMenu
+    Left = 1000
+    Top = 216
+    object MenuZoneEdit: TMenuItem
+      Tag = 4
+      Caption = 'Editar regi'#227'o'
+      OnClick = MenuEditClick
+    end
+    object MenuZoneDeactivate: TMenuItem
+      Tag = 4
+      Caption = 'Inativar selecionados'
+      OnClick = MenuDeactivateClick
+    end
+    object MenuZoneActivate: TMenuItem
+      Tag = 4
       Caption = 'Ativar selecionados'
       OnClick = MenuActivateClick
     end

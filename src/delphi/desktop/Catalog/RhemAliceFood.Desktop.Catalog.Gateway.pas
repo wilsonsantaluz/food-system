@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Catalog.Gateway;
+﻿unit RhemAliceFood.Desktop.Catalog.Gateway;
 
 // Contrato HTTP/JSON do catálogo (produtos, imagens e opções). Objetos devolvidos são do chamador.
 

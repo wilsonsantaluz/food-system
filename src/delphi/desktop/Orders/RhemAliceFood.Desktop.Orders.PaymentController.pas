@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Orders.PaymentController;
+﻿unit RhemAliceFood.Desktop.Orders.PaymentController;
 
 // Recebimento de um pedido: fechamento da conta, formas, divisão e finalização.
 // A API calcula totais, troco e proporções.

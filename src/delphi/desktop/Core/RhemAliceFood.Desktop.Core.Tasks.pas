@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Core.Tasks;
+﻿unit RhemAliceFood.Desktop.Core.Tasks;
 
 // Execução de chamadas fora da thread da tela, atrás de uma interface para que os controllers
 // sejam testados de forma síncrona, sem janela.

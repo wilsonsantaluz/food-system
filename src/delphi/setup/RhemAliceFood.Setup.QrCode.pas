@@ -1,4 +1,4 @@
-unit RhemAliceFood.Setup.QrCode;
+﻿unit RhemAliceFood.Setup.QrCode;
 
 // Geração local do QR Code do Setup (ACBr DelphiZXingQRCode, já no projeto).
 // Usado pela tela final e por um verificador de build que decodifica o bitmap real.

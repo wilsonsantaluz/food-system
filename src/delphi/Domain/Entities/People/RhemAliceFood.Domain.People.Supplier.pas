@@ -1,4 +1,4 @@
-unit RhemAliceFood.Domain.People.Supplier;
+﻿unit RhemAliceFood.Domain.People.Supplier;
 
 // Fornecedor da empresa (cadastro administrativo das compras). Texto vazio = não informado.
 // Entidade do contexto de persistência da requisição: nunca liberar manualmente.

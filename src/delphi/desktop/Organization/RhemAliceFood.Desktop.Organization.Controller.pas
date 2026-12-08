@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Organization.Controller;
+﻿unit RhemAliceFood.Desktop.Organization.Controller;
 
 // Grupos, empresas e estabelecimentos: validação, nomes, contagens, indicadores e logotipo.
 

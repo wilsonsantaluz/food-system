@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Orders.Controller;
+﻿unit RhemAliceFood.Desktop.Orders.Controller;
 
 // Estado da tela Pedidos: cadastros, abas em andamento, pedido mostrado e ações.
 // Sem regra de negócio: a API valida e calcula.

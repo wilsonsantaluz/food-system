@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Organization.Gateway;
+﻿unit RhemAliceFood.Desktop.Organization.Gateway;
 
 // Contrato HTTP/JSON de grupos, empresas, estabelecimentos, logotipo e parâmetros fiscais.
 

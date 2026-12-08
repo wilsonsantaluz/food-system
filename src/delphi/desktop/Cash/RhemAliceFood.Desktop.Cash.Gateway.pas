@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Cash.Gateway;
+﻿unit RhemAliceFood.Desktop.Cash.Gateway;
 
 // Contrato HTTP/JSON do caixa. Os objetos devolvidos pertencem ao chamador.
 

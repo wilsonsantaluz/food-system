@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Operations.EmailController;
+﻿unit RhemAliceFood.Desktop.Operations.EmailController;
 
 // Configuração de SMTP e teste de envio. A senha nunca volta do servidor.
 

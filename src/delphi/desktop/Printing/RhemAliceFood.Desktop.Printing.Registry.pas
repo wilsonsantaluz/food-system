@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Printing.Registry;
+﻿unit RhemAliceFood.Desktop.Printing.Registry;
 
 // Cadastros da tela Impressão (setores e categoria -> setor): validação do formulário e corpo.
 

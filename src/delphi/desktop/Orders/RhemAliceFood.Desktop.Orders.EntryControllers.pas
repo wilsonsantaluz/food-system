@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.Orders.EntryControllers;
+﻿unit RhemAliceFood.Desktop.Orders.EntryControllers;
 
 // Janelas que montam dados do pedido: novo pedido, lançamento de item, taxas e valor pago.
 

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Application.People.Dtos;
+﻿unit RhemAliceFood.Application.People.Dtos;
 
 // DTOs do contexto Pessoas: entradas (Input) e resultados (Dto). A API os serializa por RTTI
 // (RhemAliceFood.Api.Core.Json): a ordem dos campos é a ordem das chaves no JSON.

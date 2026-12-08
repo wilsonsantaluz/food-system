@@ -1,4 +1,4 @@
-unit RhemAliceFood.Desktop.SelfService.Controllers;
+﻿unit RhemAliceFood.Desktop.SelfService.Controllers;
 
 // Pareamento, cadastro de terminal e chamados das mesas. A API valida as transições.
 
