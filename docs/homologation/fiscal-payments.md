@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Registro interno de recebimentos | Implementado e testado | `order_payments`, caixa, troco, divisão e pagamento por item; sem transação bancária |
 | Maquininha: simulador local | Implementado e testado | Sem validade financeira; bloqueado com NFC-e em produção |
-| Maquininha: Smart TEF (API em nuvem) | Implementado, **não homologado** | Testado só contra provedor falso; faltam credenciais e homologação oficial |
+| Maquininha: Smart TEF (API em nuvem) | Implementado, **não homologado** | Adaptador testado contra provedor falso; API real só chamada diretamente; falta homologação oficial |
 | TEF dedicado (pinpad/SiTef) | Fora do escopo | |
 | PIX dinâmico próprio | Planejado | PIX na maquininha depende do Smart TEF; QR de rastreamento não é QR de pagamento |
 | Emissão fiscal ACBr/NFC-e | Implementada com SEFAZ simulada | XML, assinatura e validação reais; respostas SEFAZ vêm do simulador de teste |
@@ -26,7 +26,7 @@ Nenhum XML, protocolo ou resultado real de SEFAZ foi inventado. O teste usa banc
 
 ## Maquininha (Smart TEF e simulador)
 
-Documentação do provedor: <https://docs.smarttef.mobi> (única fonte usada). Base `https://api.smarttef.mobi`,
+Documentação do provedor: <http://docs.smarttef.com.br> (única fonte usada). Base `https://api.smarttef.mobi`,
 cabeçalhos `Authorization: Bearer <token da loja>` e `ocp-apim-subscription-key`.
 
 Fluxo: a intenção é gravada antes da chamada externa; o recebimento só entra, pelas regras normais,
@@ -55,6 +55,7 @@ lançada (caixa fechado, saldo mudou) fica `approved` para lançamento manual au
 
 - Estorno confirmado desfaz o recebimento: o pagamento vira `refunded`, o caixa ganha a saída na mesma
   forma, a comanda volta a receber e a NFC-e autorizada é cancelada. O estoque baixado não volta.
+  Cobrada de novo, a comanda emite uma NFC-e nova; a cancelada fica no histórico.
   Se o caixa do recebimento já fechou, a saída vai para o caixa aberto de quem estorna.
 - O caixa não fecha com cobrança ou estorno sem desfecho.
 - "Permitir lançamento manual" (padrão: sim) é por filial; desligado, a forma integrada só é recebida
@@ -75,8 +76,17 @@ lançada (caixa fechado, saldo mudou) fica `approved` para lançamento manual au
 - `scripts/test-card-payments-api.py` (7): aprovação, recusa, parcial, por item, idempotência,
   sem resposta e aprovação tardia, estorno com devolução no caixa, bloqueio do fechamento, lançamento manual, isolamento entre filiais,
   reinício do servidor e adaptador contra provedor falso.
-- `scripts/test-card-payments-fiscal.py` (3): NFC-e com SEFAZ simulada, cancelamento no estorno, bloqueio em produção e dois
+- `scripts/test-card-payments-fiscal.py` (3): NFC-e com SEFAZ simulada, cancelamento no estorno, nota nova na nova cobrança, bloqueio em produção e dois
   operadores cobrando o mesmo saldo.
+
+### Ensaio com a API real (2026-12-08)
+
+Chamadas diretas à API, fora do sistema, com o aplicativo de homologação e adquirente simulada
+(`br.com.smarttef.getnet.simulado`, sem movimento de dinheiro): cobrança de crédito criada (201,
+`PDT`), exibida no portal, aprovada no aparelho e consultada como `CNC`, com NSU e autorização de
+preenchimento (`NONE-NSU`, `NONE-AUTH`) e bandeira vazia. Token inválido responde 401 e cobrança
+inexistente, 400. Cancelamento, estorno e o ciclo completo pelo sistema não foram exercitados.
+Não é homologação.
 
 ### Para homologar
 

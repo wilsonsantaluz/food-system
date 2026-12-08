@@ -107,9 +107,9 @@ function TFiscalDocumentRepository.FindByOrder(const AEstablishmentId, AOrderId:
   out ADocument: TFiscalDocument): Boolean;
 var Q: TFDQuery;
 begin
-  // A nota denegada consumiu o número, mas o pedido pode ganhar outra.
+  // Denegada ou cancelada: o número já foi consumido, mas o pedido pode ganhar outra nota.
   Q := NewQuery(DocumentColumns + DocumentFrom + 'WHERE d.establishment_id = :e AND d.order_id = :o ' +
-    'AND d.status <> ''denied'' ORDER BY d.created_at DESC, d.id');
+    'AND d.status NOT IN (''denied'', ''cancelled'') ORDER BY d.created_at DESC, d.id');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
     Q.ParamByName('o').AsString := AOrderId;

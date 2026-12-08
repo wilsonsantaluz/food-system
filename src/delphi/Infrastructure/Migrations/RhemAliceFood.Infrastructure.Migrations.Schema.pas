@@ -1161,6 +1161,15 @@ begin
   Result := ['ALTER TABLE payment_integration ADD block_manual SMALLINT DEFAULT 0 NOT NULL'];
 end;
 
+// A nota cancelada deixa de ocupar o pedido: estornado e cobrado de novo, ele emite outra.
+function Migration042: TArray<string>;
+begin
+  Result := [
+    'DROP INDEX ux_fiscal_documents_order',
+    'CREATE UNIQUE INDEX ux_fiscal_documents_order ON fiscal_documents COMPUTED BY ' +
+      '(IIF(status NOT IN (''denied'', ''cancelled'') AND order_id IS NOT NULL, order_id, NULL))'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1557,7 +1566,8 @@ begin
     TMigration.New(38, '038_production_trysil', Migration038),
     TMigration.New(39, '039_orders_trysil', Migration039),
     TMigration.New(40, '040_card_payments', Migration040),
-    TMigration.New(41, '041_card_manual', Migration041)];
+    TMigration.New(41, '041_card_manual', Migration041),
+    TMigration.New(42, '042_fiscal_reissue', Migration042)];
 end;
 
 end.

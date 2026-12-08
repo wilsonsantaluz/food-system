@@ -95,6 +95,17 @@ class CardFiscalTests(unittest.TestCase):
         self.assertEqual("cancelled", self.ok("GET", f["docs"] + "/" + document)[1]["status"])
         self.assertEqual("closing", self.ok("GET", path)[1]["status"])
 
+        # Cobrado de novo, o pedido ganha uma nota nova; a cancelada fica no histórico.
+        self.assertEqual("recorded", self.approve(f, terminal, path, total)["status"])
+        order = self.ok("GET", path)[1]
+        self.assertEqual("paid", order["status"])
+        self.assertNotEqual(document, order["fiscal"]["document_id"])
+        self.assertEqual("authorized", order["fiscal"]["status"])
+        self.assertEqual("cancelled", self.ok("GET", f["docs"] + "/" + document)[1]["status"])
+        # E continua valendo uma única nota viva por pedido.
+        again = self.ok("POST", path + "/nfce")[1]
+        self.assertEqual(order["fiscal"]["document_id"], again["id"])
+
     def test_two_operators_cannot_reserve_the_same_balance(self):
         f = self.fixture(nfce=False)
         terminals = self.terminals(f)
