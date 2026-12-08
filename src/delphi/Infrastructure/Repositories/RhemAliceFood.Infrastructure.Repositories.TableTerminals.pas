@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Identity.Types,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.TableTerminals;
+  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.SelfService.Ports;
 
 type
   TTableTerminalRepository = class(TInterfacedObject, ITableTerminalRepository)

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Fiscal.Certificate;
+﻿unit RhemAliceFood.Infrastructure.Fiscal.Certificate;
 
 // Leitura do certificado A1 (PFX) com a API nativa do Windows (crypt32), sem gravar a chave
 // em nenhum repositório do sistema (PKCS12_NO_PERSIST_KEY). Confere a senha e devolve o titular,
@@ -7,7 +7,7 @@ unit RhemAliceFood.Infrastructure.Fiscal.Certificate;
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Services.FiscalSettings;
+  System.SysUtils, RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type
   TWindowsCertificateInspector = class(TInterfacedObject, ICertificateInspector)

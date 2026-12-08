@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Cash,
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Cash.Ports,
   RhemAliceFood.Domain.Rules.Cash;
 
 type

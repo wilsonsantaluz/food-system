@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Repositories.Stock;
+﻿unit RhemAliceFood.Infrastructure.Repositories.Stock;
 
 // Persistência do domínio de estoque. SQL parametrizado na mesma conexão/transação do serviço.
 // O saldo é lido com WITH LOCK para serializar movimentos concorrentes do mesmo par
@@ -9,7 +9,7 @@ interface
 uses
   System.SysUtils, System.Variants, FireDAC.Comp.Client, FireDAC.Stan.Param,
   RhemAliceFood.Domain.Rules.Stock,
-  RhemAliceFood.Application.Services.Stock,
+  RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Domain.Exceptions;
 
 type

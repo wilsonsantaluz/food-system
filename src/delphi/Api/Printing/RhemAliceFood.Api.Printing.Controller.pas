@@ -31,22 +31,19 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Printing.ListPrintJobs,
+  RhemAliceFood.Application.Printing.GetPrintJob,
+  RhemAliceFood.Application.Printing.ReportPrintJob,
+  RhemAliceFood.Application.Printing.ReprintJob,
+  RhemAliceFood.Application.Printing.PrintOrderTicket,
+  RhemAliceFood.Application.Printing.PrintTrackingReceipt,
+  RhemAliceFood.Application.PublicPanel.IssueOrderTracking,
   System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Application.Services.PublicPanel,
+  RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.PublicPanel.Ports,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/print-jobs';
-
-function Service(const ARequest: THorseRequest): TPrintService;
-begin
-  Result := TApiScope.Resolve<TPrintService>(ARequest);
-end;
-
-function PanelService(const ARequest: THorseRequest): TPublicPanelService;
-begin
-  Result := TApiScope.Resolve<TPublicPanelService>(ARequest);
-end;
 
 function OptionalText(const ABody: TJSONObject; const AName: string): string;
 var
@@ -125,7 +122,7 @@ begin
     Limit := 50
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
-  WriteJson(Res, 200, JobsJson(Service(Req).List(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, JobsJson(TApiScope.Resolve<TListPrintJobs>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'status'), QueryValue(Req, 'order_id'), Limit, Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -134,7 +131,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, JobJson(Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, JobJson(TApiScope.Resolve<TGetPrintJob>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['job_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -148,7 +145,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['status', 'error']);
-    Job := Service(Req).Report(BearerToken(Req), Req.Params['establishment_id'], Req.Params['job_id'],
+    Job := TApiScope.Resolve<TReportPrintJob>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['job_id'],
       TextField(Body, 'status'), OptionalText(Body, 'error'), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -161,7 +158,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 201, JobJson(Service(Req).Reprint(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 201, JobJson(TApiScope.Resolve<TReprintJob>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['job_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -175,7 +172,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['kind']);
-    Jobs := Service(Req).PrintOrder(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Jobs := TApiScope.Resolve<TPrintOrderTicket>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       TextField(Body, 'kind'), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -199,10 +196,10 @@ begin
   finally
     Body.Free;
   end;
-  Token := PanelService(Req).IssueTracking(BearerToken(Req), Req.Params['establishment_id'],
+  Token := TApiScope.Resolve<TIssueOrderTracking>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['order_id'], Context.RequestId, Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)), ExpiresAt);
-  Job := Service(Req).TrackingReceipt(BearerToken(Req), Req.Params['establishment_id'],
+  Job := TApiScope.Resolve<TPrintTrackingReceipt>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['order_id'], BaseUrl, Token, Context.RequestId, Context.RemoteIp);
   Result_ := TJSONObject.Create;
   Result_.AddPair('job', JobJson(Job));

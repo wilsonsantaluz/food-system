@@ -93,20 +93,44 @@ procedure WriteTabletLineError(const AResponse: THorseResponse; const ACode: str
 implementation
 
 uses
+  RhemAliceFood.Application.Orders.GetTabletAttendance,
+  RhemAliceFood.Application.Orders.SubmitTabletOrder,
+  RhemAliceFood.Application.Orders.GetTabletSubmission,
+  RhemAliceFood.Application.SelfService.ListTerminals,
+  RhemAliceFood.Application.SelfService.GetTerminal,
+  RhemAliceFood.Application.SelfService.AddTerminal,
+  RhemAliceFood.Application.SelfService.UpdateTerminal,
+  RhemAliceFood.Application.SelfService.GeneratePairingCode,
+  RhemAliceFood.Application.SelfService.RevokeTerminal,
+  RhemAliceFood.Application.SelfService.RemoveTerminal,
+  RhemAliceFood.Application.SelfService.GenerateTableCode,
+  RhemAliceFood.Application.SelfService.PairTerminal,
+  RhemAliceFood.Application.SelfService.IdentifyTabletCustomer,
+  RhemAliceFood.Application.SelfService.SkipTabletCustomer,
+  RhemAliceFood.Application.SelfService.GetCurrentTerminal,
+  RhemAliceFood.Application.SelfService.StartTableSession,
+  RhemAliceFood.Application.SelfService.GetTableSession,
+  RhemAliceFood.Application.SelfService.GetTabletLogo,
+  RhemAliceFood.Application.SelfService.GetTabletMenu,
+  RhemAliceFood.Application.SelfService.GetTabletProductOptions,
+  RhemAliceFood.Application.SelfService.GetTabletProductImage,
+  RhemAliceFood.Application.SelfService.ListTabletRequests,
+  RhemAliceFood.Application.SelfService.CreateServiceRequest,
+  RhemAliceFood.Application.SelfService.CancelServiceRequest,
+  RhemAliceFood.Application.SelfService.ListServiceRequests,
+  RhemAliceFood.Application.SelfService.AcknowledgeServiceRequest,
+  RhemAliceFood.Application.SelfService.ResolveServiceRequest,
+  RhemAliceFood.Application.SelfService.GetTabletSettings,
+  RhemAliceFood.Application.SelfService.SaveTabletSettings,
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Catalog.Views,
-  RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Application.SelfService.Ports, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Api.Orders.Controller;
 
 const
   Base = '/v1/establishments/:establishment_id/table-terminals';
   CookieMaxAge = 34560000; // 400 dias (limite do Chrome); renovado a cada consulta da identidade
-
-function Service(const ARequest: THorseRequest): TTableTerminalService;
-begin
-  Result := TApiScope.Resolve<TTableTerminalService>(ARequest);
-end;
 
 function Nullable(const AText: string): TJSONValue;
 begin
@@ -161,11 +185,6 @@ begin
   Body.AddPair('item_index', TJSONNumber.Create(AIndex));
   Body.AddPair('request_id', ARequestId);
   WriteJson(AResponse, 422, Body);
-end;
-
-function Orders(const ARequest: THorseRequest): TOrderService;
-begin
-  Result := TApiScope.Resolve<TOrderService>(ARequest);
 end;
 
 function TerminalSecret(const ARequest: THorseRequest): string;
@@ -312,7 +331,7 @@ var
   Value: Boolean;
 begin
   Context := TApiRequestContext.Current(Req);
-  Value := Service(Req).ReadTabletSettings(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  Value := TApiScope.Resolve<TGetTabletSettings>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp);
   WriteJson(Res, 200, TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Value)));
 end;
@@ -331,7 +350,7 @@ begin
   finally
     Body.Free;
   end;
-  Value := Service(Req).SaveTabletSettings(BearerToken(Req), Req.Params['establishment_id'], Value,
+  Value := TApiScope.Resolve<TSaveTabletSettings>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Value,
     Context.RequestId, Context.RemoteIp);
   WriteJson(Res, 200, TJSONObject.Create.AddPair('self_open', TJSONBool.Create(Value)));
 end;
@@ -353,7 +372,7 @@ begin
     raise EApiBadRequest.Create('invalid_search');
   Query.RoomId := LowerCase(QueryValue(Req, 'room_id'));
   Query.TableId := LowerCase(QueryValue(Req, 'table_id'));
-  Terminals := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], Query, Context.RequestId,
+  Terminals := TApiScope.Resolve<TListTerminals>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Query, Context.RequestId,
     Context.RemoteIp, Total);
   Data := TJSONArray.Create;
   for Terminal in Terminals do
@@ -376,7 +395,7 @@ begin
     RequireOnlyFields(Body, ['name', 'table_id', 'active', 'kind']);
     Kind := OptionalText(Body, 'kind');
     if Kind = '' then Kind := 'tablet';
-    Terminal := Service(Req).Add(BearerToken(Req), Req.Params['establishment_id'],
+    Terminal := TApiScope.Resolve<TAddTerminal>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Context.RequestId, Context.RemoteIp, Kind);
   finally
     Body.Free;
@@ -389,7 +408,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteTerminal(Res, Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+  WriteTerminal(Res, TApiScope.Resolve<TGetTerminal>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -405,7 +424,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['name', 'table_id', 'active']);
-    Terminal := Service(Req).Update(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+    Terminal := TApiScope.Resolve<TUpdateTerminal>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
       TextField(Body, 'name', True), OptionalBool(Body, 'active', True), Expected,
       Context.RequestId, Context.RemoteIp);
   finally
@@ -421,7 +440,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Code := Service(Req).GenerateCode(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+  Code := TApiScope.Resolve<TGeneratePairingCode>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Context.RequestId, Context.RemoteIp);
   // O código só aparece nesta resposta (no banco fica o hash).
   Body := TJSONObject.Create;
@@ -438,7 +457,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteTerminal(Res, Service(Req).Revoke(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+  WriteTerminal(Res, TApiScope.Resolve<TRevokeTerminal>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -449,7 +468,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   Expected := ReadIfMatch(Req);
-  Service(Req).DeleteTerminal(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
+  TApiScope.Resolve<TRemoveTerminal>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['terminal_id'],
     Expected, Context.RequestId, Context.RemoteIp);
   WriteNoContent(Res);
 end;
@@ -467,7 +486,7 @@ begin
   try
     // O CPF viaja apenas no corpo; nunca em URL, log, cache ou armazenamento do tablet.
     RequireOnlyFields(Body, ['cpf']);
-    Identified := Service(Req).IdentifyCustomer(TerminalSecret(Req), TextField(Body, 'cpf'),
+    Identified := TApiScope.Resolve<TIdentifyTabletCustomer>(Req).Execute(TerminalSecret(Req), TextField(Body, 'cpf'),
       Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -482,7 +501,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   RequireCsrf(Req);
-  Service(Req).SkipCustomer(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  TApiScope.Resolve<TSkipTabletCustomer>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
   WriteNoContent(Res);
 end;
 
@@ -493,7 +512,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Code := Service(Req).GenerateTableCode(BearerToken(Req), Req.Params['establishment_id'],
+  Code := TApiScope.Resolve<TGenerateTableCode>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['table_id'], Context.RequestId, Context.RemoteIp);
   // O código é o identificador já cadastrado da mesa; a rota permanece por compatibilidade.
   Body := TJSONObject.Create;
@@ -514,7 +533,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  State := Service(Req).ReadSession(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  State := TApiScope.Resolve<TGetTableSession>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
   Body := TJSONObject.Create;
   if State.Session.Id = '' then
     Body.AddPair('session', TJSONNull.Create)
@@ -538,7 +557,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['pin', 'table_code']);
-    Session := Service(Req).StartSession(TerminalSecret(Req), TextField(Body, 'pin'),
+    Session := TApiScope.Resolve<TStartTableSession>(Req).Execute(TerminalSecret(Req), TextField(Body, 'pin'),
       TextField(Body, 'table_code'), Context.RequestId, Context.RemoteIp, Created);
   finally
     Body.Free;
@@ -566,7 +585,7 @@ begin
   try
     // platform/model são metadados opcionais do navegador; nunca credenciais.
     RequireOnlyFields(Body, ['code', 'platform', 'model']);
-    Identity := Service(Req).Pair(TextField(Body, 'code', True), TextField(Body, 'platform', True),
+    Identity := TApiScope.Resolve<TPairTerminal>(Req).Execute(TextField(Body, 'code', True), TextField(Body, 'platform', True),
       TextField(Body, 'model', True), Context.RequestId, Context.RemoteIp, Secret);
   finally
     Body.Free;
@@ -584,7 +603,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   Secret := TerminalSecret(Req);
-  Identity := Service(Req).Current(Secret, Context.RequestId, Context.RemoteIp);
+  Identity := TApiScope.Resolve<TGetCurrentTerminal>(Req).Execute(Secret, Context.RequestId, Context.RemoteIp);
   // Renova a validade do cookie: o tablet fixo nunca perde o pareamento por tempo.
   Res.AddHeader('Set-Cookie', CookieText(Req, Secret, CookieMaxAge));
   WriteJson(Res, 200, IdentityJson(Identity));
@@ -598,7 +617,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  Content := Service(Req).Logo(TerminalSecret(Req), Context.RequestId, Context.RemoteIp, MediaType);
+  Content := TApiScope.Resolve<TGetTabletLogo>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp, MediaType);
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
   Res.ContentType(MediaType);
   Res.Status(200).Send(Content);
@@ -616,7 +635,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  Menu := Service(Req).Menu(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Menu := TApiScope.Resolve<TGetTabletMenu>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
   Items := TJSONArray.Create;
   SetLength(Keys, Length(Menu.Items));
   for I := 0 to High(Menu.Items) do
@@ -666,7 +685,7 @@ begin
   Body := TJSONObject.Create;
   Body.AddPair('data', Groups);
   try
-    for Group in Service(Req).ProductOptions(TerminalSecret(Req), Req.Params['product_id'], Context.RequestId,
+    for Group in TApiScope.Resolve<TGetTabletProductOptions>(Req).Execute(TerminalSecret(Req), Req.Params['product_id'], Context.RequestId,
       Context.RemoteIp) do
     begin
       Row := TJSONObject.Create;
@@ -712,7 +731,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   // A credencial e o cardápio vigente são conferidos antes de qualquer resposta, inclusive o 304.
-  Content := Service(Req).ProductImage(TerminalSecret(Req), Req.Params['image_id'], Header(Req, 'If-None-Match'),
+  Content := TApiScope.Resolve<TGetTabletProductImage>(Req).Execute(TerminalSecret(Req), Req.Params['image_id'], Header(Req, 'If-None-Match'),
     Context.RequestId, Context.RemoteIp, MediaType, ETag, NotModified);
   // Fase 9.4: cache só no navegador do tablet (private), sempre revalidado (no-cache): o 304 evita
   // baixar a foto de novo. O Service Worker continua sem guardar /v1.
@@ -875,8 +894,8 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  Attendance := Orders(Req).TabletAttendance(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
-  Requests := Service(Req).TabletRequests(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Attendance := TApiScope.Resolve<TGetTabletAttendance>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
+  Requests := TApiScope.Resolve<TListTabletRequests>(Req).Execute(TerminalSecret(Req), Context.RequestId, Context.RemoteIp);
   Body := TJSONObject.Create;
   if Attendance.Present then
   begin
@@ -984,7 +1003,7 @@ begin
   finally
     Body.Free;
   end;
-  Submission := Orders(Req).SubmitFromTablet(TerminalSecret(Req), Request, Context.RequestId, Context.RemoteIp);
+  Submission := TApiScope.Resolve<TSubmitTabletOrder>(Req).Execute(TerminalSecret(Req), Request, Context.RequestId, Context.RemoteIp);
   if Length(Submission.PriceChanges) > 0 then
   begin
     // Nada foi gravado: o tablet mostra os valores vigentes e pede nova confirmação.
@@ -1018,7 +1037,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  WriteJson(Res, 200, SubmissionJson(Orders(Req).TabletSubmission(TerminalSecret(Req), Req.Params['key'],
+  WriteJson(Res, 200, SubmissionJson(TApiScope.Resolve<TGetTabletSubmission>(Req).Execute(TerminalSecret(Req), Req.Params['key'],
     Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -1037,7 +1056,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['kind', 'attendance_id']);
-    Request := Service(Req).CreateRequest(TerminalSecret(Req), TextField(Body, 'kind'),
+    Request := TApiScope.Resolve<TCreateServiceRequest>(Req).Execute(TerminalSecret(Req), TextField(Body, 'kind'),
       OptionalText(Body, 'attendance_id'), Context.RequestId, Context.RemoteIp, Created);
   finally
     Body.Free;
@@ -1056,7 +1075,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   RequireCsrf(Req);
-  WriteJson(Res, 200, RequestJson(Service(Req).CancelRequest(TerminalSecret(Req), Req.Params['request_id'],
+  WriteJson(Res, 200, RequestJson(TApiScope.Resolve<TCancelServiceRequest>(Req).Execute(TerminalSecret(Req), Req.Params['request_id'],
     Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -1076,7 +1095,7 @@ begin
   Body := TJSONObject.Create;
   Body.AddPair('data', Data);
   try
-    for Request in Service(Req).ListServiceRequests(BearerToken(Req), Req.Params['establishment_id'],
+    for Request in TApiScope.Resolve<TListServiceRequests>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Status <> 'all', Context.RequestId, Context.RemoteIp) do
       Data.AddElement(RequestJson(Request));
   except
@@ -1091,7 +1110,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, RequestJson(Service(Req).AcknowledgeRequest(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, RequestJson(TApiScope.Resolve<TAcknowledgeServiceRequest>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['request_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -1100,7 +1119,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, RequestJson(Service(Req).ResolveRequest(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, RequestJson(TApiScope.Resolve<TResolveServiceRequest>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['request_id'], Context.RequestId, Context.RemoteIp)));
 end;
 

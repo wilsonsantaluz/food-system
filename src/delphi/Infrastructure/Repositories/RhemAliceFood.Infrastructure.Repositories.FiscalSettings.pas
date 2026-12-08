@@ -8,7 +8,7 @@ interface
 
 uses
   System.SysUtils, FireDAC.Comp.Client,
-  RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Application.Services.FiscalSettings;
+  RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type
   TFiscalSettingsRepository = class(TInterfacedObject, IFiscalSettingsRepository)

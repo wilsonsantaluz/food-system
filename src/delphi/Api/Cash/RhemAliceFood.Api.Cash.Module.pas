@@ -17,12 +17,24 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Cash.UseCase,
+  RhemAliceFood.Application.Cash.OpenCashSession,
+  RhemAliceFood.Application.Cash.GetCurrentCashSession,
+  RhemAliceFood.Application.Cash.GetCashSession,
+  RhemAliceFood.Application.Cash.ListCashSessions,
+  RhemAliceFood.Application.Cash.AddCashMovement,
+  RhemAliceFood.Application.Cash.CloseCashSession,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Cash,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Cash.Ports,
   RhemAliceFood.Api.Cash.Controller, RhemAliceFood.Infrastructure.Repositories.Cash,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
+  ICashServiceFactory = interface
+    ['{F66C2C34-5127-5617-8CEB-6F1976279BE1}']
+    function CreateCash(const AClass: TCashUseCaseClass): TCashUseCase;
+  end;
+
   TCashServiceFactory = class(TInterfacedObject, ICashServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -31,7 +43,7 @@ type
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
-    function CreateCashService: TCashService;
+    function CreateCash(const AClass: TCashUseCaseClass): TCashUseCase;
   end;
 
 constructor TCashServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
@@ -43,16 +55,26 @@ begin
   FIdleSeconds := AIdleSeconds;
 end;
 
-function TCashServiceFactory.CreateCashService: TCashService;
+function TCashServiceFactory.CreateCash(const AClass: TCashUseCaseClass): TCashUseCase;
 var
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
-  Result := TCashService.Create(Work, TCashRepository.Create(Database.Connection),
+  Result := AClass.Create(Work, TCashRepository.Create(Database.Connection),
     TScopeDirectory.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator);
+end;
+
+procedure AddCashCase(const ARequest: THorseRequest; const AFactory: ICashServiceFactory;
+  const AClass: TCashUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    begin
+      Result := AFactory.CreateCash(AClass);
+    end);
 end;
 
 class function TCashModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
@@ -63,11 +85,12 @@ begin
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TCashService,
-        function: TObject
-        begin
-          Result := Factory.CreateCashService;
-        end);
+      AddCashCase(ARequest, Factory, TOpenCashSession);
+      AddCashCase(ARequest, Factory, TGetCurrentCashSession);
+      AddCashCase(ARequest, Factory, TGetCashSession);
+      AddCashCase(ARequest, Factory, TListCashSessions);
+      AddCashCase(ARequest, Factory, TAddCashMovement);
+      AddCashCase(ARequest, Factory, TCloseCashSession);
     end;
 end;
 

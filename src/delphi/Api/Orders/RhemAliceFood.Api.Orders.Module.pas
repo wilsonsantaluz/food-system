@@ -17,10 +17,38 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Orders.UseCase,
+  RhemAliceFood.Application.Orders.OpenOrder,
+  RhemAliceFood.Application.Orders.ListOrders,
+  RhemAliceFood.Application.Orders.UpdateOrderDetails,
+  RhemAliceFood.Application.Orders.ChangeOrderStage,
+  RhemAliceFood.Application.Orders.GetOrder,
+  RhemAliceFood.Application.Orders.GetOrderProductOptions,
+  RhemAliceFood.Application.Orders.AddOrderItem,
+  RhemAliceFood.Application.Orders.ChangeOrderItemQuantity,
+  RhemAliceFood.Application.Orders.GetSalonBoard,
+  RhemAliceFood.Application.Orders.GetOrderTimeline,
+  RhemAliceFood.Application.Orders.ResolveOrderProductionPending,
+  RhemAliceFood.Application.Orders.CancelOrderItem,
+  RhemAliceFood.Application.Orders.SendOrder,
+  RhemAliceFood.Application.Orders.TransferOrder,
+  RhemAliceFood.Application.Orders.CloseOrder,
+  RhemAliceFood.Application.Orders.ReopenOrder,
+  RhemAliceFood.Application.Orders.PayOrder,
+  RhemAliceFood.Application.Orders.SplitOrder,
+  RhemAliceFood.Application.Orders.CancelOrder,
+  RhemAliceFood.Application.Orders.GetTabletAttendance,
+  RhemAliceFood.Application.Orders.SubmitTabletOrder,
+  RhemAliceFood.Application.Orders.GetTabletSubmission,
+  RhemAliceFood.Application.Stock.UseCase,
+  RhemAliceFood.Application.Printing.PrintQueue,
+  RhemAliceFood.Application.Production.KitchenQueue,
+  RhemAliceFood.Application.Stock.OrderStockConsumer,
+  RhemAliceFood.Application.SelfService.TabletAuthentication,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Application.Services.TableTerminals,
-  RhemAliceFood.Application.Services.Production, RhemAliceFood.Application.Services.Stock,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Orders.Ports,
+  RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.SelfService.Ports,
+  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Infrastructure.Repositories.Orders,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
   RhemAliceFood.Infrastructure.Catalog.Views, RhemAliceFood.Infrastructure.Repositories.Printing,
@@ -28,6 +56,11 @@ uses
   RhemAliceFood.Infrastructure.Repositories.Stock;
 
 type
+  IOrderServiceFactory = interface
+    ['{4CD07C23-5697-535E-BF8E-1B264D0DCA06}']
+    function CreateOrder(const AClass: TOrderUseCaseClass): TOrderUseCase;
+  end;
+
   TOrderServiceFactory = class(TInterfacedObject, IOrderServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -37,7 +70,7 @@ type
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer; const AClock: IClock);
-    function CreateOrderService: TOrderService;
+    function CreateOrder(const AClass: TOrderUseCaseClass): TOrderUseCase;
   end;
 
 constructor TOrderServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
@@ -50,7 +83,7 @@ begin
   FClock := AClock;
 end;
 
-function TOrderServiceFactory.CreateOrderService: TOrderService;
+function TOrderServiceFactory.CreateOrder(const AClass: TOrderUseCaseClass): TOrderUseCase;
 var
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
@@ -58,7 +91,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
-  Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
+  Result := AClass.Create(Work, TOrderRepository.Create(Database.Connection),
     TScopeDirectory.Create(Database.Connection),
     TCatalogViews.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
@@ -66,10 +99,20 @@ begin
     TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)),
     // ST04: o consumidor de estoque compartilha a MESMA unidade de trabalho e conexão, então a
     // baixa da venda roda dentro da transação do pagamento (rollback do pedido desfaz a baixa).
-    TOrderStockConsumer.Create(TStockService.Create(Work,
+    TOrderStockConsumer.Create(TStockUseCase.Create(Work,
       TStockRepository.Create(Database.Connection),
       TScopeDirectory.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), nil)));
+end;
+
+procedure AddOrderCase(const ARequest: THorseRequest; const AFactory: IOrderServiceFactory;
+  const AClass: TOrderUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    begin
+      Result := AFactory.CreateOrder(AClass);
+    end);
 end;
 
 class function TOrdersModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
@@ -80,11 +123,28 @@ begin
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TOrderService,
-        function: TObject
-        begin
-          Result := Factory.CreateOrderService;
-        end);
+      AddOrderCase(ARequest, Factory, TOpenOrder);
+      AddOrderCase(ARequest, Factory, TListOrders);
+      AddOrderCase(ARequest, Factory, TUpdateOrderDetails);
+      AddOrderCase(ARequest, Factory, TChangeOrderStage);
+      AddOrderCase(ARequest, Factory, TGetOrder);
+      AddOrderCase(ARequest, Factory, TGetOrderProductOptions);
+      AddOrderCase(ARequest, Factory, TAddOrderItem);
+      AddOrderCase(ARequest, Factory, TChangeOrderItemQuantity);
+      AddOrderCase(ARequest, Factory, TGetSalonBoard);
+      AddOrderCase(ARequest, Factory, TGetOrderTimeline);
+      AddOrderCase(ARequest, Factory, TResolveOrderProductionPending);
+      AddOrderCase(ARequest, Factory, TCancelOrderItem);
+      AddOrderCase(ARequest, Factory, TSendOrder);
+      AddOrderCase(ARequest, Factory, TTransferOrder);
+      AddOrderCase(ARequest, Factory, TCloseOrder);
+      AddOrderCase(ARequest, Factory, TReopenOrder);
+      AddOrderCase(ARequest, Factory, TPayOrder);
+      AddOrderCase(ARequest, Factory, TSplitOrder);
+      AddOrderCase(ARequest, Factory, TCancelOrder);
+      AddOrderCase(ARequest, Factory, TGetTabletAttendance);
+      AddOrderCase(ARequest, Factory, TSubmitTabletOrder);
+      AddOrderCase(ARequest, Factory, TGetTabletSubmission);
     end;
 end;
 

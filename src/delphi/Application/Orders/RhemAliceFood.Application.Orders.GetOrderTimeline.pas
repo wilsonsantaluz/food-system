@@ -1,0 +1,51 @@
+﻿unit RhemAliceFood.Application.Orders.GetOrderTimeline;
+
+// Caso de uso: GetOrderTimeline.
+
+interface
+
+uses
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Core.Listing,
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Domain.Rules.Options,
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
+  RhemAliceFood.Application.Stock.Ports, RhemAliceFood.Application.Orders.Ports,
+  RhemAliceFood.Application.Orders.UseCase;
+
+type
+  TGetOrderTimeline = class(TOrderUseCase)
+  public
+    function Execute(const AToken, AEstablishmentId, AId: string; const AIncludeFinancial: Boolean;
+      const ARequestId, AOrigin: string): TArray<TTimelineEntry>;
+  end;
+
+implementation
+
+uses
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Rules.Resources;
+
+function TGetOrderTimeline.Execute(const AToken, AEstablishmentId, AId: string;
+  const AIncludeFinancial: Boolean; const ARequestId, AOrigin: string): TArray<TTimelineEntry>;
+var
+  Context: TAccessContext;
+  Order: TOrder;
+begin
+  Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
+  try
+    if not IsCanonicalId(LowerCase(AId)) or
+      not FRepository.Find(Context.Scope.EstablishmentId, LowerCase(AId), False, Order) then
+      raise ERecordNotFound.Create('not_found');
+    if AIncludeFinancial then
+      Context := FAuthorizer.Demand(Context.Identity, 'orders.close', Context.Scope, False, ARequestId, AOrigin);
+    Result := FRepository.Timeline(Context.Scope.EstablishmentId, Order.Id, AIncludeFinancial);
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+end.

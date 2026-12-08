@@ -17,13 +17,25 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Printing.UseCase,
+  RhemAliceFood.Application.Printing.ListPrintJobs,
+  RhemAliceFood.Application.Printing.GetPrintJob,
+  RhemAliceFood.Application.Printing.ReportPrintJob,
+  RhemAliceFood.Application.Printing.ReprintJob,
+  RhemAliceFood.Application.Printing.PrintOrderTicket,
+  RhemAliceFood.Application.Printing.PrintTrackingReceipt,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Printing,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Printing.Ports,
   RhemAliceFood.Api.Printing.Controller, RhemAliceFood.Infrastructure.Repositories.Printing,
   RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
+  IPrintServiceFactory = interface
+    ['{64CC3348-1D66-5D2E-9B07-BB31FCA3E55C}']
+    function CreatePrint(const AClass: TPrintUseCaseClass): TPrintUseCase;
+  end;
+
   TPrintServiceFactory = class(TInterfacedObject, IPrintServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -32,7 +44,7 @@ type
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer);
-    function CreatePrintService: TPrintService;
+    function CreatePrint(const AClass: TPrintUseCaseClass): TPrintUseCase;
   end;
 
 constructor TPrintServiceFactory.Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
@@ -44,16 +56,26 @@ begin
   FIdleSeconds := AIdleSeconds;
 end;
 
-function TPrintServiceFactory.CreatePrintService: TPrintService;
+function TPrintServiceFactory.CreatePrint(const AClass: TPrintUseCaseClass): TPrintUseCase;
 var
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
-  Result := TPrintService.Create(Work, TPrintRepository.Create(Database.Connection),
+  Result := AClass.Create(Work, TPrintRepository.Create(Database.Connection),
     TOrderRepository.Create(Database.Connection), TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
+end;
+
+procedure AddPrintCase(const ARequest: THorseRequest; const AFactory: IPrintServiceFactory;
+  const AClass: TPrintUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    begin
+      Result := AFactory.CreatePrint(AClass);
+    end);
 end;
 
 class function TPrintingModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
@@ -64,11 +86,12 @@ begin
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TPrintService,
-        function: TObject
-        begin
-          Result := Factory.CreatePrintService;
-        end);
+      AddPrintCase(ARequest, Factory, TListPrintJobs);
+      AddPrintCase(ARequest, Factory, TGetPrintJob);
+      AddPrintCase(ARequest, Factory, TReportPrintJob);
+      AddPrintCase(ARequest, Factory, TReprintJob);
+      AddPrintCase(ARequest, Factory, TPrintOrderTicket);
+      AddPrintCase(ARequest, Factory, TPrintTrackingReceipt);
     end;
 end;
 

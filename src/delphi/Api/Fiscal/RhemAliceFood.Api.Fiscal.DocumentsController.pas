@@ -48,17 +48,26 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Fiscal.EmitFiscalDocument,
+  RhemAliceFood.Application.Fiscal.ListFiscalDocuments,
+  RhemAliceFood.Application.Fiscal.GetFiscalDocument,
+  RhemAliceFood.Application.Fiscal.RetransmitFiscalDocument,
+  RhemAliceFood.Application.Fiscal.RetransmitPendingDocuments,
+  RhemAliceFood.Application.Fiscal.ConsultFiscalDocument,
+  RhemAliceFood.Application.Fiscal.CancelFiscalDocument,
+  RhemAliceFood.Application.Fiscal.InvalidateFiscalNumbers,
+  RhemAliceFood.Application.Fiscal.ListFiscalInvalidations,
+  RhemAliceFood.Application.Fiscal.PrintFiscalDanfe,
+  RhemAliceFood.Application.Fiscal.SaveFiscalLogo,
+  RhemAliceFood.Application.Fiscal.DeleteFiscalLogo,
+  RhemAliceFood.Application.Fiscal.GetCompanyLogo,
+  RhemAliceFood.Application.Fiscal.GetEstablishmentLogo,
   RhemAliceFood.Application.Core.Errors, System.SysUtils, System.JSON, System.NetEncoding,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Services.FiscalDocuments,
+  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Fiscal.DocumentPorts,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/fiscal';
-
-function Service(const ARequest: THorseRequest): TFiscalDocumentService;
-begin
-  Result := TApiScope.Resolve<TFiscalDocumentService>(ARequest);
-end;
 
 function Nullable(const AText: string): TJSONValue;
 begin
@@ -178,7 +187,7 @@ var
   Found: Boolean;
 begin
   Context := TApiRequestContext.Current(Req);
-  Document := Service(Req).Emit(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'], False,
+  Document := TApiScope.Resolve<TEmitFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'], False,
     Context.RequestId, Context.RemoteIp, Found);
   if Found then WriteJson(Res, 200, DocumentJson(Document)) else WriteJson(Res, 201, DocumentJson(Document));
 end;
@@ -194,7 +203,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   if QueryValue(Req, 'limit') = '' then Limit := 50
   else if not TryStrToInt(QueryValue(Req, 'limit'), Limit) then raise EResourceValidation.Create('invalid_field:limit');
-  Documents := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'), Limit,
+  Documents := TApiScope.Resolve<TListFiscalDocuments>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'), Limit,
     Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Document in Documents do Data.AddElement(DocumentJson(Document));
@@ -205,7 +214,7 @@ procedure TFiscalDocumentsController.ReadDocument(Req: THorseRequest; Res: THors
 var Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, DocumentJson(Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, DocumentJson(TApiScope.Resolve<TGetFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['document_id'], False, Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -215,7 +224,7 @@ var
   Document: TFiscalDocument;
 begin
   Context := TApiRequestContext.Current(Req);
-  Document := Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Req.Params['document_id'], True,
+  Document := TApiScope.Resolve<TGetFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['document_id'], True,
     Context.RequestId, Context.RemoteIp);
   if Document.Xml = '' then raise ERecordNotFound.Create('not_found');
   Res.Send(Document.Xml).ContentType('application/xml; charset=utf-8').Status(200);
@@ -225,7 +234,7 @@ procedure TFiscalDocumentsController.RetransmitDocument(Req: THorseRequest; Res:
 var Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, DocumentJson(Service(Req).Retransmit(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, DocumentJson(TApiScope.Resolve<TRetransmitFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['document_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -236,7 +245,7 @@ var
   Data: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Summary := Service(Req).RetransmitPending(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  Summary := TApiScope.Resolve<TRetransmitPendingDocuments>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp);
   Data := TJSONObject.Create;
   Data.AddPair('processed', TJSONNumber.Create(Summary.Processed));
@@ -251,7 +260,7 @@ procedure TFiscalDocumentsController.ConsultDocument(Req: THorseRequest; Res: TH
 var Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 200, EventJson(Service(Req).Consult(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, EventJson(TApiScope.Resolve<TConsultFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['document_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -269,7 +278,7 @@ begin
   finally
     Body.Free;
   end;
-  WriteJson(Res, 200, EventJson(Service(Req).Cancel(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 200, EventJson(TApiScope.Resolve<TCancelFiscalDocument>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['document_id'], Reason, Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -277,7 +286,7 @@ procedure TFiscalDocumentsController.PrintDocument(Req: THorseRequest; Res: THor
 var Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteJson(Res, 201, DocumentJson(Service(Req).PrintDanfe(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 201, DocumentJson(TApiScope.Resolve<TPrintFiscalDanfe>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['document_id'], Context.RequestId, Context.RemoteIp)));
 end;
 
@@ -302,7 +311,7 @@ begin
   for C in Data do
     if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '+', '/', '=']) then
       raise EResourceValidation.Create('invalid_field:data_base64');
-  Service(Req).SaveLogo(BearerToken(Req), Req.Params['company_id'], MediaType,
+  TApiScope.Resolve<TSaveFiscalLogo>(Req).Execute(BearerToken(Req), Req.Params['company_id'], MediaType,
     TNetEncoding.Base64.DecodeStringToBytes(Data), Context.RequestId, Context.RemoteIp);
   WriteNoContent(Res);
 end;
@@ -311,7 +320,7 @@ procedure TFiscalDocumentsController.DeleteLogo(Req: THorseRequest; Res: THorseR
 var Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  Service(Req).DeleteLogo(BearerToken(Req), Req.Params['company_id'], Context.RequestId, Context.RemoteIp);
+  TApiScope.Resolve<TDeleteFiscalLogo>(Req).Execute(BearerToken(Req), Req.Params['company_id'], Context.RequestId, Context.RemoteIp);
   WriteNoContent(Res);
 end;
 
@@ -329,7 +338,7 @@ var
   Content: TBytes;
 begin
   Context := TApiRequestContext.Current(Req);
-  Content := Service(Req).CompanyLogo(BearerToken(Req), Req.Params['company_id'], Context.RequestId,
+  Content := TApiScope.Resolve<TGetCompanyLogo>(Req).Execute(BearerToken(Req), Req.Params['company_id'], Context.RequestId,
     Context.RemoteIp, MediaType);
   WriteImage(Res, MediaType, Content);
 end;
@@ -341,7 +350,7 @@ var
   Content: TBytes;
 begin
   Context := TApiRequestContext.Current(Req);
-  Content := Service(Req).EstablishmentLogo(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  Content := TApiScope.Resolve<TGetEstablishmentLogo>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp, MediaType);
   WriteImage(Res, MediaType, Content);
 end;
@@ -354,7 +363,7 @@ var
   Data: TJSONArray;
 begin
   Context := TApiRequestContext.Current(Req);
-  Items := Service(Req).Invalidations(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  Items := TApiScope.Resolve<TListFiscalInvalidations>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp);
   Data := TJSONArray.Create;
   for Item in Items do Data.AddElement(InvalidationJson(Item));
@@ -379,7 +388,7 @@ begin
   finally
     Body.Free;
   end;
-  WriteJson(Res, 201, InvalidationJson(Service(Req).Invalidate(BearerToken(Req), Req.Params['establishment_id'],
+  WriteJson(Res, 201, InvalidationJson(TApiScope.Resolve<TInvalidateFiscalNumbers>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Integer(Series), Integer(First), Integer(Last), Reason, Context.RequestId, Context.RemoteIp)));
 end;
 

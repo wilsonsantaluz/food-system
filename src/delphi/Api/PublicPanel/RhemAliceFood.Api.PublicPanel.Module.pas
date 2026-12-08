@@ -17,12 +17,25 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.PublicPanel.UseCase,
+  RhemAliceFood.Application.PublicPanel.GetPanelSettings,
+  RhemAliceFood.Application.PublicPanel.SavePanelSettings,
+  RhemAliceFood.Application.PublicPanel.GetPublicPanel,
+  RhemAliceFood.Application.PublicPanel.GetOrderTracking,
+  RhemAliceFood.Application.PublicPanel.IssueOrderTracking,
+  RhemAliceFood.Application.PublicPanel.RevokeOrderTracking,
+  RhemAliceFood.Application.PublicPanel.GetPanelLogo,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.PublicPanel,
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.PublicPanel.Ports,
   RhemAliceFood.Api.PublicPanel.Controller, RhemAliceFood.Infrastructure.Repositories.PublicPanel,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
+  IPublicPanelServiceFactory = interface
+    ['{39EDC675-754F-5665-9F24-2933168B36AB}']
+    function CreatePublicPanel(const AClass: TPublicPanelUseCaseClass): TPublicPanelUseCase;
+  end;
+
   TPublicPanelServiceFactory = class(TInterfacedObject, IPublicPanelServiceFactory)
   private
     FConfig: TDatabaseConfig;
@@ -33,7 +46,7 @@ type
   public
     constructor Create(const AConfig: TDatabaseConfig; const ASecurity: IIdentityFactory;
       const AIdleSeconds: Integer; const ATokens: ITokenGenerator; const AClock: IClock);
-    function CreateService: TPublicPanelService;
+    function CreatePublicPanel(const AClass: TPublicPanelUseCaseClass): TPublicPanelUseCase;
   end;
 
 constructor TPublicPanelServiceFactory.Create(const AConfig: TDatabaseConfig;
@@ -48,16 +61,26 @@ begin
   FClock := AClock;
 end;
 
-function TPublicPanelServiceFactory.CreateService: TPublicPanelService;
+function TPublicPanelServiceFactory.CreatePublicPanel(const AClass: TPublicPanelUseCaseClass): TPublicPanelUseCase;
 var
   Database: TDbUnitOfWork;
   Work: IUnitOfWork;
 begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
-  Result := TPublicPanelService.Create(Work, TPublicPanelRepository.Create(Database.Connection),
+  Result := AClass.Create(Work, TPublicPanelRepository.Create(Database.Connection),
     TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator, FTokens, FClock);
+end;
+
+procedure AddPublicPanelCase(const ARequest: THorseRequest; const AFactory: IPublicPanelServiceFactory;
+  const AClass: TPublicPanelUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    begin
+      Result := AFactory.CreatePublicPanel(AClass);
+    end);
 end;
 
 class function TPublicPanelModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
@@ -69,11 +92,13 @@ begin
   Result :=
     procedure(ARequest: THorseRequest)
     begin
-      ARequest.Services.AddFactory(TPublicPanelService,
-        function: TObject
-        begin
-          Result := Factory.CreateService;
-        end);
+      AddPublicPanelCase(ARequest, Factory, TGetPanelSettings);
+      AddPublicPanelCase(ARequest, Factory, TSavePanelSettings);
+      AddPublicPanelCase(ARequest, Factory, TGetPublicPanel);
+      AddPublicPanelCase(ARequest, Factory, TGetOrderTracking);
+      AddPublicPanelCase(ARequest, Factory, TIssueOrderTracking);
+      AddPublicPanelCase(ARequest, Factory, TRevokeOrderTracking);
+      AddPublicPanelCase(ARequest, Factory, TGetPanelLogo);
     end;
 end;
 

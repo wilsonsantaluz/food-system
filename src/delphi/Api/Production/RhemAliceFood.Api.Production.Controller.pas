@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Production.Controller;
+﻿unit RhemAliceFood.Api.Production.Controller;
 
 // Fase D: KDS/produção. Rotas por filial, autenticadas e autorizadas no serviço:
 //   GET  /v1/establishments/{e}/production/board?status=&sector_id=&limit=
@@ -28,17 +28,20 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Production.GetProductionBoard,
+  RhemAliceFood.Application.Production.GetProductionHistory,
+  RhemAliceFood.Application.Production.StartProductionItem,
+  RhemAliceFood.Application.Production.CompleteProductionItem,
+  RhemAliceFood.Application.Production.DeliverProductionItem,
+  RhemAliceFood.Application.Production.RequestProductionCancel,
+  RhemAliceFood.Application.Production.AuthorizeProductionCancel,
+  RhemAliceFood.Application.Production.DenyProductionCancel,
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Production,
+  RhemAliceFood.Application.Production.Ports,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/production';
-
-function Service(const ARequest: THorseRequest): TProductionService;
-begin
-  Result := TApiScope.Resolve<TProductionService>(ARequest);
-end;
 
 function Nullable(const AText: string): TJSONValue;
 begin
@@ -181,7 +184,7 @@ begin
   if LimitText = '' then Limit := 500
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
-  Items := Service(Req).Board(BearerToken(Req), Req.Params['establishment_id'],
+  Items := TApiScope.Resolve<TGetProductionBoard>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'sector_id'), QueryValue(Req, 'status'), Limit, Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Item in Items do Data.AddElement(ItemJson(Item));
@@ -196,7 +199,7 @@ var
   Data: TJSONArray;
 begin
   Context := TApiRequestContext.Current(Req);
-  Events := Service(Req).History(BearerToken(Req), Req.Params['establishment_id'],
+  Events := TApiScope.Resolve<TGetProductionHistory>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['item_id'], Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Event in Events do Data.AddElement(EventJson(Event));
@@ -208,7 +211,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteItem(Res, Service(Req).StartItem(BearerToken(Req), Req.Params['establishment_id'],
+  WriteItem(Res, TApiScope.Resolve<TStartProductionItem>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['item_id'], ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
 end;
 
@@ -217,7 +220,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteItem(Res, Service(Req).CompleteItem(BearerToken(Req), Req.Params['establishment_id'],
+  WriteItem(Res, TApiScope.Resolve<TCompleteProductionItem>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['item_id'], ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
 end;
 
@@ -234,7 +237,7 @@ begin
     Quantity := OptionalInt(Body, 'quantity', 0);
     if (Quantity < 1) or (Quantity > 9999) then
       raise EResourceValidation.Create('invalid_field:quantity');
-    WriteItem(Res, Service(Req).DeliverItem(BearerToken(Req), Req.Params['establishment_id'],
+    WriteItem(Res, TApiScope.Resolve<TDeliverProductionItem>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['item_id'], Integer(Quantity), ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
   finally
     Body.Free;
@@ -252,7 +255,7 @@ begin
   try
     RequireOnlyFields(Body, ['reason']);
     Reason := OptionalText(Body, 'reason');
-    WriteItem(Res, Service(Req).RequestCancel(BearerToken(Req), Req.Params['establishment_id'],
+    WriteItem(Res, TApiScope.Resolve<TRequestProductionCancel>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['item_id'], Reason, ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
   finally
     Body.Free;
@@ -264,7 +267,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteItem(Res, Service(Req).AuthorizeCancel(BearerToken(Req), Req.Params['establishment_id'],
+  WriteItem(Res, TApiScope.Resolve<TAuthorizeProductionCancel>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['item_id'], ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
 end;
 
@@ -279,7 +282,7 @@ begin
   try
     RequireOnlyFields(Body, ['reason']);
     Reason := OptionalText(Body, 'reason');
-    WriteItem(Res, Service(Req).DenyCancel(BearerToken(Req), Req.Params['establishment_id'],
+    WriteItem(Res, TApiScope.Resolve<TDenyProductionCancel>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['item_id'], Reason, ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
   finally
     Body.Free;

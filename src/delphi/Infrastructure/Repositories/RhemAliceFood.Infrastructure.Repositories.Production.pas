@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Repositories.Production;
+﻿unit RhemAliceFood.Infrastructure.Repositories.Production;
 
 // Fase D: persistência da produção por item. SQL parametrizado, mesma conexão/transação do
 // envio da comanda. O estado comercial (order_items.status) não é alterado por ações do KDS.
@@ -6,8 +6,8 @@ unit RhemAliceFood.Infrastructure.Repositories.Production;
 interface
 
 uses
-  System.SysUtils, System.DateUtils, System.Variants, FireDAC.Comp.Client, FireDAC.Stan.Param, RhemAliceFood.Application.Services.Production,
-  RhemAliceFood.Application.Services.Orders;
+  System.SysUtils, System.DateUtils, System.Variants, FireDAC.Comp.Client, FireDAC.Stan.Param, RhemAliceFood.Application.Production.Ports,
+  RhemAliceFood.Application.Orders.Ports;
 
 type
   TProductionRepository = class(TInterfacedObject, IProductionRepository)

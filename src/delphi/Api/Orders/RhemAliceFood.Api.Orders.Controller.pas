@@ -78,16 +78,30 @@ function ReadOptions(const ABody: TJSONObject): TArray<TOptionSelection>;
 implementation
 
 uses
+  RhemAliceFood.Application.Orders.OpenOrder,
+  RhemAliceFood.Application.Orders.ListOrders,
+  RhemAliceFood.Application.Orders.UpdateOrderDetails,
+  RhemAliceFood.Application.Orders.ChangeOrderStage,
+  RhemAliceFood.Application.Orders.GetOrder,
+  RhemAliceFood.Application.Orders.GetOrderProductOptions,
+  RhemAliceFood.Application.Orders.AddOrderItem,
+  RhemAliceFood.Application.Orders.ChangeOrderItemQuantity,
+  RhemAliceFood.Application.Orders.GetSalonBoard,
+  RhemAliceFood.Application.Orders.GetOrderTimeline,
+  RhemAliceFood.Application.Orders.ResolveOrderProductionPending,
+  RhemAliceFood.Application.Orders.CancelOrderItem,
+  RhemAliceFood.Application.Orders.SendOrder,
+  RhemAliceFood.Application.Orders.TransferOrder,
+  RhemAliceFood.Application.Orders.CloseOrder,
+  RhemAliceFood.Application.Orders.ReopenOrder,
+  RhemAliceFood.Application.Orders.PayOrder,
+  RhemAliceFood.Application.Orders.SplitOrder,
+  RhemAliceFood.Application.Orders.CancelOrder,
   System.SysUtils, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/orders';
-
-function Service(const ARequest: THorseRequest): TOrderService;
-begin
-  Result := TApiScope.Resolve<TOrderService>(ARequest);
-end;
 
 function OptionalText(const ABody: TJSONObject; const AName: string): string;
 var
@@ -390,7 +404,7 @@ begin
     raise EResourceValidation.Create('invalid_field:limit');
   if (Limit < 1) or (Limit > 500) then
     raise EResourceValidation.Create('invalid_field:limit');
-  Orders := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'),
+  Orders := TApiScope.Resolve<TListOrders>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'status'),
     QueryValue(Req, 'channel'), QueryValue(Req, 'table_id'), Context.RequestId, Context.RemoteIp, Limit);
   Data := TJSONArray.Create;
   for Order in Orders do
@@ -409,7 +423,7 @@ begin
   try
     RequireOnlyFields(Body, ['channel', 'table_id', 'people', 'customer_id', 'address_id', 'delivery_zone_id',
       'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number']);
-    Order := Service(Req).Open(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'channel'),
+    Order := TApiScope.Resolve<TOpenOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], TextField(Body, 'channel'),
       OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), ReadDetails(Body), Context.RequestId,
       Context.RemoteIp);
   finally
@@ -423,7 +437,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteOrder(Res, Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+  WriteOrder(Res, TApiScope.Resolve<TGetOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -465,7 +479,7 @@ begin
   try
     Groups := TJSONArray.Create;
     Body.AddPair('data', Groups);
-    for Group in Service(Req).Options(BearerToken(Req), Req.Params['establishment_id'],
+    for Group in TApiScope.Resolve<TGetOrderProductOptions>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['product_id'], Context.RequestId, Context.RemoteIp) do
     begin
       Row := TJSONObject.Create;
@@ -508,7 +522,7 @@ begin
     Quantity := OptionalInt(Body, 'quantity', 1);
     if (Quantity < 1) or (Quantity > 9999) then
       raise EResourceValidation.Create('invalid_field:quantity');
-    Order := Service(Req).AddItem(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TAddOrderItem>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       TextField(Body, 'product_id'), Integer(Quantity), OptionalText(Body, 'note'),
       Context.RequestId, Context.RemoteIp, ReadOptions(Body));
   finally
@@ -531,7 +545,7 @@ begin
     Quantity := OptionalInt(Body, 'quantity', 0);
     if (Quantity < 1) or (Quantity > 9999) then
       raise EResourceValidation.Create('invalid_field:quantity');
-    Order := Service(Req).ChangeItemQuantity(BearerToken(Req), Req.Params['establishment_id'],
+    Order := TApiScope.Resolve<TChangeOrderItemQuantity>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['order_id'], Req.Params['item_id'], Integer(Quantity), ReadIfMatch(Req),
       Context.RequestId, Context.RemoteIp);
   finally
@@ -550,7 +564,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['reason']);
-    Order := Service(Req).CancelItem(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TCancelOrderItem>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       Req.Params['item_id'], OptionalText(Body, 'reason'), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -563,7 +577,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteOrder(Res, Service(Req).Send(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+  WriteOrder(Res, TApiScope.Resolve<TSendOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -579,7 +593,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['table_id']);
-    Order := Service(Req).Transfer(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TTransferOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       TextField(Body, 'table_id'), Expected, Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -604,7 +618,7 @@ begin
     Request.DiscountCents := OptionalInt(Body, 'discount_cents', 0);
     Request.DiscountReason := OptionalText(Body, 'discount_reason');
     Request.CustomerDocument := OptionalText(Body, 'customer_document');
-    Order := Service(Req).Close(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TCloseOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       Request, Expected, Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -617,7 +631,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteOrder(Res, Service(Req).Reopen(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+  WriteOrder(Res, TApiScope.Resolve<TReopenOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
     ReadIfMatch(Req), Context.RequestId, Context.RemoteIp));
 end;
 
@@ -642,7 +656,7 @@ begin
     Request.CustomerId := OptionalText(Body, 'customer_id');
     Request.IdempotencyKey := TextField(Body, 'idempotency_key');
     Establishment := Req.Params['establishment_id'];
-    Order := Service(Req).Pay(BearerToken(Req), Establishment, Req.Params['order_id'], Request,
+    Order := TApiScope.Resolve<TPayOrder>(Req).Execute(BearerToken(Req), Establishment, Req.Params['order_id'], Request,
       Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -655,7 +669,7 @@ begin
       OrderPaidHook(Req, Establishment, Order.Id);
     except
     end;
-    Order := Service(Req).Read(BearerToken(Req), Establishment, Order.Id, Context.RequestId, Context.RemoteIp);
+    Order := TApiScope.Resolve<TGetOrder>(Req).Execute(BearerToken(Req), Establishment, Order.Id, Context.RequestId, Context.RemoteIp);
   end;
   WriteOrder(Res, Order);
 end;
@@ -676,7 +690,7 @@ begin
     Parts := OptionalInt(Body, 'parts', 0);
     if (Parts < 0) or (Parts > 99) then
       raise EResourceValidation.Create('invalid_field:parts');
-    Split := Service(Req).Split(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Split := TApiScope.Resolve<TSplitOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       Integer(Parts), ReadPaymentItems(Body), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -709,7 +723,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['reason']);
-    Order := Service(Req).Cancel(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TCancelOrder>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       OptionalText(Body, 'reason'), Expected, Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -729,7 +743,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, DetailFields);
-    Order := Service(Req).UpdateDetails(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TUpdateOrderDetails>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       ReadDetails(Body), Expected, Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -747,7 +761,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['stage', 'courier_id']);
-    Order := Service(Req).ChangeStage(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
+    Order := TApiScope.Resolve<TChangeOrderStage>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['order_id'],
       TextField(Body, 'stage'), Body.GetValue('courier_id') <> nil, OptionalText(Body, 'courier_id'),
       Context.RequestId, Context.RemoteIp);
   finally
@@ -812,7 +826,7 @@ var
   Rows: TJSONArray;
 begin
   Context := TApiRequestContext.Current(Req);
-  Board := Service(Req).SalonBoard(BearerToken(Req), Req.Params['establishment_id'],
+  Board := TApiScope.Resolve<TGetSalonBoard>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'room_id'), Context.RequestId, Context.RemoteIp);
   Rows := TJSONArray.Create;
   for Table in Board.Tables do Rows.AddElement(SalonTableJson(Table));
@@ -840,7 +854,7 @@ begin
   Context := TApiRequestContext.Current(Req);
   IncludeFinancial := SameText(QueryValue(Req, 'include_financial'), '1') or
     SameText(QueryValue(Req, 'include_financial'), 'true');
-  Entries := Service(Req).Timeline(BearerToken(Req), Req.Params['establishment_id'],
+  Entries := TApiScope.Resolve<TGetOrderTimeline>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['order_id'], IncludeFinancial, Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Entry in Entries do Data.AddElement(TimelineJson(Entry));
@@ -857,7 +871,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['decision', 'reason']);
-    Order := Service(Req).ResolveProductionPending(BearerToken(Req), Req.Params['establishment_id'],
+    Order := TApiScope.Resolve<TResolveOrderProductionPending>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['order_id'], Req.Params['item_id'], TextField(Body, 'decision'),
       OptionalText(Body, 'reason'), ReadIfMatch(Req), Context.RequestId, Context.RemoteIp);
   finally

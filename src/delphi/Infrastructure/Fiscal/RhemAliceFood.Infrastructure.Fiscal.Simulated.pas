@@ -20,7 +20,7 @@ interface
 
 uses
   System.SysUtils, System.SyncObjs, System.Generics.Collections, RhemAliceFood.Domain.Entities.FiscalSettings,
-  RhemAliceFood.Application.Services.FiscalSettings;
+  RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type
   TSimulatedFiscalProvider = class(TInterfacedObject, IFiscalProvider)

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Infrastructure.Security.Dpapi;
+﻿unit RhemAliceFood.Infrastructure.Security.Dpapi;
 
 // Segredos fiscais em repouso cifrados com DPAPI no escopo da MÁQUINA (CryptProtectData,
 // CRYPTPROTECT_LOCAL_MACHINE): o serviço (LocalSystem) e o console decifram na mesma máquina.
@@ -8,7 +8,7 @@ unit RhemAliceFood.Infrastructure.Security.Dpapi;
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Application.Services.FiscalSettings;
+  System.SysUtils, RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type
   TDpapiVault = class(TInterfacedObject, ISecretVault)

@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Stock.Controller;
+﻿unit RhemAliceFood.Api.Stock.Controller;
 
 // Estoque (Frente B). Rotas de leitura e de comandos explícitos; a movimentação nunca é CRUD
 // genérico porque o razão é imutável. Escopo empresa/filial vem da rota autenticada e é autorizado
@@ -45,17 +45,25 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Stock.GetStockBalances,
+  RhemAliceFood.Application.Stock.GetStockIndicators,
+  RhemAliceFood.Application.Stock.ListStockMovements,
+  RhemAliceFood.Application.Stock.ReceiveStock,
+  RhemAliceFood.Application.Stock.ImportStockNfe,
+  RhemAliceFood.Application.Stock.IssueStock,
+  RhemAliceFood.Application.Stock.TransferStock,
+  RhemAliceFood.Application.Stock.ReverseStockMovement,
+  RhemAliceFood.Application.Stock.CreateStockCount,
+  RhemAliceFood.Application.Stock.ListStockCounts,
+  RhemAliceFood.Application.Stock.ListStockProductions,
+  RhemAliceFood.Application.Stock.ProduceStock,
+  RhemAliceFood.Application.Stock.GetRecipeExplosion,
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Api.Common,
-  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Application.Services.Stock;
+  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Application.Stock.Ports;
 
 const
   Base = '/v1/establishments/:establishment_id/stock';
-
-function Service(const ARequest: THorseRequest): TStockService;
-begin
-  Result := TApiScope.Resolve<TStockService>(ARequest);
-end;
 
 function Nullable(const AText: string): TJSONValue;
 begin
@@ -344,7 +352,7 @@ begin
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
   BelowText := QueryValue(Req, 'below_minimum');
-  Items := Service(Req).Balances(BearerToken(Req), Req.Params['establishment_id'],
+  Items := TApiScope.Resolve<TGetStockBalances>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'warehouse_id'), QueryValue(Req, 'search'),
     (BelowText = '1') or (BelowText = 'true'), Limit, Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
@@ -361,7 +369,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Item := Service(Req).Indicators(BearerToken(Req), Req.Params['establishment_id'],
+  Item := TApiScope.Resolve<TGetStockIndicators>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'warehouse_id'), Context.RequestId, Context.RemoteIp);
   Body := TJSONObject.Create;
   Body.AddPair('products_tracked', TJSONNumber.Create(Item.ProductsTracked));
@@ -386,7 +394,7 @@ begin
   if LimitText = '' then Limit := 200
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
-  Items := Service(Req).Movements(BearerToken(Req), Req.Params['establishment_id'],
+  Items := TApiScope.Resolve<TListStockMovements>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     QueryValue(Req, 'product_id'), QueryValue(Req, 'warehouse_id'), QueryValue(Req, 'kind'),
     Limit, Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
@@ -403,7 +411,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['warehouse_id', 'supplier_name', 'document', 'idempotency_key', 'lines']);
-    WriteJson(Res, 201, ReceiptJson(Service(Req).Receive(BearerToken(Req),
+    WriteJson(Res, 201, ReceiptJson(TApiScope.Resolve<TReceiveStock>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       OptionalText(Body, 'supplier_name'), OptionalText(Body, 'document'),
       RequiredText(Body, 'idempotency_key'), ParseLines(Body), Context.RequestId, Context.RemoteIp)));
@@ -421,7 +429,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['warehouse_id', 'idempotency_key', 'xml']);
-    WriteJson(Res, 201, ReceiptJson(Service(Req).ImportNfe(BearerToken(Req),
+    WriteJson(Res, 201, ReceiptJson(TApiScope.Resolve<TImportStockNfe>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       RequiredText(Body, 'xml'), RequiredText(Body, 'idempotency_key'),
       Context.RequestId, Context.RemoteIp)));
@@ -440,7 +448,7 @@ begin
   try
     RequireOnlyFields(Body, ['warehouse_id', 'product_id', 'reason', 'idempotency_key',
       'quantity_milli', 'unit_cost_cents']);
-    WriteJson(Res, 201, MovementJson(Service(Req).Issue(BearerToken(Req),
+    WriteJson(Res, 201, MovementJson(TApiScope.Resolve<TIssueStock>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       RequiredText(Body, 'product_id'), RequiredText(Body, 'reason'),
       OptionalText(Body, 'idempotency_key'), OptionalInt64(Body, 'quantity_milli', 0),
@@ -460,7 +468,7 @@ begin
   try
     RequireOnlyFields(Body, ['from_warehouse_id', 'to_warehouse_id', 'reason',
       'idempotency_key', 'lines']);
-    WriteJson(Res, 201, TransferJson(Service(Req).Transfer(BearerToken(Req),
+    WriteJson(Res, 201, TransferJson(TApiScope.Resolve<TTransferStock>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'from_warehouse_id'),
       RequiredText(Body, 'to_warehouse_id'), OptionalText(Body, 'reason'),
       RequiredText(Body, 'idempotency_key'), ParseLines(Body), Context.RequestId, Context.RemoteIp)));
@@ -478,7 +486,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['reason', 'idempotency_key']);
-    WriteJson(Res, 201, MovementJson(Service(Req).Reverse(BearerToken(Req),
+    WriteJson(Res, 201, MovementJson(TApiScope.Resolve<TReverseStockMovement>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], Req.Params['movement_id'], RequiredText(Body, 'reason'),
       OptionalText(Body, 'idempotency_key'), Context.RequestId, Context.RemoteIp)));
   finally
@@ -495,7 +503,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['warehouse_id', 'idempotency_key', 'notes', 'lines']);
-    WriteJson(Res, 201, CountJson(Service(Req).CreateCount(BearerToken(Req),
+    WriteJson(Res, 201, CountJson(TApiScope.Resolve<TCreateStockCount>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       OptionalText(Body, 'notes'), RequiredText(Body, 'idempotency_key'), ParseCountLines(Body),
       Context.RequestId, Context.RemoteIp)));
@@ -518,7 +526,7 @@ begin
   if LimitText = '' then Limit := 100
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
-  Items := Service(Req).Counts(BearerToken(Req), Req.Params['establishment_id'], Limit,
+  Items := TApiScope.Resolve<TListStockCounts>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Limit,
     Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Item in Items do Data.AddElement(CountJson(Item));
@@ -535,7 +543,7 @@ begin
   try
     RequireOnlyFields(Body, ['warehouse_id', 'product_id', 'quantity_milli',
       'idempotency_key', 'notes']);
-    WriteJson(Res, 201, ProductionJson(Service(Req).Produce(BearerToken(Req),
+    WriteJson(Res, 201, ProductionJson(TApiScope.Resolve<TProduceStock>(Req).Execute(BearerToken(Req),
       Req.Params['establishment_id'], RequiredText(Body, 'warehouse_id'),
       RequiredText(Body, 'product_id'), OptionalText(Body, 'notes'),
       RequiredText(Body, 'idempotency_key'), OptionalInt64(Body, 'quantity_milli', 0),
@@ -559,7 +567,7 @@ begin
   if LimitText = '' then Limit := 100
   else if not TryStrToInt(LimitText, Limit) then
     raise EResourceValidation.Create('invalid_field:limit');
-  Items := Service(Req).Productions(BearerToken(Req), Req.Params['establishment_id'], Limit,
+  Items := TApiScope.Resolve<TListStockProductions>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Limit,
     Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Item in Items do Data.AddElement(ProductionJson(Item));
@@ -581,7 +589,7 @@ begin
   if QuantityText = '' then Quantity := 0
   else if not TryStrToInt64(QuantityText, Quantity) then
     raise EResourceValidation.Create('invalid_field:quantity_milli');
-  Items := Service(Req).RecipeExplosion(BearerToken(Req), Req.Params['establishment_id'],
+  Items := TApiScope.Resolve<TGetRecipeExplosion>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['recipe_id'], Quantity, Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Item in Items do

@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.FiscalDocuments;
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Fiscal.DocumentPorts;
 
 type
   TFiscalDocumentRepository = class(TInterfacedObject, IFiscalDocumentRepository)

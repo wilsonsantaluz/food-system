@@ -4,7 +4,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.PublicPanel,
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.PublicPanel.Ports,
   RhemAliceFood.Application.Identity.Types;
 
 type

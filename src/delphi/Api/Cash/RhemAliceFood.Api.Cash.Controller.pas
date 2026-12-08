@@ -36,16 +36,17 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.Cash.OpenCashSession,
+  RhemAliceFood.Application.Cash.GetCurrentCashSession,
+  RhemAliceFood.Application.Cash.GetCashSession,
+  RhemAliceFood.Application.Cash.ListCashSessions,
+  RhemAliceFood.Application.Cash.AddCashMovement,
+  RhemAliceFood.Application.Cash.CloseCashSession,
   System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Rules.Cash, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.Cash, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
+  RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
   Base = '/v1/establishments/:establishment_id/cash-sessions';
-
-function Service(const ARequest: THorseRequest): TCashService;
-begin
-  Result := TApiScope.Resolve<TCashService>(ARequest);
-end;
 
 function OptionalText(const ABody: TJSONObject; const AName: string): string;
 var
@@ -182,7 +183,7 @@ var
   Data: TJSONArray;
 begin
   Context := TApiRequestContext.Current(Req);
-  Sessions := Service(Req).List(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'date'),
+  Sessions := TApiScope.Resolve<TListCashSessions>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], QueryValue(Req, 'date'),
     Context.RequestId, Context.RemoteIp);
   Data := TJSONArray.Create;
   for Session in Sessions do
@@ -200,7 +201,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['opening_cents', 'note']);
-    Session := Service(Req).Open(BearerToken(Req), Req.Params['establishment_id'], IntField(Body, 'opening_cents'),
+    Session := TApiScope.Resolve<TOpenCashSession>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], IntField(Body, 'opening_cents'),
       OptionalText(Body, 'note'), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -213,7 +214,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteSession(Res, Service(Req).Current(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  WriteSession(Res, TApiScope.Resolve<TGetCurrentCashSession>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp));
 end;
 
@@ -222,7 +223,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteSession(Res, Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Req.Params['session_id'],
+  WriteSession(Res, TApiScope.Resolve<TGetCashSession>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['session_id'],
     Context.RequestId, Context.RemoteIp));
 end;
 
@@ -236,7 +237,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['kind', 'amount_cents', 'reason']);
-    Session := Service(Req).AddMovement(BearerToken(Req), Req.Params['establishment_id'],
+    Session := TApiScope.Resolve<TAddCashMovement>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Req.Params['session_id'], TextField(Body, 'kind'), IntField(Body, 'amount_cents'),
       OptionalText(Body, 'reason'), Context.RequestId, Context.RemoteIp);
   finally
@@ -281,7 +282,7 @@ begin
       Count.AmountCents := IntField(Line, 'amount_cents');
       Counts := Counts + [Count];
     end;
-    Session := Service(Req).Close(BearerToken(Req), Req.Params['establishment_id'], Req.Params['session_id'],
+    Session := TApiScope.Resolve<TCloseCashSession>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Req.Params['session_id'],
       Counts, OptionalText(Body, 'note'), Expected, Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;

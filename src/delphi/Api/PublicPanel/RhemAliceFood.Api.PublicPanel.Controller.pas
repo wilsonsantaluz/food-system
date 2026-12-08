@@ -28,9 +28,18 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.PublicPanel.GetPanelSettings,
+  RhemAliceFood.Application.PublicPanel.SavePanelSettings,
+  RhemAliceFood.Application.PublicPanel.GetPublicPanel,
+  RhemAliceFood.Application.PublicPanel.GetOrderTracking,
+  RhemAliceFood.Application.PublicPanel.IssueOrderTracking,
+  RhemAliceFood.Application.PublicPanel.RevokeOrderTracking,
+  RhemAliceFood.Application.PublicPanel.GetPanelLogo,
+  RhemAliceFood.Application.SelfService.PairDisplay,
+  RhemAliceFood.Application.SelfService.GetCurrentDisplay,
   System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Application.PublicPanel.Ports, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext;
 
 const
@@ -38,16 +47,6 @@ const
   PanelPath = '/v1/public/panel';
   TrackingCookie = 'rf_track';
   TrackingPath = '/v1/public/tracking';
-
-function PanelService(const ARequest: THorseRequest): TPublicPanelService;
-begin
-  Result := TApiScope.Resolve<TPublicPanelService>(ARequest);
-end;
-
-function TerminalService(const ARequest: THorseRequest): TTableTerminalService;
-begin
-  Result := TApiScope.Resolve<TTableTerminalService>(ARequest);
-end;
 
 function Nullable(const AText: string): TJSONValue;
 begin
@@ -256,7 +255,7 @@ var
   Settings: TPublicPanelSettings;
 begin
   Context := TApiRequestContext.Current(Req);
-  Settings := PanelService(Req).ReadSettings(BearerToken(Req), Req.Params['establishment_id'],
+  Settings := TApiScope.Resolve<TGetPanelSettings>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Context.RequestId, Context.RemoteIp);
   WriteEtag(Res, Settings.Version);
   WriteJson(Res, 200, SettingsJson(Settings));
@@ -289,7 +288,7 @@ begin
     Settings.TrackingAbsoluteHours := OptionalInt(Body, 'tracking_absolute_hours', 168);
     Settings.AudioEnabled := SafeBool(Body, 'audio_enabled', False);
     Settings.InstitutionalMessage := SafeText(Body, 'institutional_message', '');
-    Settings := PanelService(Req).SaveSettings(BearerToken(Req), Req.Params['establishment_id'],
+    Settings := TApiScope.Resolve<TSavePanelSettings>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
       Settings, ReadSettingsIfMatch(Req), Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -312,12 +311,12 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['code', 'platform', 'model']);
-    Identity := TerminalService(Req).PairDisplay(TextField(Body, 'code', True),
+    Identity := TApiScope.Resolve<TPairDisplay>(Req).Execute(TextField(Body, 'code', True),
       TextField(Body, 'platform', True), TextField(Body, 'model', True), Context.RequestId, Context.RemoteIp, Secret);
   finally
     Body.Free;
   end;
-  Panel := PanelService(Req).Panel(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
+  Panel := TApiScope.Resolve<TGetPublicPanel>(Req).Execute(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
     TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Set-Cookie', CookieText(Req, PanelCookie, PanelPath, Secret,
     CredentialMaxAge(Identity.CredentialExpiresAt, Panel.Settings.CredentialDays)));
@@ -332,8 +331,8 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequirePanelTransport(Req);
-  Identity := TerminalService(Req).CurrentDisplay(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
-  Panel := PanelService(Req).Panel(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
+  Identity := TApiScope.Resolve<TGetCurrentDisplay>(Req).Execute(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
+  Panel := TApiScope.Resolve<TGetPublicPanel>(Req).Execute(Identity.EstablishmentId, FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',
     TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Cache-Control', 'no-store');
   Res.AddHeader('Set-Cookie', CookieText(Req, PanelCookie, PanelPath, CookieValue(Req, PanelCookie),
@@ -350,8 +349,8 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequirePanelTransport(Req);
-  Identity := TerminalService(Req).CurrentDisplay(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
-  Content := PanelService(Req).Logo(Identity.CompanyId, MediaType);
+  Identity := TApiScope.Resolve<TGetCurrentDisplay>(Req).Execute(CookieValue(Req, PanelCookie), Context.RequestId, Context.RemoteIp);
+  Content := TApiScope.Resolve<TGetPanelLogo>(Req).Execute(Identity.CompanyId, MediaType);
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
   Res.AddHeader('Cache-Control', 'private, max-age=300');
   Res.ContentType(MediaType);
@@ -365,7 +364,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Token := PanelService(Req).IssueTracking(BearerToken(Req), Req.Params['establishment_id'],
+  Token := TApiScope.Resolve<TIssueOrderTracking>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['order_id'], Context.RequestId, Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)), ExpiresAt);
   Body := TJSONObject.Create;
@@ -380,7 +379,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  PanelService(Req).RevokeTracking(BearerToken(Req), Req.Params['establishment_id'],
+  TApiScope.Resolve<TRevokeOrderTracking>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'],
     Req.Params['order_id'], Context.RequestId, Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)));
   WriteNoContent(Res);
@@ -403,7 +402,7 @@ begin
   finally
     Body.Free;
   end;
-  Tracking := PanelService(Req).Tracking(Token, Context.RemoteIp,
+  Tracking := TApiScope.Resolve<TGetOrderTracking>(Req).Execute(Token, Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Cache-Control', 'no-store');
   Res.AddHeader('Set-Cookie', CookieText(Req, TrackingCookie, TrackingPath, Token, 86400));
@@ -417,7 +416,7 @@ var
 begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
-  Tracking := PanelService(Req).Tracking(CookieValue(Req, TrackingCookie), Context.RemoteIp,
+  Tracking := TApiScope.Resolve<TGetOrderTracking>(Req).Execute(CookieValue(Req, TrackingCookie), Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)));
   Res.AddHeader('Cache-Control', 'no-store');
   WriteJson(Res, 200, TrackingJson(Tracking));
@@ -435,9 +434,9 @@ begin
   Context := TApiRequestContext.Current(Req);
   RequireTransport(Req);
   Token := CookieValue(Req, TrackingCookie);
-  Tracking := PanelService(Req).Tracking(Token, Context.RemoteIp,
+  Tracking := TApiScope.Resolve<TGetOrderTracking>(Req).Execute(Token, Context.RemoteIp,
     FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"', TTimeZone.Local.ToUniversalTime(Now)));
-  Content := PanelService(Req).Logo(Tracking.CompanyId, MediaType);
+  Content := TApiScope.Resolve<TGetPanelLogo>(Req).Execute(Tracking.CompanyId, MediaType);
   Res.AddHeader('X-Content-Type-Options', 'nosniff');
   Res.AddHeader('Cache-Control', 'private, max-age=300');
   Res.ContentType(MediaType);

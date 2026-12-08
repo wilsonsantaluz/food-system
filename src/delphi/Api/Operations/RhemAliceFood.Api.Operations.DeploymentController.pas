@@ -44,8 +44,9 @@ var
 implementation
 
 uses
+  RhemAliceFood.Application.SelfService.AuthorizeDeployment,
   System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
-  RhemAliceFood.Domain.Rules.Deployment, RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Domain.Rules.Deployment, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Infrastructure.Windows.Deployment, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Middlewares;
 
@@ -92,7 +93,7 @@ var
   I: Integer;
 begin
   Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TTableTerminalService>(Req).AuthorizeDeployment(BearerToken(Req),
+  TApiScope.Resolve<TAuthorizeDeployment>(Req).Execute(BearerToken(Req),
     Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
   Settings := DeploymentSettings;
 

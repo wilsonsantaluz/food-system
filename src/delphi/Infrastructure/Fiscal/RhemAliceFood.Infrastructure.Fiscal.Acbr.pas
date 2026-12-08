@@ -14,7 +14,7 @@ interface
 
 uses
   System.SysUtils, RhemAliceFood.Domain.Entities.FiscalSettings,
-  RhemAliceFood.Application.Services.FiscalSettings;
+  RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type
   TAcbrFiscalProvider = class(TInterfacedObject, IFiscalProvider)

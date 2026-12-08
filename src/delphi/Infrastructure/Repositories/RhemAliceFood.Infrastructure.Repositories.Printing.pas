@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Services.Printing;
+  System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Application.Printing.Ports;
 
 type
   TPrintRepository = class(TInterfacedObject, IPrintRepository)

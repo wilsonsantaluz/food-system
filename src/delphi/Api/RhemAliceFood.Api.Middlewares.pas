@@ -77,11 +77,11 @@ uses
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Organization.Types,
   RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
-  RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Services.FiscalSettings,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
-  RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,
-  RhemAliceFood.Application.Services.Production, RhemAliceFood.Domain.Rules.Production,
-  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.SelfService.Controller;
+  RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Fiscal.SettingsPorts,
+  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.Fiscal.DocumentPorts,
+  RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Application.SelfService.Ports,
+  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Domain.Rules.Production,
+  RhemAliceFood.Application.PublicPanel.Ports, RhemAliceFood.Api.SelfService.Controller;
 
 function StaticMediaType(const AExtension: string): string;
 var

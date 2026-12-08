@@ -30,9 +30,13 @@ const
 implementation
 
 uses
+  RhemAliceFood.Application.Fiscal.GetFiscalSettings,
+  RhemAliceFood.Application.Fiscal.SaveFiscalSettings,
+  RhemAliceFood.Application.Fiscal.SaveFiscalCertificate,
+  RhemAliceFood.Application.Fiscal.CheckFiscalService,
   System.SysUtils, System.JSON, System.NetEncoding,
   RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Api.Common,
+  RhemAliceFood.Application.Fiscal.SettingsPorts, RhemAliceFood.Api.Common,
   RhemAliceFood.Api.Core.RequestContext;
 
 function Text(const AValue: string): TJSONValue;
@@ -114,11 +118,6 @@ begin
     raise EResourceValidation.Create('invalid_field:' + AName);
 end;
 
-function Service(const ARequest: THorseRequest): TFiscalSettingsService;
-begin
-  Result := TApiScope.Resolve<TFiscalSettingsService>(ARequest);
-end;
-
 procedure WriteSettings(const AResponse: THorseResponse; const ASettings: TFiscalSettings);
 begin
   WriteEtag(AResponse, ASettings.Version);
@@ -138,7 +137,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  WriteSettings(Res, Service(Req).Read(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  WriteSettings(Res, TApiScope.Resolve<TGetFiscalSettings>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp));
 end;
 
@@ -195,7 +194,7 @@ begin
         raise EResourceValidation.Create('invalid_field:csc_token');
       CscToken := Value.Value;
     end;
-    Settings := Service(Req).Save(BearerToken(Req), Settings, CscToken, ClearCsc, Expected,
+    Settings := TApiScope.Resolve<TSaveFiscalSettings>(Req).Execute(BearerToken(Req), Settings, CscToken, ClearCsc, Expected,
       Context.RequestId, Context.RemoteIp);
   finally
     Body.Free;
@@ -223,7 +222,7 @@ begin
     end;
     if Length(Pfx) = 0 then
       raise EResourceValidation.Create('invalid_field:pfx_base64');
-    WriteSettings(Res, Service(Req).SaveCertificate(BearerToken(Req), Req.Params['establishment_id'], Pfx,
+    WriteSettings(Res, TApiScope.Resolve<TSaveFiscalCertificate>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Pfx,
       Password, Context.RequestId, Context.RemoteIp));
   finally
     Body.Free;
@@ -238,7 +237,7 @@ var
   Body: TJSONObject;
 begin
   Context := TApiRequestContext.Current(Req);
-  Status := Service(Req).ServiceStatus(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
+  Status := TApiScope.Resolve<TCheckFiscalService>(Req).Execute(BearerToken(Req), Req.Params['establishment_id'], Context.RequestId,
     Context.RemoteIp);
   Body := TJSONObject.Create;
   Body.AddPair('code', TJSONNumber.Create(Status.Code));

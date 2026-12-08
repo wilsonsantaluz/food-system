@@ -26,9 +26,10 @@ type
 implementation
 
 uses
+  RhemAliceFood.Application.SelfService.AuthorizeBackup,
   System.SysUtils, System.JSON, System.IOUtils, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Domain.Rules.Resources,
-  RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Infrastructure.Backup.LocalBackup;
 
 const
@@ -49,7 +50,7 @@ var
   Context: TApiRequestContext;
 begin
   Context := TApiRequestContext.Current(Req);
-  TApiScope.Resolve<TTableTerminalService>(Req).AuthorizeBackup(BearerToken(Req),
+  TApiScope.Resolve<TAuthorizeBackup>(Req).Execute(BearerToken(Req),
     Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
 end;
 
