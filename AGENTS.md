@@ -40,6 +40,7 @@ Buscar antes de abrir; ler trechos; ler só o documento da tarefa.
 | Regras de negócio | docs/requirements.md, docs/business-rules.md |
 | Web | docs/standards/web-*.md, docs/standards/sage-hospitality.md |
 | Continuar a refatoração | docs/architecture/CONTINUATION.md |
+| Módulo financeiro | docs/financial-roadmap.md |
 
 ## Current implementation phase and UI conventions
 

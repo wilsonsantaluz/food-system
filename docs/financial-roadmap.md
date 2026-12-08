@@ -1,0 +1,99 @@
+# Módulo financeiro — diretrizes e roteiro
+
+Guia de trabalho das próximas sessões. O levantamento que o justifica está em
+[proposals/financial-module-survey.md](proposals/financial-module-survey.md): leia só a seção da
+fase em andamento.
+
+**Como retomar:** ver a tabela "Situação", pegar a primeira fase não concluída, seguir os passos
+dela e atualizar a tabela ao terminar.
+
+## Situação
+
+| Fase | Assunto | Estado |
+|---|---|---|
+| F1 | Fiado e formas de pagamento | **Aprovada em 2026-12-08, não iniciada** |
+| F2 | Categorias e contas a pagar | Aguarda F1 |
+| F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda F2 |
+| F4 | Relatórios e DRE simplificado | Aguarda F3 |
+
+Base no início: versão 0.9.38 publicada; última migração `042_fiscal_reissue`.
+
+## Diretrizes
+
+Valem as invariantes do `AGENTS.md`. Específicas do financeiro:
+
+- Contexto **Financial** (ADR-0028); fiado continua em People, onde já está.
+- Dinheiro em centavos (Int64); taxas em pontos-base; parcelas somam exatamente o total.
+- Nada se apaga: cancelamento e estorno são registros novos ligados ao original, com autor e motivo.
+- Quem recebe ou paga em dinheiro precisa de caixa aberto; o movimento entra na mesma transação.
+- Toda gravação de dinheiro é idempotente.
+- Categorias e fornecedores por empresa; títulos e recebimentos por filial.
+- Migrações novas a partir da 043; nunca editar as publicadas nem recriar o banco de demonstração.
+- Tela nova no Desktop (frame + controller + gateway) e na web; CRUD sem modal.
+- Rota nova com escrita entra também em `src/web/src/shared/api/proxyRules.ts`.
+- Consumer é só referência funcional: nada de código, textos ou layout copiados.
+
+## F1 — Fiado e formas de pagamento
+
+Já existe: limite e débito no pagamento; `GET /v1/companies/{c}/customers/{id}/account`;
+`POST /v1/establishments/{e}/customers/{id}/receipts` (exige caixa, idempotente); caso de uso
+`Application.People.ReceiveCustomerPayment`; tabela `customer_ledger`; CRUD de
+`/v1/companies/{c}/payment-methods`.
+
+Fatias, nesta ordem, cada uma testada e commitada:
+
+1. **Receber pela web:** lista de clientes com saldo, limite, percentual usado e total geral
+   (conferir se a API já entrega o saldo na lista; senão, criar a consulta); extrato; receber
+   parcial ou total.
+2. **Dívida manual:** débito sem pedido, respeitando o limite, com motivo obrigatório e permissão.
+3. **Estorno:** de recebimento (sai do caixa) e de dívida manual. Débito vindo de pedido não se
+   estorna por aqui. Precisa de coluna que ligue o estorno ao lançamento original.
+4. **Desktop:** tela "Fiado" com as mesmas ações.
+5. **Formas de pagamento:** cadastro na web e no Desktop.
+
+Pronta quando: o cliente quita parcial e total pela tela, o caixa fecha certo e o estorno devolve
+o saldo. Testes: `scripts/test-customers-api.py`, `test-cash-api.py`, `test-split-api.py` e o
+passo novo em `test-web-registrations.py`.
+
+## F2 — Categorias e contas a pagar
+
+`financial_categories` (dois níveis, receita/despesa, grupo de DRE repassado às filhas),
+`payables` e `payable_payments` (baixa parcial, desconto, juros, multa, estorno). Parcelamento e
+repetição criam os títulos na hora. Pagamento pelo caixa aparece no fechamento. Filtros: abertos,
+vencidos, pagos, período, categoria, fornecedor; totais. Fornecedor ganha endereço.
+
+## F3 — Contas a receber
+
+`card_fee_rules` (forma, bandeira e adquirente opcionais, faixa de parcelas, taxa, dias, vigência)
+e `receivables` gerados dos pagamentos que não são dinheiro nem fiado, uma linha por parcela, com
+data prevista e efetiva. Lançamento manual de outras receitas. Estorno cancela o recebível. Prever
+bandeira vazia vinda da maquininha.
+
+## F4 — Relatórios
+
+A pagar, a receber, fluxo de caixa, despesas por categoria, recebimentos por forma, taxas de cartão
+e DRE anual por mês com exportação. Teste obrigatório no DRE: custo reduz o lucro e a margem nunca
+passa de 100%. Custo da mercadoria só se o estoque tiver custo confiável; senão, omitir e avisar.
+
+## Decisões pendentes
+
+Valem as recomendações até o responsável dizer o contrário.
+
+| # | Assunto | Recomendação | Necessária em |
+|---|---|---|---|
+| D2 | Títulos por filial | Sim | F2 |
+| D4 | Meses gerados na repetição | Quantidade informada; sugerir 12 | F2 |
+| D3 | Taxa por parcelas e adquirente | Sim | F3 |
+| D5 | Vencimento e bloqueio por atraso no fiado | Não na primeira versão | F1 |
+
+## Cada entrega
+
+1. Compilar (`scripts\build-delphi.cmd`), testes do impacto, `python scripts/check_architecture.py`.
+2. Commit na `main` por fatia. Push e publicação da versão só quando o responsável pedir.
+3. Atualizar a tabela "Situação" e anotar o que não foi verificado.
+
+## Fora do financeiro, ainda em aberto
+
+- Teste de cancelamento e estorno no Smart TEF real (com o responsável).
+- Confirmar com o usuário que o erro `menu_id` não voltou na 0.9.38.
+- Gerar novos tokens do Smart TEF antes de produção.
