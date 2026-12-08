@@ -5,7 +5,7 @@ interface
 uses
   RhemAliceFood.Domain.Organization.EconomicGroup,
   RhemAliceFood.Domain.Organization.EconomicGroupRepository,
-  RhemAliceFood.Infrastructure.Repositories.Base;
+  RhemAliceFood.Infrastructure.Core.TrysilRepository;
 
 type
   TEconomicGroupRepository = class(TRepository<TEconomicGroup>, IEconomicGroupRepository)

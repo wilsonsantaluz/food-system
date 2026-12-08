@@ -27,7 +27,7 @@ uses
   RhemAliceFood.Application.PublicPanel.GetPanelLogo,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.PublicPanel.Ports,
-  RhemAliceFood.Api.PublicPanel.Controller, RhemAliceFood.Infrastructure.Repositories.PublicPanel,
+  RhemAliceFood.Api.PublicPanel.Controller, RhemAliceFood.Infrastructure.PublicPanel.Repository,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type

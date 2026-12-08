@@ -19,7 +19,7 @@
 interface
 
 uses
-  System.SysUtils, System.SyncObjs, System.Generics.Collections, RhemAliceFood.Domain.Entities.FiscalSettings,
+  System.SysUtils, System.SyncObjs, System.Generics.Collections, RhemAliceFood.Domain.Fiscal.Settings,
   RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type

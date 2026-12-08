@@ -13,7 +13,7 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Entities.FiscalSettings,
+  System.SysUtils, RhemAliceFood.Domain.Fiscal.Settings,
   RhemAliceFood.Application.Fiscal.SettingsPorts;
 
 type

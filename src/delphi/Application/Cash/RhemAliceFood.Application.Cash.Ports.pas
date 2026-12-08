@@ -11,7 +11,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Rules.Cash;
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Cash.Rules;
 
 type
   TCashMovement = record

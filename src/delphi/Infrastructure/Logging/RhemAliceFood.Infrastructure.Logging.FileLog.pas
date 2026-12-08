@@ -8,7 +8,7 @@ unit RhemAliceFood.Infrastructure.Logging.FileLog;
 interface
 
 uses
-  System.SyncObjs, RhemAliceFood.Application.Interfaces.ServerLog;
+  System.SyncObjs, RhemAliceFood.Application.Core.ServerLog;
 
 type
   TFileServerLog = class(TInterfacedObject, IServerLog)

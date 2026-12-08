@@ -1,6 +1,6 @@
 ﻿unit RhemAliceFood.Options.Tests;
 interface
-uses DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Options;
+uses DUnitX.TestFramework, RhemAliceFood.Domain.Catalog.OptionRules;
 type
   {$M+}
   [TestFixture]
@@ -14,7 +14,7 @@ type
   end;
   {$M-}
 implementation
-uses System.SysUtils, RhemAliceFood.Domain.Rules.Orders;
+uses System.SysUtils, RhemAliceFood.Domain.Orders.Rules;
 function Group: TOptionGroup;
 begin
   Result := Default(TOptionGroup);

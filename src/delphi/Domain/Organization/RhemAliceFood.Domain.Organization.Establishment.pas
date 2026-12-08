@@ -67,8 +67,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.ValueObjects.DisplayName, RhemAliceFood.Domain.ValueObjects.Cnpj;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.EntityId,
+  RhemAliceFood.Domain.Core.DisplayName, RhemAliceFood.Domain.Core.Cnpj;
 
 function TEstablishment.GetActive: Boolean;
 begin

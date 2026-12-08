@@ -36,7 +36,7 @@
 interface
 
 uses
-  Horse, System.JSON, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Api.Core.Controller;
+  Horse, System.JSON, RhemAliceFood.Domain.Catalog.OptionRules, RhemAliceFood.Api.Core.Controller;
 
 type
   TOrdersController = class(TApiController)
@@ -97,7 +97,7 @@ uses
   RhemAliceFood.Application.Orders.PayOrder,
   RhemAliceFood.Application.Orders.SplitOrder,
   RhemAliceFood.Application.Orders.CancelOrder,
-  System.SysUtils, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats,
+  System.SysUtils, RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const

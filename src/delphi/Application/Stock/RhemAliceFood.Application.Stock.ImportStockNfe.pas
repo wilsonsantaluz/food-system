@@ -8,7 +8,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, System.DateUtils, System.Hash,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Stock, RhemAliceFood.Domain.Rules.Nfe,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Stock.Rules, RhemAliceFood.Domain.Stock.NfeRules,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Application.Stock.Ports, RhemAliceFood.Application.Stock.UseCase;
 

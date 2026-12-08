@@ -17,7 +17,7 @@
 interface
 
 uses
-  System.SysUtils, Horse, RhemAliceFood.Application.Interfaces.ServerLog;
+  System.SysUtils, Horse, RhemAliceFood.Application.Core.ServerLog;
 
 type
   TApiPolicy = record
@@ -80,7 +80,7 @@ uses
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Fiscal.SettingsPorts,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.Fiscal.DocumentPorts,
   RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Domain.Rules.Production,
+  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Domain.Production.Rules,
   RhemAliceFood.Application.PublicPanel.Ports, RhemAliceFood.Api.SelfService.Controller;
 
 function StaticMediaType(const AExtension: string): string;

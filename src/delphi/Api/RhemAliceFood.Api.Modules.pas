@@ -5,7 +5,7 @@
 interface
 
 uses
-  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Core.ServerLog, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Security.PinKey;
 

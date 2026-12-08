@@ -20,7 +20,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.SelfService.TerminalRules;
 
 function TGetPanelSettings.Execute(const AToken, AEstablishmentId, ARequestId,
   AOrigin: string): TPublicPanelSettings;

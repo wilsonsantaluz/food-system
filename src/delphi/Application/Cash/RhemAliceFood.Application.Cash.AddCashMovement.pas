@@ -6,7 +6,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Rules.Cash, RhemAliceFood.Application.Cash.Ports,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Cash.Rules, RhemAliceFood.Application.Cash.Ports,
   RhemAliceFood.Application.Cash.UseCase;
 
 type

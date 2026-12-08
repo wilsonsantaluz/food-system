@@ -19,8 +19,8 @@ uses
   RhemAliceFood.Application.Organization.Ports,
   RhemAliceFood.Application.Organization.Views,
   RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.Interfaces.Common,
+  RhemAliceFood.Domain.Core.EntityId,
+  RhemAliceFood.Domain.Core.Repositories,
   RhemAliceFood.Domain.Organization.EconomicGroup,
   RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.Establishment;

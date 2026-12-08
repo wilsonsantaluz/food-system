@@ -42,7 +42,7 @@ uses
   RhemAliceFood.Application.Cash.ListCashSessions,
   RhemAliceFood.Application.Cash.AddCashMovement,
   RhemAliceFood.Application.Cash.CloseCashSession,
-  System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Rules.Cash, RhemAliceFood.Domain.Core.Formats,
+  System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Cash.Rules, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 const

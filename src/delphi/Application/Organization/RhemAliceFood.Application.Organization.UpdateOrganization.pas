@@ -20,7 +20,7 @@ uses
   RhemAliceFood.Application.Organization.Ports,
   RhemAliceFood.Application.Organization.Views,
   RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.ValueObjects.EntityId,
+  RhemAliceFood.Domain.Core.EntityId,
   RhemAliceFood.Domain.Organization.EconomicGroup,
   RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.Establishment;

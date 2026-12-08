@@ -83,7 +83,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.SelfService.TerminalRules;
 
 constructor EPublicPanelThrottled.Create(const ARetryAfter: Integer);
 begin

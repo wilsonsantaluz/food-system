@@ -5,7 +5,7 @@ interface
 uses
   RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.CompanyRepository,
-  RhemAliceFood.Infrastructure.Repositories.Base;
+  RhemAliceFood.Infrastructure.Core.TrysilRepository;
 
 type
   TCompanyRepository = class(TRepository<TCompany>, ICompanyRepository)

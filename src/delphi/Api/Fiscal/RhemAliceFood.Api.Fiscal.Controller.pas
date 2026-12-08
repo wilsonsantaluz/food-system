@@ -35,7 +35,7 @@ uses
   RhemAliceFood.Application.Fiscal.SaveFiscalCertificate,
   RhemAliceFood.Application.Fiscal.CheckFiscalService,
   System.SysUtils, System.JSON, System.NetEncoding,
-  RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Domain.Fiscal.Settings, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.Fiscal.SettingsPorts, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext;
 

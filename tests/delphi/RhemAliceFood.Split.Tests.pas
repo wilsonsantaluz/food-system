@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Orders;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Orders.Rules;
 
 type
   {$M+}

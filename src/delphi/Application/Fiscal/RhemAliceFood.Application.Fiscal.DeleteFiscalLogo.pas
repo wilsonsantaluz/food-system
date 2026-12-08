@@ -8,7 +8,7 @@ uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.Fiscal.SettingsPorts,
-  RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Application.Fiscal.DocumentPorts,
+  RhemAliceFood.Domain.Fiscal.Settings, RhemAliceFood.Application.Fiscal.DocumentPorts,
   RhemAliceFood.Application.Fiscal.DocumentUseCase;
 
 type
@@ -21,8 +21,8 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Fiscal,
-  RhemAliceFood.Domain.Rules.Printing;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.Fiscal.Rules,
+  RhemAliceFood.Domain.Printing.Rules;
 
 procedure TDeleteFiscalLogo.Execute(const AToken, ACompanyId, ARequestId, AOrigin: string);
 var Context: TAccessContext;

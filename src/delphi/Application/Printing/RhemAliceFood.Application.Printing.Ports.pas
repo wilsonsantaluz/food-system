@@ -14,7 +14,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Orders.Ports,
-  RhemAliceFood.Domain.Rules.Printing;
+  RhemAliceFood.Domain.Printing.Rules;
 
 type
   TPrintJob = record
@@ -82,7 +82,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Generics.Collections,
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.Core.Formats;
 
 function NewId: string;
 begin

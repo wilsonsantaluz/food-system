@@ -3,7 +3,7 @@ unit RhemAliceFood.Production.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Production;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Production.Rules;
 
 type
   {$M+}

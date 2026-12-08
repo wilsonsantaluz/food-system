@@ -46,7 +46,7 @@ implementation
 uses
   RhemAliceFood.Application.SelfService.AuthorizeDeployment,
   System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
-  RhemAliceFood.Domain.Rules.Deployment, RhemAliceFood.Application.SelfService.Ports,
+  RhemAliceFood.Domain.Operations.DeploymentRules, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Middlewares;
 

@@ -20,7 +20,7 @@
 interface
 
 uses
-  Horse, RhemAliceFood.Api.Core.Controller, RhemAliceFood.Domain.Rules.Stock;
+  Horse, RhemAliceFood.Api.Core.Controller, RhemAliceFood.Domain.Stock.Rules;
 
 type
   TStockController = class(TApiController)

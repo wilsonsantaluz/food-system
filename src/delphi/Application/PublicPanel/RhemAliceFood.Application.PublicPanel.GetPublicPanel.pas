@@ -20,7 +20,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.SelfService.TerminalRules;
 
 function TGetPublicPanel.Execute(const AEstablishmentId, ANow: string): TPublicPanelSnapshot;
 begin

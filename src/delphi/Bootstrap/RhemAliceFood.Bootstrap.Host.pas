@@ -8,7 +8,7 @@
 interface
 
 uses
-  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Bootstrap.Settings,
+  RhemAliceFood.Application.Core.ServerLog, RhemAliceFood.Bootstrap.Settings,
   RhemAliceFood.Api.Server;
 
 type

@@ -37,7 +37,7 @@ uses
   RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Application.Stock.Ports,
   RhemAliceFood.Api.Stock.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Stock,
+  RhemAliceFood.Infrastructure.Stock.Repository,
   RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
   RhemAliceFood.Application.Stock.SupplierPorts,

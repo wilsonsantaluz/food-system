@@ -5,7 +5,7 @@ interface
 uses
   RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Domain.Organization.EstablishmentRepository,
-  RhemAliceFood.Infrastructure.Repositories.Base;
+  RhemAliceFood.Infrastructure.Core.TrysilRepository;
 
 type
   TEstablishmentRepository = class(TRepository<TEstablishment>, IEstablishmentRepository)

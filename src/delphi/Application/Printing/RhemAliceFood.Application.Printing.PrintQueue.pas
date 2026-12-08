@@ -7,7 +7,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Orders.Ports,
-  RhemAliceFood.Domain.Rules.Printing, RhemAliceFood.Application.Printing.Ports;
+  RhemAliceFood.Domain.Printing.Rules, RhemAliceFood.Application.Printing.Ports;
 
 type
   // Implementa a fila que o serviço de pedidos chama ao enviar itens à produção.
@@ -24,7 +24,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Generics.Collections,
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Core.Formats;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.Core.Formats;
 
 { TProductionQueue }
 

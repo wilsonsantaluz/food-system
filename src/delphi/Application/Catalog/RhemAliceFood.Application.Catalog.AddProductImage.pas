@@ -18,7 +18,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Access, System.Hash, RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Rules.Images;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Catalog.ImageRules;
 
 function TAddProductImage.Execute(const AToken, ACompanyId, AProductId, AMediaType: string; const ABytes: TBytes;
       const ARequestId, AOrigin: string): TProductImage;

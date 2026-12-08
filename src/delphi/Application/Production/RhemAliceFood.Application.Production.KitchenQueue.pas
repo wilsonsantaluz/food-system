@@ -8,7 +8,7 @@ uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, System.DateUtils,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Production,
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Production.Rules,
   RhemAliceFood.Application.Production.Ports;
 
 type

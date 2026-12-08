@@ -3,7 +3,7 @@ unit RhemAliceFood.Domain.Organization.EconomicGroupRepository;
 interface
 
 uses
-  RhemAliceFood.Domain.Interfaces.Common, RhemAliceFood.Domain.Organization.EconomicGroup;
+  RhemAliceFood.Domain.Core.Repositories, RhemAliceFood.Domain.Organization.EconomicGroup;
 
 type
   IEconomicGroupRepository = interface

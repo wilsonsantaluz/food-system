@@ -3,8 +3,8 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Terminals,
-  RhemAliceFood.Domain.Rules.Deployment;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Catalog.OptionRules, RhemAliceFood.Domain.SelfService.TerminalRules,
+  RhemAliceFood.Domain.Operations.DeploymentRules;
 
 type
   {$M+}

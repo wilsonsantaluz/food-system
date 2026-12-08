@@ -28,7 +28,7 @@ uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.Fiscal.SettingsPorts,
-  RhemAliceFood.Domain.Entities.FiscalSettings;
+  RhemAliceFood.Domain.Fiscal.Settings;
 
 type
   TFiscalDocument = record

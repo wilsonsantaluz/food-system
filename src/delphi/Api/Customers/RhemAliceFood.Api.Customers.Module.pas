@@ -24,7 +24,7 @@ uses
   RhemAliceFood.Application.Customers.GetCustomerAccount,
   RhemAliceFood.Application.Customers.ReceiveCustomerPayment, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Customers.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
-  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Repositories.Orders,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Orders.Repository,
   RhemAliceFood.Infrastructure.Customers.Registry, RhemAliceFood.Application.Customers.RegistryUseCase,
   RhemAliceFood.Application.Customers.ListCustomers, RhemAliceFood.Application.Customers.GetCustomer,
   RhemAliceFood.Application.Customers.CreateCustomer, RhemAliceFood.Application.Customers.UpdateCustomer,

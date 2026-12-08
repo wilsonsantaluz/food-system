@@ -21,7 +21,7 @@ type
 implementation
 
 uses
-  System.SysUtils, System.IOUtils, RhemAliceFood.Domain.Rules.Images,
+  System.SysUtils, System.IOUtils, RhemAliceFood.Domain.Catalog.ImageRules,
   RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Infrastructure.Migrations.Runner,
   RhemAliceFood.Infrastructure.Migrations.Schema;
 

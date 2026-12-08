@@ -48,8 +48,8 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils,
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.Interfaces.Common,
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.EntityId,
+  RhemAliceFood.Domain.Core.Repositories,
   RhemAliceFood.Domain.Organization.EconomicGroup, RhemAliceFood.Domain.Organization.Company,
   RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema,

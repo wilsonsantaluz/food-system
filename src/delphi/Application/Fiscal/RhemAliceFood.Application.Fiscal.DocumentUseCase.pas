@@ -8,7 +8,7 @@ uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.Fiscal.SettingsPorts,
-  RhemAliceFood.Domain.Entities.FiscalSettings, RhemAliceFood.Application.Fiscal.DocumentPorts;
+  RhemAliceFood.Domain.Fiscal.Settings, RhemAliceFood.Application.Fiscal.DocumentPorts;
 
 function NewId: string;
 
@@ -65,8 +65,8 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.StrUtils, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Fiscal,
-  RhemAliceFood.Domain.Rules.Printing;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.Fiscal.Rules,
+  RhemAliceFood.Domain.Printing.Rules;
 
 const
   ContingencyText = 'Falha de comunicação com a SEFAZ; NFC-e emitida em contingência offline';

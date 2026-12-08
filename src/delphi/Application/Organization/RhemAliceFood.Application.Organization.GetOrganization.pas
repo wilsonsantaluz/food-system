@@ -17,7 +17,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Organization.Ports,
-  RhemAliceFood.Domain.ValueObjects.EntityId;
+  RhemAliceFood.Domain.Core.EntityId;
 
 function TGetOrganization.Execute(const AToken: string; const AKind: TOrganizationKind;
   const AId, ARequestId, AOrigin: string): TOrganizationView;

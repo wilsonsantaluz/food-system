@@ -38,7 +38,7 @@ uses
   RhemAliceFood.Application.SelfService.PairDisplay,
   RhemAliceFood.Application.SelfService.GetCurrentDisplay,
   System.SysUtils, System.DateUtils, System.JSON, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Domain.SelfService.TerminalRules, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.PublicPanel.Ports, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 

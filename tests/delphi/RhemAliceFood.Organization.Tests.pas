@@ -45,8 +45,8 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.Rtti,
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.ValueObjects.Cnpj, RhemAliceFood.Domain.Organization.Establishment,
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.EntityId,
+  RhemAliceFood.Domain.Core.Cnpj, RhemAliceFood.Domain.Organization.Establishment,
   RhemAliceFood.Infrastructure.Migrations.Runner, RhemAliceFood.Infrastructure.Migrations.Schema;
 
 // Simula uma entidade carregada do banco com a versão informada (fora do ORM).

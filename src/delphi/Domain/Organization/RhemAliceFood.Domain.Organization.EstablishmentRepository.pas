@@ -3,7 +3,7 @@ unit RhemAliceFood.Domain.Organization.EstablishmentRepository;
 interface
 
 uses
-  RhemAliceFood.Domain.Interfaces.Common, RhemAliceFood.Domain.Organization.Establishment;
+  RhemAliceFood.Domain.Core.Repositories, RhemAliceFood.Domain.Organization.Establishment;
 
 type
   IEstablishmentRepository = interface

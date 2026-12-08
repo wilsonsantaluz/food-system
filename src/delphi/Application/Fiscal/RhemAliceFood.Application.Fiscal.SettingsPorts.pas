@@ -9,7 +9,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Entities.FiscalSettings;
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Fiscal.Settings;
 
 type
   // Cifra/decifra segredos em repouso (DPAPI no Windows).

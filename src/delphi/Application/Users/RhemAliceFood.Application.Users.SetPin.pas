@@ -31,7 +31,7 @@ implementation
 uses
   RhemAliceFood.Application.Core.Errors,
   RhemAliceFood.Application.Identity.Types,
-  RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.SelfService.TerminalRules;
 
 constructor TSetPin.Create(const AWork: IUnitOfWork; const ARepository: IUserRepository;
       const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator;

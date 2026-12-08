@@ -29,7 +29,7 @@ uses
   RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Application.Cash.Ports,
   RhemAliceFood.Api.Cash.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Cash,
+  RhemAliceFood.Infrastructure.Cash.SessionRepository,
   RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
   RhemAliceFood.Application.Cash.PaymentMethodPorts,

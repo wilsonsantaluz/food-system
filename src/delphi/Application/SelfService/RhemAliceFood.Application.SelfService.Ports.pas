@@ -37,8 +37,8 @@ uses
   RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Catalog.Views,
-  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Domain.Rules.Options,
-  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Domain.Catalog.OptionRules,
+  RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.SelfService.TerminalRules;
 
 type
   TTableTerminal = record

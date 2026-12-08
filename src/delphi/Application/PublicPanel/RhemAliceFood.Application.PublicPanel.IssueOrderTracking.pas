@@ -21,7 +21,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, System.DateUtils, System.Hash, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Rules.Terminals;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.SelfService.TerminalRules;
 
 function TIssueOrderTracking.Execute(const AToken, AEstablishmentId, AOrderId, ARequestId,
   AOrigin: string; const ANow: string; out AExpiresAt: string): string;

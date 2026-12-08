@@ -3,7 +3,7 @@ unit RhemAliceFood.Stock.Tests;
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Rules.Stock;
+  DUnitX.TestFramework, RhemAliceFood.Domain.Stock.Rules;
 
 type
   {$M+}

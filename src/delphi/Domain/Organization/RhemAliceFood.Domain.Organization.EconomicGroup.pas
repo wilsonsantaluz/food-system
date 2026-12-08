@@ -60,8 +60,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.ValueObjects.EntityId,
-  RhemAliceFood.Domain.ValueObjects.DisplayName;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.EntityId,
+  RhemAliceFood.Domain.Core.DisplayName;
 
 function TEconomicGroup.GetActive: Boolean;
 begin
