@@ -9,7 +9,11 @@
 - Dinheiro em Int64 centavos, UUID externo, concorrência otimista, escopo empresa/estabelecimento.
   Migrações publicadas não são editadas. Não recriar o banco de demonstração.
 - HTTP é Horse sobre HTTP.sys (ADR-0015). O Dext (ADR-0027) está suspenso; não introduzir.
-- Estrutura por feature (ADR-0026, docs/architecture/ARCHITECTURE.md). Um caso de uso por unit.
+- Contextos de negócio (ADR-0028): Dashboard, Sales, Catalog, Floor, Stock, People, Financial,
+  Fiscal, Administration; Printing e PublicPanel à parte. Coesão funcional define a divisão: sem
+  controller/service/use case/factory obrigatório por entidade ou operação, sem unit por CRUD.
+  Infraestrutura compartilhada (TAppDbContext, repositório genérico Trysil, serialização em
+  Api.Core.Json, Bootstrap.Services). Referência completa: contexto People.
 - Tela: frame `.pas`/`.dfm` + controller + gateway; sem HTTP, JSON ou regra na view.
 - Não adicionar dependência comercial sem aprovação. Não versionar credenciais, bancos ou builds.
 
@@ -30,7 +34,7 @@ Buscar antes de abrir; ler trechos; ler só o documento da tarefa.
 | Tarefa | Ler |
 | --- | --- |
 | Onde fica / dependência | skill `delphi-architecture`; docs/architecture/DEPENDENCY-RULES.md |
-| Novo módulo | skill `delphi-feature-scaffolding`; docs/architecture/FEATURE-STRUCTURE.md |
+| Novo módulo / migrar contexto | docs/adr/0028-business-contexts.md; contexto People como modelo |
 | Tela VCL | skill `delphi-vcl-mvc`; docs/standards/desktop-*.md |
 | Testes / revisão | skills `delphi-testing`, `delphi-code-review` |
 | Regras de negócio | docs/requirements.md, docs/business-rules.md |

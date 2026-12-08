@@ -1,4 +1,4 @@
-unit RhemAliceFood.Api.Core.RequestContext;
+﻿unit RhemAliceFood.Api.Core.RequestContext;
 
 // Contexto por requisição (equivalente ao HttpContext do ASP.NET Core), guardado no
 // mecanismo de escopo do próprio Horse (THorseRequest.Services): é criado pelo primeiro
@@ -12,7 +12,7 @@ unit RhemAliceFood.Api.Core.RequestContext;
 interface
 
 uses
-  System.SysUtils, Horse;
+  System.SysUtils, Horse, RhemAliceFood.Application.Core.Service;
 
 type
   TApiRequestContext = class
@@ -38,10 +38,21 @@ type
     class function Resolve<T: class>(const ARequest: THorseRequest): T; static;
   end;
 
+// Quem chama o serviço de aplicação: token Bearer, id da requisição e IP de origem.
+function RequestCaller(const ARequest: THorseRequest): TCaller;
+
 implementation
 
 uses
-  Winapi.Windows;
+  Winapi.Windows, RhemAliceFood.Api.Core.Http;
+
+function RequestCaller(const ARequest: THorseRequest): TCaller;
+var
+  Context: TApiRequestContext;
+begin
+  Context := TApiRequestContext.Current(ARequest);
+  Result := TCaller.Create(BearerToken(ARequest), Context.RequestId, Context.RemoteIp);
+end;
 
 constructor TApiRequestContext.Create(const ARemoteIp: string; const ASecure: Boolean);
 var

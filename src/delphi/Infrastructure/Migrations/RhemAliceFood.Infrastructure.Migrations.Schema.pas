@@ -1039,6 +1039,26 @@ begin
     GrantToInstallationRole(['suppliers.read', 'suppliers.write'])];
 end;
 
+// Contexto Pessoas no Trysil (ADR-0028): chave técnica rowid (gerador seq_<tabela>) em clientes,
+// endereços e fornecedores. Linhas existentes recebem o rowid na ordem de criação; o gatilho de
+// carimbo passa a preencher o rowid de INSERTs que o omitem (importações e dados de exemplo).
+function Migration033: TArray<string>;
+const
+  Tables: array[0..2] of string = ('customers', 'customer_addresses', 'suppliers');
+var
+  Table: string;
+begin
+  Result := [];
+  for Table in Tables do
+    Result := Result + [
+      'CREATE SEQUENCE seq_' + Table,
+      'ALTER TABLE ' + Table + ' ADD rowid INTEGER',
+      'UPDATE ' + Table + ' SET rowid = NEXT VALUE FOR seq_' + Table + ' ORDER BY created_at, id',
+      'ALTER TABLE ' + Table + ' ALTER rowid SET NOT NULL',
+      'ALTER TABLE ' + Table + ' ADD CONSTRAINT uq_' + Table + '_rowid UNIQUE (rowid)',
+      StringReplace(StampTrigger(Table, True, True), 'CREATE TRIGGER', 'CREATE OR ALTER TRIGGER', [])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1426,7 +1446,8 @@ begin
     TMigration.New(29, '029_user_email', Migration029),
     TMigration.New(30, '030_stock', Migration030),
     TMigration.New(31, '031_stock_inventory', Migration031),
-    TMigration.New(32, '032_suppliers', Migration032)];
+    TMigration.New(32, '032_suppliers', Migration032),
+    TMigration.New(33, '033_people_trysil', Migration033)];
 end;
 
 end.

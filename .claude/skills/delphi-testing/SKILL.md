@@ -43,7 +43,7 @@ new cases to the feature folder instead.
 | Role | Test | Seam |
 |---|---|---|
 | Domain entity | invariants, behavior, error type | none |
-| Use case | permission denied, validation, success, version conflict, rollback on failure, audit written | fake repository, fake UoW (records begin/commit/rollback), fake ids, fake audit, fake policy |
+| Use case or service operation | permission denied, validation, success, version conflict, rollback on failure, audit written | fake repository, fake UoW (records begin/commit/rollback), fake ids, fake audit, fake policy |
 | Repository | SQL behavior, sort whitelist, version predicate, unique conflict | disposable Firebird (persistence suite) |
 | API | status codes, ETag/If-Match, RBAC, request_id | integration script |
 | Desktop controller | state transitions (new/edit/cancel), paging policy, validation feedback, gateway calls | fake `I<Feature>Gateway`; no VCL window |

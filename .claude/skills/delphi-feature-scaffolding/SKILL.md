@@ -12,15 +12,20 @@ Structure and checklist: `docs/architecture/FEATURE-STRUCTURE.md`. Names:
 
 ## 0. Preconditions: stop if they fail
 
-1. Read `AGENTS.md` once.
-2. **The target Core pieces must exist.** A target-layout feature needs
-   `Domain.Core.Paging`, `Api.Core.RequestContext`, `RhemAliceFood.Api.Modules`,
-   `Desktop.Core.Http`, `Desktop.Core.Grid`, `Desktop.Core.ListController`,
+1. Read `docs/adr/0028-business-contexts.md` and use the People context as the model
+   (`Domain/Entities/People`, `Application/Services/People`, `Api/Controllers`,
+   `Bootstrap/RhemAliceFood.Bootstrap.Services`). Read `AGENTS.md` once.
+2. **The shared pieces must exist.** A server context under ADR-0028 needs
+   `Domain.Core.Entity` (`TScopedEntity`), `Domain.Core.Listing` (`IScopedRepository<T>`),
+   `Application.Core.Service` (`TScopedService`, `TCaller`),
+   `Infrastructure.Core.TrysilRepository`, `Api.Core.Json` and `Api.Core.RequestContext`.
+   A legacy-layout feature needs `Domain.Core.Paging`, `RhemAliceFood.Api.Modules`, and the
+   desktop pieces: `Desktop.Core.Http`, `Desktop.Core.Grid`, `Desktop.Core.ListController`,
    `Desktop.Core.Screens` and `RhemAliceFood.Desktop.Modules`. Search for them
    (Git Bash, or the Grep tool):
 
    ```bash
-   rg -l "unit Blueprint\.(Domain\.Core\.Paging|Api\.Modules|Desktop\.Core\.Grid|Desktop\.Core\.Screens|Desktop\.Modules)" src
+   rg -l "unit Blueprint\.(Domain\.Core\.Paging|Domain\.Core\.Entity|Domain\.Core\.Listing|Application\.Core\.Service|Infrastructure\.Core\.TrysilRepository|Api\.Core\.Json|Api\.Modules|Desktop\.Core\.Grid|Desktop\.Core\.Screens|Desktop\.Modules)" src
    ```
 
    If any is missing, **stop and report**. Creating Core is refactoring work
@@ -29,7 +34,8 @@ Structure and checklist: `docs/architecture/FEATURE-STRUCTURE.md`. Names:
    legacy aggregator without the owner's decision.
 3. **Generator.** For a per-establishment registry, start with
    `python scripts/new_feature.py --name Brand --plural Brands` (`--dry-run` first). It copies the
-   server slice of `Floor.Room` (name and position) and registers it. Migration, permissions,
+   server slice of `Floor.Room` (name and position) and registers it. It emits the legacy ADR-0026
+   layout: for a server context under ADR-0028, use People as the model instead. Migration, permissions,
    tests and desktop screen are manual; the steps below are the checklist.
 
 ## 1. Plan the slice
@@ -45,15 +51,19 @@ permissions, whether there is a desktop screen.
    `COMMIT`/`ROLLBACK`/`CONNECT`.
 2. Domain: entity with invariants and ports; permission codes in the
    permission catalog.
-3. Application: `Types` and one unit per use case. Each use case checks its
-   permission, runs `RunInTransaction`, audits, and returns typed results.
+3. Application (ADR-0028): `Types` (DTOs, mappers) and one cohesive service per context in
+   `Application/Services/<Context>/`, grouping the context's related operations. Each operation
+   checks its permission, runs `RunInTransaction`, audits, and returns typed results. A separate unit
+   in `Application/UseCases/<Context>/` only for a complex flow with its own identity. Legacy features
+   keep one unit per use case until migrated.
 4. Infrastructure: repository with parameterized SQL and an explicit sort
    whitelist. It never commits and never interpolates client identifiers.
-5. API in `src/delphi/api/<Feature>/`: `Contracts`, `Module` (class functions that
-   compose each use case from `TApiRequestContext`; caller owns the result),
-   `Controller` (actions `List/Get/Post/Put/Delete`, never `Create`; each
-   obtains one use case from its module and frees it in `try/finally`).
-   `RhemAliceFood.Api.Modules` is not edited. Reference: `src/delphi/api/Customers/`.
+5. API (ADR-0028): one controller per context in `src/delphi/Api/Controllers/`, reading and
+   writing DTOs through `RhemAliceFood.Api.Core.Json`; actions named by verb
+   (`List/Get/Post/Put/Delete`), never `Create`; the factories of its services are registered in
+   `Bootstrap.Services`. Reference: People (`TPeopleController`). Legacy features keep `Contracts`,
+   `Controller` and `Module` (class functions that compose each use case from `TApiRequestContext`)
+   in `src/delphi/api/<Feature>/`; `RhemAliceFood.Api.Modules` is not edited for them.
 6. Desktop: use the `delphi-vcl-mvc` skill for `Gateway`, `Grid`,
    `Controller`, `Frame` (.pas/.dfm) and `Module`; one line in
    `RhemAliceFood.Desktop.Modules`; a menu button with `HelpKeyword` in the Main
@@ -64,7 +74,8 @@ permissions, whether there is a desktop screen.
 9. Docs: `docs/api/contracts.md`, `docs/api/openapi.yaml`.
 
 If any step needs an edit outside the feature folders and the registration
-points, stop: the design is wrong (`delphi-architecture` skill).
+points (for ADR-0028 contexts: `Bootstrap.Services` and `Bootstrap.DependencyInjection`), stop:
+the design is wrong (`delphi-architecture` skill).
 
 ## 3. Evidence
 

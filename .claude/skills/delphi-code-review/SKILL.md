@@ -27,10 +27,12 @@ risks second and nits last. If nothing is wrong, say so.
 - No `Core` unit names an entity, route, JSON field or permission.
 - No non-registration unit references two features.
 - Shared files edited are only registration points. Any other shared file that
-  changes per feature = aggregator (ANTI-PATTERNS AP-01).
+  changes per feature = aggregator (ANTI-PATTERNS AP-01). A cohesive service of one
+  business context (ADR-0028) is not an aggregator; it may use several repositories of
+  that context in one transaction.
 - A legacy unit from FEATURE-STRUCTURE *migration debt* may only shrink.
-- Folder equals namespace; names follow NAMING-CONVENTIONS (no method named
-  `Create`/`Destroy`).
+- Folder matches the unit name's ring and feature or context (DEPENDENCY-RULES, ADR-0028
+  layout); names follow NAMING-CONVENTIONS (no method named `Create`/`Destroy`).
 
 Quick read-only probes (Git Bash, or the Grep tool):
 
@@ -55,8 +57,8 @@ rg -n "function Create\(|procedure Create\(" src/delphi/api
 
 ## 4. Behavior and contracts
 
-- Use case: permission check before writes, `RunInTransaction`, audit inside
-  the transaction, typed result. Repositories never commit.
+- Use case or service operation: permission check before writes, `RunInTransaction`,
+  audit inside the transaction, typed result. Repositories never commit.
 - SQL parameterized; sort/search fields whitelisted.
 - HTTP: status codes, `ETag`/`If-Match`, `request_id`, no secrets or stack
   traces; `docs/api/*` updated when the surface changed.

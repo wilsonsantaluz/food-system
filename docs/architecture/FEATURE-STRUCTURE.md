@@ -1,6 +1,8 @@
 # Feature structure
 
-Normative for new code ([ADR-0026](../adr/0026-feature-first-architecture.md)).
+> Para o servidor, o [ADR-0028](../adr/0028-business-contexts.md) governa: contextos de negócio com serviços coesos, sem caso de uso ou controller obrigatório por operação ou entidade. Este arquivo descreve o layout legado dos contextos ainda não migrados e o desktop. Ordem e estado: [CONTINUATION](CONTINUATION.md).
+
+Normative for new code ([ADR-0026](../adr/0026-feature-first-architecture.md), revisto para o servidor pelo ADR-0028).
 Names: [NAMING-CONVENTIONS](NAMING-CONVENTIONS.md). Allowed references:
 [DEPENDENCY-RULES](DEPENDENCY-RULES.md).
 
@@ -50,11 +52,11 @@ cases; a feature without persistence has no repository.
 | domain | `<Entity>` | identity, invariants, behavior; raises `Domain.Core.Errors` | know persistence, HTTP or JSON |
 | domain | `Repository` | ports the feature needs (commands and queries) | expose FireDAC, SQL or rowid |
 | application | `Types` | typed inputs and results (`TCreate<Entity>Input`, `T<Entity>Result`, `TPage<T<Entity>Result>`) | contain JSON or storage types |
-| application | use case | `Execute` with permission check, transaction, audit | commit inside repositories; call other use cases' internals |
+| application | use case or cohesive service (ADR-0028) | Legado: `Execute` per use case. ADR-0028: one service per context grouping its related operations, each with permission check, transaction, audit; a separate use case only for a complex flow | commit inside repositories; call other services' or use cases' internals |
 | infrastructure | `Repository` | implements the domain ports with parameterized SQL and a sort whitelist | begin/commit transactions; hold its own connection |
 | api | `Contracts` | wire records and explicit mapping from application results | contain business rules |
 | api | `Controller` | Horse controller: register routes, bind, call one use case, write the response | build SQL, construct repositories, name an action `Create` |
-| api | `Module` | registration point: class functions that compose each use case from `TApiRequestContext` (caller owns the result) | be referenced outside its own feature's controller and the composition root (`Api.Modules`, `.dpr`) |
+| api | `Module` (legado) | registration point of a legacy feature: class functions that compose each use case from `TApiRequestContext` (caller owns the result). Contexts migrated to ADR-0028 have no `Module`: the controller goes in `Api/Controllers` and the factories in `Bootstrap.Services` | be referenced outside its own feature's controller and the composition root (`Api.Modules`, `.dpr`) |
 | desktop | `Gateway` | `I<Feature>Gateway` + HTTP implementation; JSON ⇄ typed rows | hold UI state |
 | desktop | `Grid` | `T<Entity>GridMapper` (row → grid JSON, key) | define columns in code if the DFM can hold them |
 | desktop | `Controller` | browse/edit state, paging policy, validation feedback, commands | touch VCL controls, JSON or HTTP directly |
@@ -68,9 +70,13 @@ cases; a feature without persistence has no repository.
    `COMMIT`/`ROLLBACK`/`CONNECT`; never edit a shipped migration.
 2. Domain: entity and ports in `src/domain/<Feature>/`; permission codes in the
    permission catalog.
-3. Application: `Types` and one unit per use case.
+3. Application: `Types`; one cohesive service per business context (ADR-0028, modelo: People,
+   `Application/Services/People`); a use case unit only for a complex flow. Legado: one unit per use
+   case until the context is migrated ([CONTINUATION](CONTINUATION.md), "Como migrar um contexto").
 4. Infrastructure: repository in `src/infrastructure/<Feature>/`.
-5. API: `Contracts`, `Controller`, `Module` in `src/delphi/api/<Feature>/`; `uses` +
+5. API: ADR-0028 contexts take one controller in `src/delphi/Api/Controllers/` and factories in
+   `Bootstrap.Services` (see CONTINUATION, "Como migrar um contexto"). Legado: `Contracts`,
+   `Controller`, `Module` in `src/delphi/api/<Feature>/`. `uses` +
    `DCCReference` in the API project (`scripts/sync_project_units.py`).
    Register the controller in the composition root.
 6. Desktop: `Gateway`, `Grid`, `Controller`, `Frame` (.pas/.dfm), `Module`;

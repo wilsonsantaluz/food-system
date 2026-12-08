@@ -3,7 +3,7 @@
 interface
 
 uses
-  DUnitX.TestFramework, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Customers.Customer;
+  DUnitX.TestFramework, RhemAliceFood.Domain.People.Account, RhemAliceFood.Domain.People.Customer;
 
 type
   {$M+}
@@ -30,9 +30,9 @@ uses
 
 procedure TCustomerRuleTests.Check(const ADocument, AEmail, APhone: string);
 var
-  Customer: TCustomer;
+  Customer: TCustomerData;
 begin
-  Customer := Default(TCustomer);
+  Customer := Default(TCustomerData);
   Customer.Name := 'Maria';
   Customer.Document := ADocument;
   Customer.Email := AEmail;
@@ -72,7 +72,7 @@ end;
 
 procedure TCustomerRuleTests.CustomerRequiresName;
 begin
-  Assert.WillRaiseWithMessage(procedure begin ValidateCustomer(Default(TCustomer)); end,
+  Assert.WillRaiseWithMessage(procedure begin ValidateCustomer(Default(TCustomerData)); end,
     EDomainValidation, 'required_field:name');
 end;
 
@@ -103,9 +103,9 @@ end;
 
 procedure TCustomerRuleTests.AddressValidatesState;
 var
-  Address: TCustomerAddress;
+  Address: TCustomerAddressData;
 begin
-  Address := Default(TCustomerAddress);
+  Address := Default(TCustomerAddressData);
   Address.CustomerId := '11111111-1111-1111-1111-111111111111';
   Address.Street := 'Rua A';
   Address.City := 'Natal';

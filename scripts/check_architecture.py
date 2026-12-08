@@ -246,8 +246,14 @@ def rule_r5(units, rel, src: Path) -> list[Finding]:
             continue
         parts = u.name.split(".")
         folder = [p.lower() for p in u.path.parent.relative_to(src).parts]
-        expected = [parts[1].lower()] + ([parts[2].lower()] if len(parts) > 3 else [])
-        if folder != expected:
+        ring = parts[1].lower()
+        context = [parts[2].lower()] if len(parts) > 3 else []
+        expected = [ring] + context
+        # ADR-0028: contextos migrados ficam em <ring>/<tipo>/<Contexto> (api/controllers é plano).
+        allowed = [expected] + [[ring, kind] + context for kind in cfg.KIND_FOLDERS.get(ring, ())]
+        if ring == "api" and len(parts) == 4 and parts[3].lower() == "controller":
+            allowed.append(["api", "controllers"])
+        if folder not in allowed:
             out.append(Finding("R5", rel(u),
                                f"expected folder src/{'/'.join(expected)} for {u.name}"))
     return out
@@ -402,7 +408,7 @@ def rule_r12(units, rel) -> list[Finding]:
 
 
 def rule_aggregates(units, rel) -> list[Finding]:
-    return [Finding("AGG", rel(u), f"aggregate unit {u.name} is forbidden; use per-operation units")
+    return [Finding("AGG", rel(u), f"aggregate unit {u.name} is forbidden; split by functional cohesion (ADR-0028)")
             for u in units.values() if u.lname in cfg.AGGREGATE_UNITS]
 
 

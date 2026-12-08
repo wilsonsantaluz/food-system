@@ -8,7 +8,8 @@ description: Decide where Delphi code belongs in this blueprint (ring, feature o
 # Placing code in the architecture
 
 Canonical rules: `docs/architecture/ARCHITECTURE.md` and the document it routes
-to. Read only the section you need.
+to; for server business contexts, `docs/adr/0028-business-contexts.md` (it supersedes
+the one-unit-per-use-case rule of ADR-0026). Read only the section you need.
 
 ## 1. Classify the change
 
@@ -26,7 +27,9 @@ Answer in order and write the answers down:
    member name.
 4. **Registration.** Does adding it require editing a shared unit? Only the
    registration points in `ARCHITECTURE.md` may change. Any other shared unit
-   is an aggregator: stop and redesign.
+   is an aggregator: stop and redesign. A cohesive application service of one
+   business context (ADR-0028) is not an aggregator: it groups that context's
+   operations and may use several of its repositories in one transaction.
 
 ## 2. Check the dependency
 

@@ -42,6 +42,13 @@ FORBIDDEN_LIBRARIES = {
     "desktop": r"Dext|Horse|FireDAC|Trysil|Data\.DB",
 }
 
+# ADR-0028: pastas por tipo dentro do anel, agrupadas por contexto de negócio.
+KIND_FOLDERS = {
+    "domain": ("entities", "repositories"),
+    "application": ("services", "usecases"),
+    "infrastructure": ("repositories",),
+}
+
 # Shared (non-feature) second segments. Everything else is a feature.
 CORE_SEGMENTS = {"core", "shell", "modules"}
 
@@ -53,7 +60,8 @@ FEATURE_ALIASES = {
     "users": "users",
     "roles": "roles",
     "audit": "audit",
-    "customers": "customers",
+    "people": "people",
+    "customers": "people",   # Desktop.Customers é a tela do contexto Pessoas
     "catalog": "catalog",
     "floor": "floor",
     "orders": "orders",
@@ -68,7 +76,7 @@ FEATURE_ALIASES = {
     "operations": "operations",
 }
 FEATURE_ENTITIES = {
-    "customers": r"Customer",
+    "people": r"Customer|Supplier",
     "orders": r"Order(?!By)",
     "cash": r"Cash",
     "stock": r"Stock",

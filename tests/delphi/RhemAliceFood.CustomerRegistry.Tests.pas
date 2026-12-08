@@ -1,14 +1,15 @@
 unit RhemAliceFood.CustomerRegistry.Tests;
 
-// Casos de uso do cadastro de clientes com fakes: transação, versão e referência.
+// Serviço de clientes (contexto Pessoas) com fakes: transação, versão e referência.
 
 interface
 
 uses
-  DUnitX.TestFramework, System.SysUtils, RhemAliceFood.Application.Core.Access,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Customers.Ports,
-  RhemAliceFood.Domain.Customers.Customer, RhemAliceFood.Domain.Customers.Registry,
-  RhemAliceFood.Application.Customers.RegistryUseCase;
+  DUnitX.TestFramework, System.SysUtils, System.Generics.Collections, RhemAliceFood.Application.Core.Access,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Service, RhemAliceFood.Domain.Core.Listing, RhemAliceFood.Domain.Core.Entity,
+  RhemAliceFood.Domain.People.Customer, RhemAliceFood.Domain.People.Account,
+  RhemAliceFood.Domain.People.Repositories, RhemAliceFood.Application.People.CustomerService;
 
 type
   TFakeWork = class(TInterfacedObject, IUnitOfWork)
@@ -21,7 +22,7 @@ type
     function IsActive: Boolean;
   end;
 
-  TFakeAccess = class(TInterfacedObject, ICustomerScope, IAuthorizer, ISessionAuthenticator)
+  TFakeAccess = class(TInterfacedObject, IScopeDirectory, IAuthorizer, ISessionAuthenticator)
   public
     Audited: string;
     function CompanyExists(const ACompanyId: string): Boolean;
@@ -32,20 +33,31 @@ type
     function Authenticate(const AToken, AOrigin, ARequestId: string): TSessionIdentity;
   end;
 
-  // Guarda um cliente; o suficiente para os casos de uso testados.
-  TFakeRegistry = class(TInterfacedObject, ICustomerRegistry)
+  // Repositório em memória, dono das entidades (como o contexto de persistência).
+  TFakeRepository<T: TScopedEntity, constructor> = class(TInterfacedObject)
   public
-    Stored: TCustomer;
-    function FindCustomer(const ACompanyId, AId: string; out ACustomer: TCustomer): Boolean;
-    function ListCustomers(const ACompanyId: string; const AQuery: TRegistryQuery): TCustomerList;
-    procedure InsertCustomer(const ACustomer: TCustomer);
-    function UpdateCustomer(const ACustomer: TCustomer; const AExpectedVersion: Integer): Boolean;
-    function DeleteCustomer(const ACompanyId, AId: string): Boolean;
-    function FindAddress(const ACompanyId, AId: string; out AAddress: TCustomerAddress): Boolean;
-    function ListAddresses(const ACompanyId: string; const AQuery: TRegistryQuery): TAddressList;
-    procedure InsertAddress(const AAddress: TCustomerAddress);
-    function UpdateAddress(const AAddress: TCustomerAddress; const AExpectedVersion: Integer): Boolean;
-    function DeleteAddress(const ACompanyId, AId: string): Boolean;
+    Items: TObjectList<T>;
+    Added: Integer;
+    constructor Create;
+    destructor Destroy; override;
+    function New: T;
+    function Find(const AScopeId, AId: string): T;
+    function Page(const AScopeId: string; const AQuery: TListQuery): TListResult<T>;
+    procedure Add(const AEntity: T);
+    procedure Update(const AEntity: T);
+    procedure Remove(const AEntity: T);
+  end;
+
+  TFakeCustomers = class(TFakeRepository<TCustomer>, ICustomerRepository);
+  TFakeAddresses = class(TFakeRepository<TCustomerAddress>, ICustomerAddressRepository);
+
+  TFakeLedger = class(TInterfacedObject, ICustomerLedger)
+  public
+    function Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    function Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
+    function Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
+    function HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
+    procedure InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);
   end;
 
   {$M+}
@@ -54,14 +66,12 @@ type
   private
     FWork: TFakeWork;
     FAccess: TFakeAccess;
-    FRegistry: TFakeRegistry;
-    // Mantêm os fakes vivos durante o teste.
-    FWorkRef: IUnitOfWork;
-    FScopeRef: ICustomerScope;
-    FRegistryRef: ICustomerRegistry;
-    function NewCase(const AClass: TRegistryUseCaseClass): TRegistryUseCase;
+    FCustomers: TFakeCustomers;
+    FAddresses: TFakeAddresses;
+    FService: TCustomerService;
   published
     [Setup] procedure Setup;
+    [TearDown] procedure TearDown;
     [Test] procedure CreateAuditsAndCommits;
     [Test] procedure UpdateWithStaleVersionRollsBack;
     [Test] procedure AddressOfUnknownCustomerIsRefused;
@@ -71,12 +81,11 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Application.Customers.CreateCustomer, RhemAliceFood.Application.Customers.UpdateCustomer,
-  RhemAliceFood.Application.Customers.CreateCustomerAddress;
+  RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Application.People.Dtos;
 
 const
   Company = '11111111-1111-1111-1111-111111111111';
+  Caller: TCaller = (Token: 't'; RequestId: 'r'; Origin: 'o');
 
 procedure TFakeWork.BeginTransaction;
 begin
@@ -128,133 +137,138 @@ begin
   Result := Default(TSessionIdentity);
 end;
 
-function TFakeRegistry.FindCustomer(const ACompanyId, AId: string; out ACustomer: TCustomer): Boolean;
+constructor TFakeRepository<T>.Create;
 begin
-  Result := (AId <> '') and (AId = Stored.Id);
-  if Result then
-    ACustomer := Stored;
+  inherited Create;
+  Items := TObjectList<T>.Create(True);
 end;
 
-function TFakeRegistry.ListCustomers(const ACompanyId: string; const AQuery: TRegistryQuery): TCustomerList;
+destructor TFakeRepository<T>.Destroy;
 begin
-  Result := Default(TCustomerList);
+  Items.Free;
+  inherited;
 end;
 
-procedure TFakeRegistry.InsertCustomer(const ACustomer: TCustomer);
+function TFakeRepository<T>.New: T;
 begin
-  Stored := ACustomer;
+  Result := T.Create;
+  Items.Add(Result);
 end;
 
-function TFakeRegistry.UpdateCustomer(const ACustomer: TCustomer; const AExpectedVersion: Integer): Boolean;
+function TFakeRepository<T>.Find(const AScopeId, AId: string): T;
+var
+  Item: T;
 begin
-  Stored := ACustomer;
-  Result := True;
+  for Item in Items do
+    if (Item.Id = AId) and (Item.CompanyId = AScopeId) then
+      Exit(Item);
+  Result := nil;
 end;
 
-function TFakeRegistry.DeleteCustomer(const ACompanyId, AId: string): Boolean;
+function TFakeRepository<T>.Page(const AScopeId: string; const AQuery: TListQuery): TListResult<T>;
+begin
+  Result := Default(TListResult<T>);
+end;
+
+procedure TFakeRepository<T>.Add(const AEntity: T);
+begin
+  AEntity.Stamp('2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+  Inc(Added);
+end;
+
+procedure TFakeRepository<T>.Update(const AEntity: T);
+begin
+end;
+
+procedure TFakeRepository<T>.Remove(const AEntity: T);
+begin
+end;
+
+function TFakeLedger.Find(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
 begin
   Result := False;
 end;
 
-function TFakeRegistry.FindAddress(const ACompanyId, AId: string; out AAddress: TCustomerAddress): Boolean;
+function TFakeLedger.Lock(const ACompanyId, AId: string; out ACustomer: TCustomerAccountInfo): Boolean;
 begin
   Result := False;
 end;
 
-function TFakeRegistry.ListAddresses(const ACompanyId: string; const AQuery: TRegistryQuery): TAddressList;
+function TFakeLedger.Entries(const ACustomerId: string; const ALimit: Integer): TArray<TLedgerEntry>;
 begin
-  Result := Default(TAddressList);
+  Result := nil;
 end;
 
-procedure TFakeRegistry.InsertAddress(const AAddress: TCustomerAddress);
-begin
-  Assert.Fail('o endereço não deveria ser gravado');
-end;
-
-function TFakeRegistry.UpdateAddress(const AAddress: TCustomerAddress; const AExpectedVersion: Integer): Boolean;
+function TFakeLedger.HasKey(const ACustomerId, AIdempotencyKey: string): Boolean;
 begin
   Result := False;
 end;
 
-function TFakeRegistry.DeleteAddress(const ACompanyId, AId: string): Boolean;
+procedure TFakeLedger.InsertReceipt(const AEntry: TLedgerEntry; const AReference: string);
 begin
-  Result := False;
 end;
 
 procedure TCustomerRegistryTests.Setup;
 begin
   FWork := TFakeWork.Create;
-  FWorkRef := FWork;
   FAccess := TFakeAccess.Create;
-  FScopeRef := FAccess;
-  FRegistry := TFakeRegistry.Create;
-  FRegistryRef := FRegistry;
+  FCustomers := TFakeCustomers.Create;
+  FAddresses := TFakeAddresses.Create;
+  // O serviço segura as referências; os fakes vivem até ele ser liberado.
+  FService := TCustomerService.Create(FWork, FCustomers, FAddresses, TFakeLedger.Create, FAccess, FAccess, FAccess);
 end;
 
-function TCustomerRegistryTests.NewCase(const AClass: TRegistryUseCaseClass): TRegistryUseCase;
+procedure TCustomerRegistryTests.TearDown;
 begin
-  Result := AClass.Create(FWorkRef, FRegistryRef, FScopeRef, FAccess, FAccess);
+  FreeAndNil(FService);
 end;
 
 procedure TCustomerRegistryTests.CreateAuditsAndCommits;
 var
-  UseCase: TCreateCustomer;
-  Input, Saved: TCustomer;
+  Input: TCustomerInput;
+  Saved: TCustomerDto;
 begin
-  Input := Default(TCustomer);
+  Input := Default(TCustomerInput);
   Input.Name := 'Maria';
-  UseCase := NewCase(TCreateCustomer) as TCreateCustomer;
-  try
-    Saved := UseCase.Execute('t', Company, Input, 'r', 'o');
-  finally
-    UseCase.Free;
-  end;
+  Input.Active := True;
+  Saved := FService.CreateCustomer(Caller, Company, Input);
   Assert.AreEqual(Company, Saved.CompanyId);
   Assert.AreEqual(1, Saved.Version);
+  Assert.AreEqual(1, FCustomers.Added);
   Assert.AreEqual('customers.create', FAccess.Audited);
   Assert.AreEqual(1, FWork.Commits);
 end;
 
 procedure TCustomerRegistryTests.UpdateWithStaleVersionRollsBack;
 var
-  UseCase: TUpdateCustomer;
+  Stored: TCustomer;
 begin
-  FRegistry.Stored.Id := '22222222-2222-2222-2222-222222222222';
-  FRegistry.Stored.Version := 3;
-  UseCase := NewCase(TUpdateCustomer) as TUpdateCustomer;
-  try
-    Assert.WillRaise(
-      procedure
-      begin
-        UseCase.Execute('t', Company, '22222222-2222-2222-2222-222222222222', Default(TCustomer), 2, 'r', 'o');
-      end, ERecordConflict);
-  finally
-    UseCase.Free;
-  end;
+  Stored := FCustomers.New;
+  Stored.RestoreState('22222222-2222-2222-2222-222222222222', Company, True, 3, '', '');
+  Assert.WillRaise(
+    procedure
+    begin
+      FService.UpdateCustomer(Caller, Company, '22222222-2222-2222-2222-222222222222', Default(TCustomerInput), 2);
+    end, EVersionConflict);
   Assert.AreEqual(1, FWork.Rollbacks);
   Assert.AreEqual(0, FWork.Commits);
 end;
 
 procedure TCustomerRegistryTests.AddressOfUnknownCustomerIsRefused;
 var
-  UseCase: TCreateCustomerAddress;
-  Input: TCustomerAddress;
+  Input: TCustomerAddressInput;
 begin
-  Input := Default(TCustomerAddress);
+  Input := Default(TCustomerAddressInput);
   Input.CustomerId := '33333333-3333-3333-3333-333333333333';
   Input.Street := 'Rua A';
   Input.City := 'Natal';
   Input.State := 'RN';
-  UseCase := NewCase(TCreateCustomerAddress) as TCreateCustomerAddress;
-  try
-    Assert.WillRaiseWithMessage(
-      procedure
-      begin
-        UseCase.Execute('t', Company, Input, 'r', 'o');
-      end, EDomainValidation, 'invalid_reference:customer_id');
-  finally
-    UseCase.Free;
-  end;
+  Assert.WillRaiseWithMessage(
+    procedure
+    begin
+      FService.CreateAddress(Caller, Company, Input);
+    end, EDomainValidation, 'invalid_reference:customer_id');
+  Assert.AreEqual(0, FAddresses.Added);
   Assert.AreEqual(1, FWork.Rollbacks);
 end;
 

@@ -40,13 +40,6 @@ uses
   RhemAliceFood.Infrastructure.Stock.Repository,
   RhemAliceFood.Infrastructure.Organization.Authorizer,
   RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
-  RhemAliceFood.Application.Stock.SupplierPorts,
-  RhemAliceFood.Infrastructure.Stock.SupplierRepository,
-  RhemAliceFood.Application.Stock.ListSuppliers,
-  RhemAliceFood.Application.Stock.GetSupplier,
-  RhemAliceFood.Application.Stock.CreateSupplier,
-  RhemAliceFood.Application.Stock.UpdateSupplier,
-  RhemAliceFood.Application.Stock.DeleteSupplier,
   RhemAliceFood.Application.Stock.StockWarehousePorts,
   RhemAliceFood.Infrastructure.Stock.StockWarehouseRepository,
   RhemAliceFood.Application.Stock.ListStockWarehouses,
@@ -128,23 +121,6 @@ begin
     function: TObject
     begin
       Result := AFactory.CreateStock(AClass);
-    end);
-end;
-
-procedure AddSupplierCase(const ARequest: THorseRequest; const AContext: TModuleContext;
-  const AClass: TSupplierUseCaseClass);
-begin
-  ARequest.Services.AddFactory(AClass,
-    function: TObject
-    var
-      Database: TDbUnitOfWork;
-      Work: IUnitOfWork;
-    begin
-      Database := TDbUnitOfWork.Create(AContext.Config);
-      Work := Database;
-      Result := AClass.Create(Work, TSupplierRepository.Create(Database.Connection),
-        TScopeDirectory.Create(Database.Connection),
-        TScopedAuthorizer.Create(Database.Connection, AContext.IdleSeconds), AContext.Security.CreateAuthenticator);
     end);
 end;
 
@@ -257,11 +233,6 @@ begin
       AddStockCase(ARequest, Factory, TListStockProductions);
       AddStockCase(ARequest, Factory, TProduceStock);
       AddStockCase(ARequest, Factory, TGetRecipeExplosion);
-      AddSupplierCase(ARequest, Context, TListSuppliers);
-      AddSupplierCase(ARequest, Context, TGetSupplier);
-      AddSupplierCase(ARequest, Context, TCreateSupplier);
-      AddSupplierCase(ARequest, Context, TUpdateSupplier);
-      AddSupplierCase(ARequest, Context, TDeleteSupplier);
       AddStockWarehouseCase(ARequest, Context, TListStockWarehouses);
       AddStockWarehouseCase(ARequest, Context, TGetStockWarehouse);
       AddStockWarehouseCase(ARequest, Context, TCreateStockWarehouse);

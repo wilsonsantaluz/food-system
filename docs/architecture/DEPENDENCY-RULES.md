@@ -1,8 +1,11 @@
 # Dependency rules
 
-Normative ([ADR-0026](../adr/0026-feature-first-architecture.md)). A unit's
-position is read from its name `RhemAliceFood.<Ring>.<Feature|Core>.<Role>`, which
-must match its folder `src/delphi/<ring>/<Feature|Core>/`.
+Normative ([ADR-0026](../adr/0026-feature-first-architecture.md), revisto para o servidor pelo
+[ADR-0028](../adr/0028-business-contexts.md)). A unit's position is read from its name
+`RhemAliceFood.<Ring>.<Feature|Core>.<Role>`, which must match its folder: `src/delphi/<ring>/<Feature|Core>/`
+(legado) ou `src/delphi/<ring>/<kind>/<Context>/` (ADR-0028: domain `Entities/` e `Repositories/`;
+application `Services/` e `UseCases/`; infrastructure `Repositories/`; api `Controllers/`, plano, sem
+subpasta por contexto).
 
 ## 1. Ring direction
 
@@ -15,7 +18,8 @@ must match its folder `src/delphi/<ring>/<Feature|Core>/`.
 | **desktop** | ✘ | ✘ | ✘ | ✘ | ✔ |
 
 ¹ Only registration points (`RhemAliceFood.Api.Server.dpr`,
-`RhemAliceFood.Api.Modules`, `RhemAliceFood.Api.<Feature>.Module`) may name
+`RhemAliceFood.Api.Modules`, `RhemAliceFood.Api.<Feature>.Module`, e os pontos de composição
+`RhemAliceFood.Bootstrap.Services` e `RhemAliceFood.Bootstrap.DependencyInjection`) may name
 infrastructure classes. Controllers, contracts and middleware may not.
 
 The desktop reaches the server **only over HTTP**. It must not reference any
