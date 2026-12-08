@@ -18,7 +18,7 @@ const operationalWrites = new RegExp(
 const companyWriteSegments = new Set([
   "products", "categories", "units", "option-groups", "option-group-items", "product-option-groups",
   "customers",
-  "customer-addresses", "suppliers",
+  "customer-addresses", "suppliers", "payment-methods",
 ]);
 const establishmentWriteSegments = new Set([
   "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",

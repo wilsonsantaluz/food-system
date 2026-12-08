@@ -45,6 +45,8 @@ export type AdminNavItem = {
   permission?: string;
   /** Recurso declarativo consumido pela ResourcePage. */
   resource?: string;
+  /** Mantém a rota, mas fora do menu. */
+  hidden?: boolean;
   /** Grupo visual dentro das abas do módulo (separa operação de cadastros). */
   group?: string;
 };
@@ -206,7 +208,10 @@ export const adminModules: AdminNavModule[] = [
       { label: "Caixa e recebimentos", path: "/admin/gestao/financeiro",
         icon: <AccountBalanceWalletRounded fontSize="small" /> },
       { label: "Fiado", path: "/admin/gestao/fiado",
-        icon: <HandshakeRounded fontSize="small" />, permission: "customers" },
+        icon: <HandshakeRounded fontSize="small" />, permission: "customers", hidden: true },
+      { label: "Formas de pagamento", path: "/admin/gestao/formas-pagamento",
+        icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "payment_methods",
+        resource: "payment-methods" },
       { label: "Maquininhas", path: "/admin/gestao/maquininhas",
         icon: <AccountBalanceWalletRounded fontSize="small" /> },
     ],
@@ -240,7 +245,7 @@ export const adminNavItems: AdminNavItem[] = adminModules.flatMap(module => modu
 
 /** Aba visível para o conjunto de permissões informado (prefixo "<permission>.read"). */
 export function canSeeItem(item: AdminNavItem, permissions: readonly string[]): boolean {
-  return !item.permission || permissions.includes(`${item.permission}.read`);
+  return !item.hidden && (!item.permission || permissions.includes(`${item.permission}.read`));
 }
 
 /** Módulos com pelo menos uma aba visível, já filtrados pelas permissões do perfil. */

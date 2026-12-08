@@ -11,8 +11,8 @@ dela e atualizar a tabela ao terminar.
 
 | Fase | Assunto | Estado |
 |---|---|---|
-| F1 | Fiado e formas de pagamento | **Em andamento: fatia 1 de 5 concluída** |
-| F2 | Categorias e contas a pagar | Aguarda F1 |
+| F1 | Fiado e formas de pagamento | Fiado **suspenso**; falta só a tela Desktop de formas de pagamento |
+| F2 | Categorias e contas a pagar | Próxima, depois da tela Desktop |
 | F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda F2 |
 | F4 | Relatórios e DRE simplificado | Aguarda F3 |
 
@@ -35,6 +35,10 @@ Valem as invariantes do `AGENTS.md`. Específicas do financeiro:
 
 ## F1 — Fiado e formas de pagamento
 
+**2026-12-08:** o responsável suspendeu o fiado (provavelmente não vai usar; contas a receber
+cobre a necessidade). Não fazer as fatias 2 a 4 nem retomar o assunto sem pedido. A tela web da
+fatia 1 ficou fora do menu. Reavaliar o tratamento do fiado ao desenhar a F3.
+
 Já existe: limite e débito no pagamento; `GET /v1/companies/{c}/customers/{id}/account`;
 `POST /v1/establishments/{e}/customers/{id}/receipts` (exige caixa, idempotente); caso de uso
 `Application.People.ReceiveCustomerPayment`; tabela `customer_ledger`; CRUD de
@@ -51,7 +55,7 @@ Fatias, nesta ordem, cada uma testada e commitada:
 3. **Estorno:** de recebimento (sai do caixa) e de dívida manual. Débito vindo de pedido não se
    estorna por aqui. Precisa de coluna que ligue o estorno ao lançamento original.
 4. **Desktop:** tela "Fiado" com as mesmas ações.
-5. **Formas de pagamento:** cadastro na web e no Desktop.
+5. **Formas de pagamento:** cadastro na web (**feito**) e no Desktop (pendente).
 
 Pronta quando: o cliente quita parcial e total pela tela, o caixa fecha certo e o estorno devolve
 o saldo. Testes: `scripts/test-customers-api.py`, `test-cash-api.py`, `test-split-api.py` e o
