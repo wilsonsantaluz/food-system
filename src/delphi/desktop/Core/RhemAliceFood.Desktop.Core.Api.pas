@@ -179,6 +179,8 @@ begin
   else if ACode = 'credit_limit_exceeded' then Result := 'O cliente passou do limite de fiado.'
   else if ACode = 'payment_method_inactive' then Result := 'Forma de pagamento inativa.'
   else if ACode = 'required_field:reference' then Result := 'Esta forma exige a referência (NSU, autorização ou cheque).'
+  else if ACode = 'support_unavailable' then
+    Result := 'Sem acesso ao suporte agora. Se enviou logs, o pacote ficou na pasta "support" dos dados do servidor.'
   else if ACode = 'service_request_closed' then Result := 'Este chamado já foi resolvido ou cancelado pela mesa.'
   else Result := 'A API recusou a operação: ' + ACode + '.';
 end;

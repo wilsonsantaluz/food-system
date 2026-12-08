@@ -33,8 +33,7 @@ uses
   RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Application.Roles.Types,
-  RhemAliceFood.Application.Roles.Services,
-  RhemAliceFood.Application.Roles.DeleteRoleBinding;
+  RhemAliceFood.Application.Roles.Services;
 
 function RoleJson(const ARole: TRoleView): TJSONObject;
 var

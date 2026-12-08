@@ -18,7 +18,8 @@ implementation
 
 uses
   RhemAliceFood.Application.Operations.Ports,
-  RhemAliceFood.Infrastructure.Operations.Adapters, RhemAliceFood.Infrastructure.Operations.Updates;
+  RhemAliceFood.Infrastructure.Operations.Adapters, RhemAliceFood.Infrastructure.Operations.Updates,
+  RhemAliceFood.Infrastructure.Operations.Support;
 
 class function TOperationsModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 begin
@@ -39,6 +40,11 @@ begin
         function: TObject
         begin
           Result := TReleaseUpdateCheck.Create;
+        end);
+      ARequest.Services.AddFactory(TSupportDesk,
+        function: TObject
+        begin
+          Result := TRemoteSupportDesk.Create;
         end);
       ARequest.Services.AddFactory(TDeploymentProbe,
         function: TObject

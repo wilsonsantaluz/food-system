@@ -1,4 +1,4 @@
-﻿object MainForm: TMainForm
+object MainForm: TMainForm
   Left = 0
   Top = 0
   Caption = 'RhemAlice-Food - Administrativo'
@@ -857,7 +857,7 @@
       Margins.Bottom = 0
       Tag = 10
       Left = 10
-      Top = 0
+      Top = 446
       Width = 212
       Height = 36
       Cursor = crHandPoint
@@ -885,6 +885,7 @@
         ImageIndex = -1
         ImageName = 'save'
         Hint = 'Backup'
+        Tag = 10
         OnClick = NavigationItemClick
         OnMouseEnter = NavigationItemEnter
       end
@@ -902,6 +903,66 @@
         ParentFont = False
         StyleElements = []
         Cursor = crHandPoint
+        Tag = 10
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+    end
+    object NavSupport: TPanel
+      AlignWithMargins = True
+      Margins.Left = 10
+      Margins.Top = 0
+      Margins.Right = 10
+      Margins.Bottom = 0
+      Tag = 11
+      Left = 10
+      Top = 482
+      Width = 212
+      Height = 36
+      Cursor = crHandPoint
+      Hint = 'Suporte'
+      Align = alTop
+      Caption = 'Suporte'
+      Color = $002D2316
+      StyleElements = []
+      TabOrder = 40
+      OnClick = NavigationItemClick
+      OnMouseEnter = NavigationItemEnter
+      OnMouseLeave = NavigationItemLeave
+      BevelOuter = bvNone
+      ShowCaption = False
+      ParentBackground = False
+      StyleElements = [seFont, seBorder]
+      object VirtualImageNavSupport: TVirtualImage
+        Left = 12
+        Top = 8
+        Width = 20
+        Height = 20
+        ImageCollection = IconsModule.ImageCollectionLight
+        ImageWidth = 0
+        ImageHeight = 0
+        ImageIndex = -1
+        ImageName = 'bell'
+        Hint = 'Suporte'
+        Tag = 11
+        OnClick = NavigationItemClick
+        OnMouseEnter = NavigationItemEnter
+      end
+      object LabelNavSupport: TLabel
+        Left = 44
+        Top = 9
+        Width = 160
+        Height = 19
+        Caption = 'Suporte'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = $00E1D5CB
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        StyleElements = []
+        Cursor = crHandPoint
+        Tag = 11
         OnClick = NavigationItemClick
         OnMouseEnter = NavigationItemEnter
       end
@@ -1414,6 +1475,15 @@
         Visible = False
       end
       inline BackupFrame: TBackupFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 10
+        Visible = False
+      end
+      inline SupportFrame: TSupportFrame
         Left = 0
         Top = 0
         Width = 1048

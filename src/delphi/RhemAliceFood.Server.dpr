@@ -88,6 +88,8 @@ uses
   RhemAliceFood.Infrastructure.Backup.LocalBackup in 'Infrastructure\Backup\RhemAliceFood.Infrastructure.Backup.LocalBackup.pas',
   RhemAliceFood.Api.Operations.NotificationsController in 'Api\Operations\RhemAliceFood.Api.Operations.NotificationsController.pas',
   RhemAliceFood.Infrastructure.Operations.Updates in 'Infrastructure\Operations\RhemAliceFood.Infrastructure.Operations.Updates.pas',
+  RhemAliceFood.Infrastructure.Operations.Support in 'Infrastructure\Operations\RhemAliceFood.Infrastructure.Operations.Support.pas',
+  RhemAliceFood.Api.Operations.SupportController in 'Api\Operations\RhemAliceFood.Api.Operations.SupportController.pas',
   RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Infrastructure.Notification.Mail in 'Infrastructure\Notification\RhemAliceFood.Infrastructure.Notification.Mail.pas',
   RhemAliceFood.Infrastructure.Security.AccountRecovery in 'Infrastructure\Security\RhemAliceFood.Infrastructure.Security.AccountRecovery.pas',

@@ -5,7 +5,7 @@
 interface
 
 uses
-  System.JSON;
+  System.SysUtils, System.JSON;
 
 type
   TBackupSettings = record
@@ -83,6 +83,21 @@ type
   TUpdateCheck = class abstract
   public
     function Status: TUpdateStatus; virtual; abstract;
+  end;
+
+  // Canal de suporte (chamados do cliente). Sem internet: ESupportUnavailable; ao abrir, o
+  // pacote fica salvo e o caminho vai em PackageFile para envio manual.
+  ESupportUnavailable = class(Exception)
+  public
+    PackageFile: string;
+  end;
+
+  TSupportDesk = class abstract
+  public
+    function Tickets: TJSONObject; virtual; abstract;
+    // ATicket: title, description, contact, establishment, include_logs, attachments[].
+    function Open(const AAuthor: string; const ATicket: TJSONObject): TJSONObject; virtual; abstract;
+    function Reply(const ATicketId: Integer; const AAuthor, ABody: string): TJSONObject; virtual; abstract;
   end;
 
   TDeploymentProbe = class abstract

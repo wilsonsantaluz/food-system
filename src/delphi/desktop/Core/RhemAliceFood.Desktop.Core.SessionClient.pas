@@ -95,6 +95,8 @@ begin
   Client := THTTPClient.Create;
   try
     Client.ConnectionTimeout := 2000; Client.ResponseTimeout := 3000;
+    // Chamados passam pelo servidor até o serviço externo e podem levar anexos.
+    if ARequest.Path.StartsWith('/v1/support/') then Client.ResponseTimeout := 90000;
     Client.HandleRedirects := False; Client.ProxySettings := TProxySettings.Create('', 0);
     Stream := TStringStream.Create(ARequest.Json, TEncoding.UTF8);
     try

@@ -1,0 +1,19 @@
+[Unit]
+Description=RhemAlice-Food - canal de suporte
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -B -u /opt/rhemalice-support/support_service.py
+EnvironmentFile=/opt/rhemalice-support/.env
+Environment=SUPPORT_BIND=127.0.0.1 SUPPORT_DATA=/var/lib/rhemalice-support
+DynamicUser=yes
+StateDirectory=rhemalice-support
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=128M
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

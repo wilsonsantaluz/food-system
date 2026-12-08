@@ -39,8 +39,7 @@ uses
   RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Application.Users.Types,
-  RhemAliceFood.Application.Users.Services,
-  RhemAliceFood.Application.Users.GetMyContexts;
+  RhemAliceFood.Application.Users.Services;
 
 function UserJson(const AUser: TUserView): TJSONObject;
 begin

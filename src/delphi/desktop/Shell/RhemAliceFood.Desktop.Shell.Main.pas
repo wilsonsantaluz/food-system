@@ -21,6 +21,7 @@ uses
   RhemAliceFood.Desktop.Customers.Frame, RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Floor.Frame,
   RhemAliceFood.Desktop.Cash.Frame, RhemAliceFood.Desktop.Orders.Frame,
   RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterForm, RhemAliceFood.Desktop.Operations.BackupFrame,
+  RhemAliceFood.Desktop.Support.Frame,
   RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
   System.Generics.Collections, RhemAliceFood.UI.Controls;
 
@@ -84,6 +85,9 @@ type
     NavBackup: TPanel;
     VirtualImageNavBackup: TVirtualImage;
     LabelNavBackup: TLabel;
+    NavSupport: TPanel;
+    VirtualImageNavSupport: TVirtualImage;
+    LabelNavSupport: TLabel;
     NavLogout: TPanel;
     VirtualImageNavLogout: TVirtualImage;
     LabelNavLogout: TLabel;
@@ -122,6 +126,7 @@ type
     PrintingFrame: TPrintingFrame;
     CustomersFrame: TCustomersFrame;
     BackupFrame: TBackupFrame;
+    SupportFrame: TSupportFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
     LabelNotificationCount: TLabel;
@@ -165,8 +170,8 @@ type
     FBlinkOn: Boolean;
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
-    FPages: array[0..10] of TFrame;
-    FNavItems: array[0..10] of TPanel;
+    FPages: array[0..11] of TFrame;
+    FNavItems: array[0..11] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -233,11 +238,11 @@ uses
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
-  PageTitles: array[0..10] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup');
+  PageTitles: array[0..11] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..10] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
-    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão');
+  PageGroups: array[0..11] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
+    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -275,6 +280,7 @@ begin
   FPages[8] := PrintingFrame; FNavItems[8] := NavPrinting;
   FPages[9] := CustomersFrame; FNavItems[9] := NavCustomers;
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
+  FPages[11] := SupportFrame; FNavItems[11] := NavSupport;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
   DashboardFrame.OnTable := DashboardTable;
@@ -301,6 +307,7 @@ begin
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
   FreeAndNil(PrintingFrame); FreeAndNil(CustomersFrame); FreeAndNil(BackupFrame);
+  FreeAndNil(SupportFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -519,6 +526,7 @@ begin
       6: CashFrame.SessionChanged;
       7: OrdersFrame.SessionChanged;
       10: BackupFrame.SessionChanged;
+      11: SupportFrame.SessionChanged;
     end;
 end;
 
@@ -535,7 +543,7 @@ begin
   LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
   // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
   for Item in [NavDashboard, NavAccess, NavFloor, NavOrders, NavCash, NavPrinting, NavCatalog, NavMenus, NavCustomers,
-    NavOrganization, NavUsers, NavBackup, NavLogout, NavCollapse] do
+    NavOrganization, NavUsers, NavBackup, NavSupport, NavLogout, NavCollapse] do
     for I := 0 to Item.ControlCount - 1 do
       if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
   if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';

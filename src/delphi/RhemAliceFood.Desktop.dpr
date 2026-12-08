@@ -107,7 +107,9 @@ uses
   RhemAliceFood.Desktop.Shell.Main in 'desktop\Shell\RhemAliceFood.Desktop.Shell.Main.pas' {MainForm},
   RhemAliceFood.Desktop.Users.AccessCenterForm in 'desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterForm.pas' {AccessCenterForm},
   RhemAliceFood.Desktop.Operations.BackupFrame in 'desktop\Operations\RhemAliceFood.Desktop.Operations.BackupFrame.pas' {BackupFrame: TFrame},
-  RhemAliceFood.Desktop.Operations.EmailSettingsForm in 'desktop\Operations\RhemAliceFood.Desktop.Operations.EmailSettingsForm.pas' {EmailSettingsForm};
+  RhemAliceFood.Desktop.Operations.EmailSettingsForm in 'desktop\Operations\RhemAliceFood.Desktop.Operations.EmailSettingsForm.pas' {EmailSettingsForm},
+  RhemAliceFood.Desktop.Support.Controller in 'desktop\Support\RhemAliceFood.Desktop.Support.Controller.pas',
+  RhemAliceFood.Desktop.Support.Frame in 'desktop\Support\RhemAliceFood.Desktop.Support.Frame.pas' {SupportFrame: TFrame};
 
 {$R 'RhemAliceFood.Desktop.res'}
 

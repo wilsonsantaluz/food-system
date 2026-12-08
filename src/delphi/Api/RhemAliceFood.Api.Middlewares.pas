@@ -544,6 +544,8 @@ begin
     Limit := MaxImageUploadBytes;
   if Path.StartsWith('/v1/establishments/') and Path.EndsWith('/fiscal-settings/certificate') then
     Limit := MaxCertificateUploadBytes;
+  if Path = '/v1/support/tickets' then
+    Limit := MaxSupportBytes;
   LengthText := Header(Req, 'Content-Length');
   if (LengthText <> '') and (not TryStrToInt64(LengthText, Size) or (Size < 0)) then
     raise EApiBadRequest.Create('invalid_body');

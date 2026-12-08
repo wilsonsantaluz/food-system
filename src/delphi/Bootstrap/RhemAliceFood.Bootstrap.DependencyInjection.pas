@@ -38,6 +38,7 @@ uses
   RhemAliceFood.Infrastructure.Security.PinKey, RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Infrastructure.Notification.Mail, RhemAliceFood.Bootstrap.Security,
   RhemAliceFood.Api.Modules, RhemAliceFood.Api.Middlewares,
+  RhemAliceFood.Api.Operations.SupportController, RhemAliceFood.Infrastructure.Operations.Support,
  
   RhemAliceFood.Bootstrap.Services,
   RhemAliceFood.Api.Floor.Controller, RhemAliceFood.Api.Catalog.Controller,
@@ -96,6 +97,8 @@ begin
   BackupContext.FirebirdDirectory := ExtractFileDir(FirebirdClientLibrary);
   TLocalBackup.StartScheduler;
   MailDataDirectory := ASettings.DataDirectory;
+  SupportContext.DataDirectory := ASettings.DataDirectory;
+  SupportContext.LogDirectory := ASettings.LogDirectory;
   // SMTP interno (oculto): semeia a configuração padrão do .ini/ambiente na primeira execução,
   // para que recuperação de senha e primeiro acesso por e-mail funcionem sem ajuste manual.
   TMailQueue.SeedDefault(ASettings.SmtpHost, ASettings.SmtpPort, ASettings.SmtpSecurity,
@@ -165,6 +168,7 @@ begin
     TPublicPanelController.Create,
     TTableTerminalsController.Create,
     TDeploymentController.Create,
+    TSupportController.Create,
     TBackupController.Create,
     TNotificationsController.Create]);
 end;
