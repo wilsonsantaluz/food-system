@@ -168,6 +168,13 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.PinForm.pas"/>
+        <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.TerminalEditForm.pas"/>
+        <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.PairingForm.pas"/>
+        <DCCReference Include="desktop\PublicPanel\RhemAliceFood.Desktop.PublicPanel.Form.pas"/>
+        <DCCReference Include="desktop\Customers\RhemAliceFood.Desktop.Customers.Frame.pas"/>
+        <DCCReference Include="desktop\Core\RhemAliceFood.Desktop.Core.StyleSource.pas"/>
+        <DCCReference Include="components\RhemAliceFood.UI.Dialog.pas"/>
         <DCCReference Include="desktop\Reports\RhemAliceFood.Desktop.Reports.DashboardData.pas"/>
         <DCCReference Include="desktop\Reports\RhemAliceFood.Desktop.Reports.Gateway.pas"/>
         <DCCReference Include="desktop\Reports\RhemAliceFood.Desktop.Reports.DashboardController.pas"/>

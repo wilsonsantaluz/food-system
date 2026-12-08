@@ -24,9 +24,6 @@ type
     procedure RegisterRoutes; override;
   end;
 
-const
-  MaxCertificateUploadBytes = 65536;
-
 implementation
 
 uses

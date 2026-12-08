@@ -168,6 +168,8 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="setup\RhemAliceFood.Setup.QrCode.pas"/>
+        <DCCReference Include="setup\RhemAliceFood.Setup.Completion.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.Theme.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.Controls.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.DataGrid.pas"/>

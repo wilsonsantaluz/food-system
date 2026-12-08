@@ -30,6 +30,7 @@ type
 
 const
   MaxJsonBytes = 16384;
+  MaxCertificateUploadBytes = 65536;
   MaxImageUploadBytes = 720000; // base64 de até 512 KiB + campos
 
 function Header(const ARequest: THorseRequest; const AName: string): string;

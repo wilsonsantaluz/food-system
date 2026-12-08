@@ -73,15 +73,9 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors, Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash,
-  System.NetEncoding, FireDAC.Stan.Error, FireDAC.Stan.Intf, RhemAliceFood.Api.Core.HttpSys,
+  System.NetEncoding, RhemAliceFood.Api.Core.HttpSys, RhemAliceFood.Api.Core.Errors,
   RhemAliceFood.Domain.Core.Exceptions, RhemAliceFood.Domain.Core.Formats,
-  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Organization.Types,
-  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
-  RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Fiscal.SettingsPorts,
-  RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Application.Fiscal.DocumentPorts,
-  RhemAliceFood.Application.Cash.Ports, RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Domain.Production.Rules,
-  RhemAliceFood.Application.PublicPanel.Ports, RhemAliceFood.Api.SelfService.Controller;
+  RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext;
 
 function StaticMediaType(const AExtension: string): string;
 var
@@ -477,6 +471,7 @@ procedure TApiPipeline.HandleException(const E: Exception; const ARequest: THors
   const AResponse: THorseResponse);
 var
   RequestId: string;
+  Reply: TErrorReply;
 
   procedure Fail(const AStatus: Integer; const ACode: string);
   begin
@@ -485,58 +480,21 @@ var
 
 begin
   RequestId := TApiRequestContext.Current(ARequest).RequestId;
-  if E is ESignInDenied then
-  begin
-    AResponse.AddHeader('WWW-Authenticate', 'Bearer');
-    Fail(401, 'invalid_credentials');
-  end
-  else if E is ESessionDenied then
+  Reply.Request := ARequest;
+  Reply.Response := AResponse;
+  Reply.RequestId := RequestId;
+  Reply.Log := FLog;
+  if HandleFeatureError(E, Reply) then
+    Exit;
+  if E is ESessionDenied then
   begin
     AResponse.AddHeader('WWW-Authenticate', 'Bearer');
     Fail(401, 'invalid_session');
   end
-  else if E is ESignInThrottled then
-  begin
-    AResponse.AddHeader('Retry-After', IntToStr(ESignInThrottled(E).RetryAfter));
-    Fail(429, 'login_temporarily_limited');
-  end
-  else if E is ESecurityBusy then
-  begin
-    AResponse.AddHeader('Retry-After', '1');
-    Fail(503, 'security_busy');
-  end
-  else if E is ETerminalDenied then
-  begin
-    // Credencial do tablet ausente ou revogada: apaga o cookie; o tablet volta ao pareamento.
-    ClearTerminalCookie(ARequest, AResponse);
-    Fail(401, 'invalid_terminal');
-  end
-  else if E is EPairingThrottled then
-  begin
-    AResponse.AddHeader('Retry-After', IntToStr(EPairingThrottled(E).RetryAfter));
-    Fail(429, 'pairing_temporarily_limited');
-  end
-  else if E is EPairingRejected then Fail(422, E.Message)
-  else if E is EAttendanceThrottled then
-  begin
-    AResponse.AddHeader('Retry-After', IntToStr(EAttendanceThrottled(E).RetryAfter));
-    Fail(429, 'attendance_temporarily_limited');
-  end
-  else if E is EAttendanceRejected then Fail(422, E.Message)
-  else if E is ETerminalConflict then Fail(409, E.Message)
-  else if E is ESecurityValidation then Fail(422, E.Message)
-  else if E is EBootstrapUnavailable then Fail(409, E.Message)
-  else if E is ETabletLineRejected then
-    // Fase 9.4: linha do carrinho recusada; o tablet aponta o item pelo índice.
-    WriteTabletLineError(AResponse, E.Message, ETabletLineRejected(E).Index, RequestId)
   else if E is EDomainValidation then Fail(422, E.Message)
-  else if E is EOrganizationForbidden then Fail(403, E.Message)
-  else if E is EOrganizationNotFound then Fail(404, 'not_found')
   else if E is EDuplicateRecord then Fail(409, E.Message)
   else if E is ERecordInUse then Fail(409, E.Message)
   else if E is EVersionConflict then Fail(412, E.Message)
-  else if E is EOrganizationBadRequest then Fail(400, E.Message)
-  else if E is EOrganizationPreconditionRequired then Fail(428, E.Message)
   else if E is EResourceValidation then Fail(422, E.Message)
   else if E is EAccessForbidden then Fail(403, 'permission_denied')
   else if E is EApiForbidden then Fail(403, E.Message)
@@ -546,51 +504,10 @@ begin
   else if E is ERecordConflict then Fail(412, 'version_conflict')
   else if E is EApiBadRequest then Fail(400, E.Message)
   else if E is EApiPreconditionRequired then Fail(428, E.Message)
-  else if E is EFiscalPreconditionRequired then Fail(428, E.Message)
   else if E is EStateConflict then Fail(409, E.Message)
-  else if E is EOrderConflict then Fail(409, E.Message)
-  else if E is ECashConflict then Fail(409, E.Message)
-  else if E is EProductionConflict then Fail(409, E.Message)
-  else if E is EProductionRule then Fail(422, E.Message)
-  else if E is EPublicPanelNotFound then Fail(404, 'public_unavailable')
-  else if E is EPublicPanelConflict then Fail(409, E.Message)
-  else if E is EPublicPanelThrottled then
-  begin
-    AResponse.AddHeader('Retry-After', IntToStr(EPublicPanelThrottled(E).RetryAfter));
-    Fail(429, 'tracking_temporarily_limited');
-  end
-  else if E is EFiscalEventRejected then Fail(422, E.Message)
-  else if E is EFiscalBuildFailed then Fail(422, 'fiscal_build_failed')
-  else if E is EFiscalProviderUnavailable then
-  begin
-    // Detalhe técnico (SEFAZ/TLS/tempo) só no log; nunca contém certificado, senha ou CSC.
-    FLog.Error(Format('%s fiscal_provider_unavailable: %s', [RequestId, EFiscalProviderUnavailable(E).Detail]));
-    Fail(502, 'fiscal_provider_unavailable');
-  end
   else if E is EApiUnsupportedMedia then Fail(415, E.Message)
   else if E is EApiMethodNotAllowed then Fail(405, E.Message)
   else if E is EApiPayloadTooLarge then Fail(413, E.Message)
-  else if (E is EFDDBEngineException) and (EFDDBEngineException(E).Kind in [ekRecordLocked, ekServerGone]) then
-  begin
-    // Banco temporariamente ocupado/indisponível: o cliente pode repetir; não é erro interno.
-    FLog.Error(Format('%s %s kind=%d code=%d', [RequestId, E.ClassName,
-      Ord(EFDDBEngineException(E).Kind), EFDDBEngineException(E).ErrorCode]));
-    AResponse.AddHeader('Retry-After', '1');
-    Fail(503, 'database_busy');
-  end
-  else if E is EFDDBEngineException then
-  begin
-    // Somente tipo/código do driver: nunca SQL, parâmetros ou dados.
-    FLog.Error(Format('%s %s kind=%d code=%d', [RequestId, E.ClassName,
-      Ord(EFDDBEngineException(E).Kind), EFDDBEngineException(E).ErrorCode]));
-    Fail(500, 'internal_error');
-  end
-  else if E is EFDException then
-  begin
-    // Erro do FireDAC fora do driver (parâmetro, comando): só o código numérico.
-    FLog.Error(Format('%s %s fdcode=%d', [RequestId, E.ClassName, EFDException(E).FDCode]));
-    Fail(500, 'internal_error');
-  end
   else
   begin
     // Não registrar corpo, credenciais nem conteúdo do banco.
