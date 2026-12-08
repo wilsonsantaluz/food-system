@@ -17,17 +17,17 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Interfaces.ServerLog,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Application.Interfaces.ServerLog, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Api.Fiscal.DocumentsController,
   RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Common,
   RhemAliceFood.Infrastructure.Repositories.FiscalDocuments,
   RhemAliceFood.Infrastructure.Repositories.FiscalSettings, RhemAliceFood.Infrastructure.Repositories.Orders,
-  RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Repositories.Records,
-  RhemAliceFood.Infrastructure.Security.Dpapi, RhemAliceFood.Infrastructure.Fiscal.Certificate,
-  RhemAliceFood.Infrastructure.Fiscal.Acbr, RhemAliceFood.Infrastructure.Fiscal.Simulated;
+  RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Security.Dpapi,
+  RhemAliceFood.Infrastructure.Fiscal.Certificate, RhemAliceFood.Infrastructure.Fiscal.Acbr,
+  RhemAliceFood.Infrastructure.Fiscal.Simulated;
 
 type
   // Parâmetros fiscais (SQL próprio: segredos cifrados em BLOB).
@@ -71,7 +71,7 @@ begin
   Work := Database;
   Result := TFiscalDocumentService.Create(Work, TFiscalDocumentRepository.Create(Database.Connection),
     TFiscalSettingsRepository.Create(Database.Connection), TOrderRepository.Create(Database.Connection),
-    TPrintRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+    TPrintRepository.Create(Database.Connection), TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator, FVault, FProvider);
 end;
 
@@ -83,7 +83,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TFiscalSettingsService.Create(Work, TFiscalSettingsRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    TScopeDirectory.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, FVault, FInspector, FProvider);
 end;
 

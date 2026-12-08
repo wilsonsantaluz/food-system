@@ -12,10 +12,9 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Printing;
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Domain.Rules.Printing;
 
 type
   TPrintJob = record
@@ -72,7 +71,7 @@ type
     FWork: IUnitOfWork;
     FRepository: IPrintRepository;
     FOrders: IOrderRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -80,7 +79,7 @@ type
     function LoadJob(const AContext: TAccessContext; const AId: string): TPrintJob;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IPrintRepository;
-      const AOrders: IOrderRepository; const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer;
+      const AOrders: IOrderRepository; const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer;
       const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     // AStatus: '' (todos), open (pending + failed), pending, printed ou failed. AOrderId opcional. Mais antigos primeiro.
@@ -296,7 +295,7 @@ end;
 { TPrintService }
 
 constructor TPrintService.Create(const AWork: IUnitOfWork; const ARepository: IPrintRepository;
-  const AOrders: IOrderRepository; const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer;
+  const AOrders: IOrderRepository; const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer;
   const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;

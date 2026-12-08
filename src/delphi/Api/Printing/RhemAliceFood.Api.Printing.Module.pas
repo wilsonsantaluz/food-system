@@ -18,10 +18,10 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Api.Printing.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Repositories.Orders,
-  RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Printing,
+  RhemAliceFood.Api.Printing.Controller, RhemAliceFood.Infrastructure.Repositories.Printing,
+  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
   TPrintServiceFactory = class(TInterfacedObject, IPrintServiceFactory)
@@ -52,7 +52,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TPrintService.Create(Work, TPrintRepository.Create(Database.Connection),
-    TOrderRepository.Create(Database.Connection), TRecordRepository.Create(Database.Connection),
+    TOrderRepository.Create(Database.Connection), TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
 end;
 

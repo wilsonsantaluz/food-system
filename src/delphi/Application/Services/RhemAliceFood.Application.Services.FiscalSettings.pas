@@ -8,10 +8,8 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Entities.FiscalSettings;
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Entities.FiscalSettings;
 
 type
   // Cifra/decifra segredos em repouso (DPAPI no Windows).
@@ -145,7 +143,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: IFiscalSettingsRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     FVault: ISecretVault;
@@ -157,7 +155,7 @@ type
     function Load(const AEstablishmentId: string): TFiscalSettings;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
     destructor Destroy; override;
     function Read(const AToken, AEstablishmentId, ARequestId, AOrigin: string): TFiscalSettings;
@@ -195,7 +193,7 @@ begin
 end;
 
 constructor TFiscalSettingsService.Create(const AWork: IUnitOfWork; const ARepository: IFiscalSettingsRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const AVault: ISecretVault; const AInspector: ICertificateInspector; const AProvider: IFiscalProvider);
 begin
   inherited Create;

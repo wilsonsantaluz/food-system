@@ -18,6 +18,16 @@ type
   EApiPayloadTooLarge = class(Exception);
   EApiNotFound = class(Exception);
 
+  // Valor do corpo antes da leitura tipada.
+  TRawValue = record
+    Name: string;
+    IsNull, IsString, IsNumber, IsBoolean: Boolean;
+    Text: string;
+    Number: Int64;
+    IsInteger: Boolean;
+    Flag: Boolean;
+  end;
+
 const
   MaxJsonBytes = 16384;
   MaxImageUploadBytes = 720000; // base64 de até 512 KiB + campos

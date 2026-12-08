@@ -18,21 +18,14 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Repositories.Records,
-  RhemAliceFood.Application.Floor.RoomPorts,
-  RhemAliceFood.Infrastructure.Floor.RoomRepository,
-  RhemAliceFood.Application.Floor.ListRooms,
-  RhemAliceFood.Application.Floor.GetRoom,
-  RhemAliceFood.Application.Floor.CreateRoom,
-  RhemAliceFood.Application.Floor.UpdateRoom,
-  RhemAliceFood.Application.Floor.DeleteRoom,
-  RhemAliceFood.Application.Floor.DiningTablePorts,
-  RhemAliceFood.Infrastructure.Floor.DiningTableRepository,
-  RhemAliceFood.Application.Floor.ListDiningTables,
-  RhemAliceFood.Application.Floor.GetDiningTable,
-  RhemAliceFood.Application.Floor.CreateDiningTable,
-  RhemAliceFood.Application.Floor.UpdateDiningTable,
-  RhemAliceFood.Application.Floor.DeleteDiningTable;
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Application.Floor.RoomPorts, RhemAliceFood.Infrastructure.Floor.RoomRepository,
+  RhemAliceFood.Application.Floor.ListRooms, RhemAliceFood.Application.Floor.GetRoom,
+  RhemAliceFood.Application.Floor.CreateRoom, RhemAliceFood.Application.Floor.UpdateRoom,
+  RhemAliceFood.Application.Floor.DeleteRoom, RhemAliceFood.Application.Floor.DiningTablePorts,
+  RhemAliceFood.Infrastructure.Floor.DiningTableRepository, RhemAliceFood.Application.Floor.ListDiningTables,
+  RhemAliceFood.Application.Floor.GetDiningTable, RhemAliceFood.Application.Floor.CreateDiningTable,
+  RhemAliceFood.Application.Floor.UpdateDiningTable, RhemAliceFood.Application.Floor.DeleteDiningTable;
 
 procedure AddRoomCase(const ARequest: THorseRequest; const AContext: TModuleContext;
   const AClass: TRoomUseCaseClass);

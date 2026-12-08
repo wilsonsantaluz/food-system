@@ -72,14 +72,11 @@ function StaticMediaType(const AExtension: string): string;
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors,
-  Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash, System.NetEncoding,
-  FireDAC.Stan.Error, FireDAC.Stan.Intf,
-  RhemAliceFood.Api.Core.HttpSys,
+  RhemAliceFood.Application.Core.Errors, Winapi.Windows, System.IOUtils, System.StrUtils, System.Hash,
+  System.NetEncoding, FireDAC.Stan.Error, FireDAC.Stan.Intf, RhemAliceFood.Api.Core.HttpSys,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Resources,
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Organization.Types,
-  RhemAliceFood.Application.Services.Records, RhemAliceFood.Api.Common,
-  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
+  RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Organization.Controller,
   RhemAliceFood.Api.Fiscal.Controller, RhemAliceFood.Application.Services.FiscalSettings,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.FiscalDocuments,
   RhemAliceFood.Application.Services.Cash, RhemAliceFood.Application.Services.TableTerminals,

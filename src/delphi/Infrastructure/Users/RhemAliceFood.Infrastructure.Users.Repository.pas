@@ -39,10 +39,8 @@ implementation
 
 uses
   System.SysUtils, System.Variants, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Application.Identity.Types,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Identity.Types,
+  RhemAliceFood.Infrastructure.Context.Database;
 
 const
   ActiveBinding = 'role_bindings b JOIN roles r ON r.id=b.role_id AND r.active=1';

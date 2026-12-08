@@ -206,7 +206,8 @@ begin
     Value := LowerCase(QueryValue(ARequest, Parts[0]));
     if Value = '' then
       Continue;
-    if Pos(',' + Value + ',', ',' + Parts[1] + ',') = 0 then
+    // Sem lista: filtro exato de texto.
+    if (Length(Parts) > 1) and (Pos(',' + Value + ',', ',' + Parts[1] + ',') = 0) then
       Fail('invalid_filter:' + Parts[0]);
     AddFilter(Result, Parts[0], Value);
   end;

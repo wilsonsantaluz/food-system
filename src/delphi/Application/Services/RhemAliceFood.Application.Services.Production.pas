@@ -6,9 +6,8 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, System.DateUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Core.Access, System.SysUtils, System.DateUtils,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Production;
 
@@ -58,7 +57,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: IProductionRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -71,7 +70,7 @@ type
     function Reload(const AContext: TAccessContext; const AId: string): TProductionItem;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IProductionRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Board(const AToken, AEstablishmentId, ASectorId, AStatus: string; const ALimit: Integer;
       const ARequestId, AOrigin: string): TArray<TProductionItem>;
@@ -126,7 +125,7 @@ begin
 end;
 
 constructor TProductionService.Create(const AWork: IUnitOfWork; const ARepository: IProductionRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;

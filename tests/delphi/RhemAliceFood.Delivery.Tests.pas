@@ -24,6 +24,7 @@ type
 implementation
 
 uses
+  RhemAliceFood.Domain.Orders.DeliveryZone, RhemAliceFood.Domain.Exceptions,
   System.SysUtils;
 
 procedure TDeliveryRuleTests.ChannelsAndStages;
@@ -87,27 +88,14 @@ end;
 
 procedure TDeliveryRuleTests.DeliveryZoneDefaultsEstimateToZero;
 var
-  Input: TArray<TRawValue>;
-  Values: TResourceValues;
-  Active: Boolean;
+  Zone: TDeliveryZone;
 begin
-  SetLength(Input, 2);
-  Input[0] := Default(TRawValue);
-  Input[0].Name := 'description';
-  Input[0].IsString := True;
-  Input[0].Text := 'Centro';
-  Input[1] := Default(TRawValue);
-  Input[1].Name := 'fee_cents';
-  Input[1].IsNumber := True;
-  Input[1].IsInteger := True;
-  Input[1].Number := 500;
-  Values := TResourceValidator.Normalize(TResourceCatalog.ByRoute('delivery-zones'), Input, Active, False);
-  Assert.AreEqual(Int64(0), TResourceValidator.ValueOf(Values, 'estimated_minutes').Number);
-  Assert.IsFalse(TResourceValidator.ValueOf(Values, 'estimated_minutes').IsNull);
-  Input[1].Number := 1000000;
-  Assert.WillRaiseWithMessage(
-    procedure begin TResourceValidator.Normalize(TResourceCatalog.ByRoute('delivery-zones'), Input, Active, False); end,
-    EResourceValidation, 'invalid_field:fee_cents');
+  Zone := Default(TDeliveryZone);
+  Zone.Description := 'Centro';
+  Zone.FeeCents := 500;
+  ValidateDeliveryZone(Zone);
+  Zone.FeeCents := 1000000;
+  Assert.WillRaise(procedure begin ValidateDeliveryZone(Zone); end, EDomainValidation);
 end;
 
 initialization

@@ -10,10 +10,8 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Rules.Cash;
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Rules.Cash;
 
 type
   TCashMovement = record
@@ -61,7 +59,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: ICashRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -72,7 +70,7 @@ type
     function Reload(const AContext: TAccessContext; const AId: string): TCashSession;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: ICashRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Open(const AToken, AEstablishmentId: string; const AOpeningCents: Int64; const ANote, ARequestId,
       AOrigin: string): TCashSession;
@@ -116,7 +114,7 @@ begin
 end;
 
 constructor TCashService.Create(const AWork: IUnitOfWork; const ARepository: ICashRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;

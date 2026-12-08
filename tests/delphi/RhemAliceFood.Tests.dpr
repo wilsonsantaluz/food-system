@@ -46,7 +46,6 @@ uses
   RhemAliceFood.Application.Identity.SignIn in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas',
   RhemAliceFood.Application.Identity.SignOut in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas',
   RhemAliceFood.Application.Identity.Types in '..\..\src\delphi\Application\Identity\RhemAliceFood.Application.Identity.Types.pas',
-  RhemAliceFood.Application.Services.Records in '..\..\src\delphi\Application\Services\RhemAliceFood.Application.Services.Records.pas',
   RhemAliceFood.Application.Services.Stock in '..\..\src\delphi\Application\Services\RhemAliceFood.Application.Services.Stock.pas',
   RhemAliceFood.Application.Organization.CreateOrganization in '..\..\src\delphi\Application\Organization\RhemAliceFood.Application.Organization.CreateOrganization.pas',
   RhemAliceFood.Application.Organization.GetOrganization in '..\..\src\delphi\Application\Organization\RhemAliceFood.Application.Organization.GetOrganization.pas',
@@ -107,6 +106,7 @@ uses
   RhemAliceFood.Application.Catalog.PricePorts in '..\..\src\delphi\Application\Catalog\RhemAliceFood.Application.Catalog.PricePorts.pas',
   RhemAliceFood.Application.Catalog.CreatePrice in '..\..\src\delphi\Application\Catalog\RhemAliceFood.Application.Catalog.CreatePrice.pas',
   RhemAliceFood.Catalog.Tests in 'RhemAliceFood.Catalog.Tests.pas',
+  RhemAliceFood.Domain.Orders.DeliveryZone in '..\..\src\delphi\Domain\Orders\RhemAliceFood.Domain.Orders.DeliveryZone.pas',
   RhemAliceFood.Terminals.Tests in 'RhemAliceFood.Terminals.Tests.pas';
 
 var

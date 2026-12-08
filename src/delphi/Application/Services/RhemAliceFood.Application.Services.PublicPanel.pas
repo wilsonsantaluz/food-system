@@ -6,9 +6,9 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Services.Records;
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Core.Scopes;
 
 type
   TPublicPanelSettings = record
@@ -82,7 +82,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: IPublicPanelRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     FTokens: ITokenGenerator;
@@ -99,7 +99,7 @@ type
     function PublicCode(const AOrder: TPublicOrder): string;
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IPublicPanelRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const ATokens: ITokenGenerator; const AClock: IClock);
     destructor Destroy; override;
     function ReadSettings(const AToken, AEstablishmentId, ARequestId, AOrigin: string): TPublicPanelSettings;
@@ -149,7 +149,7 @@ begin
 end;
 
 constructor TPublicPanelService.Create(const AWork: IUnitOfWork; const ARepository: IPublicPanelRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const ATokens: ITokenGenerator; const AClock: IClock);
 begin
   inherited Create;

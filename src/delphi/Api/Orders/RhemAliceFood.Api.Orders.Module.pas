@@ -18,13 +18,14 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
-  RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Production,
-  RhemAliceFood.Application.Services.Stock, RhemAliceFood.Api.Orders.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Repositories.Records, RhemAliceFood.Infrastructure.Catalog.Views,
-  RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Repositories.TableTerminals,
-  RhemAliceFood.Infrastructure.Repositories.Production, RhemAliceFood.Infrastructure.Repositories.Stock;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Application.Services.Production, RhemAliceFood.Application.Services.Stock,
+  RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Infrastructure.Repositories.Orders,
+  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
+  RhemAliceFood.Infrastructure.Catalog.Views, RhemAliceFood.Infrastructure.Repositories.Printing,
+  RhemAliceFood.Infrastructure.Repositories.TableTerminals, RhemAliceFood.Infrastructure.Repositories.Production,
+  RhemAliceFood.Infrastructure.Repositories.Stock;
 
 type
   TOrderServiceFactory = class(TInterfacedObject, IOrderServiceFactory)
@@ -58,7 +59,7 @@ begin
   Work := Database;
   // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
   Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection),
+    TScopeDirectory.Create(Database.Connection),
     TCatalogViews.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
     TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
@@ -67,7 +68,7 @@ begin
     // baixa da venda roda dentro da transação do pagamento (rollback do pedido desfaz a baixa).
     TOrderStockConsumer.Create(TStockService.Create(Work,
       TStockRepository.Create(Database.Connection),
-      TRecordRepository.Create(Database.Connection),
+      TScopeDirectory.Create(Database.Connection),
       TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), nil)));
 end;
 

@@ -18,9 +18,9 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Cash, RhemAliceFood.Api.Cash.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Cash, RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Cash,
+  RhemAliceFood.Api.Cash.Controller, RhemAliceFood.Infrastructure.Repositories.Cash,
+  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
   TCashServiceFactory = class(TInterfacedObject, ICashServiceFactory)
@@ -51,7 +51,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TCashService.Create(Work, TCashRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    TScopeDirectory.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator);
 end;
 

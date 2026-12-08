@@ -18,9 +18,9 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Stock, RhemAliceFood.Api.Stock.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Stock, RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Stock,
+  RhemAliceFood.Api.Stock.Controller, RhemAliceFood.Infrastructure.Repositories.Stock,
+  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
   TStockServiceFactory = class(TInterfacedObject, IStockServiceFactory)
@@ -51,7 +51,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TStockService.Create(Work, TStockRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection),
+    TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator);
 end;
 

@@ -17,24 +17,15 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Users.Repository,
-  RhemAliceFood.Infrastructure.Repositories.Records,
-  RhemAliceFood.Infrastructure.Security.AccountRecovery,
-  RhemAliceFood.Infrastructure.Security.Random,
-  RhemAliceFood.Application.Users.ListUsers,
-  RhemAliceFood.Application.Users.GetUser,
-  RhemAliceFood.Application.Users.DeleteUser,
-  RhemAliceFood.Application.Users.GetMyContexts,
-  RhemAliceFood.Application.Users.CreateUser,
-  RhemAliceFood.Application.Users.InviteUser,
-  RhemAliceFood.Application.Users.UpdateUser,
-  RhemAliceFood.Application.Users.ResetUserPassword,
-  RhemAliceFood.Application.Users.RequestPasswordReset,
-  RhemAliceFood.Application.Users.CompletePasswordReset,
-  RhemAliceFood.Application.Users.GeneratePin,
-  RhemAliceFood.Application.Users.SetPin,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Users.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Security.AccountRecovery, RhemAliceFood.Infrastructure.Security.Random,
+  RhemAliceFood.Application.Users.ListUsers, RhemAliceFood.Application.Users.GetUser,
+  RhemAliceFood.Application.Users.DeleteUser, RhemAliceFood.Application.Users.GetMyContexts,
+  RhemAliceFood.Application.Users.CreateUser, RhemAliceFood.Application.Users.InviteUser,
+  RhemAliceFood.Application.Users.UpdateUser, RhemAliceFood.Application.Users.ResetUserPassword,
+  RhemAliceFood.Application.Users.RequestPasswordReset, RhemAliceFood.Application.Users.CompletePasswordReset,
+  RhemAliceFood.Application.Users.GeneratePin, RhemAliceFood.Application.Users.SetPin,
   RhemAliceFood.Application.Users.ClearPin;
 
 class function TUsersModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;

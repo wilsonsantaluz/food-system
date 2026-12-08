@@ -18,9 +18,9 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.Production, RhemAliceFood.Api.Production.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Production, RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.Production,
+  RhemAliceFood.Api.Production.Controller, RhemAliceFood.Infrastructure.Repositories.Production,
+  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
   TProductionServiceFactory = class(TInterfacedObject, IProductionServiceFactory)
@@ -51,7 +51,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TProductionService.Create(Work, TProductionRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    TScopeDirectory.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator);
 end;
 

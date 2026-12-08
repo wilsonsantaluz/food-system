@@ -94,7 +94,7 @@ implementation
 
 uses
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Terminals,
-  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Application.Services.Records, RhemAliceFood.Domain.Catalog.Views,
+  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Orders,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Api.Common, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Api.Orders.Controller;

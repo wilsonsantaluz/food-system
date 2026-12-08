@@ -34,7 +34,6 @@ uses
   RhemAliceFood.Domain.Rules.Stock,
   RhemAliceFood.Domain.Exceptions,
   RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
   RhemAliceFood.Application.Services.Stock;
 
 const

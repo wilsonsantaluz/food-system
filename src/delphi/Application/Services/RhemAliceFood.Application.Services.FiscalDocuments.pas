@@ -25,11 +25,10 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
-  RhemAliceFood.Application.Services.FiscalSettings, RhemAliceFood.Domain.Entities.FiscalSettings;
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Application.Services.Orders,
+  RhemAliceFood.Application.Services.Printing, RhemAliceFood.Application.Services.FiscalSettings,
+  RhemAliceFood.Domain.Entities.FiscalSettings;
 
 type
   TFiscalDocument = record
@@ -95,7 +94,7 @@ type
     FSettings: IFiscalSettingsRepository;
     FOrders: IOrderRepository;
     FPrint: IPrintRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     FVault: ISecretVault;
@@ -129,7 +128,7 @@ type
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IFiscalDocumentRepository;
       const ASettings: IFiscalSettingsRepository; const AOrders: IOrderRepository; const APrint: IPrintRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const AVault: ISecretVault; const AProvider: IFiscalProvider);
     destructor Destroy; override;
     // AAutomatic: chamada pelo pagamento que quitou o pedido (exige só payments.write; com a NFC-e
@@ -193,7 +192,7 @@ end;
 
 constructor TFiscalDocumentService.Create(const AWork: IUnitOfWork; const ARepository: IFiscalDocumentRepository;
   const ASettings: IFiscalSettingsRepository; const AOrders: IOrderRepository; const APrint: IPrintRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const AVault: ISecretVault; const AProvider: IFiscalProvider);
 begin
   inherited Create;

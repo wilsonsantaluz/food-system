@@ -18,9 +18,9 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.PublicPanel, RhemAliceFood.Api.PublicPanel.Controller,
-  RhemAliceFood.Infrastructure.Repositories.PublicPanel, RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.PublicPanel,
+  RhemAliceFood.Api.PublicPanel.Controller, RhemAliceFood.Infrastructure.Repositories.PublicPanel,
+  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
 
 type
   TPublicPanelServiceFactory = class(TInterfacedObject, IPublicPanelServiceFactory)
@@ -56,7 +56,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TPublicPanelService.Create(Work, TPublicPanelRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection),
+    TScopeDirectory.Create(Database.Connection),
     TScopedAuthorizer.Create(Database.Connection, FIdleSeconds), FSecurity.CreateAuthenticator, FTokens, FClock);
 end;
 

@@ -18,12 +18,11 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Api.SelfService.Controller,
-  RhemAliceFood.Infrastructure.Repositories.TableTerminals, RhemAliceFood.Infrastructure.Repositories.Orders,
-  RhemAliceFood.Infrastructure.Repositories.Records, RhemAliceFood.Infrastructure.Catalog.Views,
-  RhemAliceFood.Infrastructure.Catalog.ImageStore, RhemAliceFood.Infrastructure.Security.PinKey,
-  RhemAliceFood.Application.Services.Records;
+  RhemAliceFood.Infrastructure.Context.Database, RhemAliceFood.Application.Services.TableTerminals,
+  RhemAliceFood.Api.SelfService.Controller, RhemAliceFood.Infrastructure.Repositories.TableTerminals,
+  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Catalog.Views,
+  RhemAliceFood.Infrastructure.Catalog.ImageStore, RhemAliceFood.Infrastructure.Security.PinKey;
 
 type
   TTableTerminalServiceFactory = class(TInterfacedObject, ITableTerminalServiceFactory)
@@ -62,7 +61,7 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TTableTerminalService.Create(Work, TTableTerminalRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection),
+    TScopeDirectory.Create(Database.Connection),
     TCatalogViews.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, FTokens, FClock, TOrderRepository.Create(Database.Connection),
     TFileImageStore.ForDatabase(FConfig), FSecurity.PasswordHasher, FPinKey);

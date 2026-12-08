@@ -19,18 +19,16 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Services.Records, RhemAliceFood.Application.Services.Orders,
-  RhemAliceFood.Application.Customers.Ports, RhemAliceFood.Application.Customers.GetCustomerAccount,
+  RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Core.Scopes,
+  RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Customers.Ports,
+  RhemAliceFood.Application.Customers.GetCustomerAccount,
   RhemAliceFood.Application.Customers.ReceiveCustomerPayment, RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Customers.Repository, RhemAliceFood.Infrastructure.Repositories.Records,
-  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Customers.Registry,
-  RhemAliceFood.Application.Customers.RegistryUseCase,
-  RhemAliceFood.Application.Customers.ListCustomers,
-  RhemAliceFood.Application.Customers.GetCustomer,
-  RhemAliceFood.Application.Customers.CreateCustomer,
-  RhemAliceFood.Application.Customers.UpdateCustomer,
-  RhemAliceFood.Application.Customers.DeleteCustomer,
-  RhemAliceFood.Application.Customers.ListCustomerAddresses,
+  RhemAliceFood.Infrastructure.Customers.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory, RhemAliceFood.Infrastructure.Repositories.Orders,
+  RhemAliceFood.Infrastructure.Customers.Registry, RhemAliceFood.Application.Customers.RegistryUseCase,
+  RhemAliceFood.Application.Customers.ListCustomers, RhemAliceFood.Application.Customers.GetCustomer,
+  RhemAliceFood.Application.Customers.CreateCustomer, RhemAliceFood.Application.Customers.UpdateCustomer,
+  RhemAliceFood.Application.Customers.DeleteCustomer, RhemAliceFood.Application.Customers.ListCustomerAddresses,
   RhemAliceFood.Application.Customers.GetCustomerAddress,
   RhemAliceFood.Application.Customers.CreateCustomerAddress,
   RhemAliceFood.Application.Customers.UpdateCustomerAddress,
@@ -39,9 +37,9 @@ uses
 type
   TCustomerScopeAdapter = class(TInterfacedObject, ICustomerScope)
   private
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
   public
-    constructor Create(const ARecords: IRecordRepository);
+    constructor Create(const ARecords: IScopeDirectory);
     function CompanyExists(const ACompanyId: string): Boolean;
     function ResolveEstablishment(const AEstablishmentId: string; out ACompanyId: string): Boolean;
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
@@ -56,7 +54,7 @@ type
     function FindMethod(const ACompanyId, AId: string; out AMethod: TReceiptMethod): Boolean;
   end;
 
-constructor TCustomerScopeAdapter.Create(const ARecords: IRecordRepository);
+constructor TCustomerScopeAdapter.Create(const ARecords: IScopeDirectory);
 begin
   inherited Create;
   FRecords := ARecords;
@@ -117,7 +115,7 @@ begin
       Database := TDbUnitOfWork.Create(AContext.Config);
       Work := Database;
       Result := AClass.Create(Work, TCustomerRegistry.Create(Database.Connection),
-        TCustomerScopeAdapter.Create(TRecordRepository.Create(Database.Connection)),
+        TCustomerScopeAdapter.Create(TScopeDirectory.Create(Database.Connection)),
         TScopedAuthorizer.Create(Database.Connection, AContext.IdleSeconds), Sessions);
     end);
 end;
@@ -151,7 +149,7 @@ begin
           Database := TDbUnitOfWork.Create(Context.Config);
           Work := Database;
           Result := TGetCustomerAccount.Create(Work, TCustomerRepository.Create(Database.Connection),
-            TCustomerScopeAdapter.Create(TRecordRepository.Create(Database.Connection)),
+            TCustomerScopeAdapter.Create(TScopeDirectory.Create(Database.Connection)),
             TScopedAuthorizer.Create(Database.Connection, Context.IdleSeconds), Sessions);
         end);
       ARequest.Services.AddFactory(TReceiveCustomerPayment,
@@ -165,7 +163,7 @@ begin
           Database := TDbUnitOfWork.Create(Context.Config);
           Work := Database;
           Result := TReceiveCustomerPayment.Create(Work, TCustomerRepository.Create(Database.Connection),
-            TCustomerScopeAdapter.Create(TRecordRepository.Create(Database.Connection)),
+            TCustomerScopeAdapter.Create(TScopeDirectory.Create(Database.Connection)),
             TCustomerCashDeskAdapter.Create(TOrderRepository.Create(Database.Connection)),
             TScopedAuthorizer.Create(Database.Connection, Context.IdleSeconds), Sessions);
         end);

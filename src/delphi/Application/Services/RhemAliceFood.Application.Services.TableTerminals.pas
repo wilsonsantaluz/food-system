@@ -34,10 +34,9 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Catalog.Views,
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Options,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Terminals;
 
@@ -218,7 +217,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: ITableTerminalRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FCatalog: ICatalogViews;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
@@ -247,7 +246,7 @@ type
   public
     // AOrders/AImages: só as rotas do cardápio do tablet os usam (Fase 9.3).
     constructor Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
-      const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IScopeDirectory; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository = nil;
       const AImages: IImageStore = nil; const AHasher: IPasswordHasher = nil;
       const APinKey: IPinLookupKey = nil);
@@ -414,7 +413,7 @@ end;
 { TTableTerminalService }
 
 constructor TTableTerminalService.Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
-  const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IScopeDirectory; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository;
   const AImages: IImageStore; const AHasher: IPasswordHasher; const APinKey: IPinLookupKey);
 begin

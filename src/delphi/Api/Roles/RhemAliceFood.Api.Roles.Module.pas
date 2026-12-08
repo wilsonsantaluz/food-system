@@ -17,18 +17,12 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Roles.Repository,
-  RhemAliceFood.Infrastructure.Repositories.Records,
-  RhemAliceFood.Application.Roles.ListPermissions,
-  RhemAliceFood.Application.Roles.ListRoles,
-  RhemAliceFood.Application.Roles.GetRole,
-  RhemAliceFood.Application.Roles.CreateRole,
-  RhemAliceFood.Application.Roles.UpdateRole,
-  RhemAliceFood.Application.Roles.ListRoleBindings,
-  RhemAliceFood.Application.Roles.CreateRoleBinding,
-  RhemAliceFood.Application.Roles.DeleteRoleBinding;
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Infrastructure.Context.Database,
+  RhemAliceFood.Infrastructure.Roles.Repository, RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Application.Roles.ListPermissions, RhemAliceFood.Application.Roles.ListRoles,
+  RhemAliceFood.Application.Roles.GetRole, RhemAliceFood.Application.Roles.CreateRole,
+  RhemAliceFood.Application.Roles.UpdateRole, RhemAliceFood.Application.Roles.ListRoleBindings,
+  RhemAliceFood.Application.Roles.CreateRoleBinding, RhemAliceFood.Application.Roles.DeleteRoleBinding;
 
 class function TRolesModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 var

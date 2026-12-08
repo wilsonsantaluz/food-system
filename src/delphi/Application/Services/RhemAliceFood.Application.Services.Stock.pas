@@ -8,12 +8,9 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, System.DateUtils, System.Hash,
-  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock,
-  RhemAliceFood.Domain.Rules.Nfe,
-  RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Application.Core.Access, System.SysUtils, System.DateUtils, System.Hash,
+  RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Domain.Rules.Stock, RhemAliceFood.Domain.Rules.Nfe,
+  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Domain.Exceptions;
 
 type
@@ -182,7 +179,7 @@ type
   private
     FWork: IUnitOfWork;
     FRepository: IStockRepository;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
@@ -214,7 +211,7 @@ type
       const ALines: TArray<TOrderStockLine>);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+      const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function Balances(const AToken, AEstablishmentId, AWarehouseId, ASearch: string;
       const ABelowMinimum: Boolean; const ALimit: Integer; const ARequestId, AOrigin: string): TArray<TStockBalance>;
@@ -307,7 +304,7 @@ begin
 end;
 
 constructor TStockService.Create(const AWork: IUnitOfWork; const ARepository: IStockRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
+  const ARecords: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork;

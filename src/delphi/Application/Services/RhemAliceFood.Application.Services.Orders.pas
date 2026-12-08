@@ -14,12 +14,10 @@
 interface
 
 uses
-  RhemAliceFood.Application.Core.Access,
-  System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
-  RhemAliceFood.Application.Services.Records,
-  RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Core.Listing,
-  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
-  RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
+  RhemAliceFood.Application.Core.Access, System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Core.Listing,
+  RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals, RhemAliceFood.Domain.Rules.Options,
+  RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
   RhemAliceFood.Application.Services.Stock;
 
 type
@@ -332,7 +330,7 @@ type
     FRepository: IOrderRepository;
     FPrintQueue: IOrderPrintQueue;
     FProductionQueue: IOrderProductionQueue;
-    FRecords: IRecordRepository;
+    FRecords: IScopeDirectory;
     FCatalog: ICatalogViews;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
@@ -365,7 +363,7 @@ type
     procedure ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-      const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IScopeDirectory; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
       const AProductionQueue: IOrderProductionQueue = nil;
       const AStockConsumer: IOrderStockConsumer = nil);
@@ -502,7 +500,7 @@ begin
 end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-  const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IScopeDirectory; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator;
   const AProductionQueue: IOrderProductionQueue; const AStockConsumer: IOrderStockConsumer);
 begin

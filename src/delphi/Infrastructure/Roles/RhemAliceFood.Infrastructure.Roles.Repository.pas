@@ -40,10 +40,8 @@ implementation
 
 uses
   System.SysUtils, System.Variants, FireDAC.Stan.Param, FireDAC.Stan.Error,
-  RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Application.Identity.Types,
-  RhemAliceFood.Infrastructure.Context.Database,
-  RhemAliceFood.Infrastructure.Repositories.Records;
+  RhemAliceFood.Application.Core.Errors, RhemAliceFood.Application.Identity.Types,
+  RhemAliceFood.Infrastructure.Context.Database;
 
 function TRoleRepository.UserExists(const AUserId: string): Boolean;
 var
