@@ -279,7 +279,6 @@
         <DCCReference Include="Infrastructure\Stock\RhemAliceFood.Infrastructure.Stock.StockRecipeLineRepository.pas"/>
         <DCCReference Include="Api\Stock\RhemAliceFood.Api.Stock.StockRecipeLineContracts.pas"/>
         <DCCReference Include="Api\Stock\RhemAliceFood.Api.Stock.StockRecipeLinesController.pas"/>
-        <DCCReference Include="Api\Stock\RhemAliceFood.Api.Stock.RegistryModule.pas"/>
         <DCCReference Include="Domain\Production\RhemAliceFood.Domain.Production.ProductionSector.pas"/>
         <DCCReference Include="Application\Production\RhemAliceFood.Application.Production.ProductionSectorPorts.pas"/>
         <DCCReference Include="Application\Production\RhemAliceFood.Application.Production.ListProductionSectors.pas"/>
@@ -300,7 +299,6 @@
         <DCCReference Include="Infrastructure\Production\RhemAliceFood.Infrastructure.Production.SectorCategoryRepository.pas"/>
         <DCCReference Include="Api\Production\RhemAliceFood.Api.Production.SectorCategoryContracts.pas"/>
         <DCCReference Include="Api\Production\RhemAliceFood.Api.Production.SectorCategoriesController.pas"/>
-        <DCCReference Include="Api\Production\RhemAliceFood.Api.Production.RegistryModule.pas"/>
         <DCCReference Include="Domain\Cash\RhemAliceFood.Domain.Cash.PaymentMethod.pas"/>
         <DCCReference Include="Application\Cash\RhemAliceFood.Application.Cash.PaymentMethodPorts.pas"/>
         <DCCReference Include="Application\Cash\RhemAliceFood.Application.Cash.ListPaymentMethods.pas"/>
@@ -311,7 +309,6 @@
         <DCCReference Include="Infrastructure\Cash\RhemAliceFood.Infrastructure.Cash.PaymentMethodRepository.pas"/>
         <DCCReference Include="Api\Cash\RhemAliceFood.Api.Cash.PaymentMethodContracts.pas"/>
         <DCCReference Include="Api\Cash\RhemAliceFood.Api.Cash.PaymentMethodsController.pas"/>
-        <DCCReference Include="Api\Cash\RhemAliceFood.Api.Cash.RegistryModule.pas"/>
         <DCCReference Include="Domain\Orders\RhemAliceFood.Domain.Orders.DeliveryZone.pas"/>
         <DCCReference Include="Application\Orders\RhemAliceFood.Application.Orders.DeliveryZonePorts.pas"/>
         <DCCReference Include="Application\Orders\RhemAliceFood.Application.Orders.ListDeliveryZones.pas"/>
@@ -322,7 +319,6 @@
         <DCCReference Include="Infrastructure\Orders\RhemAliceFood.Infrastructure.Orders.DeliveryZoneRepository.pas"/>
         <DCCReference Include="Api\Orders\RhemAliceFood.Api.Orders.DeliveryZoneContracts.pas"/>
         <DCCReference Include="Api\Orders\RhemAliceFood.Api.Orders.DeliveryZonesController.pas"/>
-        <DCCReference Include="Api\Orders\RhemAliceFood.Api.Orders.RegistryModule.pas"/>
         <DCCReference Include="Infrastructure\Organization\RhemAliceFood.Infrastructure.Organization.Authorizer.pas"/>
         <DCCReference Include="Application\Cash\RhemAliceFood.Application.Cash.Ports.pas"/>
         <DCCReference Include="Application\Cash\RhemAliceFood.Application.Cash.UseCase.pas"/>

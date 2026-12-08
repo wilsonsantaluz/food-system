@@ -24,10 +24,21 @@ uses
   RhemAliceFood.Application.Cash.ListCashSessions,
   RhemAliceFood.Application.Cash.AddCashMovement,
   RhemAliceFood.Application.Cash.CloseCashSession,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Cash.Ports,
-  RhemAliceFood.Api.Cash.Controller, RhemAliceFood.Infrastructure.Repositories.Cash,
-  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory;
+  RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Infrastructure.Core.Database,
+  RhemAliceFood.Application.Cash.Ports,
+  RhemAliceFood.Api.Cash.Controller,
+  RhemAliceFood.Infrastructure.Repositories.Cash,
+  RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
+  RhemAliceFood.Application.Cash.PaymentMethodPorts,
+  RhemAliceFood.Infrastructure.Cash.PaymentMethodRepository,
+  RhemAliceFood.Application.Cash.ListPaymentMethods,
+  RhemAliceFood.Application.Cash.GetPaymentMethod,
+  RhemAliceFood.Application.Cash.CreatePaymentMethod,
+  RhemAliceFood.Application.Cash.UpdatePaymentMethod,
+  RhemAliceFood.Application.Cash.DeletePaymentMethod;
 
 type
   ICashServiceFactory = interface
@@ -77,10 +88,29 @@ begin
     end);
 end;
 
+procedure AddPaymentMethodCase(const ARequest: THorseRequest; const AContext: TModuleContext;
+  const AClass: TPaymentMethodUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    var
+      Database: TDbUnitOfWork;
+      Work: IUnitOfWork;
+    begin
+      Database := TDbUnitOfWork.Create(AContext.Config);
+      Work := Database;
+      Result := AClass.Create(Work, TPaymentMethodRepository.Create(Database.Connection),
+        TScopeDirectory.Create(Database.Connection),
+        TScopedAuthorizer.Create(Database.Connection, AContext.IdleSeconds), AContext.Security.CreateAuthenticator);
+    end);
+end;
+
 class function TCashModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 var
+  Context: TModuleContext;
   Factory: ICashServiceFactory;
 begin
+  Context := AContext;
   Factory := TCashServiceFactory.Create(AContext.Config, AContext.Security, AContext.IdleSeconds);
   Result :=
     procedure(ARequest: THorseRequest)
@@ -91,6 +121,11 @@ begin
       AddCashCase(ARequest, Factory, TListCashSessions);
       AddCashCase(ARequest, Factory, TAddCashMovement);
       AddCashCase(ARequest, Factory, TCloseCashSession);
+      AddPaymentMethodCase(ARequest, Context, TListPaymentMethods);
+      AddPaymentMethodCase(ARequest, Context, TGetPaymentMethod);
+      AddPaymentMethodCase(ARequest, Context, TCreatePaymentMethod);
+      AddPaymentMethodCase(ARequest, Context, TUpdatePaymentMethod);
+      AddPaymentMethodCase(ARequest, Context, TDeletePaymentMethod);
     end;
 end;
 

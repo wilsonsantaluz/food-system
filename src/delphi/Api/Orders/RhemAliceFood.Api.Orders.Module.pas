@@ -45,15 +45,30 @@ uses
   RhemAliceFood.Application.Production.KitchenQueue,
   RhemAliceFood.Application.Stock.OrderStockConsumer,
   RhemAliceFood.Application.SelfService.TabletAuthentication,
-  RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Infrastructure.Core.Database, RhemAliceFood.Application.Orders.Ports,
-  RhemAliceFood.Application.Printing.Ports, RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Application.Production.Ports, RhemAliceFood.Application.Stock.Ports,
-  RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Infrastructure.Repositories.Orders,
-  RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
-  RhemAliceFood.Infrastructure.Catalog.Views, RhemAliceFood.Infrastructure.Repositories.Printing,
-  RhemAliceFood.Infrastructure.Repositories.TableTerminals, RhemAliceFood.Infrastructure.Repositories.Production,
-  RhemAliceFood.Infrastructure.Repositories.Stock;
+  RhemAliceFood.Application.Core.UnitOfWork,
+  RhemAliceFood.Application.Identity.Ports,
+  RhemAliceFood.Infrastructure.Core.Database,
+  RhemAliceFood.Application.Orders.Ports,
+  RhemAliceFood.Application.Printing.Ports,
+  RhemAliceFood.Application.SelfService.Ports,
+  RhemAliceFood.Application.Production.Ports,
+  RhemAliceFood.Application.Stock.Ports,
+  RhemAliceFood.Api.Orders.Controller,
+  RhemAliceFood.Infrastructure.Repositories.Orders,
+  RhemAliceFood.Infrastructure.Organization.Authorizer,
+  RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
+  RhemAliceFood.Infrastructure.Catalog.Views,
+  RhemAliceFood.Infrastructure.Repositories.Printing,
+  RhemAliceFood.Infrastructure.Repositories.TableTerminals,
+  RhemAliceFood.Infrastructure.Repositories.Production,
+  RhemAliceFood.Infrastructure.Repositories.Stock,
+  RhemAliceFood.Application.Orders.DeliveryZonePorts,
+  RhemAliceFood.Infrastructure.Orders.DeliveryZoneRepository,
+  RhemAliceFood.Application.Orders.ListDeliveryZones,
+  RhemAliceFood.Application.Orders.GetDeliveryZone,
+  RhemAliceFood.Application.Orders.CreateDeliveryZone,
+  RhemAliceFood.Application.Orders.UpdateDeliveryZone,
+  RhemAliceFood.Application.Orders.DeleteDeliveryZone;
 
 type
   IOrderServiceFactory = interface
@@ -115,10 +130,29 @@ begin
     end);
 end;
 
+procedure AddDeliveryZoneCase(const ARequest: THorseRequest; const AContext: TModuleContext;
+  const AClass: TDeliveryZoneUseCaseClass);
+begin
+  ARequest.Services.AddFactory(AClass,
+    function: TObject
+    var
+      Database: TDbUnitOfWork;
+      Work: IUnitOfWork;
+    begin
+      Database := TDbUnitOfWork.Create(AContext.Config);
+      Work := Database;
+      Result := AClass.Create(Work, TDeliveryZoneRepository.Create(Database.Connection),
+        TScopeDirectory.Create(Database.Connection),
+        TScopedAuthorizer.Create(Database.Connection, AContext.IdleSeconds), AContext.Security.CreateAuthenticator);
+    end);
+end;
+
 class function TOrdersModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 var
+  Context: TModuleContext;
   Factory: IOrderServiceFactory;
 begin
+  Context := AContext;
   Factory := TOrderServiceFactory.Create(AContext.Config, AContext.Security, AContext.IdleSeconds, AContext.Clock);
   Result :=
     procedure(ARequest: THorseRequest)
@@ -145,6 +179,11 @@ begin
       AddOrderCase(ARequest, Factory, TGetTabletAttendance);
       AddOrderCase(ARequest, Factory, TSubmitTabletOrder);
       AddOrderCase(ARequest, Factory, TGetTabletSubmission);
+      AddDeliveryZoneCase(ARequest, Context, TListDeliveryZones);
+      AddDeliveryZoneCase(ARequest, Context, TGetDeliveryZone);
+      AddDeliveryZoneCase(ARequest, Context, TCreateDeliveryZone);
+      AddDeliveryZoneCase(ARequest, Context, TUpdateDeliveryZone);
+      AddDeliveryZoneCase(ARequest, Context, TDeleteDeliveryZone);
     end;
 end;
 
