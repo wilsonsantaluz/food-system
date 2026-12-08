@@ -34,6 +34,8 @@ param(
     [string]$BuildDir,
     [string]$Output,
     [string]$Notes = '',
+    # UTF-8; texto mostrado ao usuario na janela de atualizacao do Desktop.
+    [string]$NotesFile = '',
     [switch]$Upload,
     [string]$RemoteHost = 'oracle-ubuntu',
     [string]$RemotePath = '/srv/rhemalice-food/releases',
@@ -48,6 +50,7 @@ Set-StrictMode -Version 3
 Add-Type -AssemblyName System.Security
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Core
+if ($NotesFile) { $Notes = [IO.File]::ReadAllText((Resolve-Path $NotesFile).Path, [Text.Encoding]::UTF8).Trim() }
 
 $root = Split-Path -Parent $PSScriptRoot
 

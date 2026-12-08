@@ -33,6 +33,7 @@ type
   TDeploymentController = class(TApiController)
   private
     procedure Diagnose(Req: THorseRequest; Res: THorseResponse);
+    procedure Update(Req: THorseRequest; Res: THorseResponse);
   public
     procedure RegisterRoutes; override;
   end;
@@ -48,7 +49,8 @@ uses
   System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Operations.DeploymentRules, RhemAliceFood.Application.SelfService.Ports,
   RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Api.Core.Http,
-  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Middlewares;
+  RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Middlewares,
+  RhemAliceFood.Api.Core.Json, RhemAliceFood.Application.Identity.AuthenticateSession;
 
 function ProcessMode: string;
 begin
@@ -255,6 +257,19 @@ end;
 procedure TDeploymentController.RegisterRoutes;
 begin
   THorse.Get('/v1/establishments/:establishment_id/deployment', Diagnose);
+  THorse.Get('/v1/system/update', Update);
+end;
+
+// Qualquer sessão válida: o Desktop avisa que há versão nova.
+procedure TDeploymentController.Update(Req: THorseRequest; Res: THorseResponse);
+var
+  Context: TApiRequestContext;
+  Status: TUpdateStatus;
+begin
+  Context := TApiRequestContext.Current(Req);
+  TApiScope.Resolve<TAuthenticateSession>(Req).Authenticate(BearerToken(Req), Context.RemoteIp, Context.RequestId);
+  Status := TApiScope.Resolve<TUpdateCheck>(Req).Status;
+  WriteJson(Res, 200, TJson.From<TUpdateStatus>(Status));
 end;
 
 end.

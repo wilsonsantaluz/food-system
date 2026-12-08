@@ -21,7 +21,7 @@ uses
   RhemAliceFood.Desktop.Customers.Frame, RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Floor.Frame,
   RhemAliceFood.Desktop.Cash.Frame, RhemAliceFood.Desktop.Orders.Frame,
   RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterForm, RhemAliceFood.Desktop.Operations.BackupFrame,
-  RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
+  RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
   System.Generics.Collections, RhemAliceFood.UI.Controls;
 
 type
@@ -156,6 +156,7 @@ type
     FIdentityClient: IIdentityClient;
     FSession: TDesktopSession;
     FSessions: TSessionController;
+    FUpdates: TUpdateController;
     FDashboard: TDashboardController;
     FRequests: TRequestsController;
     // Alerta do sino: pisca enquanto houver chamado aguardando; o aviso fixo some ao dispensar
@@ -174,6 +175,7 @@ type
     FCompanyIds, FEstablishmentIds: TStringList;
     FPalette: TUiPalette;
     procedure BindControllers;
+    procedure OfferUpdate(const AInfo: TUpdateInfo);
     procedure ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
     procedure ShowRequests(const AState: TRequestsState; const ACalls: TDictionary<string, string>);
     procedure RefreshRequests;
@@ -293,6 +295,7 @@ begin
   end;
   // As telas (e suas chamadas em andamento) terminam antes da sessão que usam.
   FreeAndNil(FSessions);
+  FreeAndNil(FUpdates);
   FreeAndNil(FDashboard);
   FreeAndNil(FRequests);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
@@ -374,6 +377,13 @@ begin
     end);
   FSessions.OnStatus := procedure(AText: string) begin StatusBarMain.Panels[1].Text := AText; end;
   FSessions.OnContexts := procedure(AToken: string; AContexts: TJSONObject) begin ContextsLoaded(AToken, AContexts); end;
+  FUpdates := TUpdateController.Create(NewTaskRunner,
+    function: IUpdateGateway
+    begin
+      Result := nil;
+      if FSession <> nil then Result := NewUpdateGateway(FSession.Client);
+    end);
+  FUpdates.OnAvailable := procedure(AInfo: TUpdateInfo) begin OfferUpdate(AInfo); end;
   FDashboard := TDashboardController.Create(NewTaskRunner,
     function: IDashboardGateway
     begin
@@ -407,6 +417,18 @@ begin
   ApplyPermissions;
   ShowPage(0); // após autenticar, abre o dashboard
   NotifyPages;
+  FUpdates.Check(AToken);
+end;
+
+procedure TMainForm.OfferUpdate(const AInfo: TUpdateInfo);
+var Setup: string;
+begin
+  Setup := InstalledSetup;
+  if not TUpdateForm.Execute(AInfo, (Setup <> '') and JsonBool(FSession.Contexts, 'installation')) then Exit;
+  if StartSetup(Setup) then
+    Application.Terminate // o Setup substitui o executável do Desktop
+  else
+    TRhemDialog.Warning('Atualização', 'Não foi possível abrir o instalador: ' + Setup);
 end;
 
 procedure TMainForm.NavAccessClick(Sender: TObject);

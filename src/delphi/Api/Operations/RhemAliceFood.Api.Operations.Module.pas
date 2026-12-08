@@ -18,7 +18,7 @@ implementation
 
 uses
   RhemAliceFood.Application.Operations.Ports,
-  RhemAliceFood.Infrastructure.Operations.Adapters;
+  RhemAliceFood.Infrastructure.Operations.Adapters, RhemAliceFood.Infrastructure.Operations.Updates;
 
 class function TOperationsModule.Compose(const AContext: TModuleContext): TProc<THorseRequest>;
 begin
@@ -34,6 +34,11 @@ begin
         function: TObject
         begin
           Result := TLocalMailControl.Create;
+        end);
+      ARequest.Services.AddFactory(TUpdateCheck,
+        function: TObject
+        begin
+          Result := TReleaseUpdateCheck.Create;
         end);
       ARequest.Services.AddFactory(TDeploymentProbe,
         function: TObject

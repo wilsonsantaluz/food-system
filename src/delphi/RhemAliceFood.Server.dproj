@@ -276,6 +276,8 @@
         <DCCReference Include="Api\Operations\RhemAliceFood.Api.Operations.Module.pas"/>
         <DCCReference Include="Api\Operations\RhemAliceFood.Api.Operations.BackupController.pas"/>
         <DCCReference Include="Api\Operations\RhemAliceFood.Api.Operations.NotificationsController.pas"/>
+        <DCCReference Include="Infrastructure\Operations\RhemAliceFood.Infrastructure.Operations.Updates.pas"/>
+        <DCCReference Include="setup\RhemAliceFood.Setup.Release.pas"/>
         <DCCReference Include="Api\Operations\RhemAliceFood.Api.Operations.DeploymentController.pas"/>
         <DCCReference Include="Api\Core\RhemAliceFood.Api.Core.HttpSys.pas"/>
         <DCCReference Include="Domain\Operations\RhemAliceFood.Domain.Operations.DeploymentRules.pas"/>

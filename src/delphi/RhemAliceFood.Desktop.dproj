@@ -181,6 +181,10 @@
         <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Context.pas"/>
         <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Gateway.pas"/>
         <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Controllers.pas"/>
+        <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.UpdateController.pas"/>
+        <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.UpdateForm.pas">
+            <Form>UpdateForm</Form>
+        </DCCReference>
         <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.Gateway.pas"/>
         <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.BackupController.pas"/>
         <DCCReference Include="desktop\Operations\RhemAliceFood.Desktop.Operations.EmailController.pas"/>

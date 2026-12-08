@@ -71,6 +71,20 @@ type
     function QueueJson: TJSONArray; virtual; abstract;
   end;
 
+  // Versão instalada x publicada. Sem internet ou sem version.txt: Available = False.
+  TUpdateStatus = record
+    CurrentVersion: string;
+    LatestVersion: string;
+    PublishedAt: string;
+    Notes: string;
+    Available: Boolean;
+  end;
+
+  TUpdateCheck = class abstract
+  public
+    function Status: TUpdateStatus; virtual; abstract;
+  end;
+
   TDeploymentProbe = class abstract
   public
     function Service(const AName: string): TServiceProbe; virtual; abstract;

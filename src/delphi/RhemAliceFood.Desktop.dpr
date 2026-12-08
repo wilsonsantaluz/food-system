@@ -92,6 +92,8 @@ uses
   RhemAliceFood.Desktop.Shell.Context in 'desktop\Shell\RhemAliceFood.Desktop.Shell.Context.pas',
   RhemAliceFood.Desktop.Shell.Gateway in 'desktop\Shell\RhemAliceFood.Desktop.Shell.Gateway.pas',
   RhemAliceFood.Desktop.Shell.Controllers in 'desktop\Shell\RhemAliceFood.Desktop.Shell.Controllers.pas',
+  RhemAliceFood.Desktop.Shell.UpdateController in 'desktop\Shell\RhemAliceFood.Desktop.Shell.UpdateController.pas',
+  RhemAliceFood.Desktop.Shell.UpdateForm in 'desktop\Shell\RhemAliceFood.Desktop.Shell.UpdateForm.pas' {UpdateForm},
   RhemAliceFood.Desktop.Core.Tasks in 'desktop\Core\RhemAliceFood.Desktop.Core.Tasks.pas',
   RhemAliceFood.Desktop.Customers.Gateway in 'desktop\Customers\RhemAliceFood.Desktop.Customers.Gateway.pas',
   RhemAliceFood.Desktop.Customers.Controller in 'desktop\Customers\RhemAliceFood.Desktop.Customers.Controller.pas',
