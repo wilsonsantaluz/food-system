@@ -181,7 +181,7 @@ constructor TUsersFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FController := TUsersController.Create(NewTaskRunner, NewTaskRunner,
+  FController := TUsersController.Create(NewLookupRunner, NewTaskRunner,
     function: IUsersGateway
     begin
       Result := NewUsersGateway(FSession);

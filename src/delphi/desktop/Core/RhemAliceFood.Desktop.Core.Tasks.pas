@@ -17,6 +17,8 @@ type
   end;
 
 function NewTaskRunner: ITaskRunner;
+// Para consultas de tela: um pedido feito durante outro roda em seguida, em vez de ser ignorado.
+function NewLookupRunner: ITaskRunner;
 
 implementation
 
@@ -67,6 +69,15 @@ end;
 function NewTaskRunner: ITaskRunner;
 begin
   Result := TApiTaskRunner.Create;
+end;
+
+function NewLookupRunner: ITaskRunner;
+var
+  Runner: TApiTaskRunner;
+begin
+  Runner := TApiTaskRunner.Create;
+  Runner.FRunner.KeepLatest := True;
+  Result := Runner;
 end;
 
 end.

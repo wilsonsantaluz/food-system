@@ -226,7 +226,7 @@ constructor TOrganizationFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FController := TOrganizationController.Create(NewTaskRunner, NewTaskRunner,
+  FController := TOrganizationController.Create(NewLookupRunner, NewTaskRunner,
     function: IOrganizationGateway
     begin
       Result := NewOrganizationGateway(FSession);

@@ -102,12 +102,16 @@ type
   private
     FTimer: TTimer;
     FThread: TApiThread;
-    FDone: TApiDone;
+    FDone, FNextDone: TApiDone;
+    FNextWork: TApiWork;
+    FKeepLatest: Boolean;
     procedure Poll(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    // Retorna False se já houver uma chamada em andamento.
+    // Só para consultas: chamada feita durante outra não se perde, a mais recente roda em seguida.
+    property KeepLatest: Boolean read FKeepLatest write FKeepLatest;
+    // Retorna False se já houver uma chamada em andamento (e KeepLatest desligado).
     function Run(const AWork: TApiWork; const ADone: TApiDone): Boolean;
     function Busy: Boolean;
   end;
@@ -563,8 +567,17 @@ end;
 
 function TApiRunner.Run(const AWork: TApiWork; const ADone: TApiDone): Boolean;
 begin
-  Result := FThread = nil;
-  if not Result then Exit;
+  if FThread <> nil then
+  begin
+    if FKeepLatest then
+    begin
+      // Trocar de filial no meio de uma carga deixava os combos com os dados da anterior.
+      FNextWork := AWork;
+      FNextDone := ADone;
+    end;
+    Exit(FKeepLatest);
+  end;
+  Result := True;
   FDone := ADone;
   FThread := TApiThread.Create(AWork);
   FThread.Start;
@@ -572,7 +585,7 @@ begin
 end;
 
 procedure TApiRunner.Poll(Sender: TObject);
-var Thread: TApiThread; Done: TApiDone;
+var Thread: TApiThread; Done, NextDone: TApiDone; NextWork: TApiWork;
 begin
   if (FThread = nil) or not FThread.Finished then Exit;
   FTimer.Enabled := False;
@@ -583,6 +596,12 @@ begin
     if Assigned(Done) then Done(Thread.Result_, Thread.Error, Thread.Status);
   finally
     Thread.Free; // libera também o JSON de resultado
+    if Assigned(FNextWork) then
+    begin
+      NextWork := FNextWork; FNextWork := nil;
+      NextDone := FNextDone; FNextDone := nil;
+      Run(NextWork, NextDone);
+    end;
   end;
 end;
 

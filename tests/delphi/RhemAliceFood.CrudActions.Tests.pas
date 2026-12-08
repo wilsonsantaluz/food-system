@@ -10,6 +10,7 @@ type
   public
     [Test] procedure ValuesReturnToCleanStateAndCancelAlwaysCloses;
     [Test] procedure FailedSaveRetainsValuesAndPreventsDuplicateWrites;
+    [Test] procedure ReadRunnerRunsTheLatestRequestInsteadOfDroppingIt;
     [Test] procedure LateSaveDoesNotCloseNextEditor;
     [Test] procedure DesignedEditorsWireChangeEvents;
     [Test] procedure TerminalAndStationDialogsTrackChanges;
@@ -189,6 +190,45 @@ begin
     F.Transport.FailWrite := False; F.Controller.Save; F.WaitForIdle;
     Assert.IsFalse(F.Editor.Visible); Assert.AreEqual(2, F.Transport.Writes);
   finally F.Free; end;
+end;
+
+procedure TCrudActionsTests.ReadRunnerRunsTheLatestRequestInsteadOfDroppingIt;
+var
+  Runner: TApiRunner;
+  Seen: string;
+
+  function Ask(const ABranch: string): Boolean;
+  var Branch: string;
+  begin
+    Branch := ABranch;
+    Result := Runner.Run(
+      function: TJSONValue
+      begin
+        Sleep(30);
+        Result := TJSONString.Create(Branch);
+      end,
+      procedure(const AResult: TJSONValue; const AError: string; const AStatus: Integer)
+      begin
+        Seen := Seen + AResult.Value;
+      end);
+  end;
+
+begin
+  Runner := TApiRunner.Create(nil);
+  try
+    Runner.KeepLatest := True;
+    // Três trocas de filial seguidas: a primeira já saiu, a última precisa chegar.
+    Assert.IsTrue(Ask('A'));
+    Assert.IsTrue(Ask('B'));
+    Assert.IsTrue(Ask('C'));
+    for var I := 1 to 400 do
+    begin
+      Application.ProcessMessages;
+      if Seen = 'AC' then Break;
+      TThread.Sleep(5);
+    end;
+    Assert.AreEqual('AC', Seen);
+  finally Runner.Free; end;
 end;
 
 procedure TCrudActionsTests.LateSaveDoesNotCloseNextEditor;

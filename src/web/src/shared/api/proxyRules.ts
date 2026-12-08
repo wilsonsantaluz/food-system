@@ -16,11 +16,12 @@ const operationalWrites = new RegExp(
 // Recursos consumidos pelo console administrativo (React), separados por escopo. Ao implementar
 // uma nova tela de escrita, inclua a rota aqui; a API continua sendo a autoridade de autorização.
 const companyWriteSegments = new Set([
-  "products", "categories", "units", "option-groups", "option-group-items", "customers",
-  "customer-addresses",
+  "products", "categories", "units", "option-groups", "option-group-items", "product-option-groups",
+  "customers",
+  "customer-addresses", "suppliers",
 ]);
 const establishmentWriteSegments = new Set([
-  "prices", "menus", "product-availability", "rooms", "tables", "production-sectors",
+  "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",
   "stock-warehouses", "stock-policies", "stock-conversions", "stock-recipes",
   "stock-recipe-lines", "stock", "delivery-zones", "table-terminals", "tablet-settings",
 ]);

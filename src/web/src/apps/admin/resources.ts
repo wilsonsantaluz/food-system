@@ -188,6 +188,21 @@ export const resourceDefs: ResourceDef[] = [
     columns: ["name", "channel"],
   },
   {
+    key: "menu-items", route: "menu-items", scope: "establishment", permission: "menus",
+    title: "Itens do cardápio", singular: "item",
+    description: "Produtos que aparecem em cada cardápio da filial.",
+    searchPlaceholder: "Buscar item…", sort: "position",
+    fields: [
+      { name: "menu_id", label: "Cardápio", kind: "reference", required: true,
+        reference: reference("menus", "establishment") },
+      { name: "product_id", label: "Produto", kind: "reference", required: true,
+        reference: reference("products") },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+      { name: "available", label: "Disponível no cardápio", kind: "boolean" },
+    ],
+    columns: ["product_id", "menu_id", "position", "available"],
+  },
+  {
     key: "product-availability", route: "product-availability", scope: "establishment",
     permission: "availability",
     title: "Disponibilidade", singular: "disponibilidade", feminine: true,

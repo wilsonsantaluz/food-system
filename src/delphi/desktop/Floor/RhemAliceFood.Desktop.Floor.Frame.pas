@@ -209,7 +209,7 @@ constructor TFloorFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FController := TFloorController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner,
+  FController := TFloorController.Create(NewLookupRunner, NewLookupRunner, NewTaskRunner,
     function: IFloorGateway
     begin
       Result := NewFloorGateway(FSession);
@@ -441,6 +441,7 @@ end;
 procedure TFloorFrame.SessionChanged;
 begin
   ClearMap;
+  FLookups.Clear(ComboTableRoom);
   LoadLookups;
 end;
 

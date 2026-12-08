@@ -82,7 +82,7 @@ uses
 constructor TOrdersFrame.Create(AOwner: TComponent);
 begin
   inherited;
-  FController := TOrdersController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner, NewTaskRunner,
+  FController := TOrdersController.Create(NewTaskRunner, NewLookupRunner, NewLookupRunner, NewTaskRunner,
     function: IOrdersGateway
     begin
       Result := NewOrdersGateway(FSession);

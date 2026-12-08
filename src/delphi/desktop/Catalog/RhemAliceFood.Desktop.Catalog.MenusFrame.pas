@@ -232,7 +232,7 @@ constructor TMenusFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FLookups := TLookups.Create(Self);
-  FController := TMenusController.Create(NewTaskRunner, NewTaskRunner,
+  FController := TMenusController.Create(NewLookupRunner, NewLookupRunner,
     function: IMenusGateway
     begin
       Result := NewMenusGateway(FSession);
@@ -493,6 +493,9 @@ end;
 procedure TMenusFrame.SessionChanged;
 begin
   GridPreview.ClearRows;
+  // Nada da filial anterior pode continuar selecionável: a gravação vai para a filial atual.
+  FScreen.ClearAll;
+  FLookups.Clear(ComboItemMenu); FLookups.Clear(ComboItemProduct); FLookups.Clear(ComboPriceProduct);
   LoadLookups;
 end;
 

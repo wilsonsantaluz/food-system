@@ -212,6 +212,7 @@ constructor TGridCrudController.Create(AOwner: TComponent);
 begin
   inherited;
   FRunner := TApiRunner.Create(Self);
+  FRunner.KeepLatest := True;
   FWriteRunner := TApiRunner.Create(Self);
   ServerSort := True;
   NewTitle := 'Novo registro';

@@ -213,7 +213,7 @@ begin
   inherited;
   FLookups := TLookups.Create(Self);
   FThumbs := TObjectDictionary<string, TGraphic>.Create([doOwnsValues]);
-  FController := TCatalogController.Create(NewTaskRunner, NewTaskRunner, NewTaskRunner,
+  FController := TCatalogController.Create(NewLookupRunner, NewTaskRunner, NewTaskRunner,
     function: ICatalogGateway
     begin
       Result := NewCatalogGateway(FSession);

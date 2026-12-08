@@ -99,7 +99,8 @@ function buildInput(def: ResourceDef, form: FormState): Record<string, unknown> 
 function validate(def: ResourceDef, form: FormState): string {
   for (const field of def.fields) {
     const value = form[field.name];
-    const empty = value === null || value === undefined || value === "" || value === false;
+    // Desmarcado é uma resposta válida: "Disponível: não" precisa gravar.
+    const empty = value === null || value === undefined || value === "";
     if (field.required && empty) return `Informe: ${field.label}.`;
     if (empty) continue;
     if (field.kind === "integer" && !/^-?\d+$/.test(String(value))) {
@@ -186,7 +187,8 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
         queryKey: ["admin-ref", ref.scope, owner, ref.route],
         queryFn: () => adminApi.lookup(token!, ref.scope, owner, ref.route),
         enabled: canRead && Boolean(token) && Boolean(owner),
-        staleTime: 60_000,
+        // Sempre reconsulta ao abrir a tela: o que acabou de ser cadastrado precisa aparecer.
+        staleTime: 0,
       };
     }),
   });

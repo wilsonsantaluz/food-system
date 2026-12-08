@@ -214,7 +214,7 @@ begin
   inherited;
   FLookups := TLookups.Create(Self);
   FNames := TDictionary<string, string>.Create;
-  FLookupTasks := NewTaskRunner;
+  FLookupTasks := NewLookupRunner;
   BindControllers;
   FScreen := TCrudScreen.Create(Self);
   FScreen.Tabs := TabsMain; FScreen.HeaderNew := ButtonHeaderNew; FScreen.OnStatus := ShowStatus;
