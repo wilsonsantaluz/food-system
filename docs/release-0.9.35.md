@@ -1,0 +1,2 @@
+- Nova tela Suporte: abra um chamado, anexe prints e envie os logs; a resposta aparece no próprio sistema.
+- Correção: os itens de menu Backup e Suporte abriam o Dashboard.
