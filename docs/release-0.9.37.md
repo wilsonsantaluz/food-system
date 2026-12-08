@@ -1,0 +1,2 @@
+- Depois de um estorno, a comanda cobrada de novo emite uma NFC-e nova; a cancelada fica no histórico.
+- O mesmo vale para a nota cancelada manualmente: o pedido pago pode ser emitido outra vez.
