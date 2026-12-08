@@ -17,6 +17,7 @@ uses
   RhemAliceFood.UI.Theme in 'components\RhemAliceFood.UI.Theme.pas',
   RhemAliceFood.UI.Controls in 'components\RhemAliceFood.UI.Controls.pas',
   RhemAliceFood.UI.DataGrid in 'components\RhemAliceFood.UI.DataGrid.pas',
+  RhemAliceFood.Application.Operations.Ports in 'Application\Operations\RhemAliceFood.Application.Operations.Ports.pas',
   RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
   RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Engine in 'setup\RhemAliceFood.Setup.Engine.pas',

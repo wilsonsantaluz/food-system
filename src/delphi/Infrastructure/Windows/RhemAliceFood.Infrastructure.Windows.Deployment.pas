@@ -12,30 +12,12 @@
 interface
 
 uses
+  RhemAliceFood.Application.Operations.Ports,
   System.SysUtils;
 
 type
-  TServiceProbe = record
-    Installed: Boolean;
-    State: string; // running | stopped | start_pending | stop_pending | paused | not_installed | unknown
-  end;
 
-  TCertificateProbe = record
-    Bound: Boolean;
-    Found: Boolean;
-    Thumbprint: string;
-    StoreName: string;
-    Subject: string;
-    Issuer: string;
-    NotAfter: TDateTime; // UTC
-    DnsNames: TArray<string>;
-  end;
 
-  TFirewallProbe = record
-    Checked: Boolean;
-    HttpOpen: Boolean;
-    HttpsOpen: Boolean;
-  end;
 
   TWindowsDeploymentProbe = class
   public

@@ -76,7 +76,7 @@ uses
   RhemAliceFood.Api.Production.Controller, RhemAliceFood.Api.Stock.Controller,
   RhemAliceFood.Api.Reports.Controller, RhemAliceFood.Api.PublicPanel.Controller,
   RhemAliceFood.Api.SelfService.Controller, RhemAliceFood.Api.Operations.DeploymentController,
-  RhemAliceFood.Api.Operations.BackupController, RhemAliceFood.Api.Operations.NotificationsController, Horse;
+  RhemAliceFood.Api.Operations.Module, RhemAliceFood.Api.Operations.BackupController, RhemAliceFood.Api.Operations.NotificationsController, Horse;
 
 { TCompositionRoot }
 
@@ -101,6 +101,7 @@ begin
   Context.IdleSeconds := Identity.Policy.IdleSeconds;
   Modules := [
     TOrganizationModule.Compose(Context),
+    TOperationsModule.Compose(Context),
     TUsersModule.Compose(Context),
     TRolesModule.Compose(Context),
     TCatalogModule.Compose(Context),

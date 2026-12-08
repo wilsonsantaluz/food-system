@@ -171,6 +171,7 @@
         <DCCReference Include="components\RhemAliceFood.UI.Theme.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.Controls.pas"/>
         <DCCReference Include="components\RhemAliceFood.UI.DataGrid.pas"/>
+        <DCCReference Include="Application\Operations\RhemAliceFood.Application.Operations.Ports.pas"/>
         <DCCReference Include="Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas"/>
         <DCCReference Include="setup\RhemAliceFood.Setup.Release.pas"/>
         <DCCReference Include="setup\RhemAliceFood.Setup.Engine.pas"/>

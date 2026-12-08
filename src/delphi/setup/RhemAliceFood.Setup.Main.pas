@@ -118,7 +118,7 @@ implementation
 uses
   System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, System.Hash, Vcl.Dialogs,
   RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
-  RhemAliceFood.Infrastructure.Windows.Deployment;
+  RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Infrastructure.Windows.Deployment;
 
 // Leva o trabalho da thread para a tela (procedimento sem sobrecarga: o compilador não resolve
 // TThread.Queue com um método anônimo dentro de outro método anônimo).

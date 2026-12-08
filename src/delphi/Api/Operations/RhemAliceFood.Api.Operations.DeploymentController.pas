@@ -47,7 +47,7 @@ uses
   RhemAliceFood.Application.SelfService.AuthorizeDeployment,
   System.SysUtils, System.JSON, System.IOUtils, System.DateUtils, System.Hash,
   RhemAliceFood.Domain.Rules.Deployment, RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Infrastructure.Windows.Deployment, RhemAliceFood.Api.Core.Http,
+  RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Api.Core.Http,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Middlewares;
 
 function ProcessMode: string;
@@ -97,10 +97,10 @@ begin
     Req.Params['establishment_id'], Context.RequestId, Context.RemoteIp);
   Settings := DeploymentSettings;
 
-  ServiceInfo := TWindowsDeploymentProbe.Service(Settings.ServiceName);
-  Certificate := TWindowsDeploymentProbe.Certificate(Settings.HttpsPort);
-  Firewall := TWindowsDeploymentProbe.Firewall(Settings.Port, Settings.HttpsPort);
-  HostName := TWindowsDeploymentProbe.HostName;
+  ServiceInfo := TApiScope.Resolve<TDeploymentProbe>(Req).Service(Settings.ServiceName);
+  Certificate := TApiScope.Resolve<TDeploymentProbe>(Req).Certificate(Settings.HttpsPort);
+  Firewall := TApiScope.Resolve<TDeploymentProbe>(Req).Firewall(Settings.Port, Settings.HttpsPort);
+  HostName := TApiScope.Resolve<TDeploymentProbe>(Req).HostName;
 
   Facts := Default(TDeploymentFacts);
   Facts.LoopbackOnly := Settings.LoopbackOnly;
@@ -118,7 +118,7 @@ begin
   Facts.FirewallChecked := Firewall.Checked;
   Facts.FirewallHttpOpen := Firewall.HttpOpen;
   Facts.FirewallHttpsOpen := Firewall.HttpsOpen;
-  Facts.Addresses := TWindowsDeploymentProbe.Addresses;
+  Facts.Addresses := TApiScope.Resolve<TDeploymentProbe>(Req).Addresses;
   Facts.TabletAllowHttp := Settings.TabletAllowHttp;
   Facts.CaCertificateAvailable := (Settings.CaCertificateFile <> '') and TFile.Exists(Settings.CaCertificateFile);
 

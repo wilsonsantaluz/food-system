@@ -30,7 +30,7 @@ uses
   System.SysUtils, System.JSON, System.IOUtils, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Infrastructure.Backup.LocalBackup;
+  RhemAliceFood.Application.Operations.Ports;
 
 const
   Base = '/v1/establishments/:establishment_id/backup';
@@ -65,7 +65,7 @@ end;
 procedure TBackupController.Read(Req: THorseRequest; Res: THorseResponse);
 begin
   Authorize(Req);
-  WriteJson(Res, 200, TLocalBackup.StateJson);
+  WriteJson(Res, 200, TApiScope.Resolve<TBackupControl>(Req).StateJson);
 end;
 
 procedure TBackupController.SaveSettings(Req: THorseRequest; Res: THorseResponse);
@@ -86,14 +86,14 @@ begin
     Settings.Weekday := IntField(Body, 'weekday');
     Settings.Retention := IntField(Body, 'retention');
     Settings.NotifyOnFailure := BoolField(Body, 'notify_on_failure');
-    if not TLocalBackup.ValidateSettings(Settings, Error) then
+    if not TApiScope.Resolve<TBackupControl>(Req).ValidateSettings(Settings, Error) then
       raise EResourceValidation.Create('invalid_backup_settings');
     TDirectory.CreateDirectory(Settings.Directory);
-    TLocalBackup.SaveSettings(Settings);
+    TApiScope.Resolve<TBackupControl>(Req).SaveSettings(Settings);
   finally
     Body.Free;
   end;
-  WriteJson(Res, 200, TLocalBackup.StateJson);
+  WriteJson(Res, 200, TApiScope.Resolve<TBackupControl>(Req).StateJson);
 end;
 
 procedure TBackupController.Restore(Req: THorseRequest; Res: THorseResponse);
@@ -109,9 +109,9 @@ begin
   finally
     Body.Free;
   end;
-  if not TLocalBackup.StartRestore(Folder, Error) then
+  if not TApiScope.Resolve<TBackupControl>(Req).StartRestore(Folder, Error) then
     raise EResourceValidation.Create('restore_unavailable');
-  WriteJson(Res, 202, TLocalBackup.StateJson);
+  WriteJson(Res, 202, TApiScope.Resolve<TBackupControl>(Req).StateJson);
 end;
 
 procedure TBackupController.Run(Req: THorseRequest; Res: THorseResponse);
@@ -119,9 +119,9 @@ var
   Error: string;
 begin
   Authorize(Req);
-  if not TLocalBackup.StartBackup('manual', Error) then
+  if not TApiScope.Resolve<TBackupControl>(Req).StartBackup('manual', Error) then
     raise EResourceValidation.Create('backup_busy');
-  WriteJson(Res, 202, TLocalBackup.StateJson);
+  WriteJson(Res, 202, TApiScope.Resolve<TBackupControl>(Req).StateJson);
 end;
 
 end.

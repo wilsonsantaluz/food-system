@@ -15,7 +15,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, RhemAliceFood.Setup.Release,
-  RhemAliceFood.Infrastructure.Windows.Deployment;
+  RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Infrastructure.Windows.Deployment;
 
 type
   TSetupOptions = record

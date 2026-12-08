@@ -8,20 +8,10 @@
 interface
 
 uses
+  RhemAliceFood.Application.Operations.Ports,
   System.SysUtils, System.JSON;
 
 type
-  TSmtpSettings = record
-    Enabled: Boolean;
-    Host: string;
-    Port: Integer;
-    Security: string; // starttls | tls | none
-    Username: string;
-    Password: string;
-    FromName: string;
-    FromEmail: string;
-    NotifyEmail: string;
-  end;
 
   TMailMessage = record
     ToEmail: string;

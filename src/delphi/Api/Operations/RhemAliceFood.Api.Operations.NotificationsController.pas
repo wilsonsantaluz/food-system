@@ -26,7 +26,7 @@ uses
   RhemAliceFood.Application.SelfService.AuthorizeBackup,
   System.SysUtils, System.StrUtils, System.JSON, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext,
   RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Application.SelfService.Ports,
-  RhemAliceFood.Infrastructure.Notification.Mail;
+  RhemAliceFood.Application.Operations.Ports;
 
 const
   Base = '/v1/establishments/:establishment_id/notifications';
@@ -62,7 +62,7 @@ end;
 procedure TNotificationsController.ReadSmtp(Req: THorseRequest; Res: THorseResponse);
 begin
   Authorize(Req);
-  WriteJson(Res, 200, TMailQueue.SettingsJson);
+  WriteJson(Res, 200, TApiScope.Resolve<TMailControl>(Req).SettingsJson);
 end;
 
 procedure TNotificationsController.SaveSmtp(Req: THorseRequest; Res: THorseResponse);
@@ -76,7 +76,7 @@ begin
   try
     RequireOnlyFields(Body, ['enabled', 'host', 'port', 'security', 'username', 'password',
       'from_name', 'from_email', 'notify_email']);
-    Settings := TMailQueue.LoadSettings;
+    Settings := TApiScope.Resolve<TMailControl>(Req).LoadSettings;
     Settings.Enabled := BoolField(Body, 'enabled');
     Settings.Host := Trim(TextField(Body, 'host'));
     if not (Body.GetValue('port') is TJSONNumber) then
@@ -89,13 +89,13 @@ begin
     Settings.FromName := Trim(TextField(Body, 'from_name'));
     Settings.FromEmail := Trim(TextField(Body, 'from_email'));
     Settings.NotifyEmail := Trim(OptionalText(Body, 'notify_email'));
-    if not TMailQueue.ValidateSettings(Settings, Error) then
+    if not TApiScope.Resolve<TMailControl>(Req).ValidateSettings(Settings, Error) then
       raise EResourceValidation.Create('invalid_smtp_settings');
-    TMailQueue.SaveSettings(Settings);
+    TApiScope.Resolve<TMailControl>(Req).SaveSettings(Settings);
   finally
     Body.Free;
   end;
-  WriteJson(Res, 200, TMailQueue.SettingsJson);
+  WriteJson(Res, 200, TApiScope.Resolve<TMailControl>(Req).SettingsJson);
 end;
 
 procedure TNotificationsController.TestSmtp(Req: THorseRequest; Res: THorseResponse);
@@ -113,7 +113,7 @@ begin
   finally
     Body.Free;
   end;
-  Ok := TMailQueue.SendTest(ToEmail, Error);
+  Ok := TApiScope.Resolve<TMailControl>(Req).SendTest(ToEmail, Error);
   Response := TJSONObject.Create;
   Response.AddPair('ok', TJSONBool.Create(Ok));
   if Ok then Response.AddPair('message', 'Mensagem de teste enviada.')
@@ -129,7 +129,7 @@ var
   I: Integer;
 begin
   Authorize(Req);
-  Items := TMailQueue.QueueJson;
+  Items := TApiScope.Resolve<TMailControl>(Req).QueueJson;
   try
     Result_ := TJSONArray.Create;
     for I := 0 to Items.Count - 1 do

@@ -10,6 +10,7 @@
 interface
 
 uses
+  RhemAliceFood.Application.Operations.Ports,
   System.SysUtils, System.Classes, System.JSON, System.SyncObjs;
 
 type
@@ -20,15 +21,6 @@ type
     FirebirdDirectory: string;
   end;
 
-  TBackupSettings = record
-    Enabled: Boolean;
-    Directory: string;
-    Frequency: string;  // daily | weekly
-    Time: string;       // HH:MM (hora local)
-    Weekday: Integer;   // 1=segunda ... 7=domingo (ISO)
-    Retention: Integer; // quantidade de backups mantidos
-    NotifyOnFailure: Boolean;
-  end;
 
   TLocalBackup = class
   public
