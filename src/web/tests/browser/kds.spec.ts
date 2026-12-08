@@ -43,7 +43,7 @@ test("KDS shows production, changes state, displays history and hides actions in
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/cozinha");
   await page.getByLabel("Usuário").fill(kdsLogin);
-  await page.getByLabel("Senha").fill(kdsPassword);
+  await page.getByRole("textbox", { name: "Senha" }).fill(kdsPassword);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Produção", exact: true })).toBeVisible();
   const card = page.locator("[data-kds-item]").filter({ hasText: "Prato KDS" });

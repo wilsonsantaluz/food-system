@@ -15,7 +15,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
     await page.setViewportSize(viewport);
     await page.goto("/admin");
     await page.getByLabel("Usuário").fill(login);
-    await page.getByLabel("Senha").fill(password);
+    await page.getByRole("textbox", { name: "Senha" }).fill(password);
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page.getByRole("heading", { name: "Cardápio" })).toBeVisible();
     await expect(page.getByText("Suco de laranja")).toBeVisible();

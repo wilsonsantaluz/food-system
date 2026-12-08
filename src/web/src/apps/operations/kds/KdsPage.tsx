@@ -4,7 +4,7 @@ import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogT
   Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError, apiBaseUrl } from "../../../shared/api/client";
 import { createProductionApi } from "../../../features/production/api";
 import type { ProductionApi, ProductionEvent, ProductionItem, ProductionSector, ProductionStatus } from "../../../features/production/api";
@@ -14,6 +14,7 @@ import { OperationsShell } from "../OperationsShell";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import type { OperationalModule } from "../moduleAccess";
+import { playAlert, useArrivalAlert } from "../../../shared/sound";
 
 const columns: { status: ProductionStatus; label: string }[] = [
   { status: "waiting", label: "Aguardando" },
@@ -75,7 +76,8 @@ export function KdsPage({ module, theme, onToggleTheme }: {
     queryFn: () => api.board(token, establishmentId, { sectorId: sector || undefined, status: "active", limit: 500 }),
     enabled: Boolean(token && establishmentId && can("production.read")),
     refetchInterval: 4_000,
-    refetchIntervalInBackground: false,
+    // Com o som ligado, segue consultando mesmo com a aba em segundo plano.
+    refetchIntervalInBackground: audio,
     retry: (count, failure) => failure instanceof ApiError && failure.status === 0 && count < 3,
     retryDelay: attempt => Math.min(1_000 * 2 ** attempt, 10_000),
   });
@@ -94,26 +96,7 @@ export function KdsPage({ module, theme, onToggleTheme }: {
     for (const item of visibleItems) result[item.status].push(item);
     return result;
   }, [visibleItems]);
-  const waitingIds = items.filter(item => item.status === "waiting").map(item => item.id).sort().join("|");
-  const previousWaiting = useRef("");
-  const audioContext = useRef<AudioContext | null>(null);
-  useEffect(() => {
-    if (previousWaiting.current === "") { previousWaiting.current = waitingIds; return; }
-    if (audio && waitingIds !== previousWaiting.current && waitingIds.split("|").filter(Boolean).length >
-      previousWaiting.current.split("|").filter(Boolean).length) {
-      try {
-        const context = audioContext.current ?? new AudioContext();
-        audioContext.current = context;
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.frequency.value = 880;
-        gain.gain.value = 0.08;
-        oscillator.connect(gain); gain.connect(context.destination);
-        oscillator.start(); oscillator.stop(context.currentTime + 0.18);
-      } catch { /* áudio opcional */ }
-    }
-    previousWaiting.current = waitingIds;
-  }, [waitingIds, audio]);
+  useArrivalAlert(board.data?.filter(item => item.status === "waiting").map(item => item.id), audio, sector);
 
   const mutate = useMutation({
     mutationFn: async (action: () => Promise<ProductionItem>) => action(),
@@ -148,7 +131,7 @@ export function KdsPage({ module, theme, onToggleTheme }: {
           <ToggleButton value="interactive">Interativo</ToggleButton>
           <ToggleButton value="display">Visualização</ToggleButton>
         </ToggleButtonGroup>
-        <Button startIcon={audio ? <NotificationsActive /> : <NotificationsOff />} onClick={() => setAudio(value => !value)}
+        <Button startIcon={audio ? <NotificationsActive /> : <NotificationsOff />} onClick={() => { if (!audio) playAlert(); setAudio(!audio); }}
           variant={audio ? "contained" : "outlined"} sx={{ minHeight: 48 }}>
           {audio ? "Som ativo" : "Ativar som"}
         </Button>

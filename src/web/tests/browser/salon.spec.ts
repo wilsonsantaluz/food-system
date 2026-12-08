@@ -58,7 +58,7 @@ test("salon dashboard, order composer, delivery, timeline and commercial regular
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pedidos");
   await page.getByLabel("Usuário").fill(salonLogin);
-  await page.getByLabel("Senha").fill(salonPassword);
+  await page.getByRole("textbox", { name: "Senha" }).fill(salonPassword);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Pedidos e salão" })).toBeVisible({ timeout: 15_000 });
   const tableCard = page.getByRole("button", { name: /M04/ }).first();

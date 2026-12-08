@@ -2,7 +2,7 @@ import { Fullscreen, NotificationsActive, NotificationsOff, Refresh } from "@mui
 import { Alert, Box, Button, Chip, CircularProgress, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, apiBaseUrl } from "../../shared/api/client";
 import type { Theme } from "../../shared/theme/preference";
@@ -10,6 +10,7 @@ import { createAppTheme } from "../../shared/theme/muiTheme";
 import { useOnlineStatus } from "../../shared/hooks/useOnlineStatus";
 import { createPublicPanelApi } from "../../features/publicPanel/api";
 import type { PanelSnapshot, PublicOrder } from "../../features/publicPanel/api";
+import { playAlert, useArrivalAlert } from "../../shared/sound";
 
 const modeLabel = { pickup: "Retirada", tracking: "Acompanhamento" } as const;
 
@@ -22,8 +23,6 @@ export function PublicPanelPage(_props: { theme: Theme; onToggleTheme: () => voi
   const [code, setCode] = useState("");
   const [audio, setAudio] = useState(false);
   const [notice, setNotice] = useState("");
-  const lastReady = useRef("");
-  const audioContext = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -34,6 +33,7 @@ export function PublicPanelPage(_props: { theme: Theme; onToggleTheme: () => voi
     queryKey: ["public-panel"],
     queryFn: () => api.panel(),
     refetchInterval: 4_000,
+    refetchIntervalInBackground: audio,
     retry: (count, error) => error instanceof ApiError && error.status === 0 && count < 3,
   });
   const unauthorized = panel.error instanceof ApiError && (panel.error.status === 401 || panel.error.status === 404);
@@ -49,22 +49,11 @@ export function PublicPanelPage(_props: { theme: Theme; onToggleTheme: () => voi
     onError: error => setNotice(pairError(error)),
   });
 
-  useEffect(() => {
-    if (!data) return;
-    const ready = data.orders.filter(order => order.status === "ready").map(order => order.public_code).sort().join("|");
-    if (lastReady.current !== "" && ready !== lastReady.current && audio) {
-      const previous = new Set(lastReady.current.split("|"));
-      if (ready.split("|").some(value => value && !previous.has(value))) beep(audioContext);
-    }
-    lastReady.current = ready;
-  }, [data, audio]);
+  useArrivalAlert(data?.orders.filter(order => order.status === "ready").map(order => order.public_code), audio);
 
   function enableAudio() {
-    if (!audio) {
-      audioContext.current ??= new AudioContext();
-      void audioContext.current.resume();
-    }
-    setAudio(value => !value);
+    if (!audio) playAlert();
+    setAudio(!audio);
   }
 
   function fullscreen() {
@@ -188,22 +177,6 @@ function Splash({ children }: { children: ReactNode }) {
   return <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", bgcolor: "background.default", p: 2 }}>
     {children}
   </Box>;
-}
-
-function beep(context: React.RefObject<AudioContext | null>) {
-  const audio = context.current;
-  if (!audio) return;
-  const oscillator = audio.createOscillator();
-  const gain = audio.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.value = 880;
-  gain.gain.setValueAtTime(0.0001, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.18, audio.currentTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.45);
-  oscillator.connect(gain);
-  gain.connect(audio.destination);
-  oscillator.start();
-  oscillator.stop(audio.currentTime + 0.5);
 }
 
 function pairError(error: unknown): string {

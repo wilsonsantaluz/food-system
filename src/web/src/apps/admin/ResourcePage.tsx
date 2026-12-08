@@ -149,6 +149,9 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
   const permissions = auth.contexts?.permissions ?? [];
   const canRead = permissions.includes(`${def.permission}.read`);
 
+  const end = def.feminine ? "a" : "o";
+  const capital = def.singular.charAt(0).toUpperCase() + def.singular.slice(1);
+  const newLabel = `Nov${end} ${def.singular}`;
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search);
   const [active, setActive] = useState<"all" | "yes" | "no">("yes");
@@ -249,10 +252,10 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       if (editing) {
         await adminApi.update(token!, def.scope, ownerId, def.route, editing.id, input,
           Number(editing.version ?? 1));
-        setNotice(`${def.singular} atualizado.`);
+        setNotice(`${capital} atualizad${end}.`);
       } else {
         await adminApi.create(token!, def.scope, ownerId, def.route, input);
-        setNotice(`${def.singular} incluído.`);
+        setNotice(`${capital} incluíd${end}.`);
       }
       setFormOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["admin-list", def.route] });
@@ -271,7 +274,7 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       await adminApi.remove(token!, def.scope, ownerId, def.route, deleting.id,
         Number(deleting.version ?? 1));
       setDeleting(null);
-      setNotice(`${def.singular} excluído.`);
+      setNotice(`${capital} excluíd${end}.`);
       await queryClient.invalidateQueries({ queryKey: ["admin-list", def.route] });
     } catch (failure) {
       setDeleteError(failure instanceof ApiError ? failure.message : "Não foi possível excluir.");
@@ -356,7 +359,7 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
     <PageHeader title={def.title} description={def.description}
       actions={<PermissionGuard permissions={permissions} required={`${def.permission}.write`}>
         <Button variant="contained" startIcon={<AddRounded />} onClick={openCreate}>
-          Novo {def.singular}
+          {newLabel}
         </Button>
       </PermissionGuard>} />
 
@@ -378,9 +381,9 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
           <MenuItem value="no">Inativos</MenuItem>
           <MenuItem value="all">Todos</MenuItem>
         </TextField>}
-        emptyTitle={`Nenhum ${def.singular} encontrado`}
+        emptyTitle={`Nenhum${def.feminine ? "a" : ""} ${def.singular} encontrad${end}`}
         emptyDescription={search ? "Ajuste a busca ou o filtro de situação."
-          : `Use “Novo ${def.singular}” para começar.`}
+          : `Use “${newLabel}” para começar.`}
         sort={sort.field ? sort : undefined}
         onSortChange={next => { setSort(next); setPage(1); }}
         rowActions={row => <PermissionGuard permissions={permissions}
@@ -402,7 +405,7 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
     </Box>
 
     <EntityModal open={formOpen} maxWidth="md"
-      title={editing ? `Editar ${def.singular}` : `Novo ${def.singular}`}
+      title={editing ? `Editar ${def.singular}` : newLabel}
       description={def.description} busy={busy} error={formError}
       onClose={() => setFormOpen(false)} onSubmit={() => void save()}>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>

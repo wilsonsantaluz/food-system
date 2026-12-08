@@ -15,7 +15,7 @@ test("PDV opens cash, sells, sends to production and receives", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pdv");
   await page.getByLabel("Usuário").fill(login);
-  await page.getByLabel("Senha").fill(password);
+  await page.getByRole("textbox", { name: "Senha" }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Ponto de venda", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Caixa fechado" })).toBeVisible({ timeout: 15_000 });
@@ -76,7 +76,7 @@ test("PDV mobile keeps an order summary while the catalog is visible", async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/pdv");
   await page.getByLabel("Usuário").fill(login);
-  await page.getByLabel("Senha").fill(password);
+  await page.getByRole("textbox", { name: "Senha" }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Ponto de venda", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Nova venda" }).first().click();

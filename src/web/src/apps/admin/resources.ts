@@ -28,6 +28,8 @@ export type ResourceDef = {
   scope: ResourceScope;
   title: string;
   singular: string;
+  /** Concordância de gênero nos textos ("Nova região"). */
+  feminine?: boolean;
   description: string;
   permission: string;
   searchPlaceholder?: string;
@@ -73,7 +75,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "categories", route: "categories", scope: "company", permission: "catalog",
-    title: "Categorias", singular: "categoria",
+    title: "Categorias", singular: "categoria", feminine: true,
     description: "Agrupam produtos no cardápio e direcionam a produção por setor.",
     searchPlaceholder: "Buscar categoria…", sort: "position",
     fields: [
@@ -84,7 +86,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "units", route: "units", scope: "company", permission: "catalog",
-    title: "Unidades", singular: "unidade",
+    title: "Unidades", singular: "unidade", feminine: true,
     description: "Unidades de medida usadas por produtos, conversões e fichas técnicas.",
     searchPlaceholder: "Buscar unidade…", sort: "code",
     fields: [
@@ -96,7 +98,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "option-groups", route: "option-groups", scope: "company", permission: "catalog",
-    title: "Complementos", singular: "pergunta",
+    title: "Complementos", singular: "pergunta", feminine: true,
     description: "Perguntas e grupos de opções apresentados ao montar um item.",
     searchPlaceholder: "Buscar pergunta…", sort: "question",
     fields: [
@@ -115,7 +117,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "option-group-items", route: "option-group-items", scope: "company", permission: "catalog",
-    title: "Opções", singular: "opção",
+    title: "Opções", singular: "opção", feminine: true,
     description: "Alternativas de cada pergunta de complemento.",
     searchPlaceholder: "Buscar opção…", sort: "description",
     fields: [
@@ -133,7 +135,7 @@ export const resourceDefs: ResourceDef[] = [
   {
     key: "product-option-groups", route: "product-option-groups", scope: "company",
     permission: "catalog",
-    title: "Perguntas do produto", singular: "pergunta",
+    title: "Perguntas do produto", singular: "pergunta", feminine: true,
     description: "Perguntas de complemento vinculadas a cada produto.",
     searchPlaceholder: "Buscar vínculo…", sort: "product_id",
     fields: [
@@ -164,7 +166,7 @@ export const resourceDefs: ResourceDef[] = [
   {
     key: "delivery-zones", route: "delivery-zones", scope: "establishment",
     permission: "delivery_zones",
-    title: "Regiões de entrega", singular: "região",
+    title: "Regiões de entrega", singular: "região", feminine: true,
     description: "Taxa e prazo por região; obrigatórias nos pedidos de entrega.",
     searchPlaceholder: "Buscar região…", sort: "description",
     fields: [
@@ -188,7 +190,7 @@ export const resourceDefs: ResourceDef[] = [
   {
     key: "product-availability", route: "product-availability", scope: "establishment",
     permission: "availability",
-    title: "Disponibilidade", singular: "disponibilidade",
+    title: "Disponibilidade", singular: "disponibilidade", feminine: true,
     description: "Liga ou desliga um produto nesta filial sem alterar o cadastro.",
     searchPlaceholder: "Buscar disponibilidade…", sort: "product_id",
     fields: [
@@ -211,7 +213,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "tables", route: "tables", scope: "establishment", permission: "floor",
-    title: "Mesas", singular: "mesa",
+    title: "Mesas", singular: "mesa", feminine: true,
     description: "Mesas e identificadores usados no salão e no QR Code.",
     searchPlaceholder: "Buscar mesa…", sort: "identification",
     fields: [
@@ -310,7 +312,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "stock-policies", route: "stock-policies", scope: "establishment", permission: "stock",
-    title: "Políticas de estoque", singular: "política",
+    title: "Políticas de estoque", singular: "política", feminine: true,
     description: "Como cada produto baixa do estoque e qual o mínimo de reposição.",
     searchPlaceholder: "Buscar política…", sort: "product_id",
     fields: [
@@ -327,7 +329,7 @@ export const resourceDefs: ResourceDef[] = [
   {
     key: "stock-conversions", route: "stock-conversions", scope: "establishment",
     permission: "stock",
-    title: "Conversões", singular: "conversão",
+    title: "Conversões", singular: "conversão", feminine: true,
     description: "Fatores de conversão entre a unidade de compra e a unidade base.",
     searchPlaceholder: "Buscar conversão…", sort: "product_id",
     fields: [
@@ -342,7 +344,7 @@ export const resourceDefs: ResourceDef[] = [
   },
   {
     key: "stock-recipes", route: "stock-recipes", scope: "establishment", permission: "stock",
-    title: "Fichas técnicas", singular: "ficha",
+    title: "Fichas técnicas", singular: "ficha", feminine: true,
     description: "Receitas que explicam o consumo de um produto vendido.",
     searchPlaceholder: "Buscar ficha…", sort: "name",
     fields: [
