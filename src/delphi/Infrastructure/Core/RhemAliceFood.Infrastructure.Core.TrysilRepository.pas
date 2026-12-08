@@ -10,7 +10,7 @@ interface
 
 uses
   System.SysUtils, RhemAliceFood.Domain.Core.Repositories,
-  RhemAliceFood.Infrastructure.Context.AppDbContext;
+  RhemAliceFood.Infrastructure.Core.AppDbContext;
 
 type
   // TRow é a linha mapeada pelo Trysil; TEntity é a entidade do domínio, sem ORM.

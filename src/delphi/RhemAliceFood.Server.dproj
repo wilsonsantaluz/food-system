@@ -579,7 +579,7 @@
         <DCCReference Include="Application\Roles\RhemAliceFood.Application.Roles.UpdateRole.pas"/>
         <DCCReference Include="Application\Roles\RhemAliceFood.Application.Roles.UseCase.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas"/>
-        <DCCReference Include="Infrastructure\Context\RhemAliceFood.Infrastructure.Context.AppDbContext.pas"/>
+        <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.AppDbContext.pas"/>
         <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas"/>
         <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.TrysilRepository.pas"/>

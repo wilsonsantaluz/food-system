@@ -24,7 +24,7 @@ uses
   RhemAliceFood.Application.Organization.ListOrganizations,
   RhemAliceFood.Application.Organization.CreateOrganization,
   RhemAliceFood.Application.Organization.UpdateOrganization,
-  RhemAliceFood.Infrastructure.Context.AppDbContext,
+  RhemAliceFood.Infrastructure.Core.AppDbContext,
   RhemAliceFood.Infrastructure.Organization.Access,
   RhemAliceFood.Infrastructure.Organization.EconomicGroupRepository,
   RhemAliceFood.Infrastructure.Organization.CompanyRepository,

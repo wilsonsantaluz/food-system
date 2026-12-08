@@ -6,19 +6,19 @@ every rule mode in one place. Additions to ALLOWED_CROSS_FEATURE need a reason.
 
 # "ratchet": legacy debt tolerated, count may not grow. Switch to "enforce" at zero.
 RULE_MODES = {
-    "R1": "ratchet",
+    "R1": "enforce",
     "R2": "ratchet",
     "R3": "ratchet",
     "R4": "ratchet",
-    "R5": "ratchet",
-    "R6": "ratchet",
+    "R5": "enforce",
+    "R6": "enforce",
     "R7": "ratchet",
     "R8": "ratchet",
     "R9": "report",
     "R10": "report",
-    "R11": "ratchet",
-    "R12": "ratchet",
-    "AGG": "ratchet",
+    "R11": "enforce",
+    "R12": "enforce",
+    "AGG": "enforce",
 }
 
 RINGS = ("domain", "application", "infrastructure", "api", "desktop")

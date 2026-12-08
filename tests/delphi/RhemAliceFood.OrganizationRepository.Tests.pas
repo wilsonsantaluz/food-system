@@ -8,7 +8,7 @@ interface
 
 uses
   DUnitX.TestFramework, RhemAliceFood.Infrastructure.Core.Database,
-  RhemAliceFood.Infrastructure.Context.AppDbContext,
+  RhemAliceFood.Infrastructure.Core.AppDbContext,
   RhemAliceFood.Domain.Organization.EconomicGroupRepository,
   RhemAliceFood.Domain.Organization.CompanyRepository,
   RhemAliceFood.Domain.Organization.EstablishmentRepository;

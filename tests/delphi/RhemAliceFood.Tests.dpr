@@ -70,7 +70,7 @@ uses
   RhemAliceFood.Application.Organization.UseCase in '..\..\src\delphi\Application\Organization\RhemAliceFood.Application.Organization.UseCase.pas',
   RhemAliceFood.Application.Organization.Views in '..\..\src\delphi\Application\Organization\RhemAliceFood.Application.Organization.Views.pas',
   RhemAliceFood.Infrastructure.Core.Database in '..\..\src\delphi\Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas',
-  RhemAliceFood.Infrastructure.Context.AppDbContext in '..\..\src\delphi\Infrastructure\Context\RhemAliceFood.Infrastructure.Context.AppDbContext.pas',
+  RhemAliceFood.Infrastructure.Core.AppDbContext in '..\..\src\delphi\Infrastructure\Core\RhemAliceFood.Infrastructure.Core.AppDbContext.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in '..\..\src\delphi\Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in '..\..\src\delphi\Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
   RhemAliceFood.Infrastructure.Core.TrysilRepository in '..\..\src\delphi\Infrastructure\Core\RhemAliceFood.Infrastructure.Core.TrysilRepository.pas',

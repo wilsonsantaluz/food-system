@@ -1,4 +1,4 @@
-﻿unit RhemAliceFood.Infrastructure.Context.AppDbContext;
+﻿unit RhemAliceFood.Infrastructure.Core.AppDbContext;
 
 // Contexto de persistência (equivalente ao DbContext do Entity Framework), com Trysil
 // (BSD-3-Clause, ADR-0014) sobre o Firebird 5 Embedded do produto (ADR-0016). Um por requisição.

@@ -98,7 +98,7 @@ uses
   RhemAliceFood.Application.Customers.ReceiveCustomerPayment in 'Application\Customers\RhemAliceFood.Application.Customers.ReceiveCustomerPayment.pas',
   RhemAliceFood.Api.Customers.Contracts in 'Api\Customers\RhemAliceFood.Api.Customers.Contracts.pas',
   RhemAliceFood.Infrastructure.Core.Database in 'Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas',
-  RhemAliceFood.Infrastructure.Context.AppDbContext in 'Infrastructure\Context\RhemAliceFood.Infrastructure.Context.AppDbContext.pas',
+  RhemAliceFood.Infrastructure.Core.AppDbContext in 'Infrastructure\Core\RhemAliceFood.Infrastructure.Core.AppDbContext.pas',
   RhemAliceFood.Infrastructure.Migrations.Runner in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas',
   RhemAliceFood.Infrastructure.Migrations.Schema in 'Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas',
   RhemAliceFood.Infrastructure.Core.TrysilRepository in 'Infrastructure\Core\RhemAliceFood.Infrastructure.Core.TrysilRepository.pas',

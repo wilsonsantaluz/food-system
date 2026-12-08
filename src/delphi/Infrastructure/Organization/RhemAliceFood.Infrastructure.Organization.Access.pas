@@ -11,7 +11,7 @@ uses
   RhemAliceFood.Application.Core.Access,
   RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Application.Organization.Ports,
-  RhemAliceFood.Infrastructure.Context.AppDbContext;
+  RhemAliceFood.Infrastructure.Core.AppDbContext;
 
 type
   TOrganizationAccessService = class(TInterfacedObject, IOrganizationAccess)

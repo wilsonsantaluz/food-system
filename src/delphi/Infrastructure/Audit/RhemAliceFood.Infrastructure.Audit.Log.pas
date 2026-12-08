@@ -8,7 +8,7 @@ interface
 
 uses
   RhemAliceFood.Application.Audit.Ports,
-  RhemAliceFood.Infrastructure.Context.AppDbContext;
+  RhemAliceFood.Infrastructure.Core.AppDbContext;
 
 type
   TAuditRepository = class(TInterfacedObject, IAuditLog)
