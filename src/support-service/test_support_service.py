@@ -11,7 +11,14 @@ import urllib.request
 import support_service
 
 PASSWORD = "senha-de-teste-123"
-ADMIN = {"Authorization": "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
 
 
 class SupportServiceTest(unittest.TestCase):
@@ -28,9 +35,11 @@ class SupportServiceTest(unittest.TestCase):
     def call(self, path, headers=None, data=None):
         url = f"http://127.0.0.1:{self.server.server_port}{path}"
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data, headers or {}), timeout=10) as response:
+            with OPENER.open(urllib.request.Request(url, data, headers or {}), timeout=10) as response:
+                self.headers = response.headers
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
+            self.headers = error.headers
             return error.code, error.read()
 
     def test_ticket_flow(self):
@@ -47,14 +56,21 @@ class SupportServiceTest(unittest.TestCase):
         self.assertEqual(404, self.call(f"/tickets/{ticket}/messages", other, reply)[0])
 
         self.assertEqual(401, self.call("/admin")[0])
-        page = self.call(f"/admin/t/{ticket}", ADMIN)[1].decode()
+        self.assertEqual(401, self.call("/admin", {"Cookie": "support_session=9999999999.abc"})[0])
+        wrong = urllib.parse.urlencode({"user": "admin", "password": "errada"}).encode()
+        self.assertEqual(401, self.call("/admin/login", data=wrong)[0])
+        right = urllib.parse.urlencode({"user": "admin", "password": PASSWORD, "next": "//evil.test"}).encode()
+        self.assertEqual(303, self.call("/admin/login", data=right)[0])
+        self.assertEqual("/admin", self.headers["Location"])
+        admin = {"Cookie": self.headers["Set-Cookie"].split(";")[0]}
+        page = self.call(f"/admin/t/{ticket}", admin)[1].decode()
         self.assertIn("Erro &lt;b&gt;", page)
-        self.assertEqual((200, b"png"), self.call("/admin/f/1", ADMIN))
+        self.assertEqual((200, b"png"), self.call("/admin/f/1", admin))
 
         form = {"body": "Corrigido", "status": "resolved"}
-        self.assertEqual(403, self.call(f"/admin/t/{ticket}", ADMIN, urllib.parse.urlencode(form).encode())[0])
-        form["csrf"] = re.search(r'name="csrf" value="(\w+)"', page)[1]
-        self.assertEqual(200, self.call(f"/admin/t/{ticket}", ADMIN, urllib.parse.urlencode(form).encode())[0])
+        self.assertEqual(403, self.call(f"/admin/t/{ticket}", admin, urllib.parse.urlencode(form).encode())[0])
+        form["csrf"] = re.findall(r'name="csrf" value="(\w+)"', page)[-1]
+        self.assertEqual(303, self.call(f"/admin/t/{ticket}", admin, urllib.parse.urlencode(form).encode())[0])
 
         item = json.loads(self.call("/tickets", mine)[1])["tickets"][0]
         self.assertEqual("resolved", item["status"])

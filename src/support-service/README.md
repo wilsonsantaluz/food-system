@@ -16,9 +16,9 @@ Teste: `python -m unittest` nesta pasta.
        TELEGRAM_CHAT_ID=<chat id>
 
 3. No VPS o serviço roda por `systemd` (fora do Docker do IA-Portal), só em 127.0.0.1:9096:
-   `support_service.py` e `.env` em `/opt/rhemalice-support/`, `rhemalice-support.service` em
+   `support_service.py`, `pages.py` e `.env` em `/opt/rhemalice-support/`, `rhemalice-support.service` em
    `/etc/systemd/system/`; depois `systemctl enable --now rhemalice-support`.
-   Atualizar código: copiar o arquivo e `systemctl restart rhemalice-support`.
+   Atualizar código: copiar os arquivos .py e `systemctl restart rhemalice-support`.
    Dados: `/var/lib/rhemalice-support/`. Log: `journalctl -u rhemalice-support`.
 4. No Caddyfile montado no container `ia-portal-web` (Docker em
    `unix:///run/ia-portal-docker.sock`), antes do bloco `/rhemalice-food/*`:
