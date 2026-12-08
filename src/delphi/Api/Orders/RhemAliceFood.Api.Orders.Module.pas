@@ -22,7 +22,7 @@ uses
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Application.Services.Printing,
   RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Application.Services.Production,
   RhemAliceFood.Application.Services.Stock, RhemAliceFood.Api.Orders.Controller,
-  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Repositories.Records,
+  RhemAliceFood.Infrastructure.Repositories.Orders, RhemAliceFood.Infrastructure.Repositories.Records, RhemAliceFood.Infrastructure.Catalog.Views,
   RhemAliceFood.Infrastructure.Repositories.Printing, RhemAliceFood.Infrastructure.Repositories.TableTerminals,
   RhemAliceFood.Infrastructure.Repositories.Production, RhemAliceFood.Infrastructure.Repositories.Stock;
 
@@ -58,7 +58,8 @@ begin
   Work := Database;
   // Fase 9.4: o envio do tablet autentica o terminal na mesma conexão/transação do pedido.
   Result := TOrderService.Create(Work, TOrderRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    TRecordRepository.Create(Database.Connection),
+    TCatalogViews.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, TProductionQueue.Create(TPrintRepository.Create(Database.Connection)),
     TTabletAuthenticator.Create(TTableTerminalRepository.Create(Database.Connection), FClock),
     TKitchenProductionQueue.Create(TProductionRepository.Create(Database.Connection)),

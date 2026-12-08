@@ -9,17 +9,8 @@ type
   {$M+}
   [TestFixture]
   TResourceTests = class
-  private
-    function Raw(const AName, AText: string): TRawValue; overload;
-    function Raw(const AName: string; const ANumber: Int64; const AInteger: Boolean = True): TRawValue; overload;
-    function Flag(const AName: string; const AValue: Boolean): TRawValue;
   published
-    [Test] procedure ProductRequiresCategoryAndUnit;
-    [Test] procedure MoneyMustBeNonNegativeIntegerCents;
     [Test] procedure InstantsAreNormalizedToUtc;
-    [Test] procedure PriceWindowMustEndAfterStart;
-    [Test] procedure OptionalDefaultsAreApplied;
-    [Test] procedure CodesRejectSpacesAndControls;
     [Test] procedure ReferencesMustBeCanonicalIds;
     [Test] procedure PngAndJpegAreInspectedByContent;
     [Test] procedure ImagesRejectMismatchOversizeAndGarbage;
@@ -36,51 +27,6 @@ uses
 
 const
   CategoryId = '11111111-1111-4111-8111-111111111111';
-  UnitId = '22222222-2222-4222-8222-222222222222';
-
-function TResourceTests.Raw(const AName, AText: string): TRawValue;
-begin
-  Result := Default(TRawValue); Result.Name := AName; Result.IsString := True; Result.Text := AText;
-end;
-
-function TResourceTests.Raw(const AName: string; const ANumber: Int64; const AInteger: Boolean): TRawValue;
-begin
-  Result := Default(TRawValue); Result.Name := AName; Result.IsNumber := True;
-  Result.Number := ANumber; Result.IsInteger := AInteger;
-end;
-
-function TResourceTests.Flag(const AName: string; const AValue: Boolean): TRawValue;
-begin
-  Result := Default(TRawValue); Result.Name := AName; Result.IsBoolean := True; Result.Flag := AValue;
-end;
-
-procedure TResourceTests.ProductRequiresCategoryAndUnit;
-var Rule: TResourceRule; Active: Boolean; Values: TResourceValues;
-begin
-  Rule := TResourceCatalog.ByRoute('products');
-  Values := TResourceValidator.Normalize(Rule, [Raw('code', ' SUCO-1 '), Raw('description', 'Suco'),
-    Raw('category_id', CategoryId), Raw('unit_id', UnitId)], Active, False);
-  Assert.AreEqual('SUCO-1', TResourceValidator.ValueOf(Values, 'code').Text);
-  Assert.IsTrue(Active);
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(Rule, [Raw('code', 'A'), Raw('description', 'B'), Raw('category_id', CategoryId)], Active, False);
-  end, EResourceValidation);
-end;
-
-procedure TResourceTests.MoneyMustBeNonNegativeIntegerCents;
-var Rule: TResourceRule; Active: Boolean; Base: TArray<TRawValue>; Values: TResourceValues;
-begin
-  Rule := TResourceCatalog.ByRoute('prices');
-  Base := [Raw('product_id', CategoryId), Raw('channel', 'salon'), Raw('valid_from', '2026-01-01T00:00:00Z')];
-  Values := TResourceValidator.Normalize(Rule, Base + [Raw('amount_cents', 99999999999)], Active, False);
-  Assert.AreEqual(Int64(99999999999), TResourceValidator.ValueOf(Values, 'amount_cents').Number);
-  Assert.WillRaise(procedure begin TResourceValidator.Normalize(Rule, Base + [Raw('amount_cents', -1)], Active, False); end,
-    EResourceValidation);
-  Assert.WillRaise(procedure begin TResourceValidator.Normalize(Rule, Base + [Raw('amount_cents', 12, False)], Active, False); end,
-    EResourceValidation);
-  Assert.WillRaise(procedure begin TResourceValidator.Normalize(Rule, Base + [Raw('amount_cents', 100000000000)], Active, False); end,
-    EResourceValidation);
-end;
 
 procedure TResourceTests.InstantsAreNormalizedToUtc;
 begin
@@ -88,41 +34,6 @@ begin
   Assert.AreEqual('2026-03-01T12:00:00Z', TResourceValidator.NormalizeInstant('2026-03-01T12:00:00Z'));
   Assert.WillRaise(procedure begin TResourceValidator.NormalizeInstant('01/03/2026'); end, EResourceValidation);
   Assert.WillRaise(procedure begin TResourceValidator.NormalizeInstant('2026-13-01T00:00:00Z'); end, EResourceValidation);
-end;
-
-procedure TResourceTests.PriceWindowMustEndAfterStart;
-var Rule: TResourceRule; Active: Boolean;
-begin
-  Rule := TResourceCatalog.ByRoute('prices');
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(Rule, [Raw('product_id', CategoryId), Raw('channel', 'salon'),
-      Raw('valid_from', '2026-01-01T00:00:00Z'), Raw('valid_until', '2026-01-01T00:00:00Z'),
-      Raw('amount_cents', 100)], Active, False);
-  end, EResourceValidation);
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(Rule, [Raw('product_id', CategoryId), Raw('channel', 'pickup'),
-      Raw('valid_from', '2026-01-01T00:00:00Z'), Raw('amount_cents', 100)], Active, False);
-  end, EResourceValidation);
-end;
-
-procedure TResourceTests.OptionalDefaultsAreApplied;
-var Values: TResourceValues; Active: Boolean;
-begin
-  Values := TResourceValidator.Normalize(TResourceCatalog.ByRoute('menu-items'),
-    [Raw('menu_id', CategoryId), Raw('product_id', UnitId)], Active, False);
-  Assert.AreEqual(Int64(1), TResourceValidator.ValueOf(Values, 'available').Number);
-  Assert.AreEqual(Int64(0), TResourceValidator.ValueOf(Values, 'position').Number);
-end;
-
-procedure TResourceTests.CodesRejectSpacesAndControls;
-var Active: Boolean;
-begin
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('units'), [Raw('code', 'K G'), Raw('description', 'Quilo')], Active, False);
-  end, EResourceValidation);
-  Assert.WillRaise(procedure begin
-    TResourceValidator.Normalize(TResourceCatalog.ByRoute('categories'), [Raw('name', 'A'#10'B')], Active, False);
-  end, EResourceValidation);
 end;
 
 procedure TResourceTests.ReferencesMustBeCanonicalIds;

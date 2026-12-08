@@ -37,6 +37,7 @@ uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Identity.Types, RhemAliceFood.Application.Identity.Ports, RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.Services.Orders, RhemAliceFood.Domain.Rules.Options,
   RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Rules.Terminals;
 
@@ -218,6 +219,7 @@ type
     FWork: IUnitOfWork;
     FRepository: ITableTerminalRepository;
     FRecords: IRecordRepository;
+    FCatalog: ICatalogViews;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     FTokens: ITokenGenerator;
@@ -245,7 +247,7 @@ type
   public
     // AOrders/AImages: só as rotas do cardápio do tablet os usam (Fase 9.3).
     constructor Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository = nil;
       const AImages: IImageStore = nil; const AHasher: IPasswordHasher = nil;
       const APinKey: IPinLookupKey = nil);
@@ -412,7 +414,7 @@ end;
 { TTableTerminalService }
 
 constructor TTableTerminalService.Create(const AWork: IUnitOfWork; const ARepository: ITableTerminalRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const ATokens: ITokenGenerator; const AClock: IClock; const AOrders: IOrderRepository;
   const AImages: IImageStore; const AHasher: IPasswordHasher; const APinKey: IPinLookupKey);
 begin
@@ -424,6 +426,7 @@ begin
   FWork := AWork;
   FRepository := ARepository;
   FRecords := ARecords;
+  FCatalog := ACatalog;
   FAuthorizer := AAuthorizer;
   FSecurity := ASecurity;
   FTokens := ATokens;
@@ -1358,7 +1361,7 @@ var
   Keys: TArray<string>;
   I: Integer;
 begin
-  Rows := FRecords.MenuView(AScope, 'salon', AAt);
+  Rows := FCatalog.MenuView(AScope.CompanyId, AScope.EstablishmentId, 'salon', AAt);
   SetLength(Keys, Length(Rows));
   for I := 0 to High(Rows) do
     Keys[I] := Rows[I].ProductId;
@@ -1452,7 +1455,7 @@ begin
           Found := True;
           Break;
         end;
-    if not Found or not FRecords.FindImage(Scope, LowerCase(AImageId), Image) then
+    if not Found or not FCatalog.FindImage(Scope.CompanyId, LowerCase(AImageId), Image) then
       raise ERecordNotFound.Create('not_found');
     FWork.Commit;
   except

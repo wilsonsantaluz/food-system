@@ -9,14 +9,15 @@ Retrato em 2026-12-07. Histórico e decisões: [refactoring-roadmap.md](refactor
 - Servidor sobre Horse. Dext suspenso (branch `spike/dext-transport`); não retomar.
 - Desktop: view + controller + gateway em todas as telas.
 - Servidor: `Customers` (fatia de referência) e o lote 5A (`Organization`, `Identity`, `Users`, `Roles`,
-  `Audit`) no formato novo; `Reports` (do lote 5E) também.
+  `Audit`) no formato novo; `Reports` (do lote 5E) também; lote 5B (`Catalog`, `Floor`) concluído.
+- Cadastro com escopo (modelo para 5C/5D): `Application.Core.ScopedUseCase`, `Infrastructure.Core.ScopedTable` e
+  `Api.Core.Resources`; referência em `Floor`. O motor genérico restante fica em `Api/Records`.
 - Trysil fica (restrito à infraestrutura). CRUD genérico sai. Componentes `RhemAliceFood.UI.*` ficam.
 
 ## Próximos lotes (um por vez, com build, testes e commit)
 
 | Lote | Features | O que desmontar |
 | --- | --- | --- |
-| 5B | Catalog, Floor | recursos genéricos `categories`, `units`, `products`, `product-availability`, `menus`, `menu-items`, `prices`, `tax-profiles`, `product-fiscal`, `option-groups`, `option-group-items`, `product-option-groups`, `rooms`, `tables`; imagens, cardápio e resumo em `Services.Records` |
 | 5C | Stock, Production, Printing | `stock-*` (5), `suppliers`, `production-sectors`, `sector-categories`; `Services.Stock`, `Services.Production`, `Services.Printing` |
 | 5D | Orders, Cash | `delivery-zones`, `payment-methods`; `Services.Orders`, `Services.Cash` |
 | 5E | SelfService, PublicPanel | `Services.TableTerminals`, `Services.PublicPanel` |
@@ -41,7 +42,12 @@ paginação, `?q=`, `?sort=` e filtros. O Desktop e a web dependem disso.
 
 ## Armadilhas
 
-- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
+- `Orders` e `TableTerminals` consomem `Domain.Catalog.Views` (cardápio, produto e imagens); em 5D/5E cada um
+  deve declarar a própria porta.
+- `Repositories.Records.TargetOf` resolve `categories`, `units` e `products` para os recursos genéricos restantes.
+- `FireDAC.ExecSQLScalar` sem linhas devolve `Empty`, não `Null`.
+- O verificador de arquitetura conta `Domain.Exceptions`, `Domain.Rules`, `Api.Common` e `Infrastructure.Context`
+  como features: R2, R3 e R4 cresceram no 5B. Baseline aguarda decisão do proprietário.- `GetSalesReport` mantém o comportamento antigo: negação de acesso faz rollback e a auditoria da negação
   se perde (as demais features confirmam). Decidir se deve ser corrigido.
 
 - `TRecordRepository.CheckReferences` resolve o alvo por `TResourceCatalog.ByRoute`. Tirar um
@@ -62,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File scripts\check-dfm.ps1
 python scripts\test-<area>-api.py
 ```
 
-Referência: servidor 160/160; Desktop 84 passam e 1 falha antiga (`ShellNavigatesAndCollapses`).
+Referência: servidor 161/161; Desktop 84 passam e 1 falha antiga (`ShellNavigatesAndCollapses`).
 Também falhavam antes da refatoração: `test-web-e2e.py` (16), `test-migration-upgrade.py`,
 `test-sample-data.py` e `test_local_network_access`.
 

@@ -9,7 +9,7 @@ interface
 uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, FireDAC.Comp.Client, RhemAliceFood.Domain.Rules.Resources, RhemAliceFood.Application.Identity.Ports,
-  RhemAliceFood.Application.Services.Records, RhemAliceFood.Infrastructure.Context.Database;
+  RhemAliceFood.Application.Services.Records;
 
 type
   TScopedAuthorizer = class(TInterfacedObject, IAuthorizer)
@@ -48,28 +48,7 @@ type
       const AExpectedVersion: Integer): Boolean;
     function Delete(const ARule: TResourceRule; const AScope: TRecordScope; const AId: string): Boolean;
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
-    function MenuView(const AScope: TRecordScope; const AChannel, AAt: string): TArray<TMenuViewItem>;
-    function CatalogSummary(const AScope: TRecordScope): TCatalogSummary;
-    function ListImages(const AScope: TRecordScope; const AProductId: string): TArray<TProductImage>;
-    function FindImage(const AScope: TRecordScope; const AId: string; out AImage: TProductImage): Boolean;
-    procedure InsertImage(const AScope: TRecordScope; const AImage: TProductImage);
-    procedure DeleteImage(const AScope: TRecordScope; const AId: string);
   end;
-
-  // Arquivos em <diretório do banco>\images\<id>.bin. O nome vem só de IDs gerados
-  // e validados no servidor (sem caminhos do cliente). Backup: copiar banco e pasta juntos.
-  TFileImageStore = class(TInterfacedObject, IImageStore)
-  private
-    FDirectory: string;
-    function PathOf(const AId: string): string;
-  public
-    constructor Create(const ADirectory: string);
-    procedure Save(const AId: string; const ABytes: TBytes);
-    function Load(const AId: string): TBytes;
-    procedure Delete(const AId: string);
-    class function ForDatabase(const AConfig: TDatabaseConfig): TFileImageStore; static;
-  end;
-
 
 const
   // Sessão viva verificada novamente dentro da transação da operação.
@@ -94,10 +73,10 @@ implementation
 
 uses
   RhemAliceFood.Application.Core.Errors,
-  System.RegularExpressions,
-  System.IOUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
+  System.RegularExpressions, System.StrUtils,
+  Data.DB, FireDAC.Stan.Param, FireDAC.Stan.Error,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Domain.Exceptions,
-  RhemAliceFood.Infrastructure.Identity.Repository;
+  RhemAliceFood.Infrastructure.Identity.Repository, RhemAliceFood.Infrastructure.Context.Database;
 
 function NowIso: string;
 begin
@@ -356,6 +335,16 @@ begin
   finally Q.Free; end;
 end;
 
+// Cadastros do catálogo já têm feature própria; o motor só consulta o alvo (todos da empresa).
+function TargetOf(const ARoute: string): TResourceRule;
+begin
+  if not MatchStr(ARoute, ['categories', 'units', 'products']) then
+    Exit(TResourceCatalog.ByRoute(ARoute));
+  Result := Default(TResourceRule);
+  Result.Table := ARoute;
+  Result.Scope := rsCompany;
+end;
+
 procedure TRecordRepository.CheckReferences(const ARule: TResourceRule; const AScope: TRecordScope;
   const AValues, APrevious: TResourceValues);
 var
@@ -366,7 +355,7 @@ begin
     if (ARule.Fields[I].Kind <> fkReference) or AValues[I].IsNull then Continue;
     // Referência mantida em uma alteração não precisa estar ativa (permite inativar o pai).
     Changed := (Length(APrevious) = 0) or (APrevious[I].Text <> AValues[I].Text);
-    Target := TResourceCatalog.ByRoute(ARule.Fields[I].Reference);
+    Target := TargetOf(ARule.Fields[I].Reference);
     Q := NewQuery('SELECT active FROM ' + Target.Table + ' WHERE id=:id AND ' + ScopeWhere(Target));
     try
       Q.ParamByName('id').AsString := AValues[I].Text;
@@ -458,195 +447,5 @@ begin
      AContext.RequestId, AContext.Origin, AContext.At, AResourceId]);
 end;
 
-function TRecordRepository.MenuView(const AScope: TRecordScope; const AChannel, AAt: string): TArray<TMenuViewItem>;
-var Q: TFDQuery; Count: Integer; Item: TMenuViewItem;
-begin
-  // Regra 3.3: um único preço ativo vigente por produto/filial/canal (garantido por
-  // gatilho). Sem preço vigente o item aparece sem valor: não há preço padrão.
-  // Disponibilidade: produto só some se houver registro ativo marcando indisponível.
-  Q := NewQuery('SELECT m.id AS menu_id, m.name AS menu_name, p.id AS product_id, p.code, ' +
-    'p.description, c.name AS category_name, u.code AS unit_code, mi."POSITION", ' +
-    'pr.amount_cents, (SELECT i.id FROM product_images i WHERE i.product_id=p.id AND ' +
-    'i.company_id=p.company_id ORDER BY i."POSITION", i.created_at, i.id FETCH FIRST 1 ROW ONLY) AS image_id ' +
-    'FROM menus m JOIN menu_items mi ON mi.menu_id=m.id AND mi.establishment_id=m.establishment_id ' +
-    'JOIN products p ON p.id=mi.product_id AND p.company_id=m.company_id ' +
-    'JOIN categories c ON c.id=p.category_id AND c.company_id=p.company_id ' +
-    'JOIN units u ON u.id=p.unit_id AND u.company_id=p.company_id ' +
-    'LEFT JOIN prices pr ON pr.establishment_id=m.establishment_id AND pr.product_id=p.id ' +
-    'AND pr.channel=m.channel AND pr.active=1 AND pr.valid_from<=:at AND ' +
-    '(pr.valid_until IS NULL OR :at<pr.valid_until) ' +
-    'WHERE m.establishment_id=:establishment AND m.company_id=:company AND m.channel=:channel ' +
-    'AND m.active=1 AND mi.active=1 AND mi.available=1 AND p.active=1 AND c.active=1 ' +
-    'AND NOT EXISTS(SELECT 1 FROM product_availability a WHERE a.establishment_id=m.establishment_id ' +
-    'AND a.product_id=p.id AND a.active=1 AND a.available=0) ' +
-    'ORDER BY m.name, m.id, mi."POSITION", p.description');
-  try
-    Q.ParamByName('at').AsString := AAt;
-    Q.ParamByName('establishment').AsString := AScope.EstablishmentId;
-    Q.ParamByName('company').AsString := AScope.CompanyId;
-    Q.ParamByName('channel').AsString := AChannel;
-    Q.Open; Count := 0; Result := nil;
-    while not Q.Eof do
-    begin
-      Item.MenuId := Q.FieldByName('menu_id').AsString;
-      Item.MenuName := Q.FieldByName('menu_name').AsString;
-      Item.ProductId := Q.FieldByName('product_id').AsString;
-      Item.Code := Q.FieldByName('code').AsString;
-      Item.Description := Q.FieldByName('description').AsString;
-      Item.CategoryName := Q.FieldByName('category_name').AsString;
-      Item.UnitCode := Q.FieldByName('unit_code').AsString;
-      Item.Position := Q.FieldByName('position').AsInteger;
-      Item.HasPrice := not Q.FieldByName('amount_cents').IsNull;
-      Item.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
-      Item.ImageId := Q.FieldByName('image_id').AsString;
-      SetLength(Result, Count + 1); Result[Count] := Item; Inc(Count);
-      Q.Next;
-    end;
-  finally Q.Free; end;
-end;
-
-function TRecordRepository.CatalogSummary(const AScope: TRecordScope): TCatalogSummary;
-var Q: TFDQuery; Count: Integer;
-begin
-  Q := NewQuery('SELECT (SELECT count(*) FROM categories WHERE company_id=:c) AS categories, ' +
-    '(SELECT count(*) FROM units WHERE company_id=:c) AS units, ' +
-    '(SELECT count(*) FROM products WHERE company_id=:c) AS products, ' +
-    '(SELECT count(*) FROM products WHERE company_id=:c AND active=1) AS active_products FROM RDB$DATABASE');
-  try
-    Q.ParamByName('c').AsString := AScope.CompanyId; Q.Open;
-    Result.Categories := Q.FieldByName('categories').AsInteger;
-    Result.Units := Q.FieldByName('units').AsInteger;
-    Result.Products := Q.FieldByName('products').AsInteger;
-    Result.ActiveProducts := Q.FieldByName('active_products').AsInteger;
-  finally Q.Free; end;
-  Q := NewQuery('SELECT c.name, count(p.id) AS total FROM categories c LEFT JOIN products p ' +
-    'ON p.category_id=c.id AND p.company_id=c.company_id AND p.active=1 ' +
-    'WHERE c.company_id=:c AND c.active=1 GROUP BY c.id, c.name, c."POSITION" ORDER BY c."POSITION", c.name');
-  try
-    Q.ParamByName('c').AsString := AScope.CompanyId; Q.Open; Count := 0;
-    Result.ProductsByCategory := nil;
-    while not Q.Eof do
-    begin
-      SetLength(Result.ProductsByCategory, Count + 1);
-      Result.ProductsByCategory[Count].CategoryName := Q.FieldByName('name').AsString;
-      Result.ProductsByCategory[Count].Count := Q.FieldByName('total').AsInteger;
-      Inc(Count); Q.Next;
-    end;
-  finally Q.Free; end;
-end;
-
-function ReadImage(const AQuery: TFDQuery): TProductImage;
-begin
-  Result.Id := AQuery.FieldByName('id').AsString;
-  Result.ProductId := AQuery.FieldByName('product_id').AsString;
-  Result.MediaType := AQuery.FieldByName('media_type').AsString;
-  Result.Sha256 := AQuery.FieldByName('sha256').AsString;
-  Result.CreatedAt := AQuery.FieldByName('created_at').AsString;
-  Result.ByteSize := AQuery.FieldByName('byte_size').AsInteger;
-  Result.Width := AQuery.FieldByName('width').AsInteger;
-  Result.Height := AQuery.FieldByName('height').AsInteger;
-  Result.Position := AQuery.FieldByName('position').AsInteger;
-end;
-
-const ImageColumns = 'id,product_id,media_type,sha256,created_at,byte_size,width,height,"POSITION"';
-
-function TRecordRepository.ListImages(const AScope: TRecordScope; const AProductId: string): TArray<TProductImage>;
-var Q: TFDQuery; Count: Integer;
-begin
-  Q := NewQuery('SELECT ' + ImageColumns + ' FROM product_images WHERE company_id=:c AND product_id=:p ' +
-    'ORDER BY "POSITION", created_at, id');
-  try
-    Q.ParamByName('c').AsString := AScope.CompanyId; Q.ParamByName('p').AsString := AProductId;
-    Q.Open; Count := 0; Result := nil;
-    while not Q.Eof do
-    begin
-      SetLength(Result, Count + 1); Result[Count] := ReadImage(Q); Inc(Count); Q.Next;
-    end;
-  finally Q.Free; end;
-end;
-
-function TRecordRepository.FindImage(const AScope: TRecordScope; const AId: string; out AImage: TProductImage): Boolean;
-var Q: TFDQuery;
-begin
-  Q := NewQuery('SELECT ' + ImageColumns + ' FROM product_images WHERE company_id=:c AND id=:id');
-  try
-    Q.ParamByName('c').AsString := AScope.CompanyId; Q.ParamByName('id').AsString := AId; Q.Open;
-    Result := not Q.Eof;
-    if Result then AImage := ReadImage(Q);
-  finally Q.Free; end;
-end;
-
-procedure TRecordRepository.InsertImage(const AScope: TRecordScope; const AImage: TProductImage);
-var Q: TFDQuery;
-begin
-  Q := NewQuery('INSERT INTO product_images(id,company_id,product_id,media_type,byte_size,width,height,sha256,"POSITION") ' +
-    'VALUES (:id,:c,:p,:media,:size,:w,:h,:sha,:pos)');
-  try
-    Q.ParamByName('id').AsString := AImage.Id; Q.ParamByName('c').AsString := AScope.CompanyId;
-    Q.ParamByName('p').AsString := AImage.ProductId; Q.ParamByName('media').AsString := AImage.MediaType;
-    Q.ParamByName('size').AsInteger := AImage.ByteSize; Q.ParamByName('w').AsInteger := AImage.Width;
-    Q.ParamByName('h').AsInteger := AImage.Height; Q.ParamByName('sha').AsString := AImage.Sha256;
-    Q.ParamByName('pos').AsInteger := AImage.Position;
-    Execute(Q);
-  finally Q.Free; end;
-end;
-
-procedure TRecordRepository.DeleteImage(const AScope: TRecordScope; const AId: string);
-var Q: TFDQuery;
-begin
-  Q := NewQuery('DELETE FROM product_images WHERE company_id=:c AND id=:id');
-  try
-    Q.ParamByName('c').AsString := AScope.CompanyId; Q.ParamByName('id').AsString := AId;
-    Execute(Q);
-    if Q.RowsAffected <> 1 then raise ERecordNotFound.Create('not_found');
-  finally Q.Free; end;
-end;
-
-{ TFileImageStore }
-
-constructor TFileImageStore.Create(const ADirectory: string);
-begin
-  inherited Create;
-  FDirectory := ADirectory;
-end;
-
-class function TFileImageStore.ForDatabase(const AConfig: TDatabaseConfig): TFileImageStore;
-begin
-  Result := TFileImageStore.Create(TPath.Combine(ExtractFileDir(AConfig.DatabasePath), 'images'));
-end;
-
-function TFileImageStore.PathOf(const AId: string): string;
-begin
-  if not IsCanonicalId(AId) then raise EArgumentException.Create('invalid_image_id');
-  Result := TPath.Combine(FDirectory, AId + '.bin');
-end;
-
-procedure TFileImageStore.Save(const AId: string; const ABytes: TBytes);
-var Target, Temporary: string;
-begin
-  Target := PathOf(AId);
-  TDirectory.CreateDirectory(FDirectory);
-  if TFile.Exists(Target) then raise EInvalidOpException.Create('image_already_exists');
-  // Grava em arquivo temporário e renomeia: não fica imagem parcial com o nome final.
-  Temporary := Target + '.tmp';
-  TFile.WriteAllBytes(Temporary, ABytes);
-  TFile.Move(Temporary, Target);
-end;
-
-function TFileImageStore.Load(const AId: string): TBytes;
-begin
-  Result := TFile.ReadAllBytes(PathOf(AId));
-end;
-
-procedure TFileImageStore.Delete(const AId: string);
-begin
-  try
-    if TFile.Exists(PathOf(AId)) then TFile.Delete(PathOf(AId));
-  except
-    on E: Exception do
-      // Arquivo órfão sem metadado: registrado no log do servidor para limpeza manual.
-      WriteLn(ErrOutput, 'image_delete_failed ' + AId + ' ' + E.ClassName);
-  end;
-end;
 
 end.

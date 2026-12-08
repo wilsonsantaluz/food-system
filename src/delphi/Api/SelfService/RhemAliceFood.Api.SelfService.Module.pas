@@ -21,7 +21,8 @@ uses
   RhemAliceFood.Infrastructure.Context.Database,
   RhemAliceFood.Application.Services.TableTerminals, RhemAliceFood.Api.SelfService.Controller,
   RhemAliceFood.Infrastructure.Repositories.TableTerminals, RhemAliceFood.Infrastructure.Repositories.Orders,
-  RhemAliceFood.Infrastructure.Repositories.Records, RhemAliceFood.Infrastructure.Security.PinKey,
+  RhemAliceFood.Infrastructure.Repositories.Records, RhemAliceFood.Infrastructure.Catalog.Views,
+  RhemAliceFood.Infrastructure.Catalog.ImageStore, RhemAliceFood.Infrastructure.Security.PinKey,
   RhemAliceFood.Application.Services.Records;
 
 type
@@ -61,7 +62,8 @@ begin
   Database := TDbUnitOfWork.Create(FConfig);
   Work := Database;
   Result := TTableTerminalService.Create(Work, TTableTerminalRepository.Create(Database.Connection),
-    TRecordRepository.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
+    TRecordRepository.Create(Database.Connection),
+    TCatalogViews.Create(Database.Connection), TScopedAuthorizer.Create(Database.Connection, FIdleSeconds),
     FSecurity.CreateAuthenticator, FTokens, FClock, TOrderRepository.Create(Database.Connection),
     TFileImageStore.ForDatabase(FConfig), FSecurity.PasswordHasher, FPinKey);
 end;

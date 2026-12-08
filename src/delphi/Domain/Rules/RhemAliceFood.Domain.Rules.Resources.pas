@@ -85,9 +85,6 @@ implementation
 uses
   System.DateUtils, System.StrUtils;
 
-const
-  MaxMoneyCents = Int64(99999999999); // R$ 999.999.999,99
-
 function F(const AName: string; const AKind: TFieldKind; const ARequired: Boolean;
   const AMaxLength: Integer = 0; const AMin: Int64 = 0; const AMax: Int64 = 0;
   const ADefault: Int64 = 0; const AReference: string = ''; const AChoices: string = '';
@@ -131,72 +128,6 @@ end;
 class function TResourceCatalog.All: TArray<TResourceRule>;
 begin
   Result := [
-    // 3.2 Catálogo (compartilhado pela empresa)
-    R('categories', 'categories', 'catalog', 'categoria', rsCompany, 'name', 'position, name', [
-      F('name', fkText, True, 80),
-      F('position', fkInteger, False, 0, 0, 9999, 0)]),
-    R('units', 'units', 'catalog', 'unidade de medida', rsCompany, 'description', 'code', [
-      F('code', fkCode, True, 10),
-      F('description', fkText, True, 60)]),
-    R('products', 'products', 'catalog', 'produto', rsCompany, 'description', 'code', [
-      F('code', fkCode, True, 30),
-      F('description', fkText, True, 160),
-      F('category_id', fkReference, True, 0, 0, 0, 0, 'categories', '', True),
-      F('unit_id', fkReference, True, 0, 0, 0, 0, 'units', '', True),
-      // Fase D: declara que o produto precisa de preparo mesmo sem setor mapeado.
-      F('requires_preparation', fkBoolean, False, 0, 0, 0, 0)]),
-    // Disponibilidade do produto por estabelecimento
-    R('product-availability', 'product_availability', 'availability', 'disponibilidade',
-      rsEstablishment, '', 'product_id', [
-      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      F('available', fkBoolean, True)]),
-    // 3.3 Cardápios e preços (por estabelecimento e canal)
-    R('menus', 'menus', 'menus', 'cardápio', rsEstablishment, 'name', 'channel, name', [
-      F('name', fkText, True, 80),
-      F('channel', fkChoice, True, 0, 0, 0, 0, '', 'salon,delivery', True)]),
-    R('menu-items', 'menu_items', 'menus', 'item de cardápio', rsEstablishment, '', 'menu_id, position', [
-      F('menu_id', fkReference, True, 0, 0, 0, 0, 'menus', '', True),
-      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      F('position', fkInteger, False, 0, 0, 9999, 0),
-      F('available', fkBoolean, False, 0, 0, 0, 1)]),
-    R('prices', 'prices', 'prices', 'preço', rsEstablishment, '', 'product_id, channel, valid_from', [
-      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      F('channel', fkChoice, True, 0, 0, 0, 0, '', 'salon,delivery', True),
-      F('valid_from', fkInstant, True),
-      F('valid_until', fkInstant, False),
-      F('amount_cents', fkMoney, True, 0, 0, MaxMoneyCents)]),
-    // Perfis tributários (CFOP, CST/CSOSN, alíquotas): o cadastro do produto fica simples.
-    R('tax-profiles', 'tax_profiles', 'catalog', 'perfil tributário', rsCompany, 'name', 'name', [
-      F('name', fkText, True, 80),
-      F('ncm', fkDigits, False, 0, 8, 8),
-      F('cest', fkDigits, False, 0, 7, 7),
-      F('cfop', fkDigits, True, 0, 4, 4),
-      F('origin', fkChoice, False, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
-      F('icms_cst', fkChoice, True, 0, 0, 0, 0, '', '00,20,40,41,60,102,103,300,400,500,900'),
-      F('icms_rate_bps', fkInteger, False, 0, 0, 10000, 0),
-      F('pis_cst', fkChoice, False, 0, 0, 0, 0, '', '01,04,06,07,08,09,49,99'),
-      F('pis_rate_bps', fkInteger, False, 0, 0, 10000, 0),
-      F('cofins_cst', fkChoice, False, 0, 0, 0, 0, '', '01,04,06,07,08,09,49,99'),
-      F('cofins_rate_bps', fkInteger, False, 0, 0, 10000, 0),
-      F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),
-      F('ibs_cbs_class', fkDigits, False, 0, 6, 6),
-      F('is_default', fkBoolean, False, 0, 0, 0, 0)]),
-    // Dados fiscais do produto (um registro por produto; NFC-e, ADR-0016/plano fiscal).
-    // Recurso separado para que editar o produto não apague os dados fiscais.
-    R('product-fiscal', 'product_fiscal', 'catalog', 'dados fiscais do produto', rsCompany, '', 'product_id', [
-      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      // Tudo opcional: o que ficar vazio vem do perfil tributário do produto ou do padrão.
-      F('tax_profile_id', fkReference, False, 0, 0, 0, 0, 'tax-profiles', '', True),
-      F('ncm', fkDigits, False, 0, 8, 8),
-      F('cest', fkDigits, False, 0, 7, 7),
-      F('cfop', fkDigits, False, 0, 4, 4),
-      F('origin', fkChoice, False, 0, 0, 0, 0, '', '0,1,2,3,4,5,6,7,8'),
-      F('icms_cst', fkDigits, False, 0, 2, 3),
-      F('pis_cst', fkDigits, False, 0, 2, 2),
-      F('cofins_cst', fkDigits, False, 0, 2, 2),
-      F('ibs_cbs_cst', fkDigits, False, 0, 3, 3),
-      F('ibs_cbs_class', fkDigits, False, 0, 6, 6),
-      F('service_fee_exempt', fkBoolean, False, 0, 0, 0, 0)]),
     // Formas de pagamento (Fase 2): pré-cadastradas por empresa; fiscal_code = tPag da NFC-e.
     // A forma 01 (dinheiro, única por empresa) é a gaveta do caixa; on_account = fiado.
     R('payment-methods', 'payment_methods', 'payment_methods', 'forma de pagamento', rsCompany, 'description',
@@ -219,26 +150,6 @@ begin
       F('contact_name', fkText, False, 160),
       F('notes', fkText, False, 250)]),
     // Regiões de entrega da filial (Fase 4): taxa (até R$ 9.999,99) e tempo estimado em minutos.
-    R('option-groups', 'option_groups', 'catalog', 'pergunta', rsCompany, 'question', 'question', [
-      F('question', fkText, True, 160),
-      F('min_answers', fkInteger, False, 0, 0, 100, 0),
-      F('max_answers', fkInteger, True, 0, 1, 100),
-      F('min_quantity', fkInteger, False, 0, 0, 9999, 0),
-      F('max_quantity', fkInteger, True, 0, 1, 9999),
-      F('pricing', fkChoice, True, 0, 0, 0, 0, '', 'additional,average')]),
-    R('option-group-items', 'option_group_items', 'catalog', 'opcao', rsCompany, 'description',
-      'option_group_id, position, description', [
-      F('option_group_id', fkReference, True, 0, 0, 0, 0, 'option-groups', '', True),
-      F('product_id', fkReference, False, 0, 0, 0, 0, 'products', '', True),
-      F('description', fkText, True, 160),
-      F('additional_cents', fkMoney, False, 0, 0, MaxMoneyCents, 0),
-      F('included', fkBoolean, False, 0, 0, 0, 0),
-      F('position', fkInteger, False, 0, 0, 9999, 0)]),
-    R('product-option-groups', 'product_option_groups', 'catalog', 'pergunta do produto', rsCompany, '',
-      'product_id, position', [
-      F('product_id', fkReference, True, 0, 0, 0, 0, 'products', '', True),
-      F('option_group_id', fkReference, True, 0, 0, 0, 0, 'option-groups', '', True),
-      F('position', fkInteger, False, 0, 0, 9999, 0)]),
     R('delivery-zones', 'delivery_zones', 'delivery_zones', 'região de entrega', rsEstablishment, 'description',
       'description', [
       F('description', fkText, True, 80),
@@ -354,7 +265,6 @@ var
   Seen: TArray<Boolean>;
   I, Index: Integer;
   ActiveSeen: Boolean;
-  From, Until_: TFieldValue;
   C: Char;
 begin
   SetLength(Seen, Length(ARule.Fields));
@@ -455,24 +365,6 @@ begin
         Result[I].Number := Field.DefaultNumber;
       end;
     end;
-  // Regra 3.3: vigência semiaberta [início, fim); fim, quando informado, após o início.
-  if ARule.Route = 'prices' then
-  begin
-    From := ValueOf(Result, 'valid_from'); Until_ := ValueOf(Result, 'valid_until');
-    if not Until_.IsNull and (Until_.Text <= From.Text) then
-      raise EResourceValidation.Create('invalid_field:valid_until');
-  end;
-  // Fase 2: fiado não recebe em dinheiro, então não gera troco.
-  if ARule.Route = 'option-groups' then
-  begin
-    if ValueOf(Result, 'min_answers').Number > ValueOf(Result, 'max_answers').Number then
-      raise EResourceValidation.Create('invalid_field:max_answers');
-    if ValueOf(Result, 'min_quantity').Number > ValueOf(Result, 'max_quantity').Number then
-      raise EResourceValidation.Create('invalid_field:max_quantity');
-  end;
-  if (ARule.Route = 'option-group-items') and (ValueOf(Result, 'included').Number = 1) and
-    (ValueOf(Result, 'additional_cents').Number <> 0) then
-    raise EResourceValidation.Create('invalid_field:additional_cents');
   if (ARule.Route = 'payment-methods') and (ValueOf(Result, 'on_account').Number = 1) and
     (ValueOf(Result, 'allows_change').Number = 1) then
     raise EResourceValidation.Create('invalid_field:allows_change');

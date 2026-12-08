@@ -100,6 +100,13 @@ uses
   RhemAliceFood.Application.Floor.UpdateDiningTable in '..\..\src\delphi\Application\Floor\RhemAliceFood.Application.Floor.UpdateDiningTable.pas',
   RhemAliceFood.RegistryFakes in 'RhemAliceFood.RegistryFakes.pas',
   RhemAliceFood.Floor.Tests in 'RhemAliceFood.Floor.Tests.pas',
+  RhemAliceFood.Domain.Catalog.Views in '..\..\src\delphi\Domain\Catalog\RhemAliceFood.Domain.Catalog.Views.pas',
+  RhemAliceFood.Domain.Catalog.Price in '..\..\src\delphi\Domain\Catalog\RhemAliceFood.Domain.Catalog.Price.pas',
+  RhemAliceFood.Domain.Catalog.UnitOfMeasure in '..\..\src\delphi\Domain\Catalog\RhemAliceFood.Domain.Catalog.UnitOfMeasure.pas',
+  RhemAliceFood.Domain.Catalog.OptionGroup in '..\..\src\delphi\Domain\Catalog\RhemAliceFood.Domain.Catalog.OptionGroup.pas',
+  RhemAliceFood.Application.Catalog.PricePorts in '..\..\src\delphi\Application\Catalog\RhemAliceFood.Application.Catalog.PricePorts.pas',
+  RhemAliceFood.Application.Catalog.CreatePrice in '..\..\src\delphi\Application\Catalog\RhemAliceFood.Application.Catalog.CreatePrice.pas',
+  RhemAliceFood.Catalog.Tests in 'RhemAliceFood.Catalog.Tests.pas',
   RhemAliceFood.Terminals.Tests in 'RhemAliceFood.Terminals.Tests.pas';
 
 var

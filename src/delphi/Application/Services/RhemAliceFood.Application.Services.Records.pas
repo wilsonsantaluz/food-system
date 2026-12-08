@@ -40,37 +40,6 @@ type
     Total: Int64;
   end;
 
-  TMenuViewItem = record
-    MenuId, MenuName, ProductId, Code, Description, CategoryName, UnitCode: string;
-    Position: Integer;
-    HasPrice: Boolean;
-    AmountCents: Int64;
-    ImageId: string;
-  end;
-
-  TCategoryCount = record
-    CategoryName: string;
-    Count: Integer;
-  end;
-
-  TCatalogSummary = record
-    Categories, Units, Products, ActiveProducts: Integer;
-    ProductsByCategory: TArray<TCategoryCount>;
-  end;
-
-  TProductImage = record
-    Id, ProductId, MediaType, Sha256, CreatedAt: string;
-    ByteSize, Width, Height, Position: Integer;
-  end;
-
-  // Armazenamento dos arquivos de imagem (fora do SQLite, no diretório de dados).
-  IImageStore = interface
-    ['{6D41A2E7-0C93-4B5F-8E1A-3F29C7B05D84}']
-    procedure Save(const AId: string; const ABytes: TBytes);
-    function Load(const AId: string): TBytes;
-    procedure Delete(const AId: string);
-  end;
-
   IRecordRepository = interface
     ['{2B7F3A18-77C4-4F0B-A5C4-6E1F5C3B9A20}']
     function ResolveEstablishment(const AEstablishmentId: string; out ACompanyId: string): Boolean;
@@ -88,12 +57,6 @@ type
     function Delete(const ARule: TResourceRule; const AScope: TRecordScope;
       const AId: string): Boolean;
     procedure Audit(const AAction, AResourceId: string; const AContext: TAccessContext);
-    function MenuView(const AScope: TRecordScope; const AChannel, AAt: string): TArray<TMenuViewItem>;
-    function CatalogSummary(const AScope: TRecordScope): TCatalogSummary;
-    function ListImages(const AScope: TRecordScope; const AProductId: string): TArray<TProductImage>;
-    function FindImage(const AScope: TRecordScope; const AId: string; out AImage: TProductImage): Boolean;
-    procedure InsertImage(const AScope: TRecordScope; const AImage: TProductImage);
-    procedure DeleteImage(const AScope: TRecordScope; const AId: string);
   end;
 
   TRecordService = class
@@ -102,8 +65,6 @@ type
     FRepository: IRecordRepository;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
-    FImages: IImageStore;
-    function RequireProduct(const AScope: TRecordScope; const AProductId: string): TRecordRow;
     function Start(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
       const AWrite: Boolean; const ARequestId, AOrigin: string): TAccessContext;
     function StartFor(const AToken, APermission: string; const AScope: TRecordScope;
@@ -111,7 +72,7 @@ type
     procedure Fail(const E: Exception);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IRecordRepository;
-      const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator; const AImages: IImageStore = nil);
+      const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
     destructor Destroy; override;
     function List(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
       const AQuery: TRecordQuery; const ARequestId, AOrigin: string): TRecordPage;
@@ -125,18 +86,6 @@ type
     // Remove definitivamente um registro sem dependências; 409 record_in_use caso contrário.
     procedure DeleteRow(const AToken: string; const ARule: TResourceRule; const AScope: TRecordScope;
       const AId: string; const AExpectedVersion: Integer; const ARequestId, AOrigin: string);
-    function MenuView(const AToken: string; const AScope: TRecordScope; const AChannel, AAt,
-      ARequestId, AOrigin: string): TArray<TMenuViewItem>;
-    function CatalogSummary(const AToken: string; const AScope: TRecordScope;
-      const ARequestId, AOrigin: string): TCatalogSummary;
-    function ListImages(const AToken: string; const AScope: TRecordScope; const AProductId,
-      ARequestId, AOrigin: string): TArray<TProductImage>;
-    function AddImage(const AToken: string; const AScope: TRecordScope; const AProductId,
-      AMediaType: string; const ABytes: TBytes; const ARequestId, AOrigin: string): TProductImage;
-    function ImageContent(const AToken: string; const AScope: TRecordScope; const AId: string;
-      out AImage: TProductImage; const ARequestId, AOrigin: string): TBytes;
-    procedure DeleteImage(const AToken: string; const AScope: TRecordScope; const AId,
-      ARequestId, AOrigin: string);
   end;
 
   IRecordServiceFactory = interface
@@ -148,8 +97,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors,
-  System.Hash, RhemAliceFood.Domain.Rules.Images;
+  RhemAliceFood.Application.Core.Errors;
 
 class function TRecordQuery.Default: TRecordQuery;
 begin
@@ -159,11 +107,10 @@ begin
 end;
 
 constructor TRecordService.Create(const AWork: IUnitOfWork; const ARepository: IRecordRepository;
-  const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator; const AImages: IImageStore);
+  const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator);
 begin
   inherited Create;
   FWork := AWork; FRepository := ARepository; FAuthorizer := AAuthorizer; FSecurity := ASecurity;
-  FImages := AImages;
 end;
 
 destructor TRecordService.Destroy;
@@ -318,132 +265,6 @@ begin
   except
     on E: Exception do begin Fail(E); raise; end;
   end;
-end;
-
-function TRecordService.MenuView(const AToken: string; const AScope: TRecordScope;
-  const AChannel, AAt, ARequestId, AOrigin: string): TArray<TMenuViewItem>;
-var Context: TAccessContext; At: string;
-begin
-  if (AChannel <> 'salon') and (AChannel <> 'delivery') then
-    raise EResourceValidation.Create('invalid_field:channel');
-  At := TResourceValidator.NormalizeInstant(AAt);
-  Context := StartFor(AToken, 'menus.read', AScope, False, ARequestId, AOrigin);
-  try
-    Result := FRepository.MenuView(Context.Scope, AChannel, At);
-    FWork.Commit;
-  except
-    on E: Exception do begin Fail(E); raise; end;
-  end;
-end;
-
-function TRecordService.CatalogSummary(const AToken: string; const AScope: TRecordScope;
-  const ARequestId, AOrigin: string): TCatalogSummary;
-var Context: TAccessContext;
-begin
-  Context := StartFor(AToken, 'catalog.read', AScope, True, ARequestId, AOrigin);
-  try
-    Result := FRepository.CatalogSummary(Context.Scope);
-    FWork.Commit;
-  except
-    on E: Exception do begin Fail(E); raise; end;
-  end;
-end;
-
-function TRecordService.RequireProduct(const AScope: TRecordScope; const AProductId: string): TRecordRow;
-begin
-  if not IsCanonicalId(LowerCase(AProductId)) or
-    not FRepository.Find(TResourceCatalog.ByRoute('products'), AScope, LowerCase(AProductId), Result) then
-    raise ERecordNotFound.Create('not_found');
-end;
-
-function TRecordService.ListImages(const AToken: string; const AScope: TRecordScope;
-  const AProductId, ARequestId, AOrigin: string): TArray<TProductImage>;
-var Context: TAccessContext;
-begin
-  Context := StartFor(AToken, 'catalog.read', AScope, True, ARequestId, AOrigin);
-  try
-    Result := FRepository.ListImages(Context.Scope, RequireProduct(Context.Scope, AProductId).Id);
-    FWork.Commit;
-  except
-    on E: Exception do begin Fail(E); raise; end;
-  end;
-end;
-
-function TRecordService.AddImage(const AToken: string; const AScope: TRecordScope;
-  const AProductId, AMediaType: string; const ABytes: TBytes; const ARequestId, AOrigin: string): TProductImage;
-var Context: TAccessContext; Info: TImageInfo; Product: TRecordRow; Saved: Boolean; Existing: Integer;
-  Hash: THashSHA2; NewImageId: string;
-begin
-  if FImages = nil then raise EInvalidOpException.Create('image_store_unavailable');
-  Info := InspectImage(ABytes, AMediaType);
-  Context := StartFor(AToken, 'catalog.write', AScope, False, ARequestId, AOrigin);
-  Saved := False;
-  Result := Default(TProductImage);
-  try
-    Product := RequireProduct(Context.Scope, AProductId);
-    if not Product.Active then raise EResourceValidation.Create('inactive_reference:product_id');
-    Existing := Length(FRepository.ListImages(Context.Scope, Product.Id));
-    if Existing >= MaxImagesPerProduct then raise EResourceValidation.Create('too_many_images');
-    Result.Id := LowerCase(Copy(GUIDToString(TGUID.NewGuid), 2, 36));
-    Result.ProductId := Product.Id; Result.MediaType := Info.MediaType;
-    Result.ByteSize := Length(ABytes); Result.Width := Info.Width; Result.Height := Info.Height;
-    Hash := THashSHA2.Create;
-    Hash.Update(ABytes);
-    Result.Sha256 := LowerCase(Hash.HashAsString);
-    Result.Position := Existing;
-    // Arquivo gravado antes do registro; qualquer falha remove o arquivo.
-    FImages.Save(Result.Id, ABytes); Saved := True;
-    FRepository.InsertImage(Context.Scope, Result);
-    FRepository.Audit('products.image_create', Result.Id, Context);
-    // Id em variável local: o parâmetro out limpa Result antes da chamada.
-    NewImageId := Result.Id;
-    if not FRepository.FindImage(Context.Scope, NewImageId, Result) then
-      raise ERecordNotFound.Create('created_row_not_readable');
-    FWork.Commit;
-  except
-    on E: Exception do
-    begin
-      Fail(E);
-      if Saved then FImages.Delete(Result.Id);
-      raise;
-    end;
-  end;
-end;
-
-function TRecordService.ImageContent(const AToken: string; const AScope: TRecordScope; const AId: string;
-  out AImage: TProductImage; const ARequestId, AOrigin: string): TBytes;
-var Context: TAccessContext;
-begin
-  if FImages = nil then raise EInvalidOpException.Create('image_store_unavailable');
-  Context := StartFor(AToken, 'catalog.read', AScope, True, ARequestId, AOrigin);
-  try
-    if not IsCanonicalId(LowerCase(AId)) or not FRepository.FindImage(Context.Scope, LowerCase(AId), AImage) then
-      raise ERecordNotFound.Create('not_found');
-    FWork.Commit;
-  except
-    on E: Exception do begin Fail(E); raise; end;
-  end;
-  Result := FImages.Load(AImage.Id);
-end;
-
-procedure TRecordService.DeleteImage(const AToken: string; const AScope: TRecordScope;
-  const AId, ARequestId, AOrigin: string);
-var Context: TAccessContext; Image: TProductImage;
-begin
-  if FImages = nil then raise EInvalidOpException.Create('image_store_unavailable');
-  Context := StartFor(AToken, 'catalog.write', AScope, False, ARequestId, AOrigin);
-  try
-    if not IsCanonicalId(LowerCase(AId)) or not FRepository.FindImage(Context.Scope, LowerCase(AId), Image) then
-      raise ERecordNotFound.Create('not_found');
-    FRepository.DeleteImage(Context.Scope, Image.Id);
-    FRepository.Audit('products.image_delete', Image.Id, Context);
-    FWork.Commit;
-  except
-    on E: Exception do begin Fail(E); raise; end;
-  end;
-  // Após o commit: falha ao apagar o arquivo deixa só um arquivo órfão, sem metadado
-  // apontando para ele; o armazenamento registra a falha no log do servidor.
-  FImages.Delete(Image.Id);
 end;
 
 end.

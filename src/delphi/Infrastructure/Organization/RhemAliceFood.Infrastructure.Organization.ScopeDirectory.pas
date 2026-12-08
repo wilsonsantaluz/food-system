@@ -30,8 +30,12 @@ begin
 end;
 
 function TScopeDirectory.CompanyExists(const ACompanyId: string): Boolean;
+var
+  Value: Variant;
 begin
-  Result := not VarIsNull(FConnection.ExecSQLScalar('SELECT id FROM companies WHERE id=:id', [ACompanyId]));
+  // Sem linhas o FireDAC devolve Empty, não Null.
+  Value := FConnection.ExecSQLScalar('SELECT id FROM companies WHERE id=:id', [ACompanyId]);
+  Result := not VarIsNull(Value) and not VarIsEmpty(Value);
 end;
 
 function TScopeDirectory.ResolveEstablishment(const AEstablishmentId: string; out ACompanyId: string): Boolean;

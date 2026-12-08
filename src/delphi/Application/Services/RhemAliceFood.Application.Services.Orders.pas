@@ -17,6 +17,7 @@ uses
   RhemAliceFood.Application.Core.Access,
   System.SysUtils, RhemAliceFood.Application.Core.UnitOfWork,
   RhemAliceFood.Application.Services.Records,
+  RhemAliceFood.Domain.Catalog.Views, RhemAliceFood.Domain.Core.Listing,
   RhemAliceFood.Domain.Exceptions, RhemAliceFood.Domain.Rules.Terminals,
   RhemAliceFood.Domain.Rules.Options, RhemAliceFood.Domain.Rules.Orders, RhemAliceFood.Domain.Customers.Account, RhemAliceFood.Domain.Rules.Delivery,
   RhemAliceFood.Application.Services.Stock;
@@ -332,6 +333,7 @@ type
     FPrintQueue: IOrderPrintQueue;
     FProductionQueue: IOrderProductionQueue;
     FRecords: IRecordRepository;
+    FCatalog: ICatalogViews;
     FAuthorizer: IAuthorizer;
     FSecurity: ISessionAuthenticator;
     FTablet: ITabletAuthenticator;
@@ -363,7 +365,7 @@ type
     procedure ConsumeStock(const AContext: TAccessContext; const AOrder: TOrder);
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-      const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+      const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
       const APrintQueue: IOrderPrintQueue = nil; const ATablet: ITabletAuthenticator = nil;
       const AProductionQueue: IOrderProductionQueue = nil;
       const AStockConsumer: IOrderStockConsumer = nil);
@@ -500,7 +502,7 @@ begin
 end;
 
 constructor TOrderService.Create(const AWork: IUnitOfWork; const ARepository: IOrderRepository;
-  const ARecords: IRecordRepository; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
+  const ARecords: IRecordRepository; const ACatalog: ICatalogViews; const AAuthorizer: IAuthorizer; const ASecurity: ISessionAuthenticator;
   const APrintQueue: IOrderPrintQueue; const ATablet: ITabletAuthenticator;
   const AProductionQueue: IOrderProductionQueue; const AStockConsumer: IOrderStockConsumer);
 begin
@@ -511,6 +513,7 @@ begin
   FPrintQueue := APrintQueue;
   FProductionQueue := AProductionQueue;
   FRecords := ARecords;
+  FCatalog := ACatalog;
   FAuthorizer := AAuthorizer;
   FSecurity := ASecurity;
   FStockConsumer := AStockConsumer;
@@ -868,12 +871,12 @@ end;
 
 function TOrderService.Options(const AToken, AEstablishmentId, AProductId, ARequestId,
   AOrigin: string): TArray<TOptionGroup>;
-var Context: TAccessContext; Product: TRecordRow;
+var Context: TAccessContext;
 begin
   Context := Start(AToken, AEstablishmentId, 'orders.read', ARequestId, AOrigin);
   try
-    if not IsCanonicalId(LowerCase(AProductId)) or not FRecords.Find(
-      TResourceCatalog.ByRoute('products'), Context.Scope, LowerCase(AProductId), Product) or not Product.Active then
+    if not IsCanonicalId(LowerCase(AProductId)) or
+      (FCatalog.ProductState(Context.Scope.CompanyId, LowerCase(AProductId)) <> rfActive) then
       raise ERecordNotFound.Create('not_found');
     Result := FRepository.OptionGroups(Context.Scope.CompanyId, LowerCase(AProductId));
     FWork.Commit;
@@ -902,9 +905,9 @@ begin
       raise EDomainValidation.Create('invalid_field:note');
     // O balcão usa o cardápio e os preços do salão; retirada e entrega, os do delivery (Fase 4).
     if TDeliveryRules.HasStages(Order.Channel) then
-      Menu := FRecords.MenuView(Context.Scope, 'delivery', UtcNowText)
+      Menu := FCatalog.MenuView(Context.Scope.CompanyId, Context.Scope.EstablishmentId, 'delivery', UtcNowText)
     else
-      Menu := FRecords.MenuView(Context.Scope, 'salon', UtcNowText);
+      Menu := FCatalog.MenuView(Context.Scope.CompanyId, Context.Scope.EstablishmentId, 'salon', UtcNowText);
     Item := NewProductItem(Order, Menu, AProductId, AQuantity, ANote);
     Item.CreatedBy := Context.Identity.UserId;
     Item.Origin := 'staff';
@@ -1957,7 +1960,7 @@ begin
     Scope.CompanyId := Actor.CompanyId;
     Scope.EstablishmentId := Actor.EstablishmentId;
     Now := UtcNowText;
-    Menu := FRecords.MenuView(Scope, 'salon', Now);
+    Menu := FCatalog.MenuView(Scope.CompanyId, Scope.EstablishmentId, 'salon', Now);
     Row := Default(TTabletSubmissionRow);
     Row.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
     SetLength(Items, Length(ARequest.Lines));
