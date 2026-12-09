@@ -288,7 +288,14 @@ sem elevação, reserve as URLs uma vez:
 
 ## Desktop em outra máquina
 
-"Configurar estação" com `192.168.0.10:8090` (HTTP) ou `https://pdv.restaurante.local:8443` (a
+**O Setup é só do servidor** (instala serviço, banco, certificados e firewall): não o execute em
+máquinas cliente. Nelas basta o Desktop: copie `RhemAliceFood.Desktop.exe` e `libsodium.dll` da pasta de
+instalação do servidor (`C:\Program Files (x86)\RhemAliceFood`) para uma pasta do cliente, abra o Desktop e
+use "Configurar estação" com o endereço do servidor. (Não verificado em máquina limpa; não há distribuição
+automática do Desktop pelo servidor.) Chamado #5: um Setup rodado numa segunda máquina instalou um servidor
+próprio que não iniciou, e o Desktop mostrou "serviço parado".
+
+Em "Configurar estação" use `192.168.0.10:8090` (HTTP) ou `https://pdv.restaurante.local:8443` (a
 máquina precisa confiar na CA: importe `rhemalice-food-ca.crt` em "Autoridades de Certificação Raiz
 Confiáveis" do computador). `RHEMALICE_FOOD_API_URL` tem precedência.
 
