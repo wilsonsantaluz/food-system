@@ -288,7 +288,7 @@ sem elevação, reserve as URLs uma vez:
 
 ## Desktop em outra máquina
 
-**O Setup é só do servidor** (instala serviço, banco, certificados e firewall): não o execute em
+**Regra do produto: uma instalação (servidor) por rede.** **O Setup é só do servidor** (instala serviço, banco, certificados e firewall): não o execute em
 máquinas cliente. Nelas basta o Desktop: copie `RhemAliceFood.Desktop.exe` e `libsodium.dll` da pasta de
 instalação do servidor (`C:\Program Files (x86)\RhemAliceFood`) para uma pasta do cliente, abra o Desktop e
 use "Configurar estação" com o endereço do servidor. (Não verificado em máquina limpa; não há distribuição
