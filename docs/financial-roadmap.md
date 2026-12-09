@@ -12,7 +12,7 @@ dela e atualizar a tabela ao terminar.
 | Fase | Assunto | Estado |
 |---|---|---|
 | F1 | Fiado e formas de pagamento | Fiado **suspenso**; falta só a tela Desktop de formas de pagamento |
-| F2 | Categorias e contas a pagar | Web **feita**, aguardando validação; falta endereço do fornecedor |
+| F2 | Categorias e contas a pagar | Web **feita**, aguardando validação |
 | F3 | Taxas, prazos e contas a receber de cartão e Pix | Web **feita**, aguardando validação |
 | F4 | Relatórios e DRE simplificado | Web **feita**, aguardando validação |
 
@@ -74,7 +74,9 @@ vencidos, pagos, período, categoria, fornecedor; totais. Fornecedor ganha ender
 como sangria; o estorno volta como suprimento. Testes: `scripts/test-payables-api.py` e
 `test-web-registrations.py WebPayables`.
 
-Em aberto: endereço do fornecedor; nenhuma categoria vem pré-cadastrada; as listas de categoria e
+Fornecedor tem um endereço opcional (migração 047), preenchido à mão.
+
+Em aberto: nenhuma categoria vem pré-cadastrada; as listas de categoria e
 fornecedor da tela trazem só os 100 primeiros; aparência no tema escuro e em tela estreita não
 verificada.
 A linha de base R3 subiu para 55 (autorizado): contas a pagar usa o repositório do caixa.

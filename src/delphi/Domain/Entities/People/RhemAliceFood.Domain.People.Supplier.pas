@@ -11,6 +11,8 @@ uses
 type
   TSupplierData = record
     Name, Document, Email, Phone, ContactName, Notes: string;
+    // Endereço único e opcional.
+    ZipCode, Street, Number, Complement, District, City, State: string;
   end;
 
   TSupplier = class(TScopedEntity)
@@ -32,6 +34,9 @@ uses
   RhemAliceFood.Domain.Core.Validation;
 
 procedure ValidateSupplier(const AData: TSupplierData);
+const
+  States: array[0..26] of string = ('AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS',
+    'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO');
 begin
   CheckText(AData.Name, 'name', True, 160);
   CheckDigits(AData.Document, 'document', False, 11, 14);
@@ -39,6 +44,13 @@ begin
   CheckDigits(AData.Phone, 'phone', False, 8, 13);
   CheckText(AData.ContactName, 'contact_name', False, 160);
   CheckText(AData.Notes, 'notes', False, 250);
+  CheckDigits(AData.ZipCode, 'zip_code', False, 8, 8);
+  CheckText(AData.Street, 'street', False, 120);
+  CheckText(AData.Number, 'number', False, 10);
+  CheckText(AData.Complement, 'complement', False, 60);
+  CheckText(AData.District, 'district', False, 60);
+  CheckText(AData.City, 'city', False, 60);
+  CheckChoice(AData.State, 'state', False, States);
 end;
 
 procedure TSupplier.Define(const ACompanyId: string; const AData: TSupplierData; const AActive: Boolean);

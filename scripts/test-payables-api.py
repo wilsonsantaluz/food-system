@@ -74,7 +74,9 @@ class PayablesApiTests(unittest.TestCase):
         root = self.category(cbase, "Fornecedores")
         child = self.category(cbase, "Bebidas", parent_id=root["id"])
         income = self.category(cbase, "Vendas", kind="income")
-        supplier = self.ok("POST", cbase + "/suppliers", {"name": "Distribuidora Sul"}, status=201)[1]
+        supplier = self.ok("POST", cbase + "/suppliers", {"name": "Distribuidora Sul", "city": "Curitiba", "state": "PR", "zip_code": "80000000"}, status=201)[1]
+        self.assertEqual(("Curitiba", "PR", "80000000"), (supplier["city"], supplier["state"], supplier["zip_code"]))
+        self.ok("POST", cbase + "/suppliers", {"name": "UF errada", "state": "XX"}, status=422)
         self.assertEqual("invalid_reference:category_id",
                          self.launch(ebase, income["id"], 100, "2026-01-31", status=422)["error"])
 

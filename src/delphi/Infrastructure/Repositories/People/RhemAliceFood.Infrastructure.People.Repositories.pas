@@ -74,6 +74,20 @@ type
     ContactName: TTNullable<String>;
     [TColumn('notes')]
     Notes: TTNullable<String>;
+    [TColumn('zip_code')]
+    ZipCode: TTNullable<String>;
+    [TColumn('street')]
+    Street: TTNullable<String>;
+    [TColumn('number')]
+    Number: TTNullable<String>;
+    [TColumn('complement')]
+    Complement: TTNullable<String>;
+    [TColumn('district')]
+    District: TTNullable<String>;
+    [TColumn('city')]
+    City: TTNullable<String>;
+    [TColumn('state')]
+    State: TTNullable<String>;
   end;
 
   TCustomerRepository = class(TEntityRepository<TCustomerRow, TCustomer>, ICustomerRepository)
@@ -187,7 +201,8 @@ function TSupplierRepository.ListSpec: TListSpec;
 begin
   Result.ScopeColumn := 'company_id';
   Result.SearchColumns := ['name', 'document', 'email'];
-  Result.SortColumns := ['name', 'document', 'email', 'phone', 'contact_name', 'notes'];
+  Result.SortColumns := ['name', 'document', 'email', 'phone', 'contact_name', 'notes',
+    'zip_code', 'street', 'number', 'complement', 'district', 'city', 'state'];
   Result.NumericColumns := [];
   Result.FilterColumns := ['document'];
   Result.DefaultOrder := 'name';
@@ -203,6 +218,13 @@ begin
   Data.Phone := ARow.Phone.GetValueOrDefault;
   Data.ContactName := ARow.ContactName.GetValueOrDefault;
   Data.Notes := ARow.Notes.GetValueOrDefault;
+  Data.ZipCode := ARow.ZipCode.GetValueOrDefault;
+  Data.Street := ARow.Street.GetValueOrDefault;
+  Data.Number := ARow.Number.GetValueOrDefault;
+  Data.Complement := ARow.Complement.GetValueOrDefault;
+  Data.District := ARow.District.GetValueOrDefault;
+  Data.City := ARow.City.GetValueOrDefault;
+  Data.State := ARow.State.GetValueOrDefault;
   AEntity.Restore(Data);
 end;
 
@@ -214,6 +236,13 @@ begin
   ARow.Phone := NullIfEmpty(AEntity.Data.Phone);
   ARow.ContactName := NullIfEmpty(AEntity.Data.ContactName);
   ARow.Notes := NullIfEmpty(AEntity.Data.Notes);
+  ARow.ZipCode := NullIfEmpty(AEntity.Data.ZipCode);
+  ARow.Street := NullIfEmpty(AEntity.Data.Street);
+  ARow.Number := NullIfEmpty(AEntity.Data.Number);
+  ARow.Complement := NullIfEmpty(AEntity.Data.Complement);
+  ARow.District := NullIfEmpty(AEntity.Data.District);
+  ARow.City := NullIfEmpty(AEntity.Data.City);
+  ARow.State := NullIfEmpty(AEntity.Data.State);
 end;
 
 end.

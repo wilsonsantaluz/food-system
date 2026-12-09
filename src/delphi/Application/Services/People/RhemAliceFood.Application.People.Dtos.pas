@@ -40,11 +40,13 @@ type
 
   TSupplierInput = record
     Name, Document, Email, Phone, ContactName, Notes: string;
+    ZipCode, Street, Number, Complement, District, City, State: string;
     Active: Boolean;
   end;
 
   TSupplierDto = record
     Id, CompanyId, Name, Document, Email, Phone, ContactName, Notes: string;
+    ZipCode, Street, Number, Complement, District, City, State: string;
     Active: Boolean;
     Version: Integer;
     CreatedAt, UpdatedAt: string;

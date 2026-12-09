@@ -1288,6 +1288,14 @@ begin
     GrantToInstallationRole(['financial_reports.read'])];
 end;
 
+function Migration047: TArray<string>;
+begin
+  Result := [
+    'ALTER TABLE suppliers ADD zip_code VARCHAR(8) CHECK (zip_code IS NULL OR zip_code SIMILAR TO ''[0-9]{8}''), ' +
+      'ADD street VARCHAR(120), ADD number VARCHAR(10), ADD complement VARCHAR(60), ADD district VARCHAR(60), ' +
+      'ADD city VARCHAR(60), ADD state VARCHAR(2) CHECK (state IS NULL OR state IN (' + UfList + '))'];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1689,7 +1697,8 @@ begin
     TMigration.New(43, '043_financial_categories', Migration043),
     TMigration.New(44, '044_payables', Migration044),
     TMigration.New(45, '045_receivables', Migration045),
-    TMigration.New(46, '046_financial_report', Migration046)];
+    TMigration.New(46, '046_financial_report', Migration046),
+    TMigration.New(47, '047_supplier_address', Migration047)];
 end;
 
 end.

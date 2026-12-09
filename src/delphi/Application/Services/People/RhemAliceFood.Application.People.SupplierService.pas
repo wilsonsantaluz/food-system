@@ -65,7 +65,8 @@ var
   Query: TListQuery;
 begin
   Query := AQuery;
-  CheckQuery(Query, ['name', 'document', 'email', 'phone', 'contact_name', 'notes']);
+  CheckQuery(Query, ['name', 'document', 'email', 'phone', 'contact_name', 'notes',
+    'zip_code', 'street', 'number', 'complement', 'district', 'city', 'state']);
   RunCompany(ACaller, ACompanyId, ReadPermission, True,
     procedure(AContext: TAccessContext)
     begin

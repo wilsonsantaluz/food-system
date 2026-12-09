@@ -118,6 +118,13 @@ begin
   Result.Phone := AInput.Phone;
   Result.ContactName := AInput.ContactName;
   Result.Notes := AInput.Notes;
+  Result.ZipCode := AInput.ZipCode;
+  Result.Street := AInput.Street;
+  Result.Number := AInput.Number;
+  Result.Complement := AInput.Complement;
+  Result.District := AInput.District;
+  Result.City := AInput.City;
+  Result.State := AInput.State;
 end;
 
 class function TPeopleMapper.ToDto(const ASupplier: TSupplier): TSupplierDto;
@@ -130,6 +137,13 @@ begin
   Result.Phone := ASupplier.Data.Phone;
   Result.ContactName := ASupplier.Data.ContactName;
   Result.Notes := ASupplier.Data.Notes;
+  Result.ZipCode := ASupplier.Data.ZipCode;
+  Result.Street := ASupplier.Data.Street;
+  Result.Number := ASupplier.Data.Number;
+  Result.Complement := ASupplier.Data.Complement;
+  Result.District := ASupplier.Data.District;
+  Result.City := ASupplier.Data.City;
+  Result.State := ASupplier.Data.State;
   Result.Active := ASupplier.Active;
   Result.Version := ASupplier.Version;
   Result.CreatedAt := ASupplier.CreatedAt;
