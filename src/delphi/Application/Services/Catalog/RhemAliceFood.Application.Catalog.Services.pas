@@ -74,6 +74,12 @@ type
       const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
   end;
 
+  TProductSizeService = class(TRecordService<TProductSizeData, TProductSize>)
+  public
+    constructor Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TProductSize>;
+      const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
+  end;
+
   TProductOptionGroupService = class(TRecordService<TProductOptionGroupData, TProductOptionGroup>)
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TProductOptionGroup>;
@@ -208,6 +214,13 @@ constructor TProductFiscalService.Create(const AWork: IUnitOfWork; const AReposi
 begin
   inherited Create(AWork, ARepository, CompanyPolicy('product-fiscal', ['product_id', 'tax_profile_id', 'ncm', 'cest',
     'cfop', 'origin', 'icms_cst', 'pis_cst', 'cofins_cst', 'ibs_cbs_cst', 'ibs_cbs_class', 'service_fee_exempt']),
+    ADirectory, AAuthorizer, ASessions);
+end;
+
+constructor TProductSizeService.Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TProductSize>;
+  const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
+begin
+  inherited Create(AWork, ARepository, CompanyPolicy('product-sizes', ['product_id', 'name', 'position']),
     ADirectory, AAuthorizer, ASessions);
 end;
 

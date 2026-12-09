@@ -10,6 +10,8 @@ uses
 
 type
   TCatalogViews = class(TScopedRepository, ICatalogViews)
+  strict private
+    procedure ApplySizes(const ACompanyId, AEstablishmentId, AChannel, AAt: string; var AItems: TArray<TMenuViewItem>);
   public
     function MenuView(const ACompanyId, AEstablishmentId, AChannel, AAt: string): TArray<TMenuViewItem>;
     function Summary(const ACompanyId: string): TCatalogSummary;
@@ -38,7 +40,7 @@ begin
   // gatilho). Sem preço vigente o item aparece sem valor: não há preço padrão.
   // Disponibilidade: produto só some se houver registro ativo marcando indisponível.
   Q := NewQuery('SELECT m.id AS menu_id, m.name AS menu_name, p.id AS product_id, p.code, ' +
-    'p.description, c.name AS category_name, u.code AS unit_code, mi."POSITION", ' +
+    'p.description, p.composition, c.name AS category_name, u.code AS unit_code, mi."POSITION", ' +
     'pr.amount_cents, (SELECT i.id FROM product_images i WHERE i.product_id=p.id AND ' +
     'i.company_id=p.company_id ORDER BY i."POSITION", i.created_at, i.id FETCH FIRST 1 ROW ONLY) AS image_id ' +
     'FROM menus m JOIN menu_items mi ON mi.menu_id=m.id AND mi.establishment_id=m.establishment_id ' +
@@ -46,7 +48,7 @@ begin
     'JOIN categories c ON c.id=p.category_id AND c.company_id=p.company_id ' +
     'JOIN units u ON u.id=p.unit_id AND u.company_id=p.company_id ' +
     'LEFT JOIN prices pr ON pr.establishment_id=m.establishment_id AND pr.product_id=p.id ' +
-    'AND pr.channel=m.channel AND pr.active=1 AND pr.valid_from<=:at AND ' +
+    'AND pr.channel=m.channel AND pr.size_id IS NULL AND pr.active=1 AND pr.valid_from<=:at AND ' +
     '(pr.valid_until IS NULL OR :at<pr.valid_until) ' +
     'WHERE m.establishment_id=:establishment AND m.company_id=:company AND m.channel=:channel ' +
     'AND m.active=1 AND mi.active=1 AND mi.available=1 AND p.active=1 AND c.active=1 ' +
@@ -66,6 +68,9 @@ begin
       Item.ProductId := Q.FieldByName('product_id').AsString;
       Item.Code := Q.FieldByName('code').AsString;
       Item.Description := Q.FieldByName('description').AsString;
+      Item.Composition := Q.FieldByName('composition').AsString;
+      Item.HasSizes := False;
+      Item.Sizes := nil;
       Item.CategoryName := Q.FieldByName('category_name').AsString;
       Item.UnitCode := Q.FieldByName('unit_code').AsString;
       Item.Position := Q.FieldByName('position').AsInteger;
@@ -76,6 +81,61 @@ begin
       Q.Next;
     end;
   finally Q.Free; end;
+  ApplySizes(ACompanyId, AEstablishmentId, AChannel, AAt, Result);
+end;
+
+// Produto com tamanhos ativos: o preço vem dos tamanhos com preço vigente (filial/canal/período) e o
+// preço único é ignorado. "A partir de" = menor preço entre os tamanhos que podem ser pedidos.
+procedure TCatalogViews.ApplySizes(const ACompanyId, AEstablishmentId, AChannel, AAt: string;
+  var AItems: TArray<TMenuViewItem>);
+var
+  Q: TFDQuery;
+  I, J: Integer;
+  Size: TMenuSize;
+  ProductId: string;
+begin
+  if Length(AItems) = 0 then Exit;
+  Q := NewQuery('SELECT s.product_id, s.id, s.name, s.code, s."POSITION", pr.amount_cents ' +
+    'FROM product_sizes s LEFT JOIN prices pr ON pr.size_id=s.id AND pr.establishment_id=:establishment ' +
+    'AND pr.channel=:channel AND pr.active=1 AND pr.valid_from<=:at AND (pr.valid_until IS NULL OR :at<pr.valid_until) ' +
+    'WHERE s.company_id=:company AND s.active=1 ORDER BY s.product_id, s."POSITION", s.name');
+  try
+    Q.ParamByName('at').AsString := AAt;
+    Q.ParamByName('establishment').AsString := AEstablishmentId;
+    Q.ParamByName('company').AsString := ACompanyId;
+    Q.ParamByName('channel').AsString := AChannel;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      ProductId := Q.FieldByName('product_id').AsString;
+      for I := 0 to High(AItems) do
+        if AItems[I].ProductId = ProductId then
+        begin
+          AItems[I].HasSizes := True;
+          if not Q.FieldByName('amount_cents').IsNull then
+          begin
+            Size.Id := Q.FieldByName('id').AsString;
+            Size.Name := Q.FieldByName('name').AsString;
+            Size.Code := Q.FieldByName('code').AsString;
+            Size.Position := Q.FieldByName('position').AsInteger;
+            Size.AmountCents := Q.FieldByName('amount_cents').AsLargeInt;
+            J := Length(AItems[I].Sizes);
+            SetLength(AItems[I].Sizes, J + 1);
+            AItems[I].Sizes[J] := Size;
+          end;
+        end;
+      Q.Next;
+    end;
+  finally Q.Free; end;
+  for I := 0 to High(AItems) do
+    if AItems[I].HasSizes then
+    begin
+      AItems[I].HasPrice := Length(AItems[I].Sizes) > 0;
+      AItems[I].AmountCents := 0;
+      for J := 0 to High(AItems[I].Sizes) do
+        if (J = 0) or (AItems[I].Sizes[J].AmountCents < AItems[I].AmountCents) then
+          AItems[I].AmountCents := AItems[I].Sizes[J].AmountCents;
+    end;
 end;
 
 function TCatalogViews.Summary(const ACompanyId: string): TCatalogSummary;

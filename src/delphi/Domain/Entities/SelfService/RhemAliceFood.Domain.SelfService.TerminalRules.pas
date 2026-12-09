@@ -36,7 +36,7 @@ type
   // Uma linha do carrinho do tablet, como chega no envio. ExpectedTotalCents é o total que o
   // consumidor viu (produto + adicionais): nunca é cobrado, só comparado com o preço vigente.
   TTabletLine = record
-    ProductId, Note: string;
+    ProductId, SizeId, Note: string;
     Quantity: Integer;
     ExpectedTotalCents: Int64;
     Options: TArray<TOptionSelection>;

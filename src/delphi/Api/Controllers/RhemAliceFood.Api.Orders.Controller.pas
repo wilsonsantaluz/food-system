@@ -293,6 +293,7 @@ begin
     Line.AddPair('option_id', Nullable(Item.OptionId));
     Line.AddPair('code', Item.Code);
     Line.AddPair('description', Item.Description);
+    Line.AddPair('size_id', Nullable(Item.SizeId));
     Line.AddPair('unit_code', Item.UnitCode);
     Line.AddPair('quantity', TJSONNumber.Create(Item.Quantity));
     Line.AddPair('paid_quantity', TJSONNumber.Create(Item.PaidQuantity));
@@ -489,11 +490,11 @@ var
 begin
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['product_id', 'quantity', 'note', 'options']);
+    RequireOnlyFields(Body, ['product_id', 'quantity', 'note', 'options', 'size_id']);
     Quantity := OptionalInt(Body, 'quantity', 1);
     if (Quantity < 1) or (Quantity > 9999) then
       raise EResourceValidation.Create('invalid_field:quantity');
-    Order := TApiScope.Resolve<TOrderService>(Req).AddOrderItem(RequestCaller(Req), Req.Params['establishment_id'], Req.Params['order_id'], TextField(Body, 'product_id'), Integer(Quantity), OptionalText(Body, 'note'), ReadOptions(Body));
+    Order := TApiScope.Resolve<TOrderService>(Req).AddOrderItem(RequestCaller(Req), Req.Params['establishment_id'], Req.Params['order_id'], TextField(Body, 'product_id'), Integer(Quantity), OptionalText(Body, 'note'), ReadOptions(Body), OptionalText(Body, 'size_id'));
   finally
     Body.Free;
   end;

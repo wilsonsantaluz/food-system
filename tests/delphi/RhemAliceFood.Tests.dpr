@@ -68,6 +68,7 @@ uses
   RhemAliceFood.Split.Tests in 'RhemAliceFood.Split.Tests.pas',
   RhemAliceFood.OrderTabs.Tests in 'RhemAliceFood.OrderTabs.Tests.pas',
   RhemAliceFood.TableTabs.Tests in 'RhemAliceFood.TableTabs.Tests.pas',
+  RhemAliceFood.ProductSizes.Tests in 'RhemAliceFood.ProductSizes.Tests.pas',
   RhemAliceFood.FiscalRules.Tests in 'RhemAliceFood.FiscalRules.Tests.pas',
   RhemAliceFood.Setup.Release in '..\..\src\delphi\setup\RhemAliceFood.Setup.Release.pas',
   RhemAliceFood.Setup.Tests in 'RhemAliceFood.Setup.Tests.pas',

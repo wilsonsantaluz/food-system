@@ -5,6 +5,7 @@
 //   /v1/companies/{c}/products               ?category_id= &unit_id=
 //   /v1/companies/{c}/option-group-items     ?option_group_id= &product_id=
 //   /v1/companies/{c}/product-option-groups  ?product_id= &option_group_id=
+//   /v1/companies/{c}/product-sizes          ?product_id=   (preço por tamanho: prices.size_id)
 //   /v1/companies/{c}/product-fiscal         ?product_id= &tax_profile_id=
 //   /v1/establishments/{e}/menus             ?channel=salon|delivery
 //   /v1/establishments/{e}/menu-items        ?menu_id= &product_id=
@@ -130,6 +131,8 @@ begin
   TRecordRoutes<TOptionGroupData, TOptionGroup>.Register(Company + 'option-groups', TOptionGroupService, [], []);
   TRecordRoutes<TOptionGroupItemData, TOptionGroupItem>.Register(Company + 'option-group-items',
     TOptionGroupItemService, ['option_group_id', 'product_id'], []);
+  TRecordRoutes<TProductSizeData, TProductSize>.Register(Company + 'product-sizes', TProductSizeService,
+    ['product_id'], []);
   TRecordRoutes<TProductOptionGroupData, TProductOptionGroup>.Register(Company + 'product-option-groups',
     TProductOptionGroupService, ['product_id', 'option_group_id'], []);
   TRecordRoutes<TProductFiscalData, TProductFiscal>.Register(Company + 'product-fiscal', TProductFiscalService,

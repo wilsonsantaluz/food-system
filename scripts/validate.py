@@ -68,6 +68,7 @@ SUITES: dict[str, dict] = {
     "test-tablet-attendance-api.py": {"group": "api", "needs_build": True},
     "test-tablet-session-api.py": {"group": "api", "needs_build": True},
     "test-tablet-tabs-api.py": {"group": "api", "needs_build": True},
+    "test-product-sizes-api.py": {"group": "api", "needs_build": True},
     "test-server-infra.py": {"group": "infra", "needs_build": True, "timeout": 1200},
     "test-https.py": {"group": "infra", "needs_build": True},
     "test-options-desktop.py": {"group": "visual-evidence", "needs_build": True, "timeout": 300},
@@ -106,6 +107,7 @@ DEPS: dict[str, set[str]] = {
     "test-tablet-session-api.py": {"test-terminals-api.py", "test-tablet-attendance-api.py",
                                    "test-orders-api.py", "test-cash-api.py"},
     "test-tablet-tabs-api.py": {"test-tablet-session-api.py", "test-orders-api.py"},
+    "test-product-sizes-api.py": {"test-tablet-orders-api.py", "test-catalog-api.py"},
     "test-contracts.py": set(),
 }
 
@@ -180,9 +182,10 @@ DUNIT_FIXTURES: dict[str, set[str]] = {
     "printing": {"RhemAliceFood.Printing.Tests"},
     "split": {"RhemAliceFood.Split.Tests"},
     "tabs": {"RhemAliceFood.OrderTabs.Tests", "RhemAliceFood.TableTabs.Tests"},
+    "sizes": {"RhemAliceFood.ProductSizes.Tests"},
     "terminals": {"RhemAliceFood.Terminals.Tests"},
     "catalog": {"RhemAliceFood.Resources.Tests"},
-    "migrations": {"RhemAliceFood.TableTabs.Tests", "RhemAliceFood.Persistence.Tests", "RhemAliceFood.Organization.Tests",
+    "migrations": {"RhemAliceFood.ProductSizes.Tests", "RhemAliceFood.TableTabs.Tests", "RhemAliceFood.Persistence.Tests", "RhemAliceFood.Organization.Tests",
                     "RhemAliceFood.OrganizationRepository.Tests", "RhemAliceFood.Resources.Tests"},
     "orders": {"RhemAliceFood.Cash.Tests", "RhemAliceFood.Split.Tests", "RhemAliceFood.OrderTabs.Tests", "RhemAliceFood.Printing.Tests",
                 "RhemAliceFood.Delivery.Tests", "RhemAliceFood.Options.Tests", "RhemAliceFood.Customers.Tests"},

@@ -1288,6 +1288,32 @@ begin
     GrantToInstallationRole(['financial_reports.read'])];
 end;
 
+// Composição do produto e tamanhos: cada tamanho tem nome, código e ordem; o preço por tamanho é uma
+// linha de prices com size_id (vigência por filial/canal continua valendo). O pedido guarda o tamanho.
+function Migration050: TArray<string>;
+begin
+  Result := [
+    'ALTER TABLE products ADD composition VARCHAR(500)',
+    'CREATE TABLE product_sizes (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, product_id VARCHAR(36) NOT NULL, ' +
+      'name VARCHAR(40) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 40), code VARCHAR(30), ' +
+      '"POSITION" INTEGER DEFAULT 0 NOT NULL CHECK ("POSITION" BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'FOREIGN KEY (product_id, company_id) REFERENCES products(id, company_id), ' +
+      'CONSTRAINT uq_product_sizes_company UNIQUE (id, company_id))',
+    'CREATE UNIQUE INDEX ux_product_sizes_name ON product_sizes COMPUTED BY ' +
+      '(IIF(active = 1, product_id || ''|'' || LOWER(name), NULL))',
+    'CREATE INDEX ix_product_sizes_product ON product_sizes (product_id, "POSITION")',
+    'ALTER TABLE prices ADD size_id VARCHAR(36)',
+    'ALTER TABLE prices ADD CONSTRAINT fk_prices_size FOREIGN KEY (size_id, company_id) ' +
+      'REFERENCES product_sizes(id, company_id)',
+    'CREATE EXCEPTION price_size_mismatch ''price_size_mismatch''',
+    'CREATE OR ALTER TRIGGER prices_no_overlap FOR prices ACTIVE BEFORE INSERT OR UPDATE AS BEGIN ' +
+      'IF (NEW.size_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM product_sizes s WHERE s.id = NEW.size_id ' +
+      'AND s.product_id = NEW.product_id)) THEN EXCEPTION price_size_mismatch; ' +
+      'IF (NEW.active = 1 AND EXISTS(' + PriceOverlap + ' AND COALESCE(p.size_id, '''') = COALESCE(NEW.size_id, ''''))) ' +
+      'THEN EXCEPTION price_overlap; END',
+    'ALTER TABLE order_items ADD size_id VARCHAR(36) REFERENCES product_sizes(id)'] + TrysilKeys(['product_sizes']);
+end;
+
 // Tablet livre: o cliente abre a mesa sem garçom, então a comanda e a sessão podem não ter funcionário.
 function Migration049: TArray<string>;
 begin
@@ -1723,7 +1749,8 @@ begin
     TMigration.New(46, '046_financial_report', Migration046),
     TMigration.New(47, '047_supplier_address', Migration047),
     TMigration.New(48, '048_table_tabs', Migration048),
-    TMigration.New(49, '049_tablet_free', Migration049)];
+    TMigration.New(49, '049_tablet_free', Migration049),
+    TMigration.New(50, '050_product_sizes', Migration050)];
 end;
 
 end.

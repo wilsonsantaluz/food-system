@@ -355,7 +355,7 @@ begin
   AOrder.Payments := nil;
   Q := NewQuery('SELECT id, parent_item_id, kind, option_id, line_number, product_id, code, description, unit_code, quantity, unit_price_cents, ' +
     'total_cents, note, status, service_fee_exempt, created_by, sent_at, cancelled_at, cancel_reason, created_at, ' +
-    'origin, submission_id, ' +
+    'origin, submission_id, size_id, ' +
     '(SELECT COALESCE(SUM(pi.quantity), 0) FROM payment_items pi JOIN order_payments p ON p.id = pi.payment_id ' +
     'WHERE pi.order_item_id = order_items.id AND p.status = ''confirmed'') AS paid_quantity ' +
     'FROM order_items WHERE order_id = :id ORDER BY line_number');
@@ -380,6 +380,7 @@ begin
       Item.Note := Q.FieldByName('note').AsString;
       Item.Status := TOrderRules.ParseItemStatus(Q.FieldByName('status').AsString);
       Item.ServiceFeeExempt := Q.FieldByName('service_fee_exempt').AsInteger = 1;
+      Item.SizeId := Q.FieldByName('size_id').AsString;
       Item.CreatedBy := Q.FieldByName('created_by').AsString;
       Item.SentAt := Q.FieldByName('sent_at').AsString;
       Item.CancelledAt := Q.FieldByName('cancelled_at').AsString;
@@ -603,10 +604,10 @@ begin
   // A comanda está travada pelo chamador: MAX(line_number) + 1 não disputa com outro garçom.
   Q := NewQuery('INSERT INTO order_items (id, order_id, line_number, company_id, product_id, code, description, ' +
     'unit_code, quantity, unit_price_cents, total_cents, note, status, service_fee_exempt, created_by, parent_item_id, kind, option_id, ' +
-    'origin, submission_id) ' +
+    'origin, submission_id, size_id) ' +
     'VALUES (:id, :order_id, (SELECT COALESCE(MAX(line_number), 0) + 1 FROM order_items WHERE order_id = :order_id2), ' +
     ':company, :product, :code, :description, :unit_code, :quantity, :unit_price, :total, :note, ''pending'', ' +
-    ':exempt, :created_by, :parent, :kind, :option_id, :origin, :submission_id)');
+    ':exempt, :created_by, :parent, :kind, :option_id, :origin, :submission_id, :size_id)');
   try
     Q.Prepare;
     Q.ParamByName('id').AsString := AItem.Id;
@@ -631,6 +632,7 @@ begin
     else
       Q.ParamByName('origin').AsString := AItem.Origin;
     Q.ParamByName('submission_id').Value := Nullable(AItem.SubmissionId);
+    Q.ParamByName('size_id').Value := Nullable(AItem.SizeId);
     Q.ExecSQL;
   finally
     Q.Free;

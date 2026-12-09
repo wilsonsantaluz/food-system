@@ -558,9 +558,10 @@ procedure TTableTerminalsController.TabletMenu(Req: THorseRequest; Res: THorseRe
 var
   Menu: TTabletMenu;
   MenuItem: TMenuViewItem;
-  Items, Categories: TJSONArray;
+  Size: TMenuSize;
+  Items, Categories, SizesJson: TJSONArray;
   Keys: TArray<string>;
-  Body, Item: TJSONObject;
+  Body, Item, SizeJson: TJSONObject;
   I: Integer;
 begin
   RequireTransport(Req);
@@ -575,6 +576,7 @@ begin
     Item.AddPair('product_id', MenuItem.ProductId);
     Item.AddPair('code', MenuItem.Code);
     Item.AddPair('description', MenuItem.Description);
+    Item.AddPair('composition', Nullable(MenuItem.Composition));
     Item.AddPair('category', MenuItem.CategoryName);
     Item.AddPair('unit', MenuItem.UnitCode);
     // Sem preço vigente: exibido como indisponível; o tablet não deixa pedir.
@@ -583,6 +585,19 @@ begin
       Item.AddPair('amount_cents', TJSONNumber.Create(MenuItem.AmountCents))
     else
       Item.AddPair('amount_cents', TJSONNull.Create);
+    // Com tamanhos, amount_cents é o menor preço ("a partir de") e o pedido leva o size_id escolhido.
+    Item.AddPair('has_sizes', TJSONBool.Create(MenuItem.HasSizes));
+    SizesJson := TJSONArray.Create;
+    for Size in MenuItem.Sizes do
+    begin
+      SizeJson := TJSONObject.Create;
+      SizeJson.AddPair('id', Size.Id);
+      SizeJson.AddPair('name', Size.Name);
+      SizeJson.AddPair('code', Nullable(Size.Code));
+      SizeJson.AddPair('amount_cents', TJSONNumber.Create(Size.AmountCents));
+      SizesJson.AddElement(SizeJson);
+    end;
+    Item.AddPair('sizes', SizesJson);
     if MenuItem.ImageId <> '' then
       Item.AddPair('image_url', '/v1/tablet/product-images/' + MenuItem.ImageId)
     else
@@ -753,9 +768,10 @@ begin
     if not (Entry is TJSONObject) then
       raise EResourceValidation.Create('invalid_field:items');
     Row := TJSONObject(Entry);
-    RequireOnlyFields(Row, ['product_id', 'quantity', 'note', 'options', 'expected_total_cents']);
+    RequireOnlyFields(Row, ['product_id', 'quantity', 'note', 'options', 'expected_total_cents', 'size_id']);
     Line := Default(TTabletLine);
     Line.ProductId := TextField(Row, 'product_id');
+    Line.SizeId := OptionalText(Row, 'size_id');
     Number := OptionalInt(Row, 'quantity', 1);
     if (Number < 1) or (Number > TabletMaxQuantity) then
       raise EResourceValidation.Create('invalid_field:quantity');

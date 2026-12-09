@@ -31,7 +31,7 @@ type
   end;
 
   TProductData = record
-    Code, Description, CategoryId, UnitId: string;
+    Code, Description, CategoryId, UnitId, Composition: string;
     RequiresPreparation: Boolean;
   end;
 
@@ -84,7 +84,7 @@ type
   end;
 
   TPriceData = record
-    ProductId, Channel, ValidFrom, ValidUntil: string;
+    ProductId, SizeId, Channel, ValidFrom, ValidUntil: string;
     AmountCents: Int64;
   end;
 
@@ -113,6 +113,17 @@ type
   TProductFiscal = class(TRecordEntity<TProductFiscalData>)
   strict protected
     procedure Validate(const AData: TProductFiscalData); override;
+  end;
+
+  // Tamanho de um produto (Pequena, Grande, 500 ml...): o preço de cada tamanho vem de prices.size_id.
+  TProductSizeData = record
+    ProductId, Name, Code: string;
+    Position: Integer;
+  end;
+
+  TProductSize = class(TRecordEntity<TProductSizeData>)
+  strict protected
+    procedure Validate(const AData: TProductSizeData); override;
   end;
 
   TProductOptionGroupData = record
@@ -169,6 +180,7 @@ begin
   CheckText(AData.Description, 'description', True, 160);
   CheckReference(AData.CategoryId, 'category_id', True);
   CheckReference(AData.UnitId, 'unit_id', True);
+  CheckText(AData.Composition, 'composition', False, 500);
 end;
 
 procedure TMenu.Validate(const AData: TMenuData);
@@ -230,6 +242,7 @@ end;
 procedure TPrice.Validate(const AData: TPriceData);
 begin
   CheckReference(AData.ProductId, 'product_id', True);
+  CheckReference(AData.SizeId, 'size_id', False);
   CheckChoice(AData.Channel, 'channel', True, Channels);
   if AData.ValidFrom = '' then
     raise EDomainValidation.Create('required_field:valid_from');
@@ -256,6 +269,14 @@ begin
   CheckDigits(AData.CofinsCst, 'cofins_cst', False, 2, 2);
   CheckDigits(AData.IbsCbsCst, 'ibs_cbs_cst', False, 3, 3);
   CheckDigits(AData.IbsCbsClass, 'ibs_cbs_class', False, 6, 6);
+end;
+
+procedure TProductSize.Validate(const AData: TProductSizeData);
+begin
+  CheckReference(AData.ProductId, 'product_id', True);
+  CheckText(AData.Name, 'name', True, 40);
+  CheckCode(AData.Code, 'code', False, 30);
+  CheckRange(AData.Position, 'position', 0, 9999);
 end;
 
 procedure TProductOptionGroup.Validate(const AData: TProductOptionGroupData);

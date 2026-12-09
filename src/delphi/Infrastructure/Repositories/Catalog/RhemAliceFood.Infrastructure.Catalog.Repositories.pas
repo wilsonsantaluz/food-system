@@ -44,6 +44,8 @@ type
     UnitId: String;
     [TColumn('requires_preparation')]
     RequiresPreparation: Integer;
+    [TColumn('composition')]
+    Composition: TTNullable<String>;
   end;
 
   [TTable('menus')]
@@ -112,6 +114,8 @@ type
   public
     [TColumn('product_id')]
     ProductId: String;
+    [TColumn('size_id')]
+    SizeId: TTNullable<String>;
     [TColumn('channel')]
     Channel: String;
     [TColumn('valid_from')]
@@ -160,6 +164,20 @@ type
     IbsCbsClass: TTNullable<String>;
     [TColumn('service_fee_exempt')]
     ServiceFeeExempt: Integer;
+  end;
+
+  [TTable('product_sizes')]
+  [TSequence('seq_product_sizes')]
+  TProductSizeRow = class(TScopedRow)
+  public
+    [TColumn('product_id')]
+    ProductId: String;
+    [TColumn('name')]
+    Name: String;
+    [TColumn('code')]
+    Code: TTNullable<String>;
+    [TColumn('position')]
+    Position: Integer;
   end;
 
   [TTable('product_option_groups')]
@@ -272,6 +290,13 @@ type
     function ReferenceSpec: TArray<TTableReference>; override;
   end;
 
+  TProductSizeRepository = class(TRecordRepository<TProductSizeRow, TProductSizeData, TProductSize>,
+    IScopedRepository<TProductSize>)
+  strict protected
+    function ListSpec: TListSpec; override;
+    function ReferenceSpec: TArray<TTableReference>; override;
+  end;
+
   TProductOptionGroupRepository = class(TRecordRepository<TProductOptionGroupRow, TProductOptionGroupData,
     TProductOptionGroup>, IScopedRepository<TProductOptionGroup>)
   strict protected
@@ -312,7 +337,7 @@ end;
 function TProductRepository.ListSpec: TListSpec;
 begin
   Result := Spec('company_id', ['description'], ['code', 'description', 'category_id', 'unit_id',
-    'requires_preparation'], ['requires_preparation'], ['category_id', 'unit_id'], 'code');
+    'requires_preparation', 'composition'], ['requires_preparation'], ['category_id', 'unit_id'], 'code');
 end;
 
 function TProductRepository.ReferenceSpec: TArray<TTableReference>;
@@ -358,13 +383,13 @@ end;
 // Vigências sobrepostas são recusadas pelo gatilho prices_no_overlap.
 function TPriceRepository.ConflictRules: TArray<string>;
 begin
-  Result := ['price_overlap'];
+  Result := ['price_overlap', 'price_size_mismatch'];
 end;
 
 function TPriceRepository.ListSpec: TListSpec;
 begin
-  Result := Spec('establishment_id', [], ['product_id', 'channel', 'valid_from', 'valid_until', 'amount_cents'],
-    ['amount_cents'], ['product_id', 'channel'], 'product_id, channel, valid_from');
+  Result := Spec('establishment_id', [], ['product_id', 'size_id', 'channel', 'valid_from', 'valid_until', 'amount_cents'],
+    ['amount_cents'], ['product_id', 'channel', 'size_id'], 'product_id, channel, valid_from');
 end;
 
 function TPriceRepository.ReferenceSpec: TArray<TTableReference>;
@@ -393,6 +418,17 @@ function TProductFiscalRepository.ReferenceSpec: TArray<TTableReference>;
 begin
   Result := [TTableReference.Create('product_id', 'products'),
     TTableReference.Create('tax_profile_id', 'tax_profiles')];
+end;
+
+function TProductSizeRepository.ListSpec: TListSpec;
+begin
+  Result := Spec('company_id', ['name'], ['product_id', 'name', 'code', 'position'], ['position'],
+    ['product_id'], 'product_id, "POSITION", name');
+end;
+
+function TProductSizeRepository.ReferenceSpec: TArray<TTableReference>;
+begin
+  Result := [TTableReference.Create('product_id', 'products')];
 end;
 
 function TProductOptionGroupRepository.ListSpec: TListSpec;

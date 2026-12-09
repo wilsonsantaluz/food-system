@@ -219,6 +219,12 @@ begin
       Result := TProductFiscalService.Create(D.Work, TProductFiscalRepository.Create(D.Db), D.Directory,
         D.Authorizer, D.Sessions);
     end);
+  AddService(ARequest, AContext, TProductSizeService,
+    function(const D: TScopedDeps): TObject
+    begin
+      Result := TProductSizeService.Create(D.Work, TProductSizeRepository.Create(D.Db), D.Directory,
+        D.Authorizer, D.Sessions);
+    end);
   AddService(ARequest, AContext, TProductOptionGroupService,
     function(const D: TScopedDeps): TObject
     begin

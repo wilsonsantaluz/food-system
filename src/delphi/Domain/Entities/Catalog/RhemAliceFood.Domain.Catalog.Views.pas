@@ -8,12 +8,22 @@ uses
   System.SysUtils, RhemAliceFood.Domain.Core.Listing;
 
 type
-  TMenuViewItem = record
-    MenuId, MenuName, ProductId, Code, Description, CategoryName, UnitCode: string;
+  // Tamanho com preço vigente (tamanho sem preço agora não aparece: não pode ser pedido).
+  TMenuSize = record
+    Id, Name, Code: string;
     Position: Integer;
-    HasPrice: Boolean;
+    AmountCents: Int64;
+  end;
+
+  // Produto com tamanhos: HasSizes manda; o preço do item é sempre de um tamanho e AmountCents é o
+  // menor deles ("a partir de"). Produto sem tamanhos usa o preço único de sempre.
+  TMenuViewItem = record
+    MenuId, MenuName, ProductId, Code, Description, Composition, CategoryName, UnitCode: string;
+    Position: Integer;
+    HasPrice, HasSizes: Boolean;
     AmountCents: Int64;
     ImageId: string;
+    Sizes: TArray<TMenuSize>;
   end;
 
   TCategoryCount = record

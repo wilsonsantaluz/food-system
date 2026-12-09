@@ -49,7 +49,7 @@ type
     // Item do cardápio vigente com preço congelado (IT-01..03) e as escolhas de complementos/perguntas
     // (C4): devolve os adicionais/inclusos e ajusta o preço do item (média de sabores). Não grava.
     function NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>; const AProductId: string;
-      const AQuantity: Integer; const ANote: string): TOrderItem;
+      const AQuantity: Integer; const ANote, ASizeId: string): TOrderItem;
     function PriceOptions(const AOrder: TOrder; var AItem: TOrderItem; const AMenu: TArray<TMenuViewItem>;
       const ASelections: TArray<TOptionSelection>): TArray<TOrderItem>;
     procedure InsertLine(var AOrder: TOrder; const AItem: TOrderItem; const AChildren: TArray<TOrderItem>);
@@ -92,7 +92,7 @@ type
       const AProductionQueue: IOrderProductionQueue = nil;
       const AStockConsumer: IOrderStockConsumer = nil);
     destructor Destroy; override;
-    function AddOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AProductId: string; const AQuantity: Integer; const ANote: string; const AOptions: TArray<TOptionSelection> = nil): TOrder;
+    function AddOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AProductId: string; const AQuantity: Integer; const ANote: string; const AOptions: TArray<TOptionSelection> = nil; const ASizeId: string = ''): TOrder;
     function CancelOrder(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AReason: string; const AExpectedVersion: Integer): TOrder;
     function CancelOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AItemId: string; const AReason: string): TOrder;
     function ChangeOrderItemQuantity(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AItemId: string; const AQuantity: Integer; const AExpectedVersion: Integer): TOrder;
@@ -438,10 +438,12 @@ begin
 end;
 
 function TOrderService.NewProductItem(const AOrder: TOrder; const AMenu: TArray<TMenuViewItem>;
-  const AProductId: string; const AQuantity: Integer; const ANote: string): TOrderItem;
+  const AProductId: string; const AQuantity: Integer; const ANote, ASizeId: string): TOrderItem;
 var
   Entry: TMenuViewItem;
-  Product: string;
+  Size: TMenuSize;
+  Product, Wanted: string;
+  Found: Boolean;
 begin
   Product := LowerCase(AProductId);
   if not IsCanonicalId(Product) then
@@ -462,7 +464,27 @@ begin
       Result.UnitCode := Entry.UnitCode;
       Result.Quantity := AQuantity;
       Result.UnitPriceCents := Entry.AmountCents; // IT-02: preço congelado no lançamento
-      Result.TotalCents := Entry.AmountCents * AQuantity;
+      Wanted := LowerCase(Trim(ASizeId));
+      if Entry.HasSizes then
+      begin
+        // Produto com tamanhos: o tamanho é obrigatório e o preço é o dele (vigente agora).
+        if Wanted = '' then
+          raise EDomainValidation.Create('size_required');
+        Found := False;
+        for Size in Entry.Sizes do
+          if Size.Id = Wanted then
+          begin
+            Found := True;
+            Result.SizeId := Size.Id;
+            Result.Description := Entry.Description + ' - ' + Size.Name;
+            Result.UnitPriceCents := Size.AmountCents;
+          end;
+        if not Found then
+          raise EDomainValidation.Create('invalid_field:size_id');
+      end
+      else if Wanted <> '' then
+        raise EDomainValidation.Create('invalid_field:size_id');
+      Result.TotalCents := Result.UnitPriceCents * AQuantity;
       Result.Note := Trim(ANote);
       Result.Status := isPending;
       Result.ServiceFeeExempt := FRepository.ServiceFeeExempt(AOrder.CompanyId, Product);
@@ -723,7 +745,7 @@ begin
   Result := Order.Id;
 end;
 
-function TOrderService.AddOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AProductId: string; const AQuantity: Integer; const ANote: string; const AOptions: TArray<TOptionSelection>): TOrder;
+function TOrderService.AddOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AProductId: string; const AQuantity: Integer; const ANote: string; const AOptions: TArray<TOptionSelection>; const ASizeId: string): TOrder;
 var
   Context: TAccessContext;
   Order: TOrder;
@@ -745,7 +767,7 @@ begin
       Menu := FCatalog.MenuView(Context.Scope.CompanyId, Context.Scope.EstablishmentId, 'delivery', UtcNowText)
     else
       Menu := FCatalog.MenuView(Context.Scope.CompanyId, Context.Scope.EstablishmentId, 'salon', UtcNowText);
-    Item := NewProductItem(Order, Menu, AProductId, AQuantity, ANote);
+    Item := NewProductItem(Order, Menu, AProductId, AQuantity, ANote, ASizeId);
     Item.CreatedBy := Context.Identity.UserId;
     Item.Origin := 'staff';
     Children := PriceOptions(Order, Item, Menu, AOptions);
@@ -1749,7 +1771,7 @@ begin
     begin
       Line := ARequest.Lines[I];
       try
-        Items[I] := NewProductItem(Order, Menu, Line.ProductId, Line.Quantity, Line.Note);
+        Items[I] := NewProductItem(Order, Menu, Line.ProductId, Line.Quantity, Line.Note, Line.SizeId);
         Items[I].CreatedBy := Actor.TerminalId;
         Items[I].Origin := 'tablet';
         Items[I].SubmissionId := Row.Id;

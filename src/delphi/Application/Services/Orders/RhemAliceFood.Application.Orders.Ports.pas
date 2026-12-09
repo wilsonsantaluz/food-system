@@ -23,7 +23,7 @@ uses
 type
   TOrderItem = record
     Id, ProductId, Code, Description, UnitCode, Note, CreatedBy, SentAt, CancelledAt, CancelReason, CreatedAt: string;
-    ParentItemId, Kind, OptionId: string;
+    ParentItemId, Kind, OptionId, SizeId: string;
     LineNumber, Quantity: Integer;
     // Fase 7: quantidade já quitada por pagamentos por item ("conferir e rachar").
     PaidQuantity: Integer;
