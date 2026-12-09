@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
   FormControlLabel, IconButton, Stack, Switch, TextField, Typography,
 } from "@mui/material";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ResourceRow } from "../../shared/api/admin";
-import { formatCents } from "../../shared/api/client";
 import { CurrencyField, SelectField } from "../../shared/components/admin/forms";
 import { EmptyState, ErrorState, LoadingState, PageHeader, PermissionGuard } from "../../shared/components/admin/primitives";
 import { useOperationsAuth } from "../operations/AuthContext";
@@ -61,7 +60,8 @@ export function MontarCardapioPage() {
   const visible = grouped.filter(group => categoryId === null || group.id === categoryId);
   const opened = (products.data ?? []).find(product => product.id === openId) ?? null;
 
-  return <PermissionGuard allowed={canRead} message="Você não tem permissão para ver o catálogo.">
+  return <PermissionGuard permissions={permissions} required="catalog.read"
+    fallback={<Alert severity="warning">Você não tem permissão para ver o catálogo.</Alert>}>
     <PageHeader title="Montar cardápio"
       description="Escolha uma categoria, abra o produto e ajuste descrição, tamanhos, preços, perguntas e cardápios no mesmo lugar."
       actions={<Box sx={{ minWidth: 160 }}>
