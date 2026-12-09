@@ -84,7 +84,7 @@ export type OpenOrderInput = {
 };
 
 export type AddOrderItemInput = {
-  product_id: string; quantity: number; note?: string;
+  product_id: string; quantity: number; note?: string; size_id?: string;
   options?: { option_id: string; quantity?: number }[];
 };
 

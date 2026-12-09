@@ -93,6 +93,13 @@ class ProductSizesApiTests(unittest.TestCase):
         plain = next(i for i in menu["items"] if i["product_id"] == self.products["SUCO"])
         self.assertFalse(plain["has_sizes"])
         self.assertEqual([], plain["sizes"])
+        # Cardápio do funcionário (PDV/salão/Montar cardápio) traz os mesmos campos.
+        staff = self.ok("GET", unit["base"] + "/menu-view?channel=salon")[1]
+        sitem = next(i for i in staff["items"] if i["product_id"] == pizza)
+        self.assertEqual("Molho, mussarela e orégano", sitem["composition"])
+        self.assertTrue(sitem["has_sizes"])
+        self.assertEqual(["Pequena", "Grande", "Média"], [s["name"] for s in sitem["sizes"]])
+        self.assertEqual([3000, 5000, 4000], [s["amount_cents"] for s in sitem["sizes"]])
         # Funcionário: tamanho obrigatório, válido e do produto.
         items = f"{unit['base']}/orders/{order['id']}/items"
         self.assertEqual("size_required", self.ok("POST", items, {"product_id": pizza}, status=422)[1]["error"])

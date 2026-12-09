@@ -22,7 +22,7 @@ function rule(group: TabletOptionGroup): string {
 export function ProductOptionsDialog({ item, api, token, establishmentId, onClose, onConfirm }: {
   item: MenuItem; api: OrdersApi; token: string; establishmentId: string;
   onClose: () => void;
-  onConfirm: (choice: { quantity: number; note: string; selections: Selection[] }) => void;
+  onConfirm: (choice: { quantity: number; note: string; selections: Selection[]; sizeId?: string }) => void;
 }) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -34,9 +34,12 @@ export function ProductOptionsDialog({ item, api, token, establishmentId, onClos
   const [selections, setSelections] = useState<Selection[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
+  const [sizeId, setSizeId] = useState("");
+  const sizes = item.has_sizes ? item.sizes ?? [] : [];
+  const size = sizes.find(entry => entry.id === sizeId) ?? null;
   const ready = options.isSuccess;
-  const valid = ready && selectionsValid(groups, selections);
-  const price = ready ? priceLine(item.amount_cents ?? 0, groups, selections, quantity) : null;
+  const valid = ready && (sizes.length === 0 || size !== null) && selectionsValid(groups, selections);
+  const price = ready ? priceLine(size ? size.amount_cents : item.amount_cents ?? 0, groups, selections, quantity) : null;
 
   function changeOption(group: TabletOptionGroup, optionId: string, checked: boolean) {
     if (checked) setSelections(current => toggleOption(group, current, optionId));
@@ -50,8 +53,11 @@ export function ProductOptionsDialog({ item, api, token, establishmentId, onClos
       <IconButton aria-label="Fechar" onClick={onClose} sx={{ position: "absolute", right: 8, top: 8 }}>
         <Close />
       </IconButton>
+      {item.composition && <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 400 }}>
+        {item.composition}</Typography>}
       <Typography color="primary" sx={{ fontWeight: 800, fontSize: 22, mt: 1 }}>
-        {formatCents(item.amount_cents)}
+        {size ? `${size.name} · ${formatCents(size.amount_cents)}`
+          : `${sizes.length > 1 ? "A partir de " : ""}${formatCents(item.amount_cents)}`}
       </Typography>
     </DialogTitle>
     <DialogContent dividers>
@@ -60,6 +66,14 @@ export function ProductOptionsDialog({ item, api, token, establishmentId, onClos
         Não foi possível carregar os complementos deste produto.
       </Alert>}
       {ready && <Stack spacing={3}>
+        {sizes.length > 0 && <Box component="fieldset" sx={{ border: 0, p: 0, m: 0 }}>
+          <Typography component="legend" sx={{ fontWeight: 700, fontSize: 18 }}>Tamanho</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Escolha 1</Typography>
+          <Stack spacing={0.5}>
+            {sizes.map(entry => <FormControlLabel key={entry.id} control={<Radio checked={sizeId === entry.id}
+              onChange={() => setSizeId(entry.id)} />} label={`${entry.name} · ${formatCents(entry.amount_cents)}`} />)}
+          </Stack>
+        </Box>}
         {groups.map(group => {
           return <Box key={group.id} component="fieldset" sx={{ border: 0, p: 0, m: 0 }}>
             <Typography component="legend" sx={{ fontWeight: 700, fontSize: 18 }}>{group.question}</Typography>
@@ -115,7 +129,7 @@ export function ProductOptionsDialog({ item, api, token, establishmentId, onClos
         </Typography>
       </Box>}
       <Button variant="contained" size="large" disabled={!valid}
-        onClick={() => onConfirm({ quantity, note: note.trim(), selections })} sx={{ minHeight: 48 }}>
+        onClick={() => onConfirm({ quantity, note: note.trim(), selections, ...(size ? { sizeId: size.id } : {}) })} sx={{ minHeight: 48 }}>
         Adicionar à comanda
       </Button>
     </DialogActions>

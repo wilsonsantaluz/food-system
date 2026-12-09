@@ -134,8 +134,9 @@ function EditLine({ line, menu, menuApi, blocked, onClose, onSave }: {
 
 /** Texto das escolhas de uma linha: "Ao ponto · 2× Bacon (+ R$ 5,00)". */
 export function optionsText(line: CartLine): string {
-  return line.options.map(option => `${option.quantity > 1 ? `${option.quantity}× ` : ""}${option.description}` +
-    (option.additionalCents > 0 ? ` (+ ${formatCents(option.additionalCents)})` : "")).join(" · ");
+  const size = line.sizeName ? [line.sizeName] : [];
+  return [...size, ...line.options.map(option => `${option.quantity > 1 ? `${option.quantity}× ` : ""}${option.description}` +
+    (option.additionalCents > 0 ? ` (+ ${formatCents(option.additionalCents)})` : ""))].join(" · ");
 }
 
 /** Conteúdo do carrinho (sem busca de dados; usado também nos testes). */

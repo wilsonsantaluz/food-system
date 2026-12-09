@@ -8,7 +8,7 @@
 //   média ponderada dos sabores (arredondamento só no valor final, meio para cima).
 // - Produtos iguais com personalizações diferentes são linhas diferentes (assinatura); a mesma
 //   personalização soma a quantidade.
-import type { TabletMenuItem, TabletOptionGroup } from "../menu/api";
+import type { TabletMenuItem, TabletOptionGroup, TabletSize } from "../menu/api";
 
 export const maxQuantity = 99;
 export const maxNoteLength = 140;
@@ -23,6 +23,8 @@ export type CartLine = {
   productId: string;
   description: string;
   imageUrl: string | null;
+  sizeId: string | null;          // tamanho escolhido (produto com tamanhos)
+  sizeName: string | null;
   quantity: number;
   note: string;
   selections: Selection[];
@@ -136,19 +138,21 @@ export function priceLine(baseCents: number, groups: TabletOptionGroup[], select
 }
 
 /** Mesma assinatura = mesma personalização (produto, escolhas e observação). */
-export function lineSignature(productId: string, selections: Selection[], note: string): string {
+export function lineSignature(productId: string, selections: Selection[], note: string, sizeId: string | null = null): string {
   const options = [...selections].sort((a, b) => a.optionId.localeCompare(b.optionId))
     .map(s => `${s.optionId}*${s.quantity}`).join(",");
-  return `${productId}|${options}|${note.trim().toLowerCase()}`;
+  return `${productId}${sizeId ? `@${sizeId}` : ""}|${options}|${note.trim().toLowerCase()}`;
 }
 
 export type LineDraft = {
   item: TabletMenuItem; groups: TabletOptionGroup[]; selections: Selection[]; quantity: number; note: string;
+  size?: TabletSize | null;
 };
 
 export function buildLine(draft: LineDraft, lineId: string): CartLine {
   const note = draft.note.trim().slice(0, maxNoteLength);
-  const price = priceLine(draft.item.amount_cents ?? 0, draft.groups, draft.selections, draft.quantity);
+  const size = draft.size ?? null;
+  const price = priceLine(size ? size.amount_cents : draft.item.amount_cents ?? 0, draft.groups, draft.selections, draft.quantity);
   const options = draft.groups.flatMap(group => group.options.flatMap(option => {
     const selection = draft.selections.find(s => s.optionId === option.id);
     if (!selection) return [];
@@ -159,8 +163,8 @@ export function buildLine(draft: LineDraft, lineId: string): CartLine {
   const selections = options.map(option => ({ optionId: option.id, quantity: option.quantity }));
   return {
     lineId, productId: draft.item.product_id, description: draft.item.description, imageUrl: draft.item.image_url,
-    quantity: draft.quantity, note, selections, options, unitCents: price.unitCents, addonsCents: price.addonsCents,
-    totalCents: price.totalCents, signature: lineSignature(draft.item.product_id, selections, note),
+    sizeId: size ? size.id : null, sizeName: size ? size.name : null, quantity: draft.quantity, note, selections, options, unitCents: price.unitCents, addonsCents: price.addonsCents,
+    totalCents: price.totalCents, signature: lineSignature(draft.item.product_id, selections, note, size ? size.id : null),
   };
 }
 
@@ -257,7 +261,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
 // ---- envio ------------------------------------------------------------------------------------
 
 export type SubmissionItem = {
-  product_id: string; quantity: number; note?: string;
+  product_id: string; size_id?: string; quantity: number; note?: string;
   options: { option_id: string; quantity: number }[]; expected_total_cents: number;
 };
 /** attendance_id null: mesa sem comanda; o servidor abre a mesa (autoatendimento) ou recusa. */
@@ -265,7 +269,8 @@ export type SubmissionBody = { idempotency_key: string; attendance_id: string | 
 
 export function submissionItems(lines: CartLine[]): SubmissionItem[] {
   return lines.map(line => ({
-    product_id: line.productId, quantity: line.quantity, ...(line.note ? { note: line.note } : {}),
+    product_id: line.productId, ...(line.sizeId ? { size_id: line.sizeId } : {}), quantity: line.quantity,
+    ...(line.note ? { note: line.note } : {}),
     options: line.selections.map(s => ({ option_id: s.optionId, quantity: s.quantity })),
     expected_total_cents: line.totalCents,
   }));

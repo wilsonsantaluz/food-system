@@ -235,12 +235,13 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   }
 
   async function addChoice(choice: { quantity: number; note: string;
-    selections: { optionId: string; quantity: number }[] }) {
+    selections: { optionId: string; quantity: number }[]; sizeId?: string }) {
     if (!token || !selectedOrder || !product) return;
     setBusy(true);
     try {
       await ordersApi.addItem(token, establishmentId, selectedOrder.id, {
         product_id: product.product_id, quantity: choice.quantity, note: choice.note,
+        ...(choice.sizeId ? { size_id: choice.sizeId } : {}),
         options: choice.selections.map(item => ({ option_id: item.optionId, quantity: item.quantity })),
       });
       setProduct(null);

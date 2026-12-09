@@ -22,7 +22,7 @@ import type { ReactNode } from "react";
 import { orderBlocker } from "../../features/cart/api";
 import { cartCount, cartTotal } from "../../features/cart/cart";
 import { useCart } from "../../features/cart/CartContext";
-import { canOrder, menuQueryKey, menuSections, optionRule } from "../../features/menu/api";
+import { canOrder, menuQueryKey, menuSections, optionRule, priceCaption } from "../../features/menu/api";
 import type { TabletMenu, TabletMenuApi, TabletMenuItem, TabletOptionGroup } from "../../features/menu/api";
 import { useActivity } from "../../features/pwa/updatePolicy";
 import { ApiError, formatCents } from "../../shared/api/client";
@@ -145,13 +145,17 @@ function ProductCard({ item, onSelect }: { item: TabletMenuItem; onSelect: (item
   const orderable = canOrder(item);
   return <Card variant="outlined" sx={{ opacity: orderable ? 1 : 0.6 }}>
     <CardActionArea onClick={() => onSelect(item)} sx={{ height: "100%" }}
-      aria-label={`${item.description}, ${orderable ? formatCents(item.amount_cents) : "indisponível"}`}>
+      aria-label={`${item.description}, ${orderable ? `${priceCaption(item) ? `${priceCaption(item)} ` : ""}${formatCents(item.amount_cents)}` : "indisponível"}`}>
       <ProductPhoto url={item.image_url} height={150} />
       <CardContent>
         <Typography sx={{ fontWeight: 600, fontSize: 18, minHeight: 50, display: "-webkit-box",
           WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.description}</Typography>
         {orderable
-          ? <Typography color="primary" sx={{ fontWeight: 700, fontSize: 20 }}>{formatCents(item.amount_cents)}</Typography>
+          ? <Box>
+            {priceCaption(item) && <Typography color="text.secondary" sx={{ fontSize: 13, lineHeight: 1.2 }}>
+              {priceCaption(item)}</Typography>}
+            <Typography color="primary" sx={{ fontWeight: 700, fontSize: 20 }}>{formatCents(item.amount_cents)}</Typography>
+          </Box>
           : <Chip size="small" label="Indisponível" />}
       </CardContent>
     </CardActionArea>

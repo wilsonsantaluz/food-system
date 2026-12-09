@@ -22,6 +22,8 @@ export type Contexts = {
 export type MenuItem = {
   menu_id: string; menu_name: string; product_id: string; code: string; description: string;
   category: string; unit: string; position: number; amount_cents: number | null; image_id: string | null;
+  composition?: string | null; has_sizes?: boolean;
+  sizes?: { id: string; name: string; code: string | null; amount_cents: number }[];
 };
 export type MenuView = { channel: Channel; at: string; currency: "BRL"; items: MenuItem[] };
 export type Room = { id: string; name: string; position: number; active: boolean };

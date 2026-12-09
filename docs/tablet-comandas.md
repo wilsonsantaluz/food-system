@@ -77,7 +77,7 @@ Decisões do dono (valem até ele mudar):
 | DUnitX, banco (índices 048/049) | `tests/delphi/RhemAliceFood.TableTabs.Tests.pas` | idem |
 | Vitest | `features/cart/tabs.test.tsx`, `apps/tablet/TabsButton.test.tsx` | `npx vitest run` em `src/web` |
 
-Estado: DUnitX 173/173 (núcleo) e 86/86 (desktop), Vitest verde, checagem de arquitetura verde.
+Estado: DUnitX 180/180 (núcleo) e 89/89 (desktop), Vitest verde, checagem de arquitetura verde.
 Não há teste de clique no diálogo (o projeto não tem biblioteca de componente interativo; adicioná-la é
 dependência nova e precisa de aprovação). O teste do desktop `ShellNavigatesAndCollapses` estava
 defasado (esperava 10 cartões na Central de acesso; o código tem 7 por desenho) e foi corrigido.
@@ -90,17 +90,50 @@ Verificação visual nas telas: **feita pelo dono**, não por automação.
 - Painel do desktop (`Desktop.Reports.DashboardController`, mapa admin `FloorMapPage`) ainda considera
   uma comanda por mesa. Cozinha/KDS e comprovantes não mostram o nome da comanda.
 - Nenhuma tela de salão/PDV/desktop abre uma segunda comanda (a API aceita `tab_name`).
+- Desktop: a tela de produtos/preços ainda não edita tamanho nem composição (só a web).
 - Estorno de cartão segue bloqueado enquanto houver comanda aberta na mesa (conservador).
 
-## 7. Próximas fatias combinadas (ainda não feitas)
+## 7. Fatias 2-4: tamanhos, etapas no tablet e "Montar cardápio" (feitas)
 
-1. Descrição ("Composição") e **tamanhos** do produto: tabela de tamanhos (nome, ordem, código), preço
-   por tamanho mantendo vigência por filial/canal, tamanho gravado no item, "A partir de" = menor preço.
-2. Tablet em **etapas**: tamanho primeiro, uma pergunta por tela com contador "2 de 6", voltar, pular
-   opcional, observação por último, foto/descrição/total fixos. PDV e desktop também perguntam o tamanho.
-3. Tela web **"Montar cardápio"**: categorias à esquerda e produtos à direita; abrir o produto mostra
-   descrição, foto, tamanhos/preços, perguntas e canais.
-   Perguntas e opções de produto já existem (grupos com mínimo/máximo e preço adicional ou média).
+**Banco** — `050 050_product_sizes`: `products.composition VARCHAR(500)`; tabela `product_sizes`
+(`name`, `code`, `position`; índice único por produto ativo + `lower(name)`); `prices.size_id` (nulo =
+preço do produto sem tamanho); trigger `prices_no_overlap` passa a olhar produto+tamanho+canal e a
+exceção `price_size_mismatch` recusa tamanho de outro produto; `order_items.size_id`.
+
+**Servidor**
+- Catálogo: `TProductSize` + rota `/v1/companies/{c}/product-sizes`; `Composition` no produto; `SizeId`
+  no preço; `ConflictRules` = `price_overlap`, `price_size_mismatch`.
+- `menu-view` (funcionário, `Api.Catalog.Controller`) e `/v1/tablet/menu` devolvem `composition`,
+  `has_sizes` e `sizes[{id,name,code,amount_cents}]` (só tamanhos com preço vigente). `amount_cents` do
+  item = menor preço entre os tamanhos ("A partir de").
+- Item do pedido: produto com tamanhos **exige** `size_id` (`size_required`); tamanho de outro produto
+  dá `invalid_field:size_id`. A descrição vira "Produto - Tamanho" e o preço fica congelado no do tamanho.
+  Vale para `POST .../orders/{id}/items` e para o envio do tablet (linha com `size_id`).
+
+**Web**
+- Tablet: `ProductDialog.tsx` é um assistente em etapas (tamanho primeiro, uma pergunta por etapa,
+  contador "2 de 6", Voltar/Avançar/Pular, observação e quantidade por último; foto, composição, preço e
+  total fixos). A lógica fica em `features/cart/steps.ts` (`buildSteps`, `stepCounter`, `canSkip`,
+  `stepComplete`, `firstIncomplete`, `nextLabel`). `cart.ts` guarda `sizeId`/`sizeName` na linha e o preço
+  do tamanho; `menu/api.ts` tem `hasSizes` e `priceCaption` ("A partir de" só com mais de um tamanho).
+- PDV e salão web: `ProductOptionsDialog.tsx` pergunta o tamanho; `ProductGrid.tsx` mostra "A partir de".
+- Admin: recurso `product-sizes` e campo `composition`; preços aceitam `size_id`.
+  **Montar cardápio** (`/admin/catalogo/montar`, `MontarCardapioPage.tsx`): categorias à esquerda,
+  cartões de produto (`ProductCard.tsx`) à direita; o editor abre com descrição/composição, tamanhos e
+  preços por canal, perguntas e cardápios. Regras puras em `montarCardapio.ts`.
+- Desktop VCL: o seletor "Lançar item" (`Desktop.Orders.ItemPickerForm`) lista **uma linha por tamanho**
+  ("Pizza · Grande", preço do tamanho) via `ExpandMenuBySize` e envia `size_id`
+  (`TItemPickerController.SelectProduct(produto, tamanho)`). Sem alteração de DFM.
+
+**Testes novos**: `scripts/test-product-sizes-api.py` (inclui `menu-view`), DUnitX
+`RhemAliceFood.ProductSizes.Tests.pas` (banco) e dois casos em `Desktop.Orders.Tests.pas`
+(`PickerListsOneRowPerSize`, `PickerSendsTheChosenSize`), Vitest `features/cart/steps.test.tsx`,
+`apps/admin/montarCardapio.test.ts`, `apps/admin/MontarCardapioPage.test.tsx` (renderiza o cartão).
+Lição: `adminApi.ts` usa `window` na importação, então componentes testados em ambiente node não podem
+importá-lo (por isso `ProductCard` ficou em arquivo próprio).
+
+**Não verificado por automação**: aparência das telas novas (o dono confere), cliques nos diálogos
+(sem biblioteca de componente interativo) e o seletor do desktop abrindo na janela real.
 
 ## 8. Como analisar um APK de concorrente (prompt para reaproveitar)
 

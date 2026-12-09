@@ -9,6 +9,12 @@ import { AuthenticatedImage } from "./AuthenticatedImage";
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
+/** "A partir de R$ 30,00" quando o produto tem mais de um tamanho; o preço comum nos demais. */
+function fromPrice(item: MenuItem): string {
+  const prefix = item.has_sizes && (item.sizes?.length ?? 0) > 1 ? "A partir de " : "";
+  return `${prefix}${formatCents(item.amount_cents)}`;
+}
+
 export function ProductGrid({ items, categories, api, token, companyId, onPick }: {
   items: MenuItem[]; categories: string[]; api: Api; token: string; companyId: string;
   onPick: (item: MenuItem) => void;
@@ -58,7 +64,7 @@ export function ProductGrid({ items, categories, api, token, companyId, onPick }
               <Typography variant="body2" color="text.secondary">{item.code} · {item.category}</Typography>
             </Box>
             <Typography sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-              {item.amount_cents === null ? "Sem preço" : formatCents(item.amount_cents)}
+              {item.amount_cents === null ? "Sem preço" : fromPrice(item)}
             </Typography>
             <Add aria-hidden />
           </ListItemButton>)}
@@ -77,7 +83,7 @@ export function ProductGrid({ items, categories, api, token, companyId, onPick }
               <Typography variant="body2" color="text.secondary">{item.code} · {item.category}</Typography>
               <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: "auto" }}>
                 <Typography sx={{ fontWeight: 800, fontSize: 18 }}>
-                  {item.amount_cents === null ? "Sem preço" : formatCents(item.amount_cents)}
+                  {item.amount_cents === null ? "Sem preço" : fromPrice(item)}
                 </Typography>
                 <IconButton aria-label={`Adicionar ${item.description}`} color="primary"
                   disabled={item.amount_cents === null} onClick={() => onPick(item)}>

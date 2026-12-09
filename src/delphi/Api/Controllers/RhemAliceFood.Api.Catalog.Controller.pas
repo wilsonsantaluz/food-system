@@ -93,8 +93,10 @@ end;
 function MenuViewResponse(const AChannel, AAt: string; const AItems: TArray<TMenuViewItem>): TJSONObject;
 var
   Items: TJSONArray;
-  Item: TJSONObject;
+  Item, SizeJson: TJSONObject;
+  Sizes: TJSONArray;
   Entry: TMenuViewItem;
+  Size: TMenuSize;
 begin
   Items := TJSONArray.Create;
   for Entry in AItems do
@@ -113,6 +115,20 @@ begin
     else
       Item.AddPair('amount_cents', TJSONNull.Create);
     AddText(Item, 'image_id', Entry.ImageId);
+    AddText(Item, 'composition', Entry.Composition);
+    // Com tamanhos, amount_cents é o menor preço ("a partir de") e o item de pedido leva o size_id.
+    Item.AddPair('has_sizes', TJSONBool.Create(Entry.HasSizes));
+    Sizes := TJSONArray.Create;
+    for Size in Entry.Sizes do
+    begin
+      SizeJson := TJSONObject.Create;
+      SizeJson.AddPair('id', Size.Id);
+      SizeJson.AddPair('name', Size.Name);
+      AddText(SizeJson, 'code', Size.Code);
+      AddNumber(SizeJson, 'amount_cents', Size.AmountCents);
+      Sizes.AddElement(SizeJson);
+    end;
+    Item.AddPair('sizes', Sizes);
     Items.AddElement(Item);
   end;
   Result := TJSONObject.Create;

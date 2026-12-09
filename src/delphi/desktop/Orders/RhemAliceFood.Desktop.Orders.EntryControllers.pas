@@ -54,7 +54,7 @@ type
   private
     FAddTasks, FOptionTasks: ITaskRunner;
     FGateway: TFunc<IOrdersGateway>;
-    FOrderId, FProductId, FOptionsProduct: string;
+    FOrderId, FProductId, FSizeId, FOptionsProduct: string;
     FLoadingOptions, FAdding: Boolean;
     FAdded: Integer;
     procedure LoadOptions;
@@ -67,13 +67,17 @@ type
     constructor Create(const AAddTasks, AOptionTasks: ITaskRunner; const AGateway: TFunc<IOrdersGateway>;
       const AOrderId: string);
     destructor Destroy; override;
-    procedure SelectProduct(const AProductId: string);
+    // ASizeId: tamanho da linha escolhida ('' quando o produto não tem tamanhos).
+    procedure SelectProduct(const AProductId: string; const ASizeId: string = '');
     function OptionsReady: Boolean;
     // False quando a quantidade é inválida.
     function Add(const AQuantityText, AName: string; const AOptions: TArray<TOptionChoice>): Boolean;
     property Added: Integer read FAdded;
   end;
 
+// Linhas do cardápio para o seletor: produto com tamanhos vira uma linha por tamanho
+// ("Pizza · Grande", preço do tamanho, size_id); os demais seguem iguais. O chamador libera.
+function ExpandMenuBySize(const AMenu: TJSONArray): TJSONArray;
 // Corpo do POST .../orders.
 function NewOrderBody(const AData: TNewOrderData): string;
 // Nova quantidade da opção, limitada pela pergunta; ACapped quando bateu no máximo.
@@ -88,6 +92,46 @@ implementation
 
 uses
   RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Fields;
+
+function ExpandMenuBySize(const AMenu: TJSONArray): TJSONArray;
+var
+  Value, SizeValue: TJSONValue;
+  Row, Copy: TJSONObject;
+  Sizes: TJSONArray;
+  Size: TJSONObject;
+  Name: string;
+
+  procedure SetPair(const AObject: TJSONObject; const AName: string; const AValue: TJSONValue);
+  begin
+    AObject.RemovePair(AName).Free;
+    AObject.AddPair(AName, AValue);
+  end;
+
+begin
+  Result := TJSONArray.Create;
+  if AMenu = nil then
+    Exit;
+  for Value in AMenu do
+  begin
+    Row := Value as TJSONObject;
+    if not Row.TryGetValue<TJSONArray>('sizes', Sizes) or (Sizes.Count = 0) then
+    begin
+      Result.AddElement(Row.Clone as TJSONObject);
+      Continue;
+    end;
+    Name := '';
+    Row.TryGetValue<string>('description', Name);
+    for SizeValue in Sizes do
+    begin
+      Size := SizeValue as TJSONObject;
+      Copy := Row.Clone as TJSONObject;
+      SetPair(Copy, 'description', TJSONString.Create(Name + ' · ' + Size.GetValue<string>('name')));
+      SetPair(Copy, 'amount_cents', TJSONNumber.Create(Size.GetValue<Int64>('amount_cents')));
+      SetPair(Copy, 'size_id', TJSONString.Create(Size.GetValue<string>('id')));
+      Result.AddElement(Copy);
+    end;
+  end;
+end;
 
 function NewOrderBody(const AData: TNewOrderData): string;
 var
@@ -324,11 +368,12 @@ begin
   Result := (FProductId <> '') and (FOptionsProduct = FProductId);
 end;
 
-procedure TItemPickerController.SelectProduct(const AProductId: string);
+procedure TItemPickerController.SelectProduct(const AProductId: string; const ASizeId: string);
 var
   Empty: TJSONArray;
 begin
   FProductId := AProductId;
+  FSizeId := ASizeId;
   FOptionsProduct := '';
   Empty := TJSONArray.Create;
   try
@@ -453,6 +498,8 @@ begin
         Options.AddElement(TJSONObject.Create.AddPair('option_id', Choice.OptionId)
           .AddPair('quantity', TJSONNumber.Create(Choice.Quantity)));
     Body.AddPair('product_id', FProductId);
+    if FSizeId <> '' then
+      Body.AddPair('size_id', FSizeId);
     Body.AddPair('quantity', TJSONNumber.Create(Quantity));
     Text := Body.ToJSON;
   finally

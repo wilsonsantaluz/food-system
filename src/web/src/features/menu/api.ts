@@ -9,9 +9,16 @@
 import type { FetchLike } from "../../shared/api/client";
 import { createTabletTransport } from "../terminals/api";
 
+/** Tamanho com preço vigente (Pequena, Grande...): o servidor só lista os que podem ser pedidos. */
+export type TabletSize = { id: string; name: string; code: string | null; amount_cents: number };
+/**
+ * composition: texto de composição do produto. Com has_sizes, amount_cents é o menor preço
+ * ("a partir de") e o pedido leva o tamanho escolhido (size_id).
+ */
 export type TabletMenuItem = {
   product_id: string; code: string; description: string; category: string; unit: string;
   available: boolean; amount_cents: number | null; image_url: string | null;
+  composition?: string | null; has_sizes?: boolean; sizes?: TabletSize[];
 };
 export type TabletMenu = { at: string; currency: "BRL"; categories: string[]; items: TabletMenuItem[] };
 
@@ -34,6 +41,16 @@ const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 /** Só produto com preço vigente e disponível pode ser pedido (o servidor revalida no envio, 9.4). */
 export function canOrder(item: TabletMenuItem): boolean {
   return item.available && item.amount_cents !== null;
+}
+
+/** Produto com tamanhos: o preço mostrado na lista é "a partir de" e o tamanho é escolhido no pedido. */
+export function hasSizes(item: TabletMenuItem): boolean {
+  return item.has_sizes === true;
+}
+
+/** "A partir de R$ 30,00" para produto com tamanhos; vazio quando o texto do preço é o comum. */
+export function priceCaption(item: TabletMenuItem): string {
+  return hasSizes(item) && (item.sizes?.length ?? 0) > 1 ? "A partir de" : "";
 }
 
 /** Busca sem acentos e sem diferença de maiúsculas, por descrição, código ou categoria. */

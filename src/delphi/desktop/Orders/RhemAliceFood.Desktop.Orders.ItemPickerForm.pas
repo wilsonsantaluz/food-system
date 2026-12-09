@@ -86,13 +86,20 @@ class function TItemPickerForm.Execute(ASession: TDesktopSession; const AMenu: T
   ATitle: string): Integer;
 var
   Form: TItemPickerForm;
+  Rows: TJSONArray;
 begin
   Form := TItemPickerForm.Create(nil);
   try
     Form.FSession := ASession;
     Form.Bind(AOrderId);
     Form.HeaderCard.Title := 'Lançar item · ' + ATitle;
-    Form.GridProducts.SetRows(AMenu);
+    // Produto com tamanhos aparece uma vez por tamanho (o servidor exige o tamanho).
+    Rows := ExpandMenuBySize(AMenu);
+    try
+      Form.GridProducts.SetRows(Rows);
+    finally
+      Rows.Free;
+    end;
     // Abas: "Todas" e uma por categoria do cardápio (na ordem em que aparecem).
     Form.TabsCategory.Tabs.BeginUpdate;
     try
@@ -163,7 +170,7 @@ begin
   if Row = nil then
     FController.SelectProduct('')
   else
-    FController.SelectProduct(JsonText(Row, 'product_id'));
+    FController.SelectProduct(JsonText(Row, 'product_id'), JsonText(Row, 'size_id'));
 end;
 
 procedure TItemPickerForm.GridProductsRowActivate(Sender: TObject; ARow: TJSONObject);
