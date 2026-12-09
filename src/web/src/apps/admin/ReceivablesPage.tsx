@@ -125,7 +125,7 @@ export function ReceivablesPage() {
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, gap: 1.5 }}>
     <PageHeader title="Contas a receber" description="Cartão, Pix e vales das vendas, e outras receitas."
-      actions={<Stack direction="row" spacing={3} alignItems="center">
+      actions={<Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
         <Total label="A receber" cents={list.data?.pending_cents} />
         <Total label="Atrasado" cents={list.data?.late_cents} />
         <Total label="Taxas" cents={list.data?.fee_cents} />

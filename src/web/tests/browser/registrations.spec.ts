@@ -15,6 +15,8 @@ type Step = {
 const steps: Step[] = [
   { path: "gestao/formas-pagamento", text: { "Código": "VALE", "Descrição": "Vale da casa", "Ordem": "9" },
     pick: { "Meio de pagamento (NFC-e)": "99 - Outros" } },
+  { path: "gestao/taxas", text: { "De parcelas": "1", "Até parcelas": "1", "Taxa (%)": "1,5", "Dias para receber": "30" },
+    pick: { "Forma de pagamento": "Vale da casa" } },
   { path: "gestao/categorias-contas", text: { "Nome": "Fornecedores diversos" },
     pick: { "Tipo": "Despesa", "Grupo do DRE": "Operacional" } },
   { path: "gestao/categorias-contas", text: { "Nome": "Bebidas" },
@@ -43,7 +45,8 @@ const steps: Step[] = [
   { path: "administracao/clientes", text: { "Nome": "Maria Souza", "Telefone": "71999990000" } },
   { path: "administracao/enderecos", text: { "Rua": "Rua A", "Cidade": "Salvador", "UF": "BA" },
     pick: { "Cliente": "Maria Souza" } },
-  { path: "administracao/fornecedores", text: { "Nome": "Distribuidora Sol" } },
+  { path: "administracao/fornecedores", text: { "Nome": "Distribuidora Sol", "CEP": "40000000",
+    "Rua": "Rua B", "Número": "10", "Cidade": "Salvador", "UF": "BA" } },
   { path: "estoque/depositos", text: { "Código": "DEP", "Nome": "Principal" }, on: ["Depósito padrão"] },
   { path: "estoque/politicas", pick: { "Produto": "Filé de frango", "Comportamento": "Baixa direta",
     "Unidade base": "Unidade" } },

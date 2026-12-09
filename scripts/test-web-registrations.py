@@ -92,6 +92,10 @@ class WebReceivables(customers.CustomersApiTests):
         listed = self.ok("GET", ebase + "/receivables?status=received")[1]
         self.assertEqual(4544, listed["received_cents"])
         playwright(self, "financial-report.spec.ts", "RHEMALICE_FOOD_E2E_REPORT")
+        for _ in range(2):
+            path, _ = self.counter_order(orders, products["P1"])
+            self.pay(path, "PIX", 4590)
+        playwright(self, "financial-screens.spec.ts", "RHEMALICE_FOOD_E2E_SCREENS")
 
 
 # Os testes de API herdados rodam em test-customers-api.py.
