@@ -76,8 +76,8 @@ como sangria; o estorno volta como suprimento. Testes: `scripts/test-payables-ap
 
 Em aberto: endereço do fornecedor; nenhuma categoria vem pré-cadastrada; as listas de categoria e
 fornecedor da tela trazem só os 100 primeiros; aparência no tema escuro e em tela estreita não
-verificada. `check_architecture.py` acusa R3 a mais: `Application.Financial.Payables` usa o
-repositório do caixa (mesmo contexto Financial). Falta decidir se a linha de base sobe.
+verificada.
+A linha de base R3 subiu para 55 (autorizado): contas a pagar usa o repositório do caixa.
 
 ## F3 — Contas a receber
 
