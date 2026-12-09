@@ -99,6 +99,12 @@ Passos:
   preservando a seleção atual quando ela ainda existe.
 - **Atalho na Área de Trabalho** (chamado #7): o Setup não criava atalho. Desde a 0.9.40 a conclusão tem a opção
   "Criar atalho na Área de Trabalho" (`TSetupCompletion.CreateDesktopShortcut`, Área de Trabalho pública).
-- **Instalar como servidor ou terminal** (sugestão no chamado #5): hoje o Setup sempre instala o serviço do servidor; um
-  segundo computador deve usar "Configurar estação". Escolha servidor/terminal no Setup muda o fluxo de instalação
-  (`install-server.ps1`, serviço, firewall, certificados): proposta ao proprietário, não implementada.
+- **Instalar como servidor ou terminal** (sugestão no chamado #5, melhoria aprovada; sai na versão seguinte à 0.9.40):
+  o Setup tem as abas Servidor e Terminal. Terminal instala só o Desktop (`RhemAliceFood.Desktop.exe`, `libsodium.dll`,
+  `styles`, `version.txt`, Setup) em `Program Files\RhemAliceFood Terminal`, grava `station.ini` (`ServerUrl`) com o
+  endereço do servidor informado e `%ProgramData%\RhemAliceFood Terminal\terminal.ini`; sem serviço, banco, certificado,
+  HTTP.sys nem firewall. O `/health` do endereço só gera aviso. Orientação ao cliente que montou um segundo servidor por
+  engano: remover pelo Setup (aba Servidor, "Remover") e reinstalar na aba Terminal. Se o terminal não conecta: log em
+  `%ProgramData%\RhemAliceFood Terminal\logs\setup-*.log`, firewall TCP 8090/8443 no servidor, e em HTTPS a CA do servidor
+  (`rhemalice-food-ca.crt`) nas Autoridades Raiz do terminal. O `station.ini` é do usuário do Windows que rodou o Setup;
+  outro usuário usa "Configurar estação". Detalhes: [deployment.md](deployment.md), seção "Servidor ou Terminal".

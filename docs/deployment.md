@@ -50,6 +50,39 @@ por padrão.
 
 Por dentro, o Setup executa o `scripts\install-server.ps1` que vem no pacote assinado (seção abaixo).
 
+### Servidor ou Terminal (a partir da versão seguinte à 0.9.40)
+
+Na primeira página o Setup tem as abas **Servidor** e **Terminal**:
+
+- **Servidor** (padrão): tudo o que está descrito acima (serviço, banco, certificados, HTTP.sys, firewall).
+- **Terminal**: computador que só usa o Desktop do servidor da rede. Informe o **endereço do servidor**
+  (`192.168.10.113:8090` ou `https://servidor:8443`; sem porta, http usa 8090 e https usa 8443). O Setup baixa o
+  mesmo pacote assinado e instala **somente** `RhemAliceFood.Desktop.exe`, `libsodium.dll`, `styles\`,
+  `version.txt` e `RhemAliceFood.Setup.exe` (para atualizar/remover) em `Program Files\RhemAliceFood Terminal`
+  (editável em Opções). **Não** cria serviço, banco, certificado, HTTP.sys nem regra de firewall e não pede
+  nome de estabelecimento, IP nem portas.
+- **Configuração gravada:** `station.ini` (`[Station]` `ServerUrl=...`, o mesmo arquivo e formato de "Configurar
+  estação") em `%LOCALAPPDATA%\RhemAliceFood\Desktop` do usuário que executou o Setup (ou
+  `RHEMALICE_FOOD_DESKTOP_DATA_DIR`); outro usuário do Windows na mesma máquina usa "Configurar estação". O Setup
+  também grava `%ProgramData%\RhemAliceFood Terminal\terminal.ini` (pasta, endereço, versão), que marca a máquina
+  como terminal. Nessa máquina o Setup abre já na aba Terminal.
+- **/health:** o Setup testa `<endereço>/health` ao instalar e **só avisa** se não responder (servidor desligado,
+  firewall do servidor 8090/8443 fechado, HTTPS sem a CA confiável); a instalação não é bloqueada.
+- **Atalho da Área de Trabalho** (opção da tela final) vale nos dois modos.
+- **Atualizar um terminal:** execute o Setup de novo (ou o `RhemAliceFood.Setup.exe` da pasta do terminal) na aba
+  Terminal: troca só os programas do Desktop (guarda a versão anterior em
+  `%ProgramData%\RhemAliceFood Terminal\backups`; volta sozinho se a cópia falhar), mantém `station.ini` e não cria
+  serviço. A atualização do servidor segue como antes. O aviso de versão nova dentro do Desktop de um terminal não
+  abre o Setup (ele só abre quando o servidor é desta máquina).
+- **Remover** (aba Terminal): apaga a pasta do Desktop, o atalho da Área de Trabalho e `terminal.ini`; preserva
+  `station.ini` e os logs. Remover o servidor segue como antes (o banco sempre fica).
+- **Servidor já presente:** se esta máquina já tem o serviço `RhemAliceFoodServer`, escolher Terminal pede
+  confirmação (o servidor não é alterado nem removido); o inverso (instalar servidor numa máquina terminal) também
+  pede confirmação. A regra continua: **uma instalação de servidor por rede**.
+- Log do terminal: `%ProgramData%\RhemAliceFood Terminal\logs\setup-*.log`. Código: `src/delphi/setup/`
+  (`RhemAliceFood.Setup.Terminal.pas`, `...Engine.pas`, `...Main.pas/.dfm`). O Setup é a exceção documentada das
+  telas do Desktop: o motor (`Engine`/`Terminal`) não tem VCL e a tela só exibe e delega.
+
 ## Publicar uma versão (desenvolvimento)
 
 1. `VERSION` com a versão nova (major.minor.patch); `npm run build` em `src\web`; `scripts\build-delphi.cmd`.
@@ -288,12 +321,13 @@ sem elevação, reserve as URLs uma vez:
 
 ## Desktop em outra máquina
 
-**Regra do produto: uma instalação (servidor) por rede.** **O Setup é só do servidor** (instala serviço, banco, certificados e firewall): não o execute em
-máquinas cliente. Nelas basta o Desktop: copie `RhemAliceFood.Desktop.exe` e `libsodium.dll` da pasta de
-instalação do servidor (`C:\Program Files (x86)\RhemAliceFood`) para uma pasta do cliente, abra o Desktop e
-use "Configurar estação" com o endereço do servidor. (Não verificado em máquina limpa; não há distribuição
-automática do Desktop pelo servidor.) Chamado #5: um Setup rodado numa segunda máquina instalou um servidor
-próprio que não iniciou, e o Desktop mostrou "serviço parado".
+**Regra do produto: uma instalação (servidor) por rede.** Em cada máquina cliente rode o Setup e escolha a aba
+**Terminal** (não "Servidor"): ele instala só o Desktop e grava o endereço do servidor da rede (seção "Servidor ou
+Terminal" acima, a partir da versão seguinte à 0.9.40). Escolher "Servidor" numa segunda máquina cria um
+servidor próprio, que é o erro do chamado #5 (o Desktop mostrou "serviço parado"). Sem o Setup (versões até a
+0.9.40, ou instalação manual): copie `RhemAliceFood.Desktop.exe`, `libsodium.dll` e a pasta `styles` da pasta de
+instalação do servidor (`C:\Program Files (x86)\RhemAliceFood`) para uma pasta do cliente, abra o Desktop e use
+"Configurar estação" com o endereço do servidor.
 
 Em "Configurar estação" use `192.168.0.10:8090` (HTTP) ou `https://pdv.restaurante.local:8443` (a
 máquina precisa confiar na CA: importe `rhemalice-food-ca.crt` em "Autoridades de Certificação Raiz

@@ -19,12 +19,21 @@ type
     [Test] procedure TabletUrlsExcludeLocalOnlyAndDuplicateAddresses;
     [Test] procedure TabletUrlsFallBackToComputerName;
   end;
+
+  [TestFixture]
+  TSetupTerminalTests = class
+  published
+    [Test] procedure NormalizesServerAddresses;
+    [Test] procedure RejectsInvalidServerAddresses;
+    [Test] procedure StationFileUsesDesktopFormatAndKeepsOtherKeys;
+    [Test] procedure StationFileIgnoresInvalidContent;
+  end;
   {$M-}
 
 implementation
 
 uses
-  System.SysUtils, RhemAliceFood.Setup.Completion;
+  System.SysUtils, System.Classes, System.IOUtils, RhemAliceFood.Setup.Completion, RhemAliceFood.Setup.Terminal;
 
 const
   // Vetor gerado pelo .NET (ECDsaCng P-256/SHA-256, o mesmo de publish-release.ps1) com chave descartável.
@@ -118,7 +127,91 @@ begin
   Assert.AreEqual(0, Length(TSetupCompletion.TabletUrls('', 8443, [], '')));
 end;
 
+procedure TSetupTerminalTests.NormalizesServerAddresses;
+
+  function Normal(const AText: string): string;
+  begin
+    Assert.IsTrue(TSetupTerminal.TryNormalizeUrl(AText, Result), AText);
+  end;
+
+begin
+  Assert.AreEqual('http://192.168.10.113:8090', Normal('192.168.10.113'));
+  Assert.AreEqual('http://192.168.10.113:8090', Normal(' 192.168.10.113:8090 '));
+  Assert.AreEqual('http://servidor:9000', Normal('servidor:9000'));
+  Assert.AreEqual('http://servidor:8090', Normal('http://servidor/'));
+  Assert.AreEqual('https://pdv.local:8443', Normal('https://pdv.local'));
+  Assert.AreEqual('https://host:8443', Normal('https://host:8443/health'));
+end;
+
+procedure TSetupTerminalTests.RejectsInvalidServerAddresses;
+var
+  Url: string;
+begin
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('   ', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('dois enderecos', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('ftp://servidor', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('servidor:0', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('servidor:70000', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('servidor:abc', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl(':8090', Url));
+  Assert.IsFalse(TSetupTerminal.TryNormalizeUrl('http://', Url));
+end;
+
+procedure TSetupTerminalTests.StationFileUsesDesktopFormatAndKeepsOtherKeys;
+var
+  Folder, FileName: string;
+  Lines: TStringList;
+begin
+  Folder := TPath.Combine(TPath.GetTempPath, 'rhemalice-setup-terminal-' + TGuid.NewGuid.ToString);
+  FileName := TPath.Combine(Folder, 'station.ini');
+  try
+    Assert.AreEqual('', TSetupTerminal.ReadStationUrl(FileName), 'arquivo ausente');
+    TSetupTerminal.WriteStationUrl(FileName, 'http://192.168.10.113:8090');
+    Assert.AreEqual('http://192.168.10.113:8090', TSetupTerminal.ReadStationUrl(FileName));
+    Lines := TStringList.Create;
+    try
+      Lines.LoadFromFile(FileName, TEncoding.UTF8);
+      Assert.AreEqual('[Station]', Lines[0]);
+      Lines.Values['CashPrinter'] := 'Caixa';
+      Lines.SaveToFile(FileName, TEncoding.UTF8);
+    finally
+      Lines.Free;
+    end;
+    TSetupTerminal.WriteStationUrl(FileName, 'https://pdv.local:8443');
+    Assert.AreEqual('https://pdv.local:8443', TSetupTerminal.ReadStationUrl(FileName));
+    Lines := TStringList.Create;
+    try
+      Lines.LoadFromFile(FileName, TEncoding.UTF8);
+      Assert.AreEqual('Caixa', Lines.Values['CashPrinter'], 'outras chaves preservadas');
+      Assert.AreEqual(1, Lines.IndexOf('[Station]') + 1, 'cabeçalho único');
+    finally
+      Lines.Free;
+    end;
+  finally
+    if TDirectory.Exists(Folder) then
+      TDirectory.Delete(Folder, True);
+  end;
+end;
+
+procedure TSetupTerminalTests.StationFileIgnoresInvalidContent;
+var
+  Folder, FileName: string;
+begin
+  Folder := TPath.Combine(TPath.GetTempPath, 'rhemalice-setup-terminal-' + TGuid.NewGuid.ToString);
+  FileName := TPath.Combine(Folder, 'station.ini');
+  try
+    ForceDirectories(Folder);
+    TFile.WriteAllText(FileName, '[Station]' + sLineBreak + 'ServerUrl=servidor-sem-esquema', TEncoding.UTF8);
+    Assert.AreEqual('', TSetupTerminal.ReadStationUrl(FileName));
+  finally
+    if TDirectory.Exists(Folder) then
+      TDirectory.Delete(Folder, True);
+  end;
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TSetupReleaseTests);
+  TDUnitX.RegisterTestFixture(TSetupTerminalTests);
 
 end.

@@ -14,11 +14,17 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, RhemAliceFood.Setup.Release,
+  System.SysUtils, System.Classes, RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Terminal,
   RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Infrastructure.Windows.Deployment;
 
 type
+  // Servidor: serviço, banco, certificados, HTTP.sys e firewall. Terminal: só o Desktop, apontado
+  // para o servidor de outro computador (nada de serviço, banco, certificado ou firewall).
+  TSetupMode = (smServer, smTerminal);
+
   TSetupOptions = record
+    Mode: TSetupMode;
+    ServerUrl: string;          // Terminal: endereço do servidor da rede (InstallDir = pasta do terminal)
     ServiceName: string;
     InstallDir: string;
     DataDir: string;
@@ -53,6 +59,9 @@ type
     DatabasePresent: Boolean;
     InstallationId: string;
     CaFingerprint: string;
+    // Modo Terminal (terminal.ini + pasta do Desktop).
+    Terminal: TTerminalConfig;
+    TerminalHealthy: Boolean;
   end;
 
   TSetupAction = (saInstall, saUpdate, saRepair, saNone);
@@ -67,6 +76,10 @@ type
     FLog: TSetupLog;
     FProgress: TSetupProgress;
     FLogFile: string;
+    FWarning: string;
+    function InstallTerminal(const AState: TSetupState; const AOptions: TSetupOptions): string;
+    procedure UninstallTerminal(const AOptions: TSetupOptions);
+    procedure WaitForFolderFree(const AFolder: string);
     procedure Say(const AText: string);
     procedure Step(const AText: string; const APercent: Integer);
     function RunPowerShell(const AScript: string; const AArguments: TArray<string>): Integer;
@@ -82,6 +95,8 @@ type
     class function ActionFor(const AState: TSetupState): TSetupAction; static;
     // Pasta dos programas instalados (serviço do Windows) ou a padrão; sem rede nem sondas.
     class function InstalledFolder: string; static;
+    // Pasta do Desktop quando este computador é um Terminal ('' se não for).
+    class function TerminalFolder: string; static;
     class function FetchManifest(const ASource: string): TReleaseManifest; static;
     class function ReadSource(const ASource, AFileName: string): TBytes; static;
     // Baixa (ou copia da pasta local) e confere tamanho e SHA-256.
@@ -93,6 +108,8 @@ type
     class function CheckHealth(const AOptions: TSetupOptions; out AUrl: string): Boolean; static;
     class function ProcessesInFolder(const AFolder: string): TArray<string>; static;
     property LogFile: string read FLogFile;
+    // Aviso que não bloqueia (ex.: servidor do terminal sem resposta); vazio = nenhum.
+    property Warning: string read FWarning;
   end;
 
 const
@@ -104,7 +121,7 @@ implementation
 uses
   Winapi.Windows, Winapi.WinSvc, Winapi.TlHelp32, System.IOUtils, System.IniFiles, System.Zip,
   System.Net.HttpClient, System.Net.URLClient, System.StrUtils, System.DateUtils, System.Generics.Collections,
-  System.Win.Registry, System.Hash;
+  System.Win.Registry, System.Hash, RhemAliceFood.Setup.Completion;
 
 const
   PROCESS_QUERY_LIMITED_INFORMATION = $1000;
@@ -223,6 +240,8 @@ end;
 
 class function TSetupEngine.DefaultOptions: TSetupOptions;
 begin
+  Result.Mode := smServer;
+  Result.ServerUrl := '';
   Result.ServiceName := DefaultServiceName;
   Result.InstallDir := TPath.Combine(GetEnvironmentVariable('ProgramFiles'), 'RhemAliceFood');
   Result.DataDir := TPath.Combine(GetEnvironmentVariable('ProgramData'), 'RhemAliceFood');
@@ -353,6 +372,13 @@ begin
   Result.Firewall := TWindowsDeploymentProbe.Firewall(Result.Options.Port, Result.Options.HttpsPort);
   if Result.Installed then
     Result.Healthy := CheckHealth(Result.Options, Result.HealthUrl);
+  // Terminal: configuração própria; a máquina que só tem o Desktop abre já nesse modo.
+  Result.Terminal := TSetupTerminal.Load;
+  Result.Options.ServerUrl := Result.Terminal.ServerUrl;
+  if Result.Terminal.Installed and (Result.Terminal.ServerUrl <> '') then
+    Result.TerminalHealthy := TSetupTerminal.CheckServer(Result.Terminal.ServerUrl, Name);
+  if Result.Terminal.Installed and not Result.Installed then
+    Result.Options.Mode := smTerminal;
   try
     Result.Manifest := FetchManifest(Result.Options.Source);
     Result.ManifestLoaded := True;
@@ -369,17 +395,40 @@ begin
     Result := DefaultOptions.InstallDir;
 end;
 
+class function TSetupEngine.TerminalFolder: string;
+var
+  Config: TTerminalConfig;
+begin
+  Config := TSetupTerminal.Load;
+  if Config.Installed then
+    Result := Config.InstallDir
+  else
+    Result := '';
+end;
+
 class function TSetupEngine.ActionFor(const AState: TSetupState): TSetupAction;
 var
   Comparison: Integer;
+  Installed: Boolean;
+  Version: string;
 begin
   if not AState.ManifestLoaded then
     Exit(saNone);
-  if not AState.Installed then
+  if AState.Options.Mode = smTerminal then
+  begin
+    Installed := AState.Terminal.Installed;
+    Version := AState.Terminal.Version;
+  end
+  else
+  begin
+    Installed := AState.Installed;
+    Version := AState.InstalledVersion;
+  end;
+  if not Installed then
     Exit(saInstall);
-  if AState.InstalledVersion = '' then
+  if Version = '' then
     Exit(saUpdate);
-  Comparison := TRelease.CompareVersions(AState.Manifest.Version, AState.InstalledVersion);
+  Comparison := TRelease.CompareVersions(AState.Manifest.Version, Version);
   if Comparison > 0 then
     Result := saUpdate
   else if Comparison = 0 then
@@ -851,6 +900,8 @@ var
   Manifest: TReleaseManifest;
   Code: Integer;
 begin
+  if AOptions.Mode = smTerminal then
+    Exit(InstallTerminal(AState, AOptions));
   ForceDirectories(TPath.Combine(AOptions.DataDir, 'logs'));
   FLogFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
   Step('Conferindo a versão publicada', 2);
@@ -904,9 +955,14 @@ var
   Arguments: TArray<string>;
   Code: Integer;
 begin
+  if AOptions.Mode = smTerminal then
+  begin
+    UninstallTerminal(AOptions);
+    Exit;
+  end;
   ForceDirectories(TPath.Combine(AOptions.DataDir, 'logs'));
   FLogFile := TPath.Combine(TPath.Combine(AOptions.DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
-  Script := TPath.Combine(AOptions.InstallDir, 'scripts\install-server.ps1');
+  Script :=TPath.Combine(AOptions.InstallDir, 'scripts\install-server.ps1');
   if not TFile.Exists(Script) then
     raise ESetupFailed.Create('Instalação sem scripts\install-server.ps1; remova pelo pacote original.');
   Step('Liberando os arquivos', 10);
@@ -927,6 +983,172 @@ begin
     raise ESetupFailed.CreateFmt('A remoção falhou (código %d). Detalhes em %s.', [Code, FLogFile]);
   Step('Concluído', 100);
   Say('RhemAlice-Food removido. Banco, imagens, logs e configuração continuam em ' + AOptions.DataDir + '.');
+end;
+
+{ ---- Terminal: só o Desktop ------------------------------------------------------------------- }
+
+const
+  // O que o Desktop precisa para rodar sozinho: o executável, a libsodium (senhas/assinaturas), os
+  // estilos visuais (opcionais) e version.txt. Servidor, banco (Firebird), web e fiscal ficam de fora.
+  TerminalFiles: array[0..2] of string = ('RhemAliceFood.Desktop.exe', 'libsodium.dll', 'RhemAliceFood.Setup.exe');
+
+procedure TSetupEngine.WaitForFolderFree(const AFolder: string);
+var
+  Started: UInt64;
+  Busy: TArray<string>;
+begin
+  if not TDirectory.Exists(AFolder) then
+    Exit;
+  Started := GetTickCount64;
+  repeat
+    Busy := ProcessesInFolder(AFolder);
+    if Length(Busy) = 0 then
+      Exit;
+    Sleep(500);
+  until GetTickCount64 - Started > 15000;
+  raise ESetupFailed.Create('Feche estes programas antes de continuar: ' + string.Join(', ', Busy) + '.');
+end;
+
+function TSetupEngine.InstallTerminal(const AState: TSetupState; const AOptions: TSetupOptions): string;
+var
+  DataDir, Package, Folder, BackupFolder, Url, Item, Target, HealthText, TerminalDir: string;
+  Manifest: TReleaseManifest;
+  Config: TTerminalConfig;
+  Existed: Boolean;
+begin
+  FWarning := '';
+  if not TSetupTerminal.TryNormalizeUrl(AOptions.ServerUrl, Url) then
+    raise ESetupFailed.Create('Informe o endereço do servidor da rede, por exemplo 192.168.10.113:8090 ou ' +
+      'https://servidor:8443.');
+  TerminalDir := ExcludeTrailingPathDelimiter(Trim(AOptions.InstallDir));
+  if (TerminalDir = '') or SameText(TerminalDir, ExcludeTrailingPathDelimiter(DefaultOptions.InstallDir)) or
+    SameText(TerminalDir, ExcludeTrailingPathDelimiter(AState.Options.InstallDir)) then
+    raise ESetupFailed.Create('A pasta do terminal não pode ser a pasta do servidor. Use outra pasta.');
+  DataDir := TSetupTerminal.DataDir;
+  ForceDirectories(TPath.Combine(DataDir, 'logs'));
+  FLogFile := TPath.Combine(TPath.Combine(DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
+  Say('Modo Terminal: instala só o Desktop; sem serviço, banco, certificado, HTTP.sys nem firewall.');
+  Step('Conferindo a versão publicada', 2);
+  Manifest := FetchManifest(AOptions.Source);
+  Say(Format('Versão publicada %s (assinatura conferida). Terminal instalado: %s.',
+    [Manifest.Version, IfThen(AState.Terminal.Installed, IfThen(AState.Terminal.Version <> '',
+      AState.Terminal.Version, 'anterior ao Setup'), 'nenhum')]));
+  Package := TPath.Combine(TPath.Combine(DataDir, 'updates'), Manifest.Package.FileName);
+  Fetch(AOptions.Source, Manifest.Package, Package);
+  Step('Extraindo o pacote', 32);
+  Folder := TPath.Combine(TPath.Combine(DataDir, 'updates'), Manifest.Version);
+  Extract(Package, Folder);
+  for Item in TerminalFiles do
+    if (Item <> 'RhemAliceFood.Setup.exe') and not TFile.Exists(TPath.Combine(Folder, Item)) then
+      raise ESetupFailed.Create('Pacote sem ' + Item + '.');
+  Step('Liberando a pasta do terminal', 40);
+  WaitForFolderFree(TerminalDir);
+  Existed := TDirectory.Exists(TerminalDir);
+  BackupFolder := '';
+  if Existed and (Length(TDirectory.GetFiles(TerminalDir, '*', TSearchOption.soAllDirectories)) > 0) then
+  begin
+    Step('Guardando a versão atual do terminal', 45);
+    BackupFolder := TPath.Combine(TPath.Combine(TPath.Combine(DataDir, 'backups'),
+      FormatDateTime('yyyymmdd-hhnnss', Now) + '-' + IfThen(AState.Terminal.Version <> '', AState.Terminal.Version,
+      'anterior')), 'bin');
+    CopyTree(TerminalDir, BackupFolder);
+    PruneBackups(DataDir);
+  end;
+  Step('Copiando o Desktop', 55);
+  try
+    ForceDirectories(TerminalDir);
+    for Item in TerminalFiles do
+      if TFile.Exists(TPath.Combine(Folder, Item)) then
+        TFile.Copy(TPath.Combine(Folder, Item), TPath.Combine(TerminalDir, Item), True);
+    Target := TPath.Combine(TerminalDir, 'styles');
+    if TDirectory.Exists(TPath.Combine(Folder, 'styles')) then
+    begin
+      if TDirectory.Exists(Target) then
+        TDirectory.Delete(Target, True);
+      CopyTree(TPath.Combine(Folder, 'styles'), Target);
+    end;
+    TFile.WriteAllText(TPath.Combine(TerminalDir, 'version.txt'), Manifest.Version, TEncoding.ASCII);
+  except
+    on E: Exception do
+    begin
+      Say('Falha ao copiar o Desktop: ' + E.Message);
+      if BackupFolder <> '' then
+      begin
+        Say('Restaurando a versão anterior do terminal...');
+        try
+          CopyTree(BackupFolder, TerminalDir);
+        except
+          on R: Exception do
+            Say('ATENÇÃO: a restauração falhou: ' + R.Message + '. Backup em ' + BackupFolder + '.');
+        end;
+      end
+      else if not Existed then
+        try
+          TDirectory.Delete(TerminalDir, True);
+        except
+          // A pasta recém-criada fica para a próxima tentativa.
+        end;
+      raise ESetupFailed.Create('A instalação do terminal falhou: ' + E.Message);
+    end;
+  end;
+  Step('Gravando a configuração da estação', 80);
+  Config := Default(TTerminalConfig);
+  Config.InstallDir := TerminalDir;
+  Config.ServerUrl := Url;
+  Config.Version := Manifest.Version;
+  TSetupTerminal.Save(Config);
+  try
+    TSetupTerminal.WriteStationUrl(TSetupTerminal.StationFile, Url);
+  except
+    on E: Exception do
+      raise ESetupFailed.Create('Não foi possível gravar a configuração da estação em ' +
+        TSetupTerminal.StationFile + ': ' + E.Message);
+  end;
+  Say('Servidor da estação: ' + Url + ' (' + TSetupTerminal.StationFile + ', perfil do usuário que executou o Setup). ' +
+    'Outro usuário do Windows nesta máquina deve usar "Configurar estação" no Desktop.');
+  Step('Conferindo o servidor da rede', 92);
+  if TSetupTerminal.CheckServer(Url, HealthText) then
+    Say(HealthText)
+  else
+  begin
+    FWarning := HealthText;
+    Say('AVISO: ' + HealthText + ' O terminal foi instalado mesmo assim.');
+  end;
+  try
+    TDirectory.Delete(Folder, True);
+  except
+    on E: Exception do
+      Say('Pasta temporária não removida: ' + Folder);
+  end;
+  Step('Concluído', 100);
+  Say('Terminal RhemAlice-Food ' + Manifest.Version + ' instalado em ' + TerminalDir + '.');
+  Result := Manifest.Version;
+end;
+
+procedure TSetupEngine.UninstallTerminal(const AOptions: TSetupOptions);
+var
+  DataDir, TerminalDir: string;
+  Config: TTerminalConfig;
+begin
+  Config := TSetupTerminal.Load;
+  if not Config.Installed then
+    raise ESetupFailed.Create('Este computador não tem um terminal instalado pelo Setup.');
+  TerminalDir := Config.InstallDir;
+  DataDir := TSetupTerminal.DataDir;
+  ForceDirectories(TPath.Combine(DataDir, 'logs'));
+  FLogFile := TPath.Combine(TPath.Combine(DataDir, 'logs'), 'setup-' + FormatDateTime('yyyy-mm-dd', Now) + '.log');
+  Step('Liberando os arquivos', 10);
+  WaitForFolderFree(TerminalDir);
+  Step('Removendo o Desktop do terminal', 40);
+  if TSetupCompletion.RemoveDesktopShortcut(TerminalDir) then
+    Say('Atalho da Área de Trabalho removido.');
+  if TDirectory.Exists(TerminalDir) then
+    TDirectory.Delete(TerminalDir, True);
+  TSetupTerminal.Forget;
+  if TDirectory.Exists(TPath.Combine(DataDir, 'updates')) then
+    TDirectory.Delete(TPath.Combine(DataDir, 'updates'), True);
+  Step('Concluído', 100);
+  Say('Terminal removido. A configuração da estação (' + TSetupTerminal.StationFile + ') e os logs foram preservados.');
 end;
 
 end.

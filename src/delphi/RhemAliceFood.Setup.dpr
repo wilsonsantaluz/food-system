@@ -5,7 +5,8 @@
 //                               latest.json; senão DefaultReleaseSource)
 //   --verify-only <pasta>       sem tela: confere manifesto, baixa e confere o pacote e extrai em
 //                               <pasta>; código de saída 0 = ok (diagnóstico e testes)
-// Aberto de dentro da pasta instalada, copia-se para %TEMP% e reabre de lá (para poder trocar os
+// Modos: Servidor (padrão) ou Terminal (só o Desktop; escolhido na tela).
+// Aberto de dentro da pasta instalada (servidor ou terminal), copia-se para %TEMP% e reabre de lá (para poder trocar os
 // programas da pasta, inclusive ele mesmo).
 
 uses
@@ -20,6 +21,7 @@ uses
   RhemAliceFood.Application.Operations.Ports in 'Application\Operations\RhemAliceFood.Application.Operations.Ports.pas',
   RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
   RhemAliceFood.Setup.Release in 'setup\RhemAliceFood.Setup.Release.pas',
+  RhemAliceFood.Setup.Terminal in 'setup\RhemAliceFood.Setup.Terminal.pas',
   RhemAliceFood.Setup.Engine in 'setup\RhemAliceFood.Setup.Engine.pas',
   RhemAliceFood.Setup.QrCode in 'setup\RhemAliceFood.Setup.QrCode.pas',
   RhemAliceFood.Setup.Completion in 'setup\RhemAliceFood.Setup.Completion.pas',
@@ -61,13 +63,18 @@ end;
 
 function RelaunchFromTemp: Boolean;
 var
-  Installed, Own, Copy_, Parameters: string;
+  Installed, Terminal, Own, Copy_, Parameters: string;
   I: Integer;
 begin
   Result := False;
   Own := ExtractFilePath(ParamStr(0));
   Installed := IncludeTrailingPathDelimiter(TSetupEngine.InstalledFolder);
-  if not SameText(IncludeTrailingPathDelimiter(Own), Installed) then
+  Terminal := TSetupEngine.TerminalFolder;
+  if Terminal <> '' then
+    Terminal := IncludeTrailingPathDelimiter(Terminal);
+  // Servidor ou terminal: o Setup instalado na pasta dos programas troca os arquivos, inclusive ele mesmo.
+  if not SameText(IncludeTrailingPathDelimiter(Own), Installed) and
+    not ((Terminal <> '') and SameText(IncludeTrailingPathDelimiter(Own), Terminal)) then
     Exit;
   Copy_ := TPath.Combine(TPath.GetTempPath, 'RhemAliceFood.Setup.exe');
   TFile.Copy(ParamStr(0), Copy_, True);

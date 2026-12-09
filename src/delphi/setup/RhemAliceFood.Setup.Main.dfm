@@ -39,7 +39,7 @@ object SetupForm: TSetupForm
       Padding.Right = 0
       Padding.Bottom = 8
       Title = 'Instala'#231#227'o e atualiza'#231#227'o do RhemAlice-Food'
-      Description = 'Servidor, HTTPS, firewall e aplicativo dos tablets neste computador. Vers'#245'es assinadas, com backup antes de atualizar.'
+      Description = 'Servidor (servi'#231'o, HTTPS, firewall e tablets) ou Terminal (s'#243' o Desktop, usando o servidor da rede). Vers'#245'es assinadas, com backup.'
       Variant = cvTransparent
     end
     object FooterCard: TRhemCard
@@ -172,6 +172,64 @@ object SetupForm: TSetupForm
         Caption = 'Verifica'#231#227'o'
         CardIndex = 0
         TabOrder = 0
+        object TabsMode: TRhemTabBar
+          Left = 0
+          Top = 0
+          Width = 872
+          Height = 40
+          Align = alTop
+          Style = tsSegmented
+          TabOrder = 0
+          Tabs.Strings = (
+            'Servidor'
+            'Terminal')
+          Hint =
+            'Servidor: o computador que guarda o banco e atende a rede. Termi' +
+            'nal: s'#243' o Desktop, usando o servidor de outro computador.'
+          OnChange = TabsModeChange
+        end
+        object LabelModeHint: TLabel
+          Left = 0
+          Top = 100
+          Width = 872
+          Height = 40
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 8
+          Margins.Right = 0
+          Margins.Bottom = 0
+          AutoSize = False
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clGrayText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object FieldTerminalServer: TRhemFormField
+          Left = 0
+          Top = 200
+          Width = 872
+          Height = 58
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 4
+          Margins.Right = 0
+          Margins.Bottom = 6
+          Caption = 'Endere'#231'o do servidor da rede (o computador onde o servidor est'#225' instalado)'
+          Visible = False
+          object EditTerminalServer: TEdit
+            Left = 0
+            Top = 27
+            Width = 400
+            Height = 25
+            TabOrder = 0
+            TextHint = 'ex.: 192.168.10.113:8090 ou https://servidor:8443'
+          end
+        end
         object LabelSummary: TLabel
           Left = 0
           Top = 1000

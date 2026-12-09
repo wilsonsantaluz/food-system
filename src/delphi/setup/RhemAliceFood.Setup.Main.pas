@@ -5,6 +5,8 @@
 // (Instalar, Atualizar para X, Reparar). Página 2 (Opções): pastas, portas, nomes na rede e
 // certificado próprio, lidos da configuração atual. Página 3 (Execução): passos e log em tempo real.
 // Página 4 (Concluído): endereço dos tablets. O trabalho roda numa thread; a tela só exibe.
+// Modo (abas Servidor/Terminal, página 1): Servidor = comportamento de sempre; Terminal = só o Desktop,
+// com o endereço do servidor da rede (sem serviço, banco, certificado, HTTP.sys nem firewall).
 // Regras e passos ficam em RhemAliceFood.Setup.Engine.
 
 interface
@@ -22,6 +24,10 @@ type
     CardCheck: TCard;
     GridChecks: TRhemDataGrid;
     LabelSummary: TLabel;
+    TabsMode: TRhemTabBar;
+    LabelModeHint: TLabel;
+    FieldTerminalServer: TRhemFormField;
+    EditTerminalServer: TEdit;
     CardOptions: TCard;
     FieldInstallDir: TRhemFormField;
     EditInstallDir: TEdit;
@@ -50,6 +56,8 @@ type
     MemoLog: TMemo;
     CardFinish: TCard;
     FinishMain: TPanel;
+    QrHost: TPanel;
+    CardsHost: TPanel;
     LabelFinishCheck: TLabel;
     LabelFinishTitle: TLabel;
     LabelFinishSubtitle: TLabel;
@@ -82,6 +90,7 @@ type
     procedure ButtonRemoveClick(Sender: TObject);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure ButtonCloseClick(Sender: TObject);
+    procedure TabsModeChange(Sender: TObject);
     procedure ButtonTechnicalClick(Sender: TObject);
     procedure GridChecksGetCellTone(Sender: TObject; ARow: TJSONObject; AColumn: TRhemGridColumn;
       var ATone: TRhemTone);
@@ -92,7 +101,13 @@ type
     FDone: Boolean;
     FOpenTarget: string;
     FPreview: Boolean;
+    FMode: TSetupMode;
+    FModeChosen: Boolean;
+    FSyncingMode: Boolean;
     procedure Refresh;
+    procedure ApplyMode;
+    function ModeInstalled: Boolean;
+    procedure FinishTerminal(const AOptions: TSetupOptions; const AWarning: string);
     procedure ShowState;
     procedure UpdateButtons;
     function ReadOptions(out AOptions: TSetupOptions): Boolean;
@@ -118,7 +133,7 @@ implementation
 
 uses
   System.DateUtils, System.StrUtils, System.UITypes, System.IOUtils, System.Hash, Vcl.Dialogs,
-  RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion,
+  RhemAliceFood.Setup.Release, RhemAliceFood.Setup.Completion, RhemAliceFood.Setup.Terminal,
   RhemAliceFood.Application.Operations.Ports, RhemAliceFood.Infrastructure.Windows.Deployment;
 
 // Leva o trabalho da thread para a tela (procedimento sem sobrecarga: o compilador não resolve
@@ -148,6 +163,17 @@ end;
 
 class function TSetupForm.ActionCaption(const AState: TSetupState): string;
 begin
+  if AState.Options.Mode = smTerminal then
+  begin
+    case TSetupEngine.ActionFor(AState) of
+      saInstall: Result := 'Instalar terminal ' + AState.Manifest.Version;
+      saUpdate: Result := 'Atualizar terminal para ' + AState.Manifest.Version;
+      saRepair: Result := 'Reparar terminal';
+    else
+      Result := 'Instalar terminal';
+    end;
+    Exit;
+  end;
   case TSetupEngine.ActionFor(AState) of
     saInstall: Result := 'Instalar ' + AState.Manifest.Version;
     saUpdate: Result := 'Atualizar para ' + AState.Manifest.Version;
@@ -169,6 +195,38 @@ var
   Days: Integer;
 begin
   Result := TJSONArray.Create;
+  if AState.Options.Mode = smTerminal then
+  begin
+    if not AState.Terminal.Installed then
+      Add('installed', 'Terminal', 'Não instalado', ToneNeutral, 'Nenhum terminal do RhemAlice-Food neste computador.')
+    else if AState.Terminal.Version = '' then
+      Add('installed', 'Terminal', 'Versão antiga', ToneWarning, AState.Terminal.InstallDir)
+    else
+      Add('installed', 'Terminal', AState.Terminal.Version, ToneOk, AState.Terminal.InstallDir);
+    if not AState.ManifestLoaded then
+      Add('release', 'Versão publicada', 'Indisponível', ToneDanger, AState.SourceError)
+    else if AState.Terminal.Installed and (AState.Terminal.Version <> '') and
+      (TRelease.CompareVersions(AState.Manifest.Version, AState.Terminal.Version) <= 0) then
+      Add('release', 'Versão publicada', AState.Manifest.Version, ToneOk, 'Você já tem a versão mais nova (assinatura conferida).')
+    else
+      Add('release', 'Versão publicada', AState.Manifest.Version, ToneWarning,
+        'Disponível para instalar (assinatura conferida). ' + AState.Manifest.Notes);
+    if not AState.Terminal.Installed or (AState.Terminal.ServerUrl = '') then
+      Add('server', 'Servidor da rede', 'A conferir', ToneNeutral,
+        'O endereço informado é testado (/health) ao instalar; se não responder, o Setup só avisa.')
+    else if AState.TerminalHealthy then
+      Add('server', 'Servidor da rede', 'Respondendo', ToneOk, AState.Terminal.ServerUrl)
+    else
+      Add('server', 'Servidor da rede', 'Sem resposta', ToneWarning,
+        AState.Terminal.ServerUrl + ' (confira o servidor, a rede e o firewall do servidor).');
+    if AState.Service.Installed then
+      Add('service', 'Servidor neste computador', 'Instalado', ToneWarning, AState.Options.ServiceName + ' (' +
+        AState.Service.State + '). O terminal não o altera nem o remove.')
+    else
+      Add('service', 'Serviço, banco e firewall', 'Não se aplica', ToneNeutral,
+        'O terminal não instala serviço, banco, certificados, HTTP.sys nem firewall.');
+    Exit;
+  end;
   if not AState.Installed then
     Add('installed', 'Instalação', 'Não instalado', ToneNeutral, 'Nenhum RhemAlice-Food neste computador.')
   else if AState.InstalledVersion = '' then
@@ -288,6 +346,12 @@ procedure TSetupForm.ShowState;
 var
   Rows: TJSONArray;
 begin
+  // A escolha do usuário (aba) vale até fechar; antes dela, o modo detectado (máquina só com terminal abre nele).
+  if FModeChosen then
+    FState.Options.Mode := FMode
+  else
+    FMode := FState.Options.Mode;
+  ApplyMode;
   Rows := CheckRows(FState);
   try
     GridChecks.SetRows(Rows);
@@ -298,6 +362,17 @@ begin
   if not FState.ManifestLoaded then
     LabelSummary.Caption := 'Sem acesso à versão publicada (' + FState.Options.Source + '). Confira a internet ' +
       'ou abra o Setup na pasta com o pacote (latest.json).'
+  else if FState.Options.Mode = smTerminal then
+    case TSetupEngine.ActionFor(FState) of
+      saInstall: LabelSummary.Caption := 'Pronto para instalar o Terminal ' + FState.Manifest.Version +
+        ': só o Desktop, apontado para o servidor informado acima. Não cria serviço, banco, certificado nem firewall.';
+      saUpdate: LabelSummary.Caption := 'Há uma versão nova (' + FState.Manifest.Version + '). A atualização troca só ' +
+        'os programas do Desktop (guarda a versão atual) e mantém o endereço do servidor.';
+      saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Reparar terminal" reinstala o Desktop e ' +
+        'regrava o endereço do servidor.';
+      saNone: LabelSummary.Caption := 'A versão do terminal (' + FState.Terminal.Version + ') é mais nova que a ' +
+        'publicada (' + FState.Manifest.Version + '). Nada será instalado (sem rebaixamento).';
+    end
   else
     case TSetupEngine.ActionFor(FState) of
       saInstall: LabelSummary.Caption := 'Pronto para instalar a versão ' + FState.Manifest.Version +
@@ -312,6 +387,53 @@ begin
   ButtonMain.Caption := ActionCaption(FState);
   LabelMessage.Caption := '';
   UpdateButtons;
+end;
+
+function TSetupForm.ModeInstalled: Boolean;
+begin
+  if FState.Options.Mode = smTerminal then
+    Result := FState.Terminal.Installed
+  else
+    Result := FState.Installed;
+end;
+
+procedure TSetupForm.ApplyMode;
+var
+  Terminal: Boolean;
+begin
+  Terminal := FState.Options.Mode = smTerminal;
+  FSyncingMode := True;
+  try
+    TabsMode.TabIndex := Ord(FState.Options.Mode);
+  finally
+    FSyncingMode := False;
+  end;
+  if Terminal then
+    LabelModeHint.Caption := 'Terminal: instala somente o Desktop neste computador, usando o servidor de outro ' +
+      'computador da rede. Não cria serviço, banco, certificado, HTTP.sys nem regra de firewall.'
+  else
+    LabelModeHint.Caption := 'Servidor: serviço do Windows, banco de dados, HTTPS com certificado próprio, firewall e ' +
+      'aplicativo dos tablets. Use só no computador principal: a rede tem um servidor.';
+  FieldTerminalServer.Visible := Terminal;
+  FieldInstallDir.Caption := IfThen(Terminal, 'Pasta do Desktop (terminal)', 'Pasta dos programas');
+  FieldEstablishmentName.Visible := not Terminal;
+  FieldServerIp.Visible := not Terminal;
+  FieldDataDir.Visible := not Terminal;
+  FieldPorts.Visible := not Terminal;
+  FieldHostNames.Visible := not Terminal;
+  FieldPublicHost.Visible := not Terminal;
+  FieldCertificate.Visible := not Terminal;
+  CheckRemoveCertificates.Visible := not Terminal;
+end;
+
+procedure TSetupForm.TabsModeChange(Sender: TObject);
+begin
+  if FSyncingMode then
+    Exit;
+  FMode := TSetupMode(TabsMode.TabIndex);
+  FModeChosen := True;
+  FState.Options.Mode := FMode;
+  ShowState;
 end;
 
 procedure TSetupForm.UpdateButtons;
@@ -336,7 +458,7 @@ begin
   ButtonOptions.Visible := OnCheck or OnOptions;
   ButtonOptions.Enabled := not FBusy;
   if OnOptions then ButtonOptions.Caption := 'Voltar' else ButtonOptions.Caption := 'Opções';
-  ButtonRemove.Visible := (OnCheck or OnOptions) and FState.Installed;
+  ButtonRemove.Visible := (OnCheck or OnOptions) and ModeInstalled;
   ButtonRemove.Enabled := not FBusy;
   ButtonRefresh.Visible := OnCheck;
   ButtonRefresh.Enabled := not FBusy;
@@ -345,6 +467,16 @@ end;
 
 procedure TSetupForm.WriteOptions(const AOptions: TSetupOptions);
 begin
+  if AOptions.Mode = smTerminal then
+  begin
+    EditInstallDir.Text := FState.Terminal.InstallDir;
+    EditSource.Text := AOptions.Source;
+    if Trim(EditTerminalServer.Text) = '' then
+      EditTerminalServer.Text := FState.Terminal.ServerUrl;
+    CheckMigrateLocalCa.Visible := False;
+    CheckMigrateLocalCa.Checked := False;
+    Exit;
+  end;
   EditEstablishmentName.Text := AOptions.EstablishmentName;
   EditServerIp.Text := AOptions.ServerIp;
   EditInstallDir.Text := AOptions.InstallDir;
@@ -363,8 +495,33 @@ end;
 function TSetupForm.ReadOptions(out AOptions: TSetupOptions): Boolean;
 var
   Port, HttpsPort: Integer;
+  Url: string;
 begin
   AOptions := FState.Options;
+  if AOptions.Mode = smTerminal then
+  begin
+    if not TSetupTerminal.TryNormalizeUrl(EditTerminalServer.Text, Url) then
+    begin
+      Pages.ActiveCard := CardCheck;
+      UpdateButtons;
+      LabelMessage.Caption := 'Informe o endereço do servidor da rede, por exemplo 192.168.10.113:8090 ou ' +
+        'https://servidor:8443.';
+      if EditTerminalServer.CanFocus then
+        EditTerminalServer.SetFocus;
+      Exit(False);
+    end;
+    if Trim(EditInstallDir.Text) = '' then
+    begin
+      Pages.ActiveCard := CardOptions;
+      UpdateButtons;
+      LabelMessage.Caption := 'Informe a pasta do Desktop do terminal.';
+      Exit(False);
+    end;
+    AOptions.ServerUrl := Url;
+    AOptions.InstallDir := ExcludeTrailingPathDelimiter(Trim(EditInstallDir.Text));
+    AOptions.Source := Trim(EditSource.Text);
+    Exit(True);
+  end;
   Result := TryStrToInt(Trim(EditPort.Text), Port) and TryStrToInt(Trim(EditHttpsPort.Text), HttpsPort) and
     (Port > 0) and (Port < 65536) and (HttpsPort > 0) and (HttpsPort < 65536) and (Port <> HttpsPort);
   if not Result then
@@ -557,22 +714,77 @@ begin
   UpdateButtons;
 end;
 
+procedure TSetupForm.FinishTerminal(const AOptions: TSetupOptions; const AWarning: string);
+var
+  Line: string;
+begin
+  LabelStep.Caption := 'Terminal instalado';
+  MemoTechnical.Clear;
+  for Line in MemoLog.Lines do
+    MemoTechnical.Lines.Add(Line);
+  MemoTechnical.Lines.Add('');
+  MemoTechnical.Lines.Add('Modo: Terminal (só o Desktop)');
+  MemoTechnical.Lines.Add('Pasta do Desktop: ' + AOptions.InstallDir);
+  MemoTechnical.Lines.Add('Servidor da rede: ' + AOptions.ServerUrl);
+  MemoTechnical.Lines.Add('Configuração da estação: ' + TSetupTerminal.StationFile);
+  MemoTechnical.Lines.Add('Configuração do terminal: ' + TSetupTerminal.ConfigFile);
+  MemoTechnical.Lines.Add('Servidor da rede respondeu: ' + IfThen(AWarning = '', 'sim', 'não - ' + AWarning));
+  QrHost.Visible := False;
+  CardsHost.Visible := False;
+  LabelFinishTitle.Caption := 'Terminal instalado!';
+  LabelFinishSubtitle.Caption := 'Este computador usa o servidor da rede.';
+  LabelFinishConfigure.Caption := 'Servidor configurado';
+  LabelFinishUrl.Caption := AOptions.ServerUrl;
+  LabelFinishScan.Caption := IfThen(AWarning = '', 'O servidor respondeu.',
+    'Atenção: o servidor não respondeu agora.');
+  LabelFinishWifi.WordWrap := True;
+  LabelFinishWifi.Height := 66;
+  LabelFinishWifi.Caption := IfThen(AWarning = '',
+    'Abra o RhemAlice-Food e entre com seu usuário. Para trocar o servidor: Configurar estação, no Desktop.',
+    AWarning + ' O terminal foi instalado mesmo assim.');
+  FinishMain.Visible := True;
+  MemoTechnical.Visible := False;
+  ButtonTechnical.Caption := 'Detalhes da instalação';
+  CheckFinishOpen.Checked := True;
+  CheckFinishShortcut.Checked := True;
+  FOpenTarget := TPath.Combine(AOptions.InstallDir, TSetupTerminal.DesktopExe);
+  ButtonClose.Caption := 'Concluir';
+  Pages.ActiveCard := CardFinish;
+  LabelMessage.Caption := 'Instalação do terminal concluída.';
+  UpdateButtons;
+end;
+
 procedure TSetupForm.ButtonMainClick(Sender: TObject);
 var
   Options: TSetupOptions;
   State: TSetupState;
+  Warning: string;
 begin
   if FBusy or not ReadOptions(Options) then
     Exit;
   State := FState;
+  if (Options.Mode = smTerminal) and (State.Installed or State.Service.Installed) and
+    (MessageDlg('Este computador já tem o servidor do RhemAlice-Food instalado (' + State.Options.ServiceName +
+    '). Um Terminal só usa o Desktop de outro servidor da rede, e a regra é um servidor por rede. O servidor ' +
+    'existente não será alterado nem removido. Instalar o Terminal mesmo assim?', mtWarning, [mbYes, mbNo], 0) <> mrYes) then
+    Exit;
+  if (Options.Mode = smServer) and State.Terminal.Installed and not State.Installed and
+    (MessageDlg('Este computador é um Terminal (usa o servidor ' + State.Terminal.ServerUrl + '). A regra do produto ' +
+    'é um servidor por rede. Instalar um servidor aqui mesmo assim?', mtWarning, [mbYes, mbNo], 0) <> mrYes) then
+    Exit;
+  Warning := '';
   RunWork(ActionCaption(FState),
     procedure(AEngine: TSetupEngine)
     begin
       AEngine.Install(State, Options);
+      Warning := AEngine.Warning;
     end,
     procedure
     begin
-      FinishInstallation(Options);
+      if Options.Mode = smTerminal then
+        FinishTerminal(Options, Warning)
+      else
+        FinishInstallation(Options);
     end);
 end;
 
@@ -590,7 +802,24 @@ var
   Options: TSetupOptions;
   RemoveCertificates: Boolean;
 begin
-  if FBusy or not ReadOptions(Options) then
+  if FBusy then
+    Exit;
+  if FState.Options.Mode = smTerminal then
+  begin
+    Options := FState.Options;
+    Options.InstallDir := FState.Terminal.InstallDir;
+    if MessageDlg('Remover o terminal do RhemAlice-Food deste computador? O Desktop e o atalho da Área de Trabalho ' +
+      'saem; a configuração da estação (endereço do servidor) e os logs ficam. O servidor da rede não é afetado.',
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+      Exit;
+    RunWork('Removendo o terminal',
+      procedure(AEngine: TSetupEngine)
+      begin
+        AEngine.Uninstall(Options, False);
+      end);
+    Exit;
+  end;
+  if not ReadOptions(Options) then
     Exit;
   if MessageDlg('Remover o RhemAlice-Food deste computador? O serviço, o firewall, a configuração do HTTPS e ' +
     'os programas saem; o banco de dados, as imagens e os logs ficam em ' + Options.DataDir + '.',

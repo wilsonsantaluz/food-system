@@ -176,6 +176,7 @@
         <DCCReference Include="Application\Operations\RhemAliceFood.Application.Operations.Ports.pas"/>
         <DCCReference Include="Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas"/>
         <DCCReference Include="setup\RhemAliceFood.Setup.Release.pas"/>
+        <DCCReference Include="setup\RhemAliceFood.Setup.Terminal.pas"/>
         <DCCReference Include="setup\RhemAliceFood.Setup.Engine.pas"/>
         <DCCReference Include="setup\RhemAliceFood.Setup.Main.pas">
             <Form>SetupForm</Form>

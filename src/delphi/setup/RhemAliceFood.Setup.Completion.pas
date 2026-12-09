@@ -13,6 +13,8 @@ type
     class procedure OpenInUserSession(const ATarget, ADirectory: string); static;
     // Atalho "RhemAlice-Food" na Área de Trabalho pública (todos os usuários do computador).
     class function CreateDesktopShortcut(const ATarget, ADirectory: string): string; static;
+    // Remove o atalho "RhemAlice-Food" só se ele apontar para dentro de AFolder (nunca o de outra instalação).
+    class function RemoveDesktopShortcut(const AFolder: string): Boolean; static;
   end;
 
 implementation
@@ -94,6 +96,32 @@ begin
     OleCheck(Link.SetDescription('RhemAlice-Food'));
     OleCheck((Link as IPersistFile).Save(PChar(Result), True));
   finally
+    CoUninitialize;
+  end;
+end;
+
+class function TSetupCompletion.RemoveDesktopShortcut(const AFolder: string): Boolean;
+var
+  Folder, Target: array[0..MAX_PATH] of Char;
+  Link: IShellLink;
+  Data: TWin32FindData;
+  FileName: string;
+begin
+  Result := False;
+  if SHGetFolderPath(0, CSIDL_COMMON_DESKTOPDIRECTORY, 0, SHGFP_TYPE_CURRENT, Folder) <> S_OK then
+    Exit;
+  FileName := IncludeTrailingPathDelimiter(string(Folder)) + 'RhemAlice-Food.lnk';
+  if not FileExists(FileName) then
+    Exit;
+  OleCheck(CoInitializeEx(nil, COINIT_APARTMENTTHREADED));
+  try
+    Link := CreateComObject(CLSID_ShellLink) as IShellLink;
+    OleCheck((Link as IPersistFile).Load(PChar(FileName), STGM_READ));
+    OleCheck(Link.GetPath(Target, MAX_PATH, Data, 0));
+    if StartsText(IncludeTrailingPathDelimiter(AFolder), string(Target)) then
+      Result := Winapi.Windows.DeleteFile(PChar(FileName));
+  finally
+    Link := nil;
     CoUninitialize;
   end;
 end;
