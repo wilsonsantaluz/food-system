@@ -125,3 +125,9 @@ Passos:
   `%ProgramData%\RhemAliceFood Terminal\logs\setup-*.log`, firewall TCP 8090/8443 no servidor, e em HTTPS a CA do servidor
   (`rhemalice-food-ca.crt`) nas Autoridades Raiz do terminal. O `station.ini` é do usuário do Windows que rodou o Setup;
   outro usuário usa "Configurar estação". Detalhes: [deployment.md](deployment.md), seção "Servidor ou Terminal".
+- **Reinstalação aborta com "Banco de dados da instalação não localizado ou vazio"** (chamado #9, 0.9.41): o cliente desinstalou
+  e apagou arquivos/banco à mão, mas sobraram `RhemAliceFood.Server.ini` e/ou certificados em `C:\ProgramData\RhemAliceFood`.
+  `scripts/install-server.ps1` tratava qualquer resto como instalação existente e exigia o banco (`Test-DatabaseFile`).
+  Desde a 0.9.42 `$IsExisting` = serviço `RhemAliceFoodServer` registrado OU banco não vazio; sem os dois é instalação
+  nova, reaproveitando `.ini`/InstallationId/certificados válidos (nada é apagado). Serviço sem banco continua abortando
+  (proteção). Se a máquina não é o computador principal, orientar o modo Terminal.

@@ -187,10 +187,12 @@ if ($serviceIni -and $existingIni.ContainsKey('DataDir') -and $existingIni['Data
 }
 $CertificatesDir = Join-Path $DataDir 'certificates'
 $CaFile = Join-Path $CertificatesDir 'rhemalice-food-ca.crt'
-$IsExisting = (Get-Service -Name $Name -ErrorAction SilentlyContinue) -or (Test-Path $IniPath) -or
-    (Test-Path (Join-Path $DataDir 'rhemalice-food.fdb')) -or
-    (Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.FriendlyName -like "$($CaFriendly)" -or
-        $_.FriendlyName -like "$($ServerFriendly) *" } | Select-Object -First 1)
+# Instalação existente = serviço registrado OU banco com conteúdo. Restos de uma desinstalação manual
+# (.ini, certificados) sem serviço nem banco são instalação nova: reaproveitam .ini e certificados válidos
+# (chamado #9). Serviço sem banco continua abortando em Test-DatabaseFile (proteção).
+$DatabaseFile = Join-Path $DataDir 'rhemalice-food.fdb'
+$HasDatabase = (Test-Path $DatabaseFile) -and ((Get-Item $DatabaseFile).Length -gt 0)
+$IsExisting = [bool]((Get-Service -Name $Name -ErrorAction SilentlyContinue) -or $HasDatabase)
 if (-not $EstablishmentName -and $existingIni.ContainsKey('EstablishmentName')) {
     $EstablishmentName = $existingIni['EstablishmentName']
 }

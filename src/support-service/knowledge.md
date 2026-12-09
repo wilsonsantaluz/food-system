@@ -7,6 +7,7 @@
 - Impressora "Microsoft Print to PDF"/XPS: corrigida na versão 0.9.39 (antes o PDF não abria).
 - Seletores Empresa/Estabelecimento vazios após criar no cadastro: corrigido na 0.9.40.
 - Atalho na Área de Trabalho: o Setup cria a partir da 0.9.40.
+- Reinstalação depois de desinstalar à mão (apagou arquivos/banco mas sobraram .ini e certificados em C:\ProgramData\RhemAliceFood): até a 0.9.41 o Setup abortava com "Banco de dados da instalação não localizado ou vazio" e mostrava "Instalada: nenhuma". Corrigido na 0.9.42: sem serviço e sem banco é instalação nova. Se o serviço existe e o banco sumiu, o Setup continua abortando de propósito (proteção): bug só se o banco de fato foi perdido; não apague o serviço sem orientação.
 - Logs ficam em C:\ProgramData\RhemAliceFood\logs.
 - Peça sempre ao cliente a versão (aparece na tela de acesso) quando faltar.
 - Não prometa datas nem funcionalidades. Pedidos novos (ex.: balança no self-service) vão ao responsável pelo produto.
