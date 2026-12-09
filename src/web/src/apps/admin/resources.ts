@@ -57,6 +57,28 @@ function reference(route: string, scope: ResourceScope = "company"): FieldDef["r
 
 export const resourceDefs: ResourceDef[] = [
   {
+    key: "financial-categories", route: "financial-categories", scope: "company",
+    permission: "financial_categories",
+    title: "Categorias de contas", singular: "categoria de contas", feminine: true,
+    description: "Classificam as contas a pagar e a receber. Há dois níveis: principal e subcategoria.",
+    searchPlaceholder: "Buscar categoria…", sort: "name",
+    fields: [
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "kind", label: "Tipo", kind: "choice", required: true,
+        options: [{ value: "expense", label: "Despesa" }, { value: "income", label: "Receita" }] },
+      { name: "parent_id", label: "Subcategoria de", kind: "reference",
+        reference: { route: "financial-categories", scope: "company", labelField: "name" },
+        helper: "Vazio para uma categoria principal." },
+      { name: "dre_group", label: "Grupo do DRE", kind: "choice",
+        helper: "Obrigatório na principal; a subcategoria herda.",
+        options: [{ value: "operating", label: "Operacional" }, { value: "financial", label: "Financeiro" },
+          { value: "tax", label: "Impostos" }, { value: "income_tax", label: "IR/CSLL" },
+          { value: "other", label: "Outros" }] },
+      { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
+    ],
+    columns: ["name", "kind", "parent_id", "dre_group"],
+  },
+  {
     key: "products", route: "products", scope: "company", permission: "catalog",
     title: "Produtos", singular: "produto",
     description: "Itens vendidos e insumos da empresa, compartilhados pelas filiais.",

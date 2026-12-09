@@ -19,6 +19,7 @@ const companyWriteSegments = new Set([
   "products", "categories", "units", "option-groups", "option-group-items", "product-option-groups",
   "customers",
   "customer-addresses", "suppliers", "payment-methods",
+  "financial-categories",
 ]);
 const establishmentWriteSegments = new Set([
   "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",

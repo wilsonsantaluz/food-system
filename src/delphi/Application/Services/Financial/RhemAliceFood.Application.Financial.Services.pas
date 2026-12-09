@@ -15,12 +15,25 @@ uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Core.Service,
   RhemAliceFood.Application.Core.Dto, RhemAliceFood.Application.Core.RecordService,
   RhemAliceFood.Domain.Core.Listing, RhemAliceFood.Domain.Financial.PaymentMethod,
-  RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Repositories;
+  RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Repositories,
+  RhemAliceFood.Domain.Financial.Category;
 
 type
   TPaymentMethodService = class(TRecordService<TPaymentMethodData, TPaymentMethod>)
   public
     constructor Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TPaymentMethod>;
+      const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
+  end;
+
+  // Categorias de contas (financial_categories.read/write): dois níveis, mesmo tipo da principal.
+  TFinancialCategoryService = class(TRecordService<TFinancialCategoryData, TFinancialCategory>)
+  strict private
+    function FirstChild(const AEntity: TFinancialCategory): TFinancialCategory;
+  strict protected
+    procedure BeforeSave(const AContext: TAccessContext; const AEntity: TFinancialCategory;
+      const AIsNew: Boolean); override;
+  public
+    constructor Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TFinancialCategory>;
       const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
   end;
 
@@ -104,6 +117,68 @@ constructor TPaymentMethodService.Create(const AWork: IUnitOfWork;
   const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
 begin
   inherited Create(AWork, ARepository, PaymentMethodPolicy, ADirectory, AAuthorizer, ASessions);
+end;
+
+function FinancialCategoryPolicy: TRecordPolicy;
+begin
+  Result := Default(TRecordPolicy);
+  Result.ReadPermission := 'financial_categories.read';
+  Result.WritePermission := 'financial_categories.write';
+  Result.Audit := 'financial-categories';
+  Result.BranchRead := True;
+  Result.SortFields := ['name', 'kind', 'dre_group', 'position'];
+end;
+
+constructor TFinancialCategoryService.Create(const AWork: IUnitOfWork;
+  const ARepository: IScopedRepository<TFinancialCategory>; const ADirectory: IScopeDirectory;
+  const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
+begin
+  inherited Create(AWork, ARepository, FinancialCategoryPolicy, ADirectory, AAuthorizer, ASessions);
+end;
+
+function TFinancialCategoryService.FirstChild(const AEntity: TFinancialCategory): TFinancialCategory;
+var
+  Query: TListQuery;
+  Found: TArray<TFinancialCategory>;
+begin
+  Query := Default(TListQuery);
+  Query.Page := 1;
+  Query.PageSize := 1;
+  Query.Active := -1;
+  SetLength(Query.Filters, 1);
+  Query.Filters[0].Name := 'parent_id';
+  Query.Filters[0].Value := AEntity.Id;
+  Found := Repository.Page(AEntity.CompanyId, Query).Items;
+  Result := nil;
+  if Length(Found) > 0 then
+    Result := Found[0];
+end;
+
+procedure TFinancialCategoryService.BeforeSave(const AContext: TAccessContext; const AEntity: TFinancialCategory;
+  const AIsNew: Boolean);
+var
+  Data: TFinancialCategoryData;
+  Parent, Child: TFinancialCategory;
+begin
+  Data := AEntity.Data;
+  Child := nil;
+  if not AIsNew then
+    Child := FirstChild(AEntity);
+  if Data.ParentId = '' then
+  begin
+    // As filhas têm o mesmo tipo da principal: não muda enquanto houver alguma.
+    if (Child <> nil) and (Child.Data.Kind <> Data.Kind) then
+      raise EDomainValidation.Create('invalid_field:kind');
+    Exit;
+  end;
+  // Dois níveis: a principal não pode ser subcategoria, e quem tem filhas continua principal.
+  Parent := Repository.Find(AEntity.CompanyId, Data.ParentId);
+  if (Parent = nil) or (Parent.Id = AEntity.Id) or (Parent.Data.ParentId <> '') or (Child <> nil) then
+    raise EDomainValidation.Create('invalid_field:parent_id');
+  if Parent.Data.Kind <> Data.Kind then
+    raise EDomainValidation.Create('invalid_field:kind');
+  Data.DreGroup := '';
+  AEntity.Restore(Data);
 end;
 
 { TCashService }

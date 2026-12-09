@@ -2,6 +2,7 @@
 
 // Rotas do contexto Financeiro (contratos HTTP inalterados):
 //   /v1/companies/{c}/payment-methods[/{id}]                    cadastro (?fiscal_code=)
+//   /v1/companies/{c}/financial-categories[/{id}]               cadastro (?kind=&parent_id=)
 //   POST /v1/establishments/{e}/cash-sessions                   {opening_cents, note?}   abre
 //   GET  /v1/establishments/{e}/cash-sessions/current           caixa aberto de quem chama
 //   GET  /v1/establishments/{e}/cash-sessions?date=AAAA-MM-DD   caixas do dia (cash.manage)
@@ -33,7 +34,7 @@ implementation
 
 uses
   System.SysUtils, System.JSON, System.Generics.Collections, RhemAliceFood.Domain.Core.Formats,
-  RhemAliceFood.Domain.Financial.PaymentMethod,
+  RhemAliceFood.Domain.Financial.PaymentMethod, RhemAliceFood.Domain.Financial.Category,
   RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Repositories,
   RhemAliceFood.Application.Financial.Services, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.Errors,
   RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Json, RhemAliceFood.Api.Core.RecordRoutes;
@@ -79,6 +80,8 @@ procedure TFinancialController.RegisterRoutes;
 begin
   TRecordRoutes<TPaymentMethodData, TPaymentMethod>.Register('/v1/companies/:company_id/payment-methods',
     TPaymentMethodService, [], ['fiscal_code=01,02,03,04,05,10,11,12,13,15,16,17,18,19,20,21,22,90,99']);
+  TRecordRoutes<TFinancialCategoryData, TFinancialCategory>.Register('/v1/companies/:company_id/financial-categories',
+    TFinancialCategoryService, ['parent_id'], ['kind=income,expense']);
   THorse.Get(Sessions, ListSessions);
   THorse.Post(Sessions, OpenSession);
   THorse.Get(Sessions + '/current', CurrentSession);

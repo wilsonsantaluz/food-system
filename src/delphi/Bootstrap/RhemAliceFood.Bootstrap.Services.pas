@@ -597,6 +597,15 @@ begin
           Result := TPaymentMethodService.Create(Deps.Work, TPaymentMethodRepository.Create(Deps.Db), Deps.Directory,
             Deps.Authorizer, Deps.Sessions);
         end);
+      ARequest.Services.AddFactory(TFinancialCategoryService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TFinancialCategoryService.Create(Deps.Work, TFinancialCategoryRepository.Create(Deps.Db),
+            Deps.Directory, Deps.Authorizer, Deps.Sessions);
+        end);
       ARequest.Services.AddFactory(TCashService,
         function: TObject
         var

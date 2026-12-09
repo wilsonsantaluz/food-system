@@ -15,6 +15,10 @@ type Step = {
 const steps: Step[] = [
   { path: "gestao/formas-pagamento", text: { "Código": "VALE", "Descrição": "Vale da casa", "Ordem": "9" },
     pick: { "Meio de pagamento (NFC-e)": "99 - Outros" } },
+  { path: "gestao/categorias-contas", text: { "Nome": "Fornecedores diversos" },
+    pick: { "Tipo": "Despesa", "Grupo do DRE": "Operacional" } },
+  { path: "gestao/categorias-contas", text: { "Nome": "Bebidas" },
+    pick: { "Tipo": "Despesa", "Subcategoria de": "Fornecedores diversos" } },
   { path: "catalogo/categorias", text: { "Nome": "Pratos" } },
   { path: "catalogo/unidades", text: { "Código": "UN", "Descrição": "Unidade" } },
   { path: "catalogo/produtos", text: { "Código": "PRD-1", "Descrição": "Frango grelhado" },

@@ -302,6 +302,7 @@
         <DCCReference Include="Application\Services\Financial\RhemAliceFood.Application.Financial.Services.pas"/>
         <DCCReference Include="Domain\Entities\Financial\RhemAliceFood.Domain.Financial.CashRules.pas"/>
         <DCCReference Include="Domain\Entities\Financial\RhemAliceFood.Domain.Financial.PaymentMethod.pas"/>
+        <DCCReference Include="Domain\Entities\Financial\RhemAliceFood.Domain.Financial.Category.pas"/>
         <DCCReference Include="Domain\Repositories\Financial\RhemAliceFood.Domain.Financial.Repositories.pas"/>
         <DCCReference Include="Infrastructure\Repositories\Financial\RhemAliceFood.Infrastructure.Financial.CashRepository.pas"/>
         <DCCReference Include="Infrastructure\Repositories\Financial\RhemAliceFood.Infrastructure.Financial.Repositories.pas"/>

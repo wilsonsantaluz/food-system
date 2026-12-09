@@ -1170,6 +1170,28 @@ begin
       '(IIF(status NOT IN (''denied'', ''cancelled'') AND order_id IS NOT NULL, order_id, NULL))'];
 end;
 
+// Categorias de contas (dois níveis, mesma empresa). Filial consulta; só a empresa mantém.
+function Migration043: TArray<string>;
+begin
+  Result := [
+    'CREATE SEQUENCE seq_financial_categories',
+    'CREATE TABLE financial_categories (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 80), parent_id VARCHAR(36), ' +
+      'kind VARCHAR(7) NOT NULL CHECK (kind IN (''income'',''expense'')), ' +
+      'dre_group VARCHAR(10) CHECK (dre_group IN (''operating'',''other'',''financial'',''tax'',''income_tax'')), ' +
+      '"POSITION" INTEGER DEFAULT 0 NOT NULL CHECK ("POSITION" BETWEEN 0 AND 9999), ' + Common + ', ' +
+      'CONSTRAINT uq_financial_categories_company UNIQUE (id, company_id), ' +
+      'CONSTRAINT fk_financial_categories_parent FOREIGN KEY (parent_id, company_id) ' +
+      'REFERENCES financial_categories(id, company_id))',
+    StampTrigger('financial_categories', True, True),
+    'CREATE UNIQUE INDEX ux_financial_categories_name ON financial_categories COMPUTED BY ' +
+      '(company_id || ''|'' || COALESCE(parent_id, '''') || ''|'' || LOWER(name))',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''financial_categories.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''financial_categories.write'', ''company'')',
+    GrantToInstallationRole(['financial_categories.read', 'financial_categories.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1567,7 +1589,8 @@ begin
     TMigration.New(39, '039_orders_trysil', Migration039),
     TMigration.New(40, '040_card_payments', Migration040),
     TMigration.New(41, '041_card_manual', Migration041),
-    TMigration.New(42, '042_fiscal_reissue', Migration042)];
+    TMigration.New(42, '042_fiscal_reissue', Migration042),
+    TMigration.New(43, '043_financial_categories', Migration043)];
 end;
 
 end.

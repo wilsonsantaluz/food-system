@@ -107,6 +107,7 @@ uses
   RhemAliceFood.Application.Financial.Services in 'Application\Services\Financial\RhemAliceFood.Application.Financial.Services.pas',
   RhemAliceFood.Domain.Financial.CashRules in 'Domain\Entities\Financial\RhemAliceFood.Domain.Financial.CashRules.pas',
   RhemAliceFood.Domain.Financial.PaymentMethod in 'Domain\Entities\Financial\RhemAliceFood.Domain.Financial.PaymentMethod.pas',
+  RhemAliceFood.Domain.Financial.Category in 'Domain\Entities\Financial\RhemAliceFood.Domain.Financial.Category.pas',
   RhemAliceFood.Domain.Orders.CardRules in 'Domain\Entities\Orders\RhemAliceFood.Domain.Orders.CardRules.pas',
   RhemAliceFood.Application.Orders.CardPorts in 'Application\Services\Orders\RhemAliceFood.Application.Orders.CardPorts.pas',
   RhemAliceFood.Application.Orders.CardPayments in 'Application\Services\Orders\RhemAliceFood.Application.Orders.CardPayments.pas',

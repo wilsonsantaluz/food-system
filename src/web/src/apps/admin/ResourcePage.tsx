@@ -261,6 +261,8 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       }
       setFormOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["admin-list", def.route] });
+      // Cadastros que apontam para si mesmos (categoria e subcategoria) releem as opções.
+      await queryClient.invalidateQueries({ queryKey: ["admin-ref"] });
     } catch (failure) {
       setFormError(failure instanceof ApiError ? failure.message : "Não foi possível salvar.");
     } finally {
@@ -278,6 +280,8 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
       setDeleting(null);
       setNotice(`${capital} excluíd${end}.`);
       await queryClient.invalidateQueries({ queryKey: ["admin-list", def.route] });
+      // Cadastros que apontam para si mesmos (categoria e subcategoria) releem as opções.
+      await queryClient.invalidateQueries({ queryKey: ["admin-ref"] });
     } catch (failure) {
       setDeleteError(failure instanceof ApiError ? failure.message : "Não foi possível excluir.");
     } finally {
