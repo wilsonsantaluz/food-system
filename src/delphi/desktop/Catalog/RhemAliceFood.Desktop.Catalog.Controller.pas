@@ -473,7 +473,7 @@ begin
       FWithoutImage.AddOrSetValue(ProductId, True);
       OnThumbnail(ProductId, nil);
       OnThumbnailsLoaded();
-      OnStatus('Imagem removida.');
+      OnStatus('Imagem removida (já gravada; não é preciso clicar em Salvar).');
       if FImageProduct = ProductId then
         LoadImage;
     end);

@@ -566,8 +566,9 @@ var Done: string;
 begin
   if FProducts.IsNew then Exit;
   if AImage.Resized then
-    Done := Format('Imagem reduzida para %d x %d px e salva pela API.', [AImage.Width, AImage.Height])
-  else Done := 'Imagem salva pela API.';
+    Done := Format('Imagem reduzida para %d x %d px e já salva. Não é preciso clicar em Salvar; Cancelar fecha a edição.',
+      [AImage.Width, AImage.Height])
+  else Done := 'Imagem já salva. Não é preciso clicar em Salvar; Cancelar fecha a edição.';
   FController.ReplaceImage(AImage.MediaType, AImage.Bytes, Done);
 end;
 

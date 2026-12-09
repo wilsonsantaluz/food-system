@@ -8,6 +8,7 @@
 - Seletores Empresa/Estabelecimento vazios após criar no cadastro: corrigido na 0.9.40.
 - Atalho na Área de Trabalho: o Setup cria a partir da 0.9.40.
 - Reinstalação depois de desinstalar à mão (apagou arquivos/banco mas sobraram .ini e certificados em C:\ProgramData\RhemAliceFood): até a 0.9.41 o Setup abortava com "Banco de dados da instalação não localizado ou vazio" e mostrava "Instalada: nenhuma". Corrigido na 0.9.42: sem serviço e sem banco é instalação nova. Se o serviço existe e o banco sumiu, o Setup continua abortando de propósito (proteção): bug só se o banco de fato foi perdido; não apague o serviço sem orientação.
+- Produto: o botão Salvar fica desabilitado depois de inserir/remover a imagem: é esperado. A imagem é gravada na hora, pela API, assim que é escolhida (só em produto já salvo; em produto novo salve antes). Salvar só habilita quando algum campo do produto muda. Confirme pela miniatura na lista. A partir da 0.9.43 a mensagem avisa que a imagem já foi salva; use Cancelar para fechar a edição. Se a imagem não aparece depois disso, peça formato (JPG/PNG), tamanho e o horário.
 - Logs ficam em C:\ProgramData\RhemAliceFood\logs.
 - Peça sempre ao cliente a versão (aparece na tela de acesso) quando faltar.
 - Não prometa datas nem funcionalidades. Pedidos novos (ex.: balança no self-service) vão ao responsável pelo produto.

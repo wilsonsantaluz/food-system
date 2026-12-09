@@ -118,7 +118,6 @@ object UpdateForm: TUpdateForm
           Margins.Bottom = 0
           Align = alRight
           Kind = bkSecondary
-          Cancel = True
           Caption = 'Atualizar depois'
           ModalResult = 2
           TabOrder = 0

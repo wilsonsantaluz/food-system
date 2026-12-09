@@ -131,3 +131,4 @@ Passos:
   Desde a 0.9.42 `$IsExisting` = serviço `RhemAliceFoodServer` registrado OU banco não vazio; sem os dois é instalação
   nova, reaproveitando `.ini`/InstallationId/certificados válidos (nada é apagado). Serviço sem banco continua abortando
   (proteção). Se a máquina não é o computador principal, orientar o modo Terminal.
+- **Salvar desabilitado ao inserir imagem no produto** (chamado #10, 0.9.41): não é falha. A imagem é enviada na hora pela API (`POST .../products/{id}/images`, 201 nos logs); o Salvar do CRUD só habilita quando os campos do produto mudam (`TGridCrudController.HasChanges`, `OnEditorState`, que não inclui a imagem). Desde a 0.9.43 a mensagem informa que a imagem já foi salva e que Cancelar fecha a edição. Mesmo chamado: o log do Desktop mostrava `EReadError ... ButtonLater.Cancel` (`UpdateForm.dfm` tinha `Cancel = True` em `TRhemButton`, que não tem a propriedade), impedindo o aviso de atualização; removido na 0.9.43.

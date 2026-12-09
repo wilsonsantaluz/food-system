@@ -1,0 +1,3 @@
+- Produtos: ao inserir ou remover a imagem a mensagem informa que ela já foi gravada (não é preciso Salvar, que só habilita com alteração nos campos) e que Cancelar fecha a edição (chamado #10).
+- Desktop: o aviso de nova versão não abria (`EReadError: Property Cancel does not exist` em `ButtonLater`); removida a propriedade inválida do `UpdateForm.dfm` (chamado #10).
+- Não verificado: abertura visual do diálogo de atualização e do editor de produtos (só compilação).
