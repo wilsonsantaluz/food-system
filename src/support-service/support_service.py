@@ -298,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
             path = urllib.parse.urlsplit(self.path).path
             if path.startswith("/admin"):
                 self.admin_route(method, path)
+            elif path.startswith("/agent/"):
+                self.agent_route(method, path)
             elif path == "/health" and method == "GET":
                 self.json(200, {"status": "ok"})
             elif path == "/tickets" and method == "GET":
@@ -333,6 +335,32 @@ class Handler(BaseHTTPRequestHandler):
         title = self.server.store.reply(ticket, body, text(data, "author"), False, install=install)
         telegram(f"Resposta no chamado #{ticket}: {title}\n{self.server.public_url}/admin/t/{ticket}")
         self.json(201, {"id": ticket})
+
+    def agent_route(self, method, path):
+        """Canal do agente de suporte: token próprio (SUPPORT_AGENT_TOKEN), sem a senha do admin."""
+        expected = self.server.agent_token
+        given = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+            self.server.failures.check(self.client_key())
+            raise Fail(401, "Não autorizado.")
+        store = self.server.store
+        if method == "GET" and path == "/agent/tickets":
+            self.json(200, {"tickets": store.tickets()})
+        elif method == "GET" and (match := re.fullmatch(r"/agent/f/(\d{1,12})", path)):
+            row = store.attachment(int(match[1]))
+            if row is None:
+                raise Fail(404, "Anexo não encontrado.")
+            self.send(200, (store.files / match[1]).read_bytes(), "application/octet-stream",
+                      [("X-File-Name", urllib.parse.quote(row["name"]))])
+        elif method == "POST" and (match := re.fullmatch(r"/agent/tickets/(\d{1,12})", path)):
+            data = self.json_body()
+            status = data.get("status")
+            if status is not None and status not in STATUSES:
+                raise Fail(400, "Status inválido.")
+            store.reply(int(match[1]), text(data, "body", MAX_TEXT), "Suporte", True, status=status)
+            self.json(200, {"id": int(match[1])})
+        else:
+            raise Fail(404, "Não encontrado.")
 
     def admin_route(self, method, path):
         store, base = self.server.store, self.server.base_path
@@ -374,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
         self.page(pages.ticket(self.server.base_path, self.csrf(), found[0]))
 
 
-def make_server(address, data_dir, password, public_url=""):
+def make_server(address, data_dir, password, public_url="", agent_token=""):
     if len(password) < 12:
         raise SystemExit("SUPPORT_ADMIN_PASSWORD precisa de pelo menos 12 caracteres.")
     server = ThreadingHTTPServer(address, Handler)
@@ -382,6 +410,7 @@ def make_server(address, data_dir, password, public_url=""):
     server.limiter = Limiter()
     server.failures = Limiter(20)
     server.password = password
+    server.agent_token = agent_token if len(agent_token) >= 32 else ""
     server.public_url = public_url.rstrip("/")
     server.base_path = urllib.parse.urlsplit(server.public_url).path
     return server
@@ -391,4 +420,5 @@ if __name__ == "__main__":
     make_server((os.environ.get("SUPPORT_BIND", "0.0.0.0"), int(os.environ.get("PORT", "9096"))),
                 os.environ.get("SUPPORT_DATA", "/data"),
                 os.environ.get("SUPPORT_ADMIN_PASSWORD", ""),
-                os.environ.get("SUPPORT_PUBLIC_URL", "")).serve_forever()
+                os.environ.get("SUPPORT_PUBLIC_URL", ""),
+                os.environ.get("SUPPORT_AGENT_TOKEN", "")).serve_forever()

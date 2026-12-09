@@ -41,6 +41,8 @@ Buscar antes de abrir; ler trechos; ler só o documento da tarefa.
 | Web | docs/standards/web-*.md, docs/standards/sage-hospitality.md |
 | Continuar a refatoração | docs/architecture/CONTINUATION.md |
 | Módulo financeiro | docs/financial-roadmap.md |
+| Tablet, comandas por mesa, chamados de mesa, cardápio digital | docs/tablet-comandas.md |
+| Chamados / suporte / ticket / aviso Telegram | docs/support-desk.md; agente `support-ticket-resolver` |
 
 ## Current implementation phase and UI conventions
 

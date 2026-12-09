@@ -11,6 +11,7 @@ import urllib.request
 import support_service
 
 PASSWORD = "senha-de-teste-123"
+AGENT = "t" * 40
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -24,7 +25,7 @@ OPENER = urllib.request.build_opener(NoRedirect)
 class SupportServiceTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
-        self.server = support_service.make_server(("127.0.0.1", 0), self.directory.name, PASSWORD)
+        self.server = support_service.make_server(("127.0.0.1", 0), self.directory.name, PASSWORD, "", AGENT)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def tearDown(self):
@@ -79,6 +80,24 @@ class SupportServiceTest(unittest.TestCase):
 
         self.assertEqual(201, self.call(f"/tickets/{ticket}/messages", mine, reply)[0])
         self.assertEqual("open", json.loads(self.call("/tickets", mine)[1])["tickets"][0]["status"])
+
+    def test_agent_channel(self):
+        mine = {"X-Install-Key": "a" * 36}
+        self.call("/tickets", mine, json.dumps({"title": "T", "description": "D"}).encode())
+        good = {"Authorization": "Bearer " + AGENT}
+        self.assertEqual(401, self.call("/agent/tickets")[0])
+        self.assertEqual(401, self.call("/agent/tickets", {"Authorization": "Bearer x"})[0])
+        self.assertEqual(1, len(json.loads(self.call("/agent/tickets", good)[1])["tickets"]))
+        bad = json.dumps({"status": "xx"}).encode()
+        self.assertEqual(400, self.call("/agent/tickets/1", good, bad)[0])
+        ok = json.dumps({"body": "Corrigido na 0.9.40", "status": "resolved"}).encode()
+        self.assertEqual(200, self.call("/agent/tickets/1", good, ok)[0])
+        item = json.loads(self.call("/tickets", mine)[1])["tickets"][0]
+        self.assertEqual(("resolved", "Corrigido na 0.9.40"), (item["status"], item["messages"][-1]["body"]))
+
+    def test_agent_channel_disabled_without_token(self):
+        self.server.agent_token = ""
+        self.assertEqual(401, self.call("/agent/tickets", {"Authorization": "Bearer "})[0])
 
     def test_rejects_invalid_requests(self):
         self.assertEqual(401, self.call("/tickets")[0])
