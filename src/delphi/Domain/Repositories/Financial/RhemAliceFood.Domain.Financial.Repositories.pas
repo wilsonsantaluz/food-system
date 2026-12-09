@@ -8,6 +8,7 @@ interface
 
 uses
   System.SysUtils, RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Payable,
+  RhemAliceFood.Domain.Financial.Receivable,
   RhemAliceFood.Domain.Core.Listing;
 
 type
@@ -78,6 +79,40 @@ type
     function CategoryState(const ACompanyId, AId: string): TReferenceState;
     function SupplierState(const ACompanyId, AId: string): TReferenceState;
     function FindMethod(const ACompanyId, AId: string; out AActive, AIsCash, AOnAccount: Boolean): Boolean;
+  end;
+
+  // Pagamento de venda que vai virar recebível.
+  TCardSale = record
+    PaymentId, PaymentMethodId, Description, SaleDate, Brand, Acquirer: string;
+    AmountCents: Int64;
+    Installments: Integer;
+  end;
+
+  // Vazio = sem filtro. Status: pending (inclui atrasados), late, received, cancelled.
+  TReceivableFilter = record
+    Status, DateFrom, DateUntil, PaymentMethodId, Search, Today: string;
+  end;
+
+  IReceivableRepository = interface
+    ['{7C41D9A2-5E83-4B6F-A0D7-1F29C8B45E36}']
+    function Rules(const ACompanyId: string): TArray<TCardFeeRuleData>;
+    // Pagamentos confirmados ainda sem recebível.
+    function NewSales(const AEstablishmentId: string; const ALimit: Integer): TArray<TCardSale>;
+    procedure CancelRefunded(const AEstablishmentId: string);
+    // Calculados sem regra e ainda não recebidos.
+    function WithoutRule(const AEstablishmentId: string): TArray<TReceivable>;
+    function SaleTotal(const APaymentId: string): Int64;
+    procedure UpdateTerms(const AItem: TReceivable);
+    function List(const AEstablishmentId: string; const AFilter: TReceivableFilter;
+      const ALimit: Integer): TArray<TReceivable>;
+    function Find(const AEstablishmentId, AId: string; out AItem: TReceivable): Boolean;
+    function FindByKey(const AEstablishmentId, AKey: string; out AItem: TReceivable): Boolean;
+    function Lock(const AEstablishmentId, AId: string): Boolean;
+    procedure Insert(const AItem: TReceivable; const AKey, ACreatedBy: string);
+    procedure SaveState(const AItem: TReceivable);
+    procedure AddEvent(const AId, AReceivableId, AKind, ADate: string; const AAmountCents: Int64;
+      const AReason, ACreatedBy: string);
+    function IncomeCategoryState(const ACompanyId, AId: string): TReferenceState;
   end;
 
 implementation

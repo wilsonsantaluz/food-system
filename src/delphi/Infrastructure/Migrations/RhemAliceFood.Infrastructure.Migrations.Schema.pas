@@ -1231,6 +1231,56 @@ begin
     GrantToInstallationRole(['payables.read', 'payables.write'])];
 end;
 
+// Contas a receber: taxas por forma, recebíveis (um por parcela) e o histórico de recebimentos.
+// receivable_start marca desde quando as vendas geram recebível (as antigas ficam de fora).
+function Migration045: TArray<string>;
+begin
+  Result := [
+    'CREATE SEQUENCE seq_card_fee_rules',
+    'CREATE TABLE card_fee_rules (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'payment_method_id VARCHAR(36) NOT NULL REFERENCES payment_methods(id), brand VARCHAR(30), ' +
+      'acquirer VARCHAR(40), min_installments INTEGER NOT NULL, max_installments INTEGER NOT NULL, ' +
+      'fee_bps INTEGER NOT NULL CHECK (fee_bps BETWEEN 0 AND 10000), days INTEGER NOT NULL, ' +
+      'valid_from VARCHAR(24), valid_until VARCHAR(24), ' + Common + ', ' +
+      'CHECK (min_installments BETWEEN 1 AND max_installments))',
+    StampTrigger('card_fee_rules', True, True),
+    'CREATE TABLE receivables (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, payment_id VARCHAR(36) REFERENCES order_payments(id), ' +
+      'payment_method_id VARCHAR(36) REFERENCES payment_methods(id), category_id VARCHAR(36), ' +
+      'description VARCHAR(120) NOT NULL, brand VARCHAR(30), acquirer VARCHAR(40), ' +
+      'sale_date VARCHAR(10) NOT NULL, expected_date VARCHAR(10) NOT NULL, ' +
+      'gross_cents BIGINT NOT NULL CHECK (gross_cents > 0), fee_cents BIGINT NOT NULL CHECK (fee_cents >= 0), ' +
+      'installment INTEGER NOT NULL, installments INTEGER NOT NULL, has_rule SMALLINT NOT NULL, ' +
+      'received_on VARCHAR(10), received_cents BIGINT, cancelled_at VARCHAR(24), cancel_reason VARCHAR(140), ' +
+      'idempotency_key VARCHAR(64), created_by VARCHAR(36), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'CHECK (installment BETWEEN 1 AND installments), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (category_id, company_id) REFERENCES financial_categories(id, company_id))',
+    StampTrigger('receivables'),
+    'CREATE INDEX ix_receivables_expected ON receivables (establishment_id, expected_date)',
+    'CREATE UNIQUE INDEX ux_receivables_payment ON receivables COMPUTED BY ' +
+      '(IIF(payment_id IS NULL, NULL, payment_id || ''|'' || installment))',
+    'CREATE UNIQUE INDEX ux_receivables_key ON receivables COMPUTED BY ' +
+      '(IIF(idempotency_key IS NULL, NULL, establishment_id || ''|'' || idempotency_key))',
+    'CREATE SEQUENCE seq_receivable_events',
+    'CREATE TABLE receivable_events (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'receivable_id VARCHAR(36) NOT NULL REFERENCES receivables(id), ' +
+      'kind VARCHAR(10) NOT NULL CHECK (kind IN (''received'',''reopened'')), event_date VARCHAR(10) NOT NULL, ' +
+      'amount_cents BIGINT NOT NULL, reason VARCHAR(140), created_by VARCHAR(36) NOT NULL, ' +
+      'created_at VARCHAR(24) NOT NULL)',
+    StampTrigger('receivable_events', False, True),
+    'CREATE TABLE receivable_start (since VARCHAR(24) NOT NULL)',
+    'INSERT INTO receivable_start (since) SELECT utc_now() FROM RDB$DATABASE',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''card_fee_rules.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''card_fee_rules.write'', ''company'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''receivables.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''receivables.write'', ''establishment'')',
+    GrantToInstallationRole(['card_fee_rules.read', 'card_fee_rules.write', 'receivables.read',
+      'receivables.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1630,7 +1680,8 @@ begin
     TMigration.New(41, '041_card_manual', Migration041),
     TMigration.New(42, '042_fiscal_reissue', Migration042),
     TMigration.New(43, '043_financial_categories', Migration043),
-    TMigration.New(44, '044_payables', Migration044)];
+    TMigration.New(44, '044_payables', Migration044),
+    TMigration.New(45, '045_receivables', Migration045)];
 end;
 
 end.

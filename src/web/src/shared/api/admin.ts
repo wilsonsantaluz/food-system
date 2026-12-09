@@ -694,6 +694,35 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<Payable>("POST", `${base("establishment", establishmentId)}/payables/` +
         `${requireId(id)}/payments/${requireId(paymentId)}/reversal`, token, { reason });
     },
+    receivables(token: string, establishmentId: string, filter: ReceivableFilter): Promise<ReceivableList> {
+      const query = new URLSearchParams(
+        Object.entries(filter).filter(([, value]) => value !== "")).toString();
+      return call<ReceivableList>("GET",
+        `${base("establishment", establishmentId)}/receivables?${query}`, token);
+    },
+    createReceivable(token: string, establishmentId: string, input: {
+      category_id: string; description: string; expected_date: string; amount_cents: number;
+      idempotency_key: string;
+    }): Promise<Receivable> {
+      return call<Receivable>("POST", `${base("establishment", establishmentId)}/receivables`,
+        token, input, 201);
+    },
+    receiveReceivables(token: string, establishmentId: string, ids: string[], receivedOn: string,
+      receivedCents?: number): Promise<ReceivableList> {
+      return call<ReceivableList>("POST", `${base("establishment", establishmentId)}/receivables/receive`,
+        token, { received_on: receivedOn, received_cents: receivedCents,
+          items: ids.map(id => ({ id: requireId(id) })) });
+    },
+    changeReceivable(token: string, establishmentId: string, id: string, action: "reopen" | "cancel",
+      reason: string): Promise<Receivable> {
+      return call<Receivable>("POST",
+        `${base("establishment", establishmentId)}/receivables/${requireId(id)}/${action}`, token, { reason });
+    },
+    incomeCategories(token: string, companyId: string): Promise<Array<{ id: string; name: string }>> {
+      return call<{ data: Array<{ id: string; name: string }> }>("GET",
+        `${base("company", companyId)}/financial-categories?kind=income&page_size=100&active=true`,
+        token).then(result => result.data);
+    },
     expenseCategories(token: string, companyId: string):
       Promise<Array<{ id: string; name: string; parent_id: string | null }>> {
       return call<{ data: Array<{ id: string; name: string; parent_id: string | null }> }>("GET",
@@ -1203,6 +1232,21 @@ export type PayableList = {
 export type PayablePaymentInput = {
   paid_on?: string; payment_method_id?: string; amount_cents: number; discount_cents: number;
   interest_cents: number; fine_cents: number; idempotency_key: string;
+};
+
+export type ReceivableFilter = {
+  status: string; from: string; until: string; payment_method_id: string; q: string;
+};
+export type Receivable = {
+  id: string; method_description: string | null; category_name: string | null; description: string;
+  brand: string | null; sale_date: string; expected_date: string; received_on: string | null;
+  status: "pending" | "late" | "received" | "cancelled"; cancel_reason: string | null;
+  gross_cents: number; fee_cents: number; net_cents: number; received_cents: number;
+  installment: number; installments: number; manual: boolean; has_rule: boolean;
+};
+export type ReceivableList = {
+  gross_cents: number; fee_cents: number; pending_cents: number; late_cents: number;
+  received_cents: number; truncated: boolean; data: Receivable[];
 };
 
 export function newIdempotencyKey(): string {

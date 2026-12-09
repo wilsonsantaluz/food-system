@@ -4,7 +4,7 @@ import type { ResourceScope } from "../../shared/api/admin";
 
 export type FieldKind =
   | "text" | "digits" | "integer" | "money" | "quantity" | "boolean" | "choice" | "reference"
-  | "datetime";
+  | "datetime" | "percent";
 
 export type FieldDef = {
   name: string;
@@ -77,6 +77,27 @@ export const resourceDefs: ResourceDef[] = [
       { name: "position", label: "Ordem", kind: "integer", min: 0, max: 9999 },
     ],
     columns: ["name", "kind", "parent_id", "dre_group"],
+  },
+  {
+    key: "card-fee-rules", route: "card-fee-rules", scope: "company", permission: "card_fee_rules",
+    title: "Taxas e prazos", singular: "taxa", feminine: true,
+    description: "Taxa e prazo de depósito de cartão, Pix e vales, usados nas contas a receber.",
+    searchPlaceholder: "Buscar bandeira ou adquirente…",
+    fields: [
+      { name: "payment_method_id", label: "Forma de pagamento", kind: "reference", required: true,
+        reference: { route: "payment-methods", scope: "company", labelField: "description" } },
+      { name: "min_installments", label: "De parcelas", kind: "integer", required: true, min: 1, max: 99 },
+      { name: "max_installments", label: "Até parcelas", kind: "integer", required: true, min: 1, max: 99 },
+      { name: "fee_bps", label: "Taxa (%)", kind: "percent", required: true },
+      { name: "days", label: "Dias para receber", kind: "integer", required: true, min: 0, max: 400 },
+      { name: "brand", label: "Bandeira", kind: "text", maxLength: 30,
+        helper: "Vazio vale para qualquer bandeira." },
+      { name: "acquirer", label: "Adquirente", kind: "text", maxLength: 40,
+        helper: "Vazio vale para qualquer adquirente." },
+      { name: "valid_from", label: "Vale a partir de", kind: "datetime", defaultTime: "12:00" },
+      { name: "valid_until", label: "Vale até", kind: "datetime", defaultTime: "12:00" },
+    ],
+    columns: ["payment_method_id", "min_installments", "max_installments", "fee_bps", "days", "brand"],
   },
   {
     key: "products", route: "products", scope: "company", permission: "catalog",

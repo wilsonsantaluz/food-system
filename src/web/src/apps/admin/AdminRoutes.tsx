@@ -13,6 +13,7 @@ import { CashReportPage } from "./CashReportPage";
 import { CardPaymentsPage } from "./CardPaymentsPage";
 import { CustomerAccountsPage } from "./CustomerAccountsPage";
 import { PayablesPage } from "./PayablesPage";
+import { ReceivablesPage } from "./ReceivablesPage";
 import { SalesReportPage } from "./SalesReportPage";
 import { ProductImagesPage } from "./ProductImagesPage";
 import { ServiceBoardPage } from "./ServiceBoardPage";
@@ -55,6 +56,7 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/gestao/financeiro": CashReportPage,
   "/admin/gestao/fiado": CustomerAccountsPage,
   "/admin/gestao/contas-pagar": PayablesPage,
+  "/admin/gestao/contas-receber": ReceivablesPage,
   "/admin/gestao/maquininhas": CardPaymentsPage,
   "/admin/gestao/fiscal": FiscalDocumentsPage,
 };

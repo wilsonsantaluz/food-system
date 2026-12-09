@@ -19,12 +19,12 @@ const companyWriteSegments = new Set([
   "products", "categories", "units", "option-groups", "option-group-items", "product-option-groups",
   "customers",
   "customer-addresses", "suppliers", "payment-methods",
-  "financial-categories",
+  "financial-categories", "card-fee-rules",
 ]);
 const establishmentWriteSegments = new Set([
   "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",
   "stock-warehouses", "stock-policies", "stock-conversions", "stock-recipes",
-  "stock-recipe-lines", "stock", "payables", "delivery-zones", "table-terminals", "tablet-settings",
+  "stock-recipe-lines", "stock", "payables", "receivables", "delivery-zones", "table-terminals", "tablet-settings",
 ]);
 const adminWriteRoute = new RegExp(
   `^/v1/(companies|establishments)/${uuid}/([a-z-]+)(/|$)`);

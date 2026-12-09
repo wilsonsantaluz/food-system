@@ -77,6 +77,22 @@ class WebPayables(customers.CustomersApiTests):
                          [(m["kind"], m["amount_cents"]) for m in moves["movements"]])
 
 
+class WebReceivables(customers.CustomersApiTests):
+    """Contas a receber pela tela: a venda no Pix vem da API."""
+
+    def test_receivables_by_screen(self):
+        orders, products, _ = self.fixture()
+        ebase, cbase = self.bases(orders)
+        self.ok("POST", cbase + "/card-fee-rules", {"payment_method_id": self.pm["PIX"], "min_installments": 1,
+                "max_installments": 1, "fee_bps": 100, "days": 0}, status=201)
+        self.ok("POST", ebase + "/cash-sessions", {"opening_cents": 0}, status=201)
+        path, _ = self.counter_order(orders, products["P1"])
+        self.pay(path, "PIX", 4590)
+        playwright(self, "receivables.spec.ts", "RHEMALICE_FOOD_E2E_RECEIVABLES")
+        listed = self.ok("GET", ebase + "/receivables?status=received")[1]
+        self.assertEqual(4544, listed["received_cents"])
+
+
 # Os testes de API herdados rodam em test-customers-api.py.
 del customers.CustomersApiTests.test_customer_registry_search_and_addresses
 del customers.CustomersApiTests.test_on_account_sale_limit_statement_and_receipt

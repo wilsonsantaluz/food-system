@@ -182,12 +182,16 @@ class CardPaymentsApiTests(unittest.TestCase):
 
     def test_pending_charge_blocks_cash_close_and_refund_undoes_the_receipt(self):
         path = self.order()
-        intent = self.charge(path, 2800)
+        intent = self.charge(path, 2800, installments=3)
         self.command(intent, "refund", status=409)
         self.assertEqual("cash_card_pending", self.close_cash(status=409)["error"])
         self.act(intent, "approve")
         self.assertEqual("paid", self.read(path)["status"])
         self.assertEqual(2800, self.expected())
+        # Contas a receber: uma linha por parcela, somando o valor da venda.
+        listed = self.ok("GET", f"{self.base}/receivables")[1]["data"]
+        self.assertEqual([(1, 934, "pending"), (2, 933, "pending"), (3, 933, "pending")],
+                         sorted((r["installment"], r["gross_cents"], r["status"]) for r in listed))
         self.assertEqual("refund_pending", self.command(intent, "refund")["status"])
         self.assertEqual("cash_card_pending", self.close_cash(status=409)["error"])
         self.act(intent, "refund_approve")
@@ -197,6 +201,8 @@ class CardPaymentsApiTests(unittest.TestCase):
         # Repetir a consulta não estorna duas vezes; a comanda volta a receber.
         self.assertEqual("refunded", self.command(intent, "sync")["status"])
         self.assertEqual(0, self.expected())
+        after = self.ok("GET", f"{self.base}/receivables")[1]
+        self.assertEqual(({"cancelled"}, 0), ({r["status"] for r in after["data"]}, after["pending_cents"]))
         self.assertEqual("paid", self.pay(path, "DIN", 2800)["status"])
         self.close_cash()
 

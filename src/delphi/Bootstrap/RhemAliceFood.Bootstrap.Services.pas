@@ -25,7 +25,8 @@ uses
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.People.CustomerService, RhemAliceFood.Application.People.SupplierService,
   RhemAliceFood.Application.People.ReceiveCustomerPayment, RhemAliceFood.Application.Financial.Services,
-  RhemAliceFood.Application.Financial.Payables, RhemAliceFood.Infrastructure.Financial.PayableRepository,
+  RhemAliceFood.Application.Financial.Payables,
+  RhemAliceFood.Application.Financial.Receivables, RhemAliceFood.Infrastructure.Financial.ReceivableRepository, RhemAliceFood.Infrastructure.Financial.PayableRepository,
   RhemAliceFood.Application.Dashboard.Services, RhemAliceFood.Application.Floor.Services,
   RhemAliceFood.Infrastructure.Core.AppDbContext, RhemAliceFood.Infrastructure.Organization.ScopeDirectory,
   RhemAliceFood.Infrastructure.Organization.Authorizer, RhemAliceFood.Infrastructure.Orders.Repository,
@@ -615,6 +616,24 @@ begin
           Deps := TScopedDeps.Create(Context);
           Result := TPayableService.Create(Deps.Work, TPayableRepository.Create(Deps.Db),
             TCashRepository.Create(Deps.Db), Deps.Directory, Deps.Authorizer, Deps.Sessions);
+        end);
+      ARequest.Services.AddFactory(TCardFeeRuleService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TCardFeeRuleService.Create(Deps.Work, TCardFeeRuleRepository.Create(Deps.Db), Deps.Directory,
+            Deps.Authorizer, Deps.Sessions);
+        end);
+      ARequest.Services.AddFactory(TReceivableService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TReceivableService.Create(Deps.Work, TReceivableRepository.Create(Deps.Db), Deps.Directory,
+            Deps.Authorizer, Deps.Sessions);
         end);
       ARequest.Services.AddFactory(TCashService,
         function: TObject

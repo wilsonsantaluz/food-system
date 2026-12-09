@@ -17,7 +17,7 @@ import { DataGrid, type Column, type SortState } from "../../shared/components/a
 import {
   ErrorState, PageHeader, PermissionGuard, RowAction, StatusBadge,
 } from "../../shared/components/admin/primitives";
-import { formatDateTime, formatMilli, fromLocalInput, toLocalInput } from "../../shared/components/admin/format";
+import { formatDateTime, formatMilli, fromLocalInput, toLocalInput, formatCentsInput, parseCents } from "../../shared/components/admin/format";
 import { useOperationsAuth } from "../operations/AuthContext";
 import { ProductImageField } from "./ProductImageField";
 
@@ -58,6 +58,9 @@ function initialForm(def: ResourceDef, row?: ResourceRow): FormState {
       case "quantity":
         state[field.name] = typeof raw === "number" ? raw : null;
         break;
+      case "percent":
+        state[field.name] = typeof raw === "number" ? formatCentsInput(raw) : "";
+        break;
       case "datetime":
         state[field.name] = typeof raw === "string" ? toLocalInput(raw) : "";
         break;
@@ -83,6 +86,9 @@ function buildInput(def: ResourceDef, form: FormState): Record<string, unknown> 
       case "quantity":
         input[field.name] = value === null || value === undefined ? null : value;
         break;
+      case "percent":
+        input[field.name] = parseCents(String(value ?? ""));
+        break;
       case "datetime":
         input[field.name] = fromLocalInput(String(value ?? ""));
         break;
@@ -105,6 +111,9 @@ function validate(def: ResourceDef, form: FormState): string {
     if (empty) continue;
     if (field.kind === "integer" && !/^-?\d+$/.test(String(value))) {
       return `${field.label} deve ser um número inteiro.`;
+    }
+    if (field.kind === "percent" && parseCents(String(value)) === null) {
+      return `${field.label} deve ser um número, como 2,99.`;
     }
     if (field.kind === "digits" && !/^\d+$/.test(String(value))) {
       return `${field.label} deve conter apenas dígitos.`;
@@ -130,6 +139,7 @@ function cellValue(field: FieldDef | undefined, row: ResourceRow,
     case "money": return typeof raw === "number" ? formatCents(raw) : String(raw);
     case "quantity": return typeof raw === "number" ? formatMilli(raw) : String(raw);
     case "choice": return field.options?.find(option => option.value === raw)?.label ?? String(raw);
+    case "percent": return typeof raw === "number" ? `${formatCentsInput(raw)}%` : String(raw);
     case "datetime": return formatDateTime(String(raw));
     case "reference": {
       if (!field.reference) return String(raw);

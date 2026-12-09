@@ -13,8 +13,8 @@ dela e atualizar a tabela ao terminar.
 |---|---|---|
 | F1 | Fiado e formas de pagamento | Fiado **suspenso**; falta só a tela Desktop de formas de pagamento |
 | F2 | Categorias e contas a pagar | Web **feita**, aguardando validação; falta endereço do fornecedor |
-| F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda validação da F2 |
-| F4 | Relatórios e DRE simplificado | Aguarda F3 |
+| F3 | Taxas, prazos e contas a receber de cartão e Pix | Web **feita**, aguardando validação |
+| F4 | Relatórios e DRE simplificado | Próxima |
 
 Base no início: versão 0.9.38 publicada; última migração `042_fiscal_reissue`.
 
@@ -85,6 +85,13 @@ A linha de base R3 subiu para 55 (autorizado): contas a pagar usa o repositório
 e `receivables` gerados dos pagamentos que não são dinheiro nem fiado, uma linha por parcela, com
 data prevista e efetiva. Lançamento manual de outras receitas. Estorno cancela o recebível. Prever
 bandeira vazia vinda da maquininha.
+
+**Feito:** `/admin/gestao/taxas` e `/admin/gestao/contas-receber` (migração 045). Os recebíveis são
+atualizados quando a lista é consultada (a F4 precisa chamar a mesma atualização); só entram vendas
+feitas depois da migração. Parcelas seguintes caem de 30 em 30 dias. Receber é conferir o depósito e
+não mexe no caixa, inclusive em outra receita recebida em dinheiro. Testes:
+`scripts/test-receivables-api.py`, `test-card-payments-api.py` (estorno) e
+`test-web-registrations.py WebReceivables`.
 
 ## F4 — Relatórios
 
