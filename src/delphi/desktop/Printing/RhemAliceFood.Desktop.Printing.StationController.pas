@@ -17,7 +17,7 @@ function SaveStation(const AServerText, APrinter: string): Boolean;
 implementation
 
 uses
-  RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Printing.Preferences;
+  System.StrUtils, RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Printing.Preferences;
 
 function StationTypedUrl(const AText: string): string;
 begin
@@ -37,7 +37,13 @@ begin
   try
     Answer := Transport.Get(Url + '/health');
     if Answer.StatusCode = 200 then
-      Result := 'Servidor respondeu em ' + Url + '.'
+    begin
+      Result := 'Servidor respondeu em ' + Url + '.';
+      // /health é liberado por HTTP, mas o login de outro computador só é aceito por HTTPS (chamado #12).
+      if StartsText('http://', Url) and not ContainsText(Url, '://127.0.0.1') and
+        not ContainsText(Url, '://localhost') then
+        Result := Result + ' Atenção: para entrar neste servidor use o endereço seguro https://IP:8443.';
+    end
     else
       Result := Format('O endereço respondeu com o código %d: confira se é o servidor do RhemAlice-Food.',
         [Answer.StatusCode]);

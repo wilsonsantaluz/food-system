@@ -1594,13 +1594,16 @@ begin
     begin
       if Order.Status <> osOpen then
         raise EOrderConflict.Create('order_not_open');
-      if Order.Items[Index].Status = isCancelled then
-        raise EOrderConflict.Create('item_already_cancelled');
-      FRepository.CancelItem(Order.Id, Order.Items[Index].Id, Context.Identity.UserId, Trim(AReason), UtcNowText);
-      Order.Items[Index].Status := isCancelled;
-      for I := 0 to High(Order.Items) do
-        if Order.Items[I].ParentItemId = Order.Items[Index].Id then
-          Order.Items[I].Status := isCancelled;
+      // Item comercial já cancelado (ex.: garçom cancelou a linha antes da regularização): a
+      // pendência só precisa ser encerrada; falhar aqui deixava a comanda presa (chamado #13).
+      if Order.Items[Index].Status <> isCancelled then
+      begin
+        FRepository.CancelItem(Order.Id, Order.Items[Index].Id, Context.Identity.UserId, Trim(AReason), UtcNowText);
+        Order.Items[Index].Status := isCancelled;
+        for I := 0 to High(Order.Items) do
+          if Order.Items[I].ParentItemId = Order.Items[Index].Id then
+            Order.Items[I].Status := isCancelled;
+      end;
     end;
     FRepository.ResolveProductionPending(Order.Id, OrderItemId, LowerCase(AProductionItemId), ADecision,
       Context.Identity.UserId, Trim(AReason), UtcNowText);

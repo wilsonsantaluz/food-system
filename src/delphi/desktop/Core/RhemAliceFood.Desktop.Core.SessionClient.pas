@@ -65,6 +65,11 @@ begin
   FStatusCode := AStatusCode;
   if AStatusCode = 401 then inherited Create('Credenciais inválidas ou sessão expirada. Requisição: ' + ARequestId)
   else if AStatusCode = 429 then inherited Create('Tentativas temporariamente limitadas. Aguarde e tente novamente. Requisição: ' + ARequestId)
+  else if AStatusCode = 403 then
+    // 403 no login quase sempre é https_required: a API só aceita outro computador por HTTPS (chamado #12).
+    inherited Create('O servidor recusou o acesso (HTTP 403). Se o servidor é outro computador da rede, use ' +
+      'https://IP-do-servidor:8443 em "Configurar estação" e instale o certificado da CA neste computador. ' +
+      'Requisição: ' + ARequestId)
   else inherited Create(Format('API respondeu HTTP %d. Requisição: %s', [AStatusCode, ARequestId]));
 end;
 

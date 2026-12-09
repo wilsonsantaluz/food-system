@@ -229,6 +229,22 @@ class ProductionApiTests(unittest.TestCase):
         events = self.ok("GET", path + "/events")[1]["data"]
         self.assertEqual("commercial_cancelled", events[-1]["event_type"])
 
+    def test_commercial_cancel_resolution_after_item_already_cancelled(self):
+        # Chamado #13: linha ja cancelada na comanda e pendencia ainda aberta nao pode dar 409.
+        fixture = self.fixture()
+        _, order_path, board = self.order_with_items(fixture, ["K"])
+        item = board[0]
+        path = fixture["ebase"] + f"/production/items/{item['id']}"
+        requested = self.ok("POST", path + "/cancel-request", {"reason": "acabou o ingrediente"},
+                            headers={"If-Match": '"%d"' % item["version"]})[1]
+        self.ok("POST", path + "/cancel-authorize", headers={"If-Match": '"%d"' % requested["version"]})
+        self.ok("POST", order_path + f"/items/{item['order_item_id']}/cancel", {"reason": "sem ingrediente"})
+        order = self.ok("GET", order_path)[1]
+        resolved = self.ok("POST", order_path + f"/production-pending/{item['id']}/resolve",
+                           {"decision": "cancel", "reason": "regularizando linha ja cancelada"},
+                           headers={"If-Match": '"%d"' % order["version"]})[1]
+        self.assertEqual(0, resolved["commercial_pending_count"])
+
     def test_paid_order_stays_in_production_and_blocks_cancel(self):
         fixture = self.fixture()
         order_id, path, board = self.order_with_items(fixture, ["K"])

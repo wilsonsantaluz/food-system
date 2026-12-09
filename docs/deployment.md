@@ -222,8 +222,10 @@ publicar. Sem configuração: loopback `127.0.0.1:8090` e dados em `%LOCALAPPDAT
   `https_required` e a mesma origem `https://` não dependem de cabeçalho. `X-Forwarded-Proto` só
   vale com `TrustProxy=true` (quem ainda usa proxy reverso).
 - Com HTTPS ligado, **páginas** pedidas por HTTP de outro dispositivo recebem 308 para a porta HTTPS
-  (o próprio servidor continua com HTTP). A API não é redirecionada (o Desktop de outra máquina
-  continua por HTTP ou passa a usar `https://...:8443` em "Configurar estação").
+  (o próprio servidor continua com HTTP). A API não é redirecionada: **o login e as demais rotas
+  `/v1` de outra máquina por HTTP recebem 403 `https_required`** (só loopback usa HTTP); o Desktop
+  de outra máquina deve usar `https://...:8443` em "Configurar estação" com a CA confiável
+  (chamado #12). `/health` segue liberado por HTTP, por isso "Testar conexão" responde OK mesmo assim.
 - Certificado: **sempre um certificado próprio**, nunca o certificado fiscal A1.
   - **CA interna** (padrão do instalador): cada tablet instala a CA uma vez (abaixo).
   - **Domínio próprio**: certificado público (ex.: Let's Encrypt por DNS) importado em
@@ -329,9 +331,10 @@ servidor próprio, que é o erro do chamado #5 (o Desktop mostrou "serviço para
 instalação do servidor (`C:\Program Files (x86)\RhemAliceFood`) para uma pasta do cliente, abra o Desktop e use
 "Configurar estação" com o endereço do servidor.
 
-Em "Configurar estação" use `192.168.0.10:8090` (HTTP) ou `https://pdv.restaurante.local:8443` (a
+Em "Configurar estação" use `https://192.168.0.10:8443` ou `https://pdv.restaurante.local:8443` (a
 máquina precisa confiar na CA: importe `rhemalice-food-ca.crt` em "Autoridades de Certificação Raiz
-Confiáveis" do computador). `RHEMALICE_FOOD_API_URL` tem precedência.
+Confiáveis" do computador; baixe-a em `http://<servidor>:8090/setup`). Endereço `http://IP:8090` de
+outra máquina responde ao `/health`, mas o login recebe HTTP 403 (`https_required`). `RHEMALICE_FOOD_API_URL` tem precedência.
 
 ## Proxy reverso (opcional, legado)
 
