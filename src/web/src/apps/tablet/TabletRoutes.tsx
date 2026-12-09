@@ -154,7 +154,7 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
   const shell = (content: ReactNode) => identity
     ? <CartShell identity={identity} table={table} employeeName={employeeName} path={location.pathname} online={online}
         theme={theme} onToggleTheme={onToggleTheme} onNavigate={path => navigate(path)} serviceOpen={serviceOpen}
-        onServiceOpen={setServiceOpen}>
+        onServiceOpen={setServiceOpen} terminalApi={terminalApi}>
         {content}
       </CartShell>
     : <Navigate to="/tablet/pair" replace />;
@@ -213,8 +213,8 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
  * Moldura com o contador do carrinho, o botão de chamados e o painel "Atendimento". Quando o
  * atendimento termina (ou muda), volta às boas-vindas (cardápio) com o aviso de encerramento.
  */
-function CartShell({ serviceOpen, onServiceOpen, ...props }: Omit<Parameters<typeof TabletShell>[0],
-  "cartCount" | "openRequests" | "onService" | "tabs"> & { serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
+function CartShell({ serviceOpen, onServiceOpen, terminalApi, ...props }: Omit<Parameters<typeof TabletShell>[0],
+  "cartCount" | "openRequests" | "onService" | "tabs"> & { terminalApi: TerminalApi; serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
   const cart = useCart();
   const navigate = useNavigate();
   const seen = useRef(cart.ended);

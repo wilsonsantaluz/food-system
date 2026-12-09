@@ -82,9 +82,14 @@ Passos:
 
 ## Casos conhecidos
 
-- **Login/API "Error sending data (12029/12002)" ou "serviço do servidor está parado"** em segundo computador:
-  o Desktop usa `http://127.0.0.1:8090` por padrão. A estação que não é o servidor deve apontar para o
-  computador servidor em "Configurar estação" (tela de acesso; grava `%LOCALAPPDATA%\RhemAliceFood\Desktop\station.ini`,
-  `ServerUrl`), com firewall liberando TCP 8090/8443 no servidor. Chamados #3 e #5 (0.9.38).
+- **Login "O serviço do servidor está parado" / API "Error sending data (12029/12002)"** (chamados #3 e #5, 0.9.38):
+  o chamado nasce na máquina A (servidor ativo, logs saudáveis); o print é da máquina B, que TEM o serviço
+  `RhemAliceFoodServer` instalado pelo Setup, mas parado. O usuário comum não pode iniciá-lo (OpenService sem
+  SERVICE_START), então o Desktop só avisa. O serviço é `delayed-auto`: após ligar/atualizar leva até ~2 min
+  para subir. Os logs de setup mostram também atualização sem elevação ("Execute em um PowerShell elevado") em
+  08/12. Desde a 0.9.39 o Desktop informa o estado real (parado com código de erro, iniciando, em execução sem
+  responder). Causa raiz na máquina B não confirmada: pedir `sc query RhemAliceFoodServer`, `setup-*.log` e
+  `server-*.log` de B. Alternativa: B usar o servidor de A em "Configurar estação" (`station.ini`, `ServerUrl`),
+  com firewall TCP 8090/8443 em A.
 - **PDF de impressão não abre** (chamado #4): impressora "Microsoft Print to PDF"/XPS recebia ESC/POS cru (RAW).
   `TEscPos.SendTextToPrinter` agora imprime texto via GDI nessas impressoras; térmicas seguem em RAW.

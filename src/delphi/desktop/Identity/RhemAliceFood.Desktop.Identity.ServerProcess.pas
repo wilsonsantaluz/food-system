@@ -16,6 +16,34 @@ uses
 const
   ServiceName = 'RhemAliceFoodServer';
 
+// Descreve o estado real do serviço (parado, iniciando, em execução sem responder) e o código
+// de saída, em vez de afirmar sempre que está parado.
+function ServiceStateMessage(const AService: SC_HANDLE): string;
+var
+  Status: TServiceStatus;
+begin
+  if not QueryServiceStatus(AService, Status) then
+    Exit('Não foi possível consultar o serviço ' + ServiceName + ': ' + SysErrorMessage(GetLastError) + '.');
+  case Status.dwCurrentState of
+    SERVICE_RUNNING:
+      Result := 'O serviço do servidor está em execução, mas não respondeu. Confira o firewall, ' +
+        'o endereço em "Configurar estação" e o log em C:\ProgramData\RhemAliceFood\logs.';
+    SERVICE_START_PENDING:
+      Result := 'O serviço do servidor está iniciando (a inicialização automática é atrasada, ' +
+        'até 2 minutos após ligar o computador). Aguarde e tente novamente.';
+    SERVICE_STOPPED:
+      begin
+        Result := 'O serviço do servidor está parado. Peça ao responsável para iniciá-lo (sc start ' +
+          ServiceName + ') ou, se o servidor é de outro computador, use "Configurar estação" na tela de acesso.';
+        if (Status.dwWin32ExitCode <> 0) and (Status.dwWin32ExitCode <> ERROR_SERVICE_SPECIFIC_ERROR) then
+          Result := Result + ' Último erro do serviço: ' + SysErrorMessage(Status.dwWin32ExitCode) +
+            ' (' + IntToStr(Status.dwWin32ExitCode) + ').';
+      end;
+  else
+    Result := 'O serviço do servidor está em transição (estado ' + IntToStr(Status.dwCurrentState) + '). Tente novamente.';
+  end;
+end;
+
 // Serviço instalado: tenta iniciar. True se o serviço existe (mesmo sem permissão de iniciar).
 function StartServerService(out AMessage: string): Boolean;
 var
@@ -36,9 +64,8 @@ begin
       Result := Service <> 0;
       if Result then
       begin
+        AMessage := ServiceStateMessage(Service);
         CloseServiceHandle(Service);
-        AMessage := 'O serviço do servidor está parado. Peça ao responsável para iniciá-lo ' +
-          '(sc start ' + ServiceName + ') ou, se o servidor é de outro computador, use "Configurar estação" na tela de acesso.';
       end;
       Exit;
     end;

@@ -1,0 +1,3 @@
+- Corrige a impressão em "Microsoft Print to PDF"/XPS: o arquivo agora sai legível (antes o PDF não abria).
+- Mensagens de falha de conexão passam a indicar o servidor em uso e orientam "Configurar estação" em computadores que usam o servidor de outra máquina.
+- Tablet: várias comandas por mesa e troca de mesa pelo garçom.
