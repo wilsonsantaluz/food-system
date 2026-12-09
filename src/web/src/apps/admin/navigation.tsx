@@ -209,6 +209,8 @@ export const adminModules: AdminNavModule[] = [
         icon: <AccountBalanceWalletRounded fontSize="small" /> },
       { label: "Fiado", path: "/admin/gestao/fiado",
         icon: <HandshakeRounded fontSize="small" />, permission: "customers", hidden: true },
+      { label: "Contas a pagar", path: "/admin/gestao/contas-pagar",
+        icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "payables" },
       { label: "Formas de pagamento", path: "/admin/gestao/formas-pagamento",
         icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "payment_methods",
         resource: "payment-methods" },

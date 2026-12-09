@@ -660,6 +660,51 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
         `${base("establishment", establishmentId)}/customers/${requireId(customerId)}/receipts`,
         token, input, 201);
     },
+    payables(token: string, establishmentId: string, filter: PayableFilter): Promise<PayableList> {
+      const query = new URLSearchParams(
+        Object.entries(filter).filter(([, value]) => value !== "")).toString();
+      return call<PayableList>("GET",
+        `${base("establishment", establishmentId)}/payables?${query}`, token);
+    },
+    payable(token: string, establishmentId: string, id: string): Promise<Payable> {
+      return call<Payable>("GET",
+        `${base("establishment", establishmentId)}/payables/${requireId(id)}`, token);
+    },
+    createPayable(token: string, establishmentId: string, input: PayableFields & {
+      repetition: string; count?: number; idempotency_key: string;
+    }): Promise<{ data: Payable[] }> {
+      return call("POST", `${base("establishment", establishmentId)}/payables`, token, input, 201);
+    },
+    updatePayable(token: string, establishmentId: string, id: string, input: PayableFields,
+      version: number): Promise<Payable> {
+      return call<Payable>("PUT", `${base("establishment", establishmentId)}/payables/${requireId(id)}`,
+        token, input, 200, version);
+    },
+    cancelPayable(token: string, establishmentId: string, id: string, reason: string): Promise<Payable> {
+      return call<Payable>("POST",
+        `${base("establishment", establishmentId)}/payables/${requireId(id)}/cancel`, token, { reason });
+    },
+    payPayable(token: string, establishmentId: string, id: string,
+      input: PayablePaymentInput): Promise<Payable> {
+      return call<Payable>("POST",
+        `${base("establishment", establishmentId)}/payables/${requireId(id)}/payments`, token, input);
+    },
+    reversePayablePayment(token: string, establishmentId: string, id: string, paymentId: string,
+      reason: string): Promise<Payable> {
+      return call<Payable>("POST", `${base("establishment", establishmentId)}/payables/` +
+        `${requireId(id)}/payments/${requireId(paymentId)}/reversal`, token, { reason });
+    },
+    expenseCategories(token: string, companyId: string):
+      Promise<Array<{ id: string; name: string; parent_id: string | null }>> {
+      return call<{ data: Array<{ id: string; name: string; parent_id: string | null }> }>("GET",
+        `${base("company", companyId)}/financial-categories?kind=expense&page_size=100&active=true`,
+        token).then(result => result.data);
+    },
+    supplierOptions(token: string, companyId: string): Promise<Array<{ id: string; name: string }>> {
+      return call<{ data: Array<{ id: string; name: string }> }>("GET",
+        `${base("company", companyId)}/suppliers?page_size=100&active=true&sort=name`, token)
+        .then(result => result.data);
+    },
     receive(token: string, establishmentId: string, input: {
       warehouseId: string; supplierName?: string; document?: string; idempotencyKey: string;
       lines: StockReceiptLineInput[];
@@ -1131,6 +1176,35 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
 export type AdminApi = ReturnType<typeof createAdminApi>;
 
 /** Chave de idempotência do comando atual; o servidor devolve o mesmo documento se repetir. */
+export type PayableFilter = {
+  status: string; due_from: string; due_until: string; category_id: string; supplier_id: string;
+  q: string;
+};
+export type PayableFields = {
+  category_id: string; supplier_id?: string; description: string; document?: string;
+  due_date: string; competence_date?: string; amount_cents: number;
+};
+export type PayablePayment = {
+  id: string; paid_on: string; method_description: string | null; note: string | null;
+  reversal_of: string | null; reversed: boolean; amount_cents: number; discount_cents: number;
+  interest_cents: number; fine_cents: number;
+};
+export type Payable = {
+  id: string; category_id: string; category_name: string; supplier_id: string | null;
+  supplier_name: string | null; description: string; document: string | null; due_date: string;
+  competence_date: string; amount_cents: number; paid_cents: number; open_cents: number;
+  installment: number; installments: number; status: "open" | "overdue" | "paid" | "cancelled";
+  cancel_reason: string | null; version: number; payments: PayablePayment[];
+};
+export type PayableList = {
+  amount_cents: number; paid_cents: number; open_cents: number; overdue_cents: number;
+  truncated: boolean; data: Payable[];
+};
+export type PayablePaymentInput = {
+  paid_on?: string; payment_method_id?: string; amount_cents: number; discount_cents: number;
+  interest_cents: number; fine_cents: number; idempotency_key: string;
+};
+
 export function newIdempotencyKey(): string {
   const values = crypto.getRandomValues(new Uint8Array(16));
   return [...values].map(value => value.toString(16).padStart(2, "0")).join("");

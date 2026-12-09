@@ -12,8 +12,8 @@ dela e atualizar a tabela ao terminar.
 | Fase | Assunto | Estado |
 |---|---|---|
 | F1 | Fiado e formas de pagamento | Fiado **suspenso**; falta só a tela Desktop de formas de pagamento |
-| F2 | Categorias e contas a pagar | Próxima, depois da tela Desktop |
-| F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda F2 |
+| F2 | Categorias e contas a pagar | Web **feita**, aguardando validação; falta endereço do fornecedor |
+| F3 | Taxas, prazos e contas a receber de cartão e Pix | Aguarda validação da F2 |
 | F4 | Relatórios e DRE simplificado | Aguarda F3 |
 
 Base no início: versão 0.9.38 publicada; última migração `042_fiscal_reissue`.
@@ -29,7 +29,8 @@ Valem as invariantes do `AGENTS.md`. Específicas do financeiro:
 - Toda gravação de dinheiro é idempotente.
 - Categorias e fornecedores por empresa; títulos e recebimentos por filial.
 - Migrações novas a partir da 043; nunca editar as publicadas nem recriar o banco de demonstração.
-- Tela nova no Desktop (frame + controller + gateway) e na web; CRUD sem modal.
+- Tela nova primeiro na web (2026-12-08); o responsável decide depois se compensa fazer no Desktop.
+  CRUD sem modal.
 - Rota nova com escrita entra também em `src/web/src/shared/api/proxyRules.ts`.
 - Consumer é só referência funcional: nada de código, textos ou layout copiados.
 
@@ -67,6 +68,16 @@ passo novo em `test-web-registrations.py`.
 `payables` e `payable_payments` (baixa parcial, desconto, juros, multa, estorno). Parcelamento e
 repetição criam os títulos na hora. Pagamento pelo caixa aparece no fechamento. Filtros: abertos,
 vencidos, pagos, período, categoria, fornecedor; totais. Fornecedor ganha endereço.
+
+**Feito:** categorias (`/admin/gestao/categorias-contas`, migração 043) e contas a pagar
+(`/admin/gestao/contas-pagar`, migração 044). Pagamento na forma Dinheiro sai do caixa de quem paga
+como sangria; o estorno volta como suprimento. Testes: `scripts/test-payables-api.py` e
+`test-web-registrations.py WebPayables`.
+
+Em aberto: endereço do fornecedor; nenhuma categoria vem pré-cadastrada; as listas de categoria e
+fornecedor da tela trazem só os 100 primeiros; aparência no tema escuro e em tela estreita não
+verificada. `check_architecture.py` acusa R3 a mais: `Application.Financial.Payables` usa o
+repositório do caixa (mesmo contexto Financial). Falta decidir se a linha de base sobe.
 
 ## F3 — Contas a receber
 

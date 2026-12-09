@@ -1192,6 +1192,45 @@ begin
     GrantToInstallationRole(['financial_categories.read', 'financial_categories.write'])];
 end;
 
+// Contas a pagar da filial e suas baixas. O saldo é calculado das baixas; nada é apagado.
+function Migration044: TArray<string>;
+begin
+  Result := [
+    'CREATE TABLE payables (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, group_id VARCHAR(36) NOT NULL, ' +
+      'category_id VARCHAR(36) NOT NULL, supplier_id VARCHAR(36), ' +
+      'description VARCHAR(120) NOT NULL, document VARCHAR(30), due_date VARCHAR(10) NOT NULL, ' +
+      'competence_date VARCHAR(10) NOT NULL, amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), ' +
+      'installment INTEGER NOT NULL, installments INTEGER NOT NULL, idempotency_key VARCHAR(64) NOT NULL, ' +
+      'created_by VARCHAR(36) NOT NULL, cancelled_at VARCHAR(24), cancelled_by VARCHAR(36), ' +
+      'cancel_reason VARCHAR(140), ' +
+      'version INTEGER DEFAULT 1 NOT NULL CHECK (version BETWEEN 1 AND 2147483647), ' + Stamps + ', ' +
+      'CHECK (installment BETWEEN 1 AND installments), ' +
+      'CONSTRAINT uq_payables_key UNIQUE (establishment_id, idempotency_key, installment), ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'FOREIGN KEY (category_id, company_id) REFERENCES financial_categories(id, company_id), ' +
+      'FOREIGN KEY (supplier_id, company_id) REFERENCES suppliers(id, company_id))',
+    StampTrigger('payables'),
+    'CREATE INDEX ix_payables_due ON payables (establishment_id, due_date)',
+    'CREATE SEQUENCE seq_payable_payments',
+    'CREATE TABLE payable_payments (' + IdColumn + ', rowid INTEGER NOT NULL UNIQUE, ' +
+      'payable_id VARCHAR(36) NOT NULL REFERENCES payables(id), paid_on VARCHAR(10) NOT NULL, ' +
+      'payment_method_id VARCHAR(36) REFERENCES payment_methods(id), ' +
+      'amount_cents BIGINT NOT NULL CHECK (amount_cents >= 0), ' +
+      'discount_cents BIGINT NOT NULL CHECK (discount_cents >= 0), ' +
+      'interest_cents BIGINT NOT NULL CHECK (interest_cents >= 0), ' +
+      'fine_cents BIGINT NOT NULL CHECK (fine_cents >= 0), note VARCHAR(140), ' +
+      'reversal_of VARCHAR(36) REFERENCES payable_payments(id), ' +
+      'cash_movement_id VARCHAR(36) REFERENCES cash_movements(id), idempotency_key VARCHAR(64) NOT NULL, ' +
+      'created_by VARCHAR(36) NOT NULL, created_at VARCHAR(24) NOT NULL, ' +
+      'CONSTRAINT uq_payable_payments_key UNIQUE (payable_id, idempotency_key))',
+    StampTrigger('payable_payments', False, True),
+    'CREATE UNIQUE INDEX ux_payable_payments_reversal ON payable_payments COMPUTED BY (reversal_of)',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''payables.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''payables.write'', ''establishment'')',
+    GrantToInstallationRole(['payables.read', 'payables.write'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1590,7 +1629,8 @@ begin
     TMigration.New(40, '040_card_payments', Migration040),
     TMigration.New(41, '041_card_manual', Migration041),
     TMigration.New(42, '042_fiscal_reissue', Migration042),
-    TMigration.New(43, '043_financial_categories', Migration043)];
+    TMigration.New(43, '043_financial_categories', Migration043),
+    TMigration.New(44, '044_payables', Migration044)];
 end;
 
 end.

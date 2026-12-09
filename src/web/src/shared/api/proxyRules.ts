@@ -24,7 +24,7 @@ const companyWriteSegments = new Set([
 const establishmentWriteSegments = new Set([
   "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",
   "stock-warehouses", "stock-policies", "stock-conversions", "stock-recipes",
-  "stock-recipe-lines", "stock", "delivery-zones", "table-terminals", "tablet-settings",
+  "stock-recipe-lines", "stock", "payables", "delivery-zones", "table-terminals", "tablet-settings",
 ]);
 const adminWriteRoute = new RegExp(
   `^/v1/(companies|establishments)/${uuid}/([a-z-]+)(/|$)`);

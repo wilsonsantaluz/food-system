@@ -7,7 +7,8 @@
 interface
 
 uses
-  System.SysUtils, RhemAliceFood.Domain.Financial.CashRules;
+  System.SysUtils, RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Payable,
+  RhemAliceFood.Domain.Core.Listing;
 
 type
   TCashMovement = record
@@ -51,6 +52,32 @@ type
     function HasPendingCard(const ASessionId: string): Boolean;
     // Código e descrição da forma (para o resumo do caixa aberto).
     procedure MethodLabel(const AMethodId: string; out ACode, ADescription: string);
+  end;
+
+  // Vazio = sem filtro. Status: open (inclui vencidos), overdue, paid, cancelled.
+  TPayableFilter = record
+    Status, DueFrom, DueUntil, CategoryId, SupplierId, Search, Today: string;
+  end;
+
+  IPayableRepository = interface
+    ['{B0A7E3D4-26C1-4F59-9A82-5D13C7E60B94}']
+    // Em ordem de vencimento, no máximo ALimit linhas.
+    function List(const AEstablishmentId: string; const AFilter: TPayableFilter;
+      const ALimit: Integer): TArray<TPayable>;
+    function Find(const AEstablishmentId, AId: string; out APayable: TPayable): Boolean;
+    // Trava o título até o fim da transação.
+    function Lock(const AEstablishmentId, AId: string): Boolean;
+    // Títulos já criados com a chave (reenvio do mesmo lançamento).
+    function FindByKey(const AEstablishmentId, AKey: string): TArray<TPayable>;
+    procedure Insert(const APayable: TPayable; const AKey, ACreatedBy: string);
+    procedure Update(const APayable: TPayable);
+    procedure Cancel(const APayable: TPayable; const ACancelledBy: string);
+    function Payments(const APayableId: string): TArray<TPayablePayment>;
+    procedure InsertPayment(const APayment: TPayablePayment);
+    // Categoria de despesa e fornecedor da empresa.
+    function CategoryState(const ACompanyId, AId: string): TReferenceState;
+    function SupplierState(const ACompanyId, AId: string): TReferenceState;
+    function FindMethod(const ACompanyId, AId: string; out AActive, AIsCash, AOnAccount: Boolean): Boolean;
   end;
 
 implementation

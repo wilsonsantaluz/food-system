@@ -62,6 +62,21 @@ class WebCustomerAccounts(customers.CustomersApiTests):
         self.assertEqual([("DIN", 4590)], [(t["method_code"], t["expected_cents"]) for t in totals])
 
 
+class WebPayables(customers.CustomersApiTests):
+    """Contas a pagar pela tela, com o caixa aberto para o pagamento em dinheiro."""
+
+    def test_payables_by_screen(self):
+        orders, _, _ = self.fixture()
+        ebase, cbase = self.bases(orders)
+        self.ok("POST", cbase + "/financial-categories",
+                {"name": "Despesas fixas", "kind": "expense", "dre_group": "operating"}, status=201)
+        session = self.ok("POST", ebase + "/cash-sessions", {"opening_cents": 10000}, status=201)[1]
+        playwright(self, "payables.spec.ts", "RHEMALICE_FOOD_E2E_PAYABLES")
+        moves = self.ok("GET", f"{ebase}/cash-sessions/{session['id']}")[1]
+        self.assertEqual([("withdrawal", 2000), ("supply", 2000)],
+                         [(m["kind"], m["amount_cents"]) for m in moves["movements"]])
+
+
 # Os testes de API herdados rodam em test-customers-api.py.
 del customers.CustomersApiTests.test_customer_registry_search_and_addresses
 del customers.CustomersApiTests.test_on_account_sale_limit_statement_and_receipt
