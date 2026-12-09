@@ -72,6 +72,30 @@ class ReceivablesApiTests(unittest.TestCase):
         self.assertEqual("cancelled", self.ok("POST", f"{url}/{manual['id']}/cancel",
                                               {"reason": "evento adiado"})[1]["status"])
 
+        # Relatório anual: venda, taxa e despesa; o custo reduz o resultado e a margem não passa de 100%.
+        report_url = ebase + "/financial-report"
+
+        def totals():
+            report = self.ok("GET", report_url)[1]
+            return report, {row["key"]: row["total_cents"] for row in report["dre"]}
+
+        report, before = totals()
+        self.assertEqual((5290, -91, 5199), (before["sales"], before["fees"], before["result"]))
+        self.assertLessEqual(before["margin"], 10000)
+        expense = self.ok("POST", cbase + "/financial-categories",
+                          {"name": "Mercadorias", "kind": "expense", "dre_group": "operating"}, status=201)[1]
+        today = item["sale_date"]
+        self.ok("POST", ebase + "/payables", {"category_id": expense["id"], "description": "Compra",
+                "due_date": today, "amount_cents": 2000, "idempotency_key": uuid.uuid4().hex}, status=201)
+        report, after = totals()
+        self.assertEqual((-2000, before["result"] - 2000), (after["operating_expense"], after["result"]))
+        self.assertLess(after["margin"], before["margin"])
+        self.assertEqual([("Mercadorias", 2000)], [(r["name"], r["total_cents"]) for r in report["expenses"]])
+        # Fluxo: só o dinheiro entrou (o Pix foi reaberto e a compra não foi paga).
+        self.assertEqual([700, 0, 700], [row["total_cents"] for row in report["flow"]])
+        self.assertEqual(0, self.ok("GET", report_url + "?year=2001")[1]["dre"][0]["total_cents"])
+        self.ok("GET", report_url + "?year=1", status=422)
+
         _, waiter = self.member(ebase.rsplit("/", 1)[1], ["orders.read"])
         self.as_user(waiter, "GET", url, status=403)
 

@@ -54,7 +54,6 @@ type
   TReceivableService = class(TScopedService)
   strict private
     FReceivables: IReceivableRepository;
-    procedure Synchronize(const AContext: TAccessContext);
     function LockReceivable(const AContext: TAccessContext; const AId: string): TReceivable;
     class function ToDto(const AItem: TReceivable): TReceivableDto; static;
   public
@@ -71,11 +70,16 @@ type
     function Cancel(const ACaller: TCaller; const AEstablishmentId, AId, AReason: string): TReceivableDto;
   end;
 
+// Cria os recebíveis que faltam, recalcula os sem regra e cancela os de vendas estornadas. Roda na
+// transação de quem chama.
+procedure SynchronizeReceivables(const AReceivables: IReceivableRepository; const ACompanyId,
+  AEstablishmentId: string);
+
 implementation
 
 uses
   System.SysUtils, System.StrUtils, RhemAliceFood.Application.Core.Errors, RhemAliceFood.Domain.Core.Exceptions,
-  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Financial.Payable;
+  RhemAliceFood.Domain.Core.Formats, RhemAliceFood.Domain.Core.EntityId, RhemAliceFood.Domain.Financial.Payable;
 
 const
   ReadPermission = 'receivables.read';
@@ -132,6 +136,50 @@ begin
     Days + InstallmentDays * (AItem.Installment - 1));
 end;
 
+procedure SynchronizeReceivables(const AReceivables: IReceivableRepository; const ACompanyId,
+  AEstablishmentId: string);
+var
+  Rules: TArray<TCardFeeRuleData>;
+  Sale: TCardSale;
+  Item: TReceivable;
+  I: Integer;
+begin
+  AReceivables.CancelRefunded(AEstablishmentId);
+  Rules := AReceivables.Rules(ACompanyId);
+  for Sale in AReceivables.NewSales(AEstablishmentId, SyncLimit) do
+    for I := 0 to Sale.Installments - 1 do
+    begin
+      Item := Default(TReceivable);
+      Item.Id := TEntityId.New;
+      Item.CompanyId := ACompanyId;
+      Item.EstablishmentId := AEstablishmentId;
+      Item.PaymentId := Sale.PaymentId;
+      Item.PaymentMethodId := Sale.PaymentMethodId;
+      Item.Description := Sale.Description;
+      Item.Brand := Sale.Brand;
+      Item.Acquirer := Sale.Acquirer;
+      Item.SaleDate := Sale.SaleDate;
+      Item.Installment := I + 1;
+      Item.Installments := Sale.Installments;
+      Item.GrossCents := TReceivableRules.Part(Sale.AmountCents, Sale.Installments, I);
+      Item.Version := 1;
+      ApplyRule(Item, Rules, Sale.AmountCents);
+      // Parcela sem centavo nenhum não vira recebível.
+      if Item.GrossCents > 0 then
+        AReceivables.Insert(Item, '', '');
+    end;
+  if Length(Rules) = 0 then
+    Exit;
+  for Item in AReceivables.WithoutRule(AEstablishmentId) do
+  begin
+    var Changed := Item;
+    // O total da venda volta das parcelas para a taxa fechar como na criação.
+    ApplyRule(Changed, Rules, AReceivables.SaleTotal(Item.PaymentId));
+    if Changed.HasRule then
+      AReceivables.UpdateTerms(Changed);
+  end;
+end;
+
 constructor TReceivableService.Create(const AWork: IUnitOfWork; const AReceivables: IReceivableRepository;
   const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
 begin
@@ -169,49 +217,6 @@ begin
   Result.HasRule := AItem.HasRule;
 end;
 
-procedure TReceivableService.Synchronize(const AContext: TAccessContext);
-var
-  Rules: TArray<TCardFeeRuleData>;
-  Sale: TCardSale;
-  Item: TReceivable;
-  I: Integer;
-begin
-  FReceivables.CancelRefunded(AContext.Scope.EstablishmentId);
-  Rules := FReceivables.Rules(AContext.Scope.CompanyId);
-  for Sale in FReceivables.NewSales(AContext.Scope.EstablishmentId, SyncLimit) do
-    for I := 0 to Sale.Installments - 1 do
-    begin
-      Item := Default(TReceivable);
-      Item.Id := NewId;
-      Item.CompanyId := AContext.Scope.CompanyId;
-      Item.EstablishmentId := AContext.Scope.EstablishmentId;
-      Item.PaymentId := Sale.PaymentId;
-      Item.PaymentMethodId := Sale.PaymentMethodId;
-      Item.Description := Sale.Description;
-      Item.Brand := Sale.Brand;
-      Item.Acquirer := Sale.Acquirer;
-      Item.SaleDate := Sale.SaleDate;
-      Item.Installment := I + 1;
-      Item.Installments := Sale.Installments;
-      Item.GrossCents := TReceivableRules.Part(Sale.AmountCents, Sale.Installments, I);
-      Item.Version := 1;
-      ApplyRule(Item, Rules, Sale.AmountCents);
-      // Parcela sem centavo nenhum não vira recebível.
-      if Item.GrossCents > 0 then
-        FReceivables.Insert(Item, '', '');
-    end;
-  if Length(Rules) = 0 then
-    Exit;
-  for Item in FReceivables.WithoutRule(AContext.Scope.EstablishmentId) do
-  begin
-    var Changed := Item;
-    // O total da venda volta das parcelas para a taxa fechar como na criação.
-    ApplyRule(Changed, Rules, FReceivables.SaleTotal(Item.PaymentId));
-    if Changed.HasRule then
-      FReceivables.UpdateTerms(Changed);
-  end;
-end;
-
 function TReceivableService.List(const ACaller: TCaller; const AEstablishmentId: string;
   const AFilter: TReceivableFilter): TReceivableListDto;
 var
@@ -233,7 +238,7 @@ begin
       Items: TArray<TReceivable>;
       I, Count: Integer;
     begin
-      Synchronize(AContext);
+      SynchronizeReceivables(FReceivables, AContext.Scope.CompanyId, AContext.Scope.EstablishmentId);
       Filter.Today := BusinessDate;
       Items := FReceivables.List(AContext.Scope.EstablishmentId, Filter, ListLimit + 1);
       Found.Truncated := Length(Items) > ListLimit;

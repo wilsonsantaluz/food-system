@@ -1281,6 +1281,13 @@ begin
       'receivables.write'])];
 end;
 
+function Migration046: TArray<string>;
+begin
+  Result := [
+    'INSERT INTO permissions(code, scope_kind) VALUES (''financial_reports.read'', ''establishment'')',
+    GrantToInstallationRole(['financial_reports.read'])];
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1681,7 +1688,8 @@ begin
     TMigration.New(42, '042_fiscal_reissue', Migration042),
     TMigration.New(43, '043_financial_categories', Migration043),
     TMigration.New(44, '044_payables', Migration044),
-    TMigration.New(45, '045_receivables', Migration045)];
+    TMigration.New(45, '045_receivables', Migration045),
+    TMigration.New(46, '046_financial_report', Migration046)];
 end;
 
 end.

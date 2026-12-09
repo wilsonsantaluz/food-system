@@ -14,7 +14,7 @@ dela e atualizar a tabela ao terminar.
 | F1 | Fiado e formas de pagamento | Fiado **suspenso**; falta só a tela Desktop de formas de pagamento |
 | F2 | Categorias e contas a pagar | Web **feita**, aguardando validação; falta endereço do fornecedor |
 | F3 | Taxas, prazos e contas a receber de cartão e Pix | Web **feita**, aguardando validação |
-| F4 | Relatórios e DRE simplificado | Próxima |
+| F4 | Relatórios e DRE simplificado | Web **feita**, aguardando validação |
 
 Base no início: versão 0.9.38 publicada; última migração `042_fiscal_reissue`.
 
@@ -98,6 +98,13 @@ não mexe no caixa, inclusive em outra receita recebida em dinheiro. Testes:
 A pagar, a receber, fluxo de caixa, despesas por categoria, recebimentos por forma, taxas de cartão
 e DRE anual por mês com exportação. Teste obrigatório no DRE: custo reduz o lucro e a margem nunca
 passa de 100%. Custo da mercadoria só se o estoque tiver custo confiável; senão, omitir e avisar.
+
+**Feito:** `/admin/gestao/resultado` (migração 046): DRE anual por mês, fluxo, despesas e receitas por
+categoria, vendas e taxas por forma, exportação CSV. A pagar e a receber ficam nas próprias telas.
+Custo da mercadoria entra pelas contas a pagar (o do estoque foi omitido e a tela avisa). Testes:
+`scripts/test-receivables-api.py` e `test-web-registrations.py WebReceivables`.
+
+Em aberto: impressão; vendas anteriores à 045 não têm taxa nem depósito no fluxo.
 
 ## Decisões pendentes
 

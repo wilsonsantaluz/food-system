@@ -216,6 +216,8 @@ export const adminModules: AdminNavModule[] = [
       { label: "Taxas e prazos", path: "/admin/gestao/taxas",
         icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "card_fee_rules",
         resource: "card-fee-rules" },
+      { label: "Resultado (DRE)", path: "/admin/gestao/resultado",
+        icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "financial_reports" },
       { label: "Formas de pagamento", path: "/admin/gestao/formas-pagamento",
         icon: <AccountBalanceWalletRounded fontSize="small" />, permission: "payment_methods",
         resource: "payment-methods" },

@@ -723,6 +723,10 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
         `${base("company", companyId)}/financial-categories?kind=income&page_size=100&active=true`,
         token).then(result => result.data);
     },
+    financialReport(token: string, establishmentId: string, year: number): Promise<FinancialReport> {
+      return call<FinancialReport>("GET",
+        `${base("establishment", establishmentId)}/financial-report?year=${year}`, token);
+    },
     expenseCategories(token: string, companyId: string):
       Promise<Array<{ id: string; name: string; parent_id: string | null }>> {
       return call<{ data: Array<{ id: string; name: string; parent_id: string | null }> }>("GET",
@@ -1247,6 +1251,12 @@ export type Receivable = {
 export type ReceivableList = {
   gross_cents: number; fee_cents: number; pending_cents: number; late_cents: number;
   received_cents: number; truncated: boolean; data: Receivable[];
+};
+
+export type ReportRow = { key: string; name: string | null; months: number[]; total_cents: number };
+export type FinancialReport = {
+  year: number; dre: ReportRow[]; flow: ReportRow[]; expenses: ReportRow[]; incomes: ReportRow[];
+  methods: ReportRow[]; fees: ReportRow[];
 };
 
 export function newIdempotencyKey(): string {

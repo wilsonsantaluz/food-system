@@ -9,6 +9,7 @@ interface
 uses
   System.SysUtils, RhemAliceFood.Domain.Financial.CashRules, RhemAliceFood.Domain.Financial.Payable,
   RhemAliceFood.Domain.Financial.Receivable,
+  RhemAliceFood.Domain.Financial.Report,
   RhemAliceFood.Domain.Core.Listing;
 
 type
@@ -113,6 +114,11 @@ type
     procedure AddEvent(const AId, AReceivableId, AKind, ADate: string; const AAmountCents: Int64;
       const AReason, ACreatedBy: string);
     function IncomeCategoryState(const ACompanyId, AId: string): TReferenceState;
+  end;
+
+  IFinancialReportRepository = interface
+    ['{E3A85C17-4B92-4D0E-8F6A-9D2174C5B038}']
+    function Amounts(const AEstablishmentId: string; const AYear: Integer): TArray<TReportAmount>;
   end;
 
 implementation
