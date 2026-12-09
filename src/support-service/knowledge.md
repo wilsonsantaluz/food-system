@@ -12,3 +12,4 @@
 - Logs ficam em C:\ProgramData\RhemAliceFood\logs.
 - Peça sempre ao cliente a versão (aparece na tela de acesso) quando faltar.
 - Não prometa datas nem funcionalidades. Pedidos novos (ex.: balança no self-service) vão ao responsável pelo produto.
+- Download do Setup atual (única forma correta de baixar): https://santaluz.ddns.net/rhemalice-food/RhemAliceFood.Setup.exe . A página https://santaluz.ddns.net/rhemalice-food/ NÃO abre (404): nunca a indique. Se o cliente não vê a aba Terminal, ele está usando um Setup antigo: peça para baixar de novo pelo link acima.
