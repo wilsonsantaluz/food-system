@@ -13,3 +13,4 @@
 - Peça sempre ao cliente a versão (aparece na tela de acesso) quando faltar.
 - Não prometa datas nem funcionalidades. Pedidos novos (ex.: balança no self-service) vão ao responsável pelo produto.
 - Download do Setup atual (única forma correta de baixar): https://santaluz.ddns.net/rhemalice-food/RhemAliceFood.Setup.exe . A página https://santaluz.ddns.net/rhemalice-food/ NÃO abre (404): nunca a indique. Se o cliente não vê a aba Terminal, ele está usando um Setup antigo: peça para baixar de novo pelo link acima.
+- Ao configurar a estação, o endereço do servidor deve ser o IPv4 do computador PRINCIPAL na rede do restaurante (ex.: 192.168.10.x). Endereços como 192.168.138.1 ou 192.168.206.1 são adaptadores virtuais (VMware/VirtualBox/Hyper-V) do próprio computador e dão 'tempo limite (12002)'. Para achar o IP: `ipconfig` no computador principal, ou o aviso 'Tablets: https://IP:8443' ao fim da instalação do servidor.
