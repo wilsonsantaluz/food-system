@@ -38,7 +38,7 @@ begin
       begin
         CloseServiceHandle(Service);
         AMessage := 'O serviço do servidor está parado. Peça ao responsável para iniciá-lo ' +
-          '(sc start ' + ServiceName + ').';
+          '(sc start ' + ServiceName + ') ou, se o servidor é de outro computador, use "Configurar estação" na tela de acesso.';
       end;
       Exit;
     end;

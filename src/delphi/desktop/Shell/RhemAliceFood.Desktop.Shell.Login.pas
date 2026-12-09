@@ -126,7 +126,7 @@ begin
   end
   else
   begin
-    LabelServerStatus.Caption := 'Servidor local indisponível. Inicie o RhemAliceFood.Server.';
+    LabelServerStatus.Caption := 'Servidor indisponível. Veja "Configurar estação".';
     VirtualImageStatus.ImageName := 'alert';
   end;
 end;

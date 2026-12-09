@@ -79,3 +79,12 @@ Passos:
 
 - Nunca expor `.env`, token do Telegram, token do agente, senha admin ou `support.key` em saída, commit ou doc.
 - O Telegram é só aviso; a fonte da verdade é o SQLite.
+
+## Casos conhecidos
+
+- **Login/API "Error sending data (12029/12002)" ou "serviço do servidor está parado"** em segundo computador:
+  o Desktop usa `http://127.0.0.1:8090` por padrão. A estação que não é o servidor deve apontar para o
+  computador servidor em "Configurar estação" (tela de acesso; grava `%LOCALAPPDATA%\RhemAliceFood\Desktop\station.ini`,
+  `ServerUrl`), com firewall liberando TCP 8090/8443 no servidor. Chamados #3 e #5 (0.9.38).
+- **PDF de impressão não abre** (chamado #4): impressora "Microsoft Print to PDF"/XPS recebia ESC/POS cru (RAW).
+  `TEscPos.SendTextToPrinter` agora imprime texto via GDI nessas impressoras; térmicas seguem em RAW.

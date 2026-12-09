@@ -535,7 +535,8 @@ begin
   except
     on E: EApiError do begin Error := E.Message; Status := E.StatusCode; end;
     on E: EAdminApiError do begin Error := E.Message; Status := E.StatusCode; end;
-    on E: Exception do Error := 'Falha de comunicação com a API local: ' + E.Message;
+    on E: Exception do Error := 'Falha de comunicação com o ' + ApiServerDescription + ': ' + E.Message +
+      '. Se esta estação usa o servidor de outro computador, confira o endereço em "Configurar estação" (tela de acesso).';
   end;
 end;
 

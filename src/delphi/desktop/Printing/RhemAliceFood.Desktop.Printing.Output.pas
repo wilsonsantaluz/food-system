@@ -24,7 +24,7 @@ type
 
 procedure TPrinterOutput.SendText(const APrinter, AContent: string);
 begin
-  TEscPos.SendToPrinter(APrinter, TEscPos.Encode(AContent));
+  TEscPos.SendTextToPrinter(APrinter, AContent);
 end;
 
 procedure TPrinterOutput.SendNetworkText(const AHost: string; const APort: Integer; const AContent: string);

@@ -56,6 +56,8 @@ procedure SaveStationServerUrl(const AUrl: string);
 function NormalizeServerUrl(const AText: string; const ADefaultPort: Integer): string;
 // A API configurada é deste computador?
 function ApiIsLocal(const APort: Integer): Boolean;
+// Descrição do servidor em uso para mensagens de falha ("servidor deste computador" ou a URL configurada).
+function ApiServerDescription: string;
 
 implementation
 
@@ -165,6 +167,21 @@ var
 begin
   Url := ApiBaseUrl(APort);
   Result := ContainsText(Url, '://127.0.0.1') or ContainsText(Url, '://localhost');
+end;
+
+function ApiServerDescription: string;
+var
+  Url: string;
+begin
+  try
+    Url := ApiBaseUrl(TApiHealthClient.PortFromEnvironment);
+  except
+    Url := '';
+  end;
+  if (Url = '') or ContainsText(Url, '://127.0.0.1') or ContainsText(Url, '://localhost') then
+    Result := 'servidor deste computador'
+  else
+    Result := 'servidor ' + Url;
 end;
 
 constructor TApiHealthClient.Create(const APort: Integer; const ATransport: IHttpTransport);

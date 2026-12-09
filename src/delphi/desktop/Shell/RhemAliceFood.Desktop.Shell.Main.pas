@@ -944,7 +944,7 @@ begin
   if (FWorker = nil) or not FWorker.Finished then Exit;
   TimerHealth.Enabled := False;
   FWorker.WaitFor;
-  if FWorker.Error <> '' then SetApiStatus('API local indisponível: ' + FWorker.Error)
+  if FWorker.Error <> '' then SetApiStatus('Servidor indisponível (' + ApiServerDescription + '): ' + FWorker.Error)
   else SetApiStatus('Servidor local conectado | API respondeu /health');
   FreeAndNil(FWorker);
 end;

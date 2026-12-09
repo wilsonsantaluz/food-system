@@ -162,7 +162,7 @@ begin
     Exit;
   end;
   try
-    TEscPos.SendToPrinter(Printer, TEscPos.Encode(SummaryText));
+    TEscPos.SendTextToPrinter(Printer, SummaryText);
     ShowStatus('Resumo do caixa enviado para ' + Printer + '.');
   except
     on E: Exception do

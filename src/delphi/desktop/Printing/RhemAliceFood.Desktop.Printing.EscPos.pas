@@ -20,6 +20,11 @@ type
     // ESC @ (reinicia), ESC t 2 (página 850), texto, 4 linhas em branco e corte parcial (GS V 66 0).
     class function Encode(const AText: string; const ACut: Boolean = True): TBytes; static;
     class procedure SendToPrinter(const APrinterName: string; const AData: TBytes); static;
+    // Impressora de documento (Microsoft Print to PDF, XPS, OneNote, Fax): não entende ESC/POS.
+    class function IsDocumentPrinter(const APrinterName: string): Boolean; static;
+    // Envia o texto da comanda: ESC/POS (RAW) para térmica; página de texto (GDI) para impressora
+    // de documento, que gera um PDF/XPS legível em vez de bytes de comando.
+    class procedure SendTextToPrinter(const APrinterName, AText: string); static;
     class procedure SendToNetwork(const AHost: string; const APort: Integer; const AData: TBytes); static;
     // Impressoras instaladas no Windows (para a impressora do caixa).
     class function InstalledPrinters: TArray<string>; static;
@@ -104,6 +109,60 @@ begin
     end;
   finally
     ClosePrinter(Handle);
+  end;
+end;
+
+class function TEscPos.IsDocumentPrinter(const APrinterName: string): Boolean;
+const
+  Markers: array[0..3] of string = ('PDF', 'XPS', 'ONENOTE', 'FAX');
+var
+  Name, Marker: string;
+begin
+  Name := UpperCase(APrinterName);
+  for Marker in Markers do
+    if Name.Contains(Marker) then
+      Exit(True);
+  Result := False;
+end;
+
+class procedure TEscPos.SendTextToPrinter(const APrinterName, AText: string);
+var
+  Lines: TArray<string>;
+  Index, Y, LineHeight, Margin: Integer;
+  Line: string;
+begin
+  if not IsDocumentPrinter(APrinterName) then
+  begin
+    SendToPrinter(APrinterName, Encode(AText));
+    Exit;
+  end;
+  Index := Printer.Printers.IndexOf(APrinterName);
+  if Index < 0 then
+    raise EPrinterError.CreateFmt('Impressora "%s" não encontrada.', [APrinterName]);
+  Printer.PrinterIndex := Index;
+  Printer.Title := 'RhemAlice-Food';
+  Lines := AText.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
+  Printer.BeginDoc;
+  try
+    Printer.Canvas.Font.Name := 'Courier New';
+    Printer.Canvas.Font.Size := 10;
+    LineHeight := Printer.Canvas.TextHeight('Ag') + 4;
+    Margin := Printer.Canvas.TextHeight('Ag') * 2;
+    Y := Margin;
+    for Line in Lines do
+    begin
+      if Y + LineHeight > Printer.PageHeight - Margin then
+      begin
+        Printer.NewPage;
+        Y := Margin;
+      end;
+      Printer.Canvas.TextOut(Margin, Y, Line);
+      Inc(Y, LineHeight);
+    end;
+    Printer.EndDoc;
+  except
+    Printer.Abort;
+    raise;
   end;
 end;
 

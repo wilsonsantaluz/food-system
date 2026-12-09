@@ -15,12 +15,13 @@ type
     [Test] procedure CashJobGoesToTheStationPrinter;
     [Test] procedure OnlyAuthorizedNoteCanBeCancelled;
     [Test] procedure CriticalTimeMustExceedAttention;
+    [Test] procedure DocumentPrintersAreNotSentRawEscPos;
   end;
 
 implementation
 
 uses
-  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.TestSupport;
+  RhemAliceFood.Desktop.Core.Fields, RhemAliceFood.Desktop.TestSupport, RhemAliceFood.Desktop.Printing.EscPos;
 
 type
   TFakeGateway = class(TInterfacedObject, IPrintingGateway)
@@ -159,6 +160,14 @@ begin
   finally
     Note.Free;
   end;
+end;
+
+procedure TPrintingControllerTests.DocumentPrintersAreNotSentRawEscPos;
+begin
+  // Chamado #4: ESC/POS cru em "Microsoft Print to PDF" gerava PDF inválido.
+  Assert.IsTrue(TEscPos.IsDocumentPrinter('Microsoft Print to PDF'));
+  Assert.IsTrue(TEscPos.IsDocumentPrinter('Microsoft XPS Document Writer'));
+  Assert.IsFalse(TEscPos.IsDocumentPrinter('EPSON TM-T20'));
 end;
 
 procedure TPrintingControllerTests.CriticalTimeMustExceedAttention;
