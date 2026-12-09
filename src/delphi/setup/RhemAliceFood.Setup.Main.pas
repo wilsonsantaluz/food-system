@@ -65,6 +65,7 @@ type
     LabelIosTitle: TLabel;
     LabelIosText: TLabel;
     CheckFinishOpen: TCheckBox;
+    CheckFinishShortcut: TCheckBox;
     MemoTechnical: TMemo;
     ButtonTechnical: TRhemButton;
     FooterCard: TRhemCard;
@@ -548,6 +549,7 @@ begin
   ButtonTechnical.Caption := 'Detalhes da instalação';
   LabelFinishUrl.Caption := SetupUrl;
   CheckFinishOpen.Checked := True;
+  CheckFinishShortcut.Checked := True;
   FOpenTarget := TPath.Combine(AOptions.InstallDir, 'RhemAliceFood.Desktop.exe');
   ButtonClose.Caption := 'Concluir';
   Pages.ActiveCard := CardFinish;
@@ -622,6 +624,13 @@ end;
 
 procedure TSetupForm.ButtonCloseClick(Sender: TObject);
 begin
+  if FDone and CheckFinishShortcut.Checked and (FOpenTarget <> '') and TFile.Exists(FOpenTarget) then
+    try
+      TSetupCompletion.CreateDesktopShortcut(FOpenTarget, ExtractFilePath(FOpenTarget));
+    except
+      on E: Exception do
+        AddLog('AVISO: não foi possível criar o atalho na Área de Trabalho: ' + E.Message);
+    end;
   // A página /setup nunca é aberta automaticamente. A opção marca apenas o aplicativo Desktop.
   if FDone and CheckFinishOpen.Checked and (FOpenTarget <> '') and TFile.Exists(FOpenTarget) then
     try

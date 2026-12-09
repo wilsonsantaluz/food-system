@@ -11,6 +11,8 @@ type
       const AAddresses: TArray<string>; const AComputerName: string): TArray<string>; static;
     // Uses the interactive Explorer session, rather than inheriting the Setup's elevated token.
     class procedure OpenInUserSession(const ATarget, ADirectory: string); static;
+    // Atalho "RhemAlice-Food" na Área de Trabalho pública (todos os usuários do computador).
+    class function CreateDesktopShortcut(const ATarget, ADirectory: string): string; static;
   end;
 
 implementation
@@ -73,6 +75,27 @@ begin
   OleCheck(FolderView.get_Application(ShellApplication));
   Shell := ShellApplication as IShellDispatch2;
   OleCheck(Shell.ShellExecute(ATarget, '', ADirectory, 'open', SW_SHOWNORMAL));
+end;
+
+class function TSetupCompletion.CreateDesktopShortcut(const ATarget, ADirectory: string): string;
+var
+  Folder: array[0..MAX_PATH] of Char;
+  Link: IShellLink;
+begin
+  if SHGetFolderPath(0, CSIDL_COMMON_DESKTOPDIRECTORY, 0, SHGFP_TYPE_CURRENT, Folder) <> S_OK then
+    raise EInvalidOpException.Create('A Área de Trabalho pública não foi encontrada.');
+  Result := IncludeTrailingPathDelimiter(string(Folder)) + 'RhemAlice-Food.lnk';
+  OleCheck(CoInitializeEx(nil, COINIT_APARTMENTTHREADED));
+  try
+    Link := CreateComObject(CLSID_ShellLink) as IShellLink;
+    OleCheck(Link.SetPath(PChar(ATarget)));
+    OleCheck(Link.SetWorkingDirectory(PChar(ADirectory)));
+    OleCheck(Link.SetIconLocation(PChar(ATarget), 0));
+    OleCheck(Link.SetDescription('RhemAlice-Food'));
+    OleCheck((Link as IPersistFile).Save(PChar(Result), True));
+  finally
+    CoUninitialize;
+  end;
 end;
 
 class procedure TSetupCompletion.OpenInUserSession(const ATarget, ADirectory: string);

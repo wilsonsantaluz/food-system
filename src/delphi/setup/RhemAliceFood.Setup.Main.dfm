@@ -762,6 +762,22 @@ object SetupForm: TSetupForm
             State = cbChecked
             TabOrder = 2
           end
+          object CheckFinishShortcut: TCheckBox
+            Left = 36
+            Top = 566
+            Width = 360
+            Height = 28
+            Align = alTop
+            AlignWithMargins = True
+            Margins.Left = 36
+            Margins.Top = 4
+            Margins.Right = 0
+            Margins.Bottom = 0
+            Caption = 'Criar atalho na '#193'rea de Trabalho'
+            Checked = True
+            State = cbChecked
+            TabOrder = 3
+          end
         end
         object MemoTechnical: TMemo
           Left = 0

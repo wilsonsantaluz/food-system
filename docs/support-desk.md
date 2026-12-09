@@ -93,3 +93,12 @@ Passos:
   com firewall TCP 8090/8443 em A.
 - **PDF de impressão não abre** (chamado #4): impressora "Microsoft Print to PDF"/XPS recebia ESC/POS cru (RAW).
   `TEscPos.SendTextToPrinter` agora imprime texto via GDI nessas impressoras; térmicas seguem em RAW.
+- **Seletores Empresa/Estabelecimento vazios após criar a organização** (chamado #6, 0.9.39): `TMainForm` carregava os
+  contextos (`/v1/me/contexts`) só no login; o que era criado depois na Organização não entrava nos combos do cabeçalho.
+  Desde a 0.9.40 `TOrganizationFrame.OnOrganizationSaved` faz o shell recarregar os contextos (`RefreshContexts`),
+  preservando a seleção atual quando ela ainda existe.
+- **Atalho na Área de Trabalho** (chamado #7): o Setup não criava atalho. Desde a 0.9.40 a conclusão tem a opção
+  "Criar atalho na Área de Trabalho" (`TSetupCompletion.CreateDesktopShortcut`, Área de Trabalho pública).
+- **Instalar como servidor ou terminal** (sugestão no chamado #5): hoje o Setup sempre instala o serviço do servidor; um
+  segundo computador deve usar "Configurar estação". Escolha servidor/terminal no Setup muda o fluxo de instalação
+  (`install-server.ps1`, serviço, firewall, certificados): proposta ao proprietário, não implementada.

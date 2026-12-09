@@ -1,0 +1,2 @@
+- Desktop: empresa e estabelecimento criados na tela Organização passam a aparecer nos seletores do cabeçalho logo após salvar (antes só depois de sair e entrar de novo) (chamado #6).
+- Setup: nova opção "Criar atalho na Área de Trabalho" na tela de conclusão (marcada por padrão); cria o atalho RhemAlice-Food na Área de Trabalho pública (chamado #7).

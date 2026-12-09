@@ -179,7 +179,9 @@ type
     FWorker: THealthCheckThread;
     FCompanyIds, FEstablishmentIds: TStringList;
     FPalette: TUiPalette;
+    FKeepContext: Boolean;
     procedure BindControllers;
+    procedure RefreshContexts;
     procedure OfferUpdate(const AInfo: TUpdateInfo);
     procedure ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
     procedure ShowRequests(const AState: TRequestsState; const ACalls: TDictionary<string, string>);
@@ -281,6 +283,7 @@ begin
   FPages[9] := CustomersFrame; FNavItems[9] := NavCustomers;
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
   FPages[11] := SupportFrame; FNavItems[11] := NavSupport;
+  OrganizationFrame.OnOrganizationSaved := RefreshContexts;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
   DashboardFrame.OnTable := DashboardTable;
@@ -414,9 +417,40 @@ begin
   FSessions.LoadContexts(AToken);
 end;
 
-procedure TMainForm.ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
+procedure TMainForm.RefreshContexts;
 begin
+  // Empresa/estabelecimento criados depois do login só aparecem nos seletores após recarregar os contextos.
+  if (FSession = nil) or (FSession.Token = '') then Exit;
+  FKeepContext := True;
+  FSessions.LoadContexts(FSession.Token);
+end;
+
+procedure TMainForm.ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
+var
+  CompanyId, EstablishmentId: string;
+  Keep, Found: Boolean;
+  Item: TContextItem;
+begin
+  Keep := FKeepContext;
+  FKeepContext := False;
+  if Keep then
+  begin
+    CompanyId := FSession.CompanyId; EstablishmentId := FSession.EstablishmentId;
+  end;
   FSession.SignedIn(AToken, TJSONObject(AContexts.Clone));
+  if Keep then
+  begin
+    // Mantém a seleção atual quando ainda existe; senão fica a inicial (primeira empresa/estabelecimento).
+    Found := EstablishmentId = '';
+    for Item in Establishments(FSession.Contexts, CompanyId) do
+      if Item.Id = EstablishmentId then Found := True;
+    if Found and (EstablishmentId <> '') then
+      FSession.SelectContext(CompanyId, EstablishmentId);
+    FillContextCombos;
+    ApplyPermissions;
+    if FSession.EstablishmentId <> EstablishmentId then NotifyPages;
+    Exit;
+  end;
   LabelUserName.Caption := JsonText(FSession.Contexts, 'display_name');
   if JsonBool(FSession.Contexts, 'installation') then LabelUserRole.Caption := 'Administrador'
   else LabelUserRole.Caption := JsonText(FSession.Contexts, 'login');

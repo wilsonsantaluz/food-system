@@ -185,6 +185,8 @@ type
     FController: TOrganizationController;
     FFiscal: TFiscalController;
     FGroups, FCompanies, FEstablishments: TGridCrudController;
+    FOnOrganizationSaved: TProc;
+    procedure OrganizationSaved;
     procedure BindController;
     procedure LoadFiscal;
     procedure ShowFiscal(const AData: TJSONObject);
@@ -202,6 +204,8 @@ type
     destructor Destroy; override;
     procedure AttachSession(ASession: TDesktopSession);
     procedure SessionChanged;
+    /// Disparado após gravar grupo, empresa ou estabelecimento: o shell recarrega os seletores de contexto.
+    property OnOrganizationSaved: TProc read FOnOrganizationSaved write FOnOrganizationSaved;
   end;
 
 implementation
@@ -256,7 +260,7 @@ begin
       FieldGroupName.ErrorText := '';
     end;
   FGroups.OnBuild := function: TJSONObject begin Result := BuildGroup; end;
-  FGroups.OnSaved := procedure begin LoadLookups; end;
+  FGroups.OnSaved := procedure begin LoadLookups; OrganizationSaved; end;
   FGroups.OnRowsLoaded := procedure begin FController.ApplyCompanyCounts(GridGroup.Model.Rows.ToArray); GridGroup.Rebuild; end;
   FScreen.Add(0, FGroups, 'Novo grupo', EditGroupName);
 
@@ -291,7 +295,7 @@ begin
       FController.LoadLogo(JsonText(ARow, 'id'));
     end;
   FCompanies.OnBuild := function: TJSONObject begin Result := BuildCompany; end;
-  FCompanies.OnSaved := procedure begin LoadLookups; end;
+  FCompanies.OnSaved := procedure begin LoadLookups; OrganizationSaved; end;
   FCompanies.OnRowsLoaded := procedure begin FController.ApplyEstablishmentCounts(GridCompany.Model.Rows.ToArray); GridCompany.Rebuild; end;
   FScreen.Add(1, FCompanies, 'Nova empresa', EditCompanyName);
 
@@ -317,7 +321,7 @@ begin
       FieldEstablishmentName.ErrorText := ''; FieldEstablishmentCompany.ErrorText := '';
     end;
   FEstablishments.OnBuild := function: TJSONObject begin Result := BuildEstablishment; end;
-  FEstablishments.OnSaved := procedure begin LoadLookups; end;
+  FEstablishments.OnSaved := procedure begin LoadLookups; OrganizationSaved; end;
   FGroups.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FCompanies.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
   FEstablishments.OnEditingChanged := procedure(AEditing: Boolean) begin BrowseChrome(AEditing); end;
@@ -436,6 +440,11 @@ procedure TOrganizationFrame.AttachSession(ASession: TDesktopSession);
 begin
   FSession := ASession;
   FGroups.Session := ASession; FCompanies.Session := ASession; FEstablishments.Session := ASession;
+end;
+
+procedure TOrganizationFrame.OrganizationSaved;
+begin
+  if Assigned(FOnOrganizationSaved) then FOnOrganizationSaved();
 end;
 
 procedure TOrganizationFrame.SessionChanged;
