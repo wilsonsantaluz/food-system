@@ -1,0 +1,12 @@
+- Regra do produto: UMA instalação de servidor por rede. Só o computador principal roda o Setup em modo Servidor (serviço do Windows, banco, HTTPS, firewall, app dos tablets).
+- ATENÇÃO: o modo Terminal só existe no Setup da versão 0.9.41 ou mais nova (baixe o Setup mais recente; nunca diga que existe na 0.9.40 ou anterior). Os demais computadores devem instalar o Setup em modo Terminal (aba "Terminal"): instala só o Desktop e grava o endereço do servidor (ex.: 192.168.10.113 ou https://nome:8443). Sem endereço de porta, http usa 8090 e https usa 8443.
+- Antes da 0.9.41, em outro computador usa-se só o Desktop e, na tela de acesso, "Configurar estação (servidor e impressora)" com o IP do servidor.
+- Mensagem "O serviço do servidor está parado" na tela de acesso: o computador tem o serviço RhemAliceFoodServer instalado e parado. Se não é o computador principal, ele não deveria ter servidor: use o modo Terminal. No computador principal: PowerShell como Administrador, `sc query RhemAliceFoodServer` e `sc start RhemAliceFoodServer`. O serviço é de início automático atrasado e pode levar até 2 minutos após ligar ou atualizar.
+- Erros 12029/12002 ou "Falha de comunicação": o Desktop não alcança o servidor (serviço parado, endereço errado ou firewall). Liberar as portas TCP 8090 e 8443 no firewall (perfis Domínio e Privado; rede Pública fica bloqueada).
+- Atualização: rodar o Setup mais novo no computador principal; ele faz backup do banco e dos programas e volta sozinho se algo falhar.
+- Impressora "Microsoft Print to PDF"/XPS: corrigida na versão 0.9.39 (antes o PDF não abria).
+- Seletores Empresa/Estabelecimento vazios após criar no cadastro: corrigido na 0.9.40.
+- Atalho na Área de Trabalho: o Setup cria a partir da 0.9.40.
+- Logs ficam em C:\ProgramData\RhemAliceFood\logs.
+- Peça sempre ao cliente a versão (aparece na tela de acesso) quando faltar.
+- Não prometa datas nem funcionalidades. Pedidos novos (ex.: balança no self-service) vão ao responsável pelo produto.

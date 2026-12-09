@@ -49,6 +49,23 @@ do admin**. Rotas: `GET /agent/tickets`, `GET /agent/f/{anexo}`, `POST /agent/ti
 Cliente: `scripts/support-agent.py` (`list`, `get <id> <pasta>`, `reply <id> "texto" --status ...`, `status`).
 Rotacionar: gerar novo valor, trocar no `.env` do VPS e no arquivo local, `sudo systemctl restart rhemalice-support`.
 
+## Triagem automática (VPS, modelo barato)
+
+`src/support-service/triage.py` roda no VPS por systemd (`rhemalice-triage.timer`, a cada 10 min,
+`rhemalice-triage.service`, DynamicUser, estado em `/var/lib/rhemalice-triage/state.json`). Usa o canal do agente em
+`127.0.0.1:9096` e a API da DeepSeek (`DEEPSEEK_API_KEY` no `.env` do VPS; modelo `deepseek-chat`, ajustável por
+`TRIAGE_MODEL`). O modelo só classifica e redige; o script decide: dúvida de uso pode ser fechada (`resolved`),
+problema de ambiente fica `in_progress` até o cliente confirmar, **bug nunca é fechado** (confirmação ao cliente e
+status continua `open`, com aviso no Telegram) e pedido de funcionalidade vai a `in_progress` com aviso ao proprietário.
+Respostas começam com "[Resposta automática]". A base de conhecimento é `src/support-service/knowledge.md`:
+**atualize-a a cada correção/regra nova** e copie para `/opt/rhemalice-support/`. Anexos e logs não são enviados à
+DeepSeek (só o texto do chamado). Não usar o modelo barato para corrigir código nem publicar.
+
+Convenção de status: `open` = aguarda tratamento técnico (Claude, no Windows); `in_progress` = em tratamento ou
+aguardando o cliente; `resolved` = encerrado. O ciclo do Claude (sessão do Windows) trata só `open`.
+Publicar: copiar `triage.py`, `knowledge.md` para `/opt/rhemalice-support/` e units para `/etc/systemd/system/`;
+`sudo systemctl daemon-reload && sudo systemctl enable --now rhemalice-triage.timer`. Log: `journalctl -u rhemalice-triage`.
+
 ## Como tratar um chamado (agente ou humano)
 
 Agente: [.claude/agents/support-ticket-resolver.md](../.claude/agents/support-ticket-resolver.md), executado

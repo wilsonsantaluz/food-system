@@ -1,0 +1,16 @@
+[Unit]
+Description=RhemAlice-Food - triagem automatica de chamados
+After=rhemalice-support.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B -I /opt/rhemalice-support/triage.py
+EnvironmentFile=/opt/rhemalice-support/.env
+DynamicUser=yes
+StateDirectory=rhemalice-triage
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=128M
+TimeoutStartSec=300
