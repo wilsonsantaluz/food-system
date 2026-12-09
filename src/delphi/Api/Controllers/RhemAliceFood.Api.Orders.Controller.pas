@@ -127,8 +127,8 @@ begin
 end;
 
 const
-  DetailFields: array[0..8] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
-    'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number');
+  DetailFields: array[0..9] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
+    'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name');
 
 function ReadDetails(const ABody: TJSONObject): TOrderDetails;
 var
@@ -147,6 +147,7 @@ begin
   Result.Note := OptionalText(ABody, 'note');
   Result.FinishOnPayment := OptionalBool(ABody, 'finish_on_payment', False);
   Result.CallNumber := OptionalText(ABody, 'call_number');
+  Result.TabName := OptionalText(ABody, 'tab_name');
 end;
 
 // Fase 7: [{item_id, quantity?}] (quantidade padrão 1).
@@ -264,6 +265,7 @@ begin
   Result.AddPair('note', Nullable(AOrder.Note));
   Result.AddPair('stage', Nullable(AOrder.Stage));
   Result.AddPair('call_number', Nullable(AOrder.CallNumber));
+  Result.AddPair('tab_name', Nullable(AOrder.TabName));
   Result.AddPair('finish_on_payment', TJSONBool.Create(AOrder.FinishOnPayment));
   if not ADetails then
     Exit;
@@ -402,7 +404,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['channel', 'table_id', 'people', 'customer_id', 'address_id', 'delivery_zone_id',
-      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number']);
+      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name']);
     Order := TApiScope.Resolve<TOrderService>(Req).OpenOrder(RequestCaller(Req), Req.Params['establishment_id'], TextField(Body, 'channel'), OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), ReadDetails(Body));
   finally
     Body.Free;
@@ -718,6 +720,8 @@ begin
   if ATable.People > 0 then Result.AddPair('people', TJSONNumber.Create(ATable.People))
   else Result.AddPair('people', TJSONNull.Create);
   Result.AddPair('ready_count', TJSONNumber.Create(ATable.ReadyCount));
+  Result.AddPair('tab_count', TJSONNumber.Create(ATable.TabCount));
+  Result.AddPair('table_pending_cents', TJSONNumber.Create(ATable.TablePendingCents));
   Result.AddPair('preparing_count', TJSONNumber.Create(ATable.PreparingCount));
   Result.AddPair('waiting_count', TJSONNumber.Create(ATable.WaitingCount));
   Result.AddPair('service_pending_count', TJSONNumber.Create(ATable.ServicePendingCount));

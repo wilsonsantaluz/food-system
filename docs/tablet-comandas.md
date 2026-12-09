@@ -1,0 +1,121 @@
+# Tablet do salão: várias comandas por mesa e fluxo "tablet livre"
+
+Documento de continuidade. Quem abrir uma sessão nova deve ler este arquivo antes de mexer em tablet,
+comandas de salão, chamados de mesa ou no cardápio digital. Estado em 2026-12-09.
+
+## 1. Origem e decisões do dono
+
+Referência funcional: app Goomer (vídeos do cliente em `C:\Users\mslix\Downloads\genilson\`, APK
+`C:\goomer-2.25.17.apk`, só para entender o fluxo; não copiamos código, imagens nem textos, nem
+acessamos servidores deles). O que o sócio observou: numa mesa, três grupos fizeram três pedidos,
+cada um com a sua comanda, e o tablet não ficou preso a uma comanda só.
+
+Decisões do dono (valem até ele mudar):
+
+1. **Comanda = pedido = tabela `orders`.** Não existe entidade separada.
+2. **Várias comandas abertas por mesa.** O cliente cria e alterna entre elas no próprio tablet; cada
+   uma tem carrinho, consumo, conta e pagamento próprios.
+3. **O garçom abre a mesa com o PIN, uma vez**, e entrega o tablet pronto (como no vídeo). O cliente
+   **não** escolhe a mesa sozinho (tentamos, foi recusado por risco). Se o garçom mudar o tablet de
+   mesa, faz isso na tela: botão da comanda > "Garçom: trocar de mesa" (código da mesa + PIN).
+4. **Dentro da mesa aberta, criar comanda não pede PIN** quando a opção `tablet_self_open` está
+   ligada (padrão). Desligada, a nova comanda exige o PIN do garçom.
+5. **Receber é só por TEF/smart POS.** Nada de Pix nem pagamento no tablet. O cliente pede a conta da
+   sua comanda; o garçom leva a maquininha à mesa ou o cliente paga no caixa. Cada comanda é paga
+   separadamente. A amarração do TEF com a comanda ainda não foi feita (ver pendências).
+6. O tablet mostra só o nome ou número das comandas (sem valores de outras comandas).
+
+## 2. Banco (migrações; as publicadas não se editam)
+
+- **048 `048_table_tabs`**: `orders.tab_name VARCHAR(40)`; troca o índice `ux_orders_open_table` por
+  `ux_orders_open_tab` (computado: `table_id|lower(tab_name)` só para `open`/`closing`). Resultado: uma
+  comanda principal sem nome por mesa (clientes antigos continuam recebendo `table_occupied`) e as
+  demais únicas por nome sem diferenciar caixa. `ux_service_requests_open` passa a incluir o
+  `order_id` quando `kind='bill'`: um pedido de conta por comanda; `waiter`/`help` seguem um por mesa.
+- **049 `049_tablet_free`**: `orders.opened_by` e `table_attendance_sessions.employee_id` aceitam NULL.
+  Foi criada para o "tablet livre" sem garçom; esse caminho foi **descartado** (o início da mesa
+  exige PIN), mas a migração ficou porque o banco local já a aplicou. Hoje nada grava NULL em produção.
+  Os leitores já toleram NULL (`LEFT JOIN users`).
+
+## 3. Servidor (Delphi)
+
+- Domínio: `TOrderRules.ValidTabName`, `TabLimitReached`, constantes `MaxTabNameLength = 40` e
+  `MaxTabsPerTable = 20` (`Domain.Orders.Rules.pas`).
+- `Orders.Services.ApplyDetails` valida `tab_name` (só canal salão). `OpenTabletOrder`/
+  `GetTabletAttendance` usam o `AttendanceId` do ator do tablet (`TTabletActor.AttendanceId`).
+- `OrderRepository`: `CurrentTableOrder` prefere a comanda sem nome e depois a mais antiga; o mapa do
+  salão traz `tab_count` e `table_pending_cents`; ao pagar/cancelar uma comanda de mesa, as sessões de
+  tablet nela migram para outra comanda aberta da mesma mesa (senão terminam como antes).
+- `SelfService.Services`: `ListTableTabs`, `SelectTableTab`, `OpenTableTab` (nome 1..40, máximo 20,
+  PIN com limitação de tentativas quando `self_open` está desligado, `tab_name_taken` em duplicado),
+  `BindTab` (encerra a sessão com `tab_switched` e abre outra na comanda escolhida). Chamados de mesa
+  usam a comanda da sessão. O chamado carrega `tab_name`.
+- **Cuidado aprendido:** não mover sessões dentro de `EndStaleSessions`; isso levava o tablet para a
+  comanda do cliente seguinte. A migração de sessão acontece só no instante em que a comanda fecha
+  (`TOrderRepository.Update`).
+- Rotas (`Api.SelfService.Controller`): `GET /v1/tablet/tabs`, `POST /v1/tablet/tabs {name, pin?}`
+  (201), `POST /v1/tablet/tabs/:order_id/select`. `POST /v1/tablet/session {pin, table_code}` continua
+  exigindo o PIN (também é como o garçom troca de mesa).
+  Ordens: `tab_name` em abrir/alterar detalhes e na resposta; mapa do salão com `tab_count`.
+
+## 4. Web
+
+- Tablet: `apps/tablet/TabsButton.tsx` (botão no topo + diálogo: alternar, nova comanda, PIN só se
+  `self_open` desligado, "Garçom: trocar de mesa"); `features/cart/CartContext.tsx` mantém um carrinho
+  por comanda (`switchTab`); `features/cart/api.ts` (`tabs`, `openTab`, `selectTab`, `tabLabel`);
+  "Minha conta" explica que o pagamento é na maquininha e por comanda.
+- Salão web: `SalonPage.tsx` mostra "N comandas" na mesa, chips para escolher a comanda e o nome da
+  comanda nos chamados.
+
+## 5. Testes (rodar tudo após mexer neste tema)
+
+| Camada | Arquivo | Como rodar |
+| --- | --- | --- |
+| API real, banco temporário | `scripts/test-tablet-tabs-api.py` (3 casos: três grupos, PIN do garçom/troca de mesa, PIN com `self_open` desligado) | `python scripts/test-tablet-tabs-api.py` |
+| Regressão de API vizinha | `test-tablet-session-api.py`, `test-tablet-attendance-api.py`, `test-tablet-orders-api.py`, `test-orders-api.py` | idem |
+| DUnitX, regras | `tests/delphi/RhemAliceFood.OrderTabs.Tests.pas` | `scripts\test-delphi.cmd` |
+| DUnitX, banco (índices 048/049) | `tests/delphi/RhemAliceFood.TableTabs.Tests.pas` | idem |
+| Vitest | `features/cart/tabs.test.tsx`, `apps/tablet/TabsButton.test.tsx` | `npx vitest run` em `src/web` |
+
+Estado: DUnitX 173/173 (núcleo) e 86/86 (desktop), Vitest verde, checagem de arquitetura verde.
+Não há teste de clique no diálogo (o projeto não tem biblioteca de componente interativo; adicioná-la é
+dependência nova e precisa de aprovação). O teste do desktop `ShellNavigatesAndCollapses` estava
+defasado (esperava 10 cartões na Central de acesso; o código tem 7 por desenho) e foi corrigido.
+Verificação visual nas telas: **feita pelo dono**, não por automação.
+
+## 6. Pendências conhecidas
+
+- Receber no TEF **por comanda**: a cobrança precisa nascer da comanda escolhida (id e nome) e a
+  maquininha devolver o estado para a API. O botão de cobrar do salão ainda não mostra o nome da comanda.
+- Painel do desktop (`Desktop.Reports.DashboardController`, mapa admin `FloorMapPage`) ainda considera
+  uma comanda por mesa. Cozinha/KDS e comprovantes não mostram o nome da comanda.
+- Nenhuma tela de salão/PDV/desktop abre uma segunda comanda (a API aceita `tab_name`).
+- Estorno de cartão segue bloqueado enquanto houver comanda aberta na mesa (conservador).
+
+## 7. Próximas fatias combinadas (ainda não feitas)
+
+1. Descrição ("Composição") e **tamanhos** do produto: tabela de tamanhos (nome, ordem, código), preço
+   por tamanho mantendo vigência por filial/canal, tamanho gravado no item, "A partir de" = menor preço.
+2. Tablet em **etapas**: tamanho primeiro, uma pergunta por tela com contador "2 de 6", voltar, pular
+   opcional, observação por último, foto/descrição/total fixos. PDV e desktop também perguntam o tamanho.
+3. Tela web **"Montar cardápio"**: categorias à esquerda e produtos à direita; abrir o produto mostra
+   descrição, foto, tamanhos/preços, perguntas e canais.
+   Perguntas e opções de produto já existem (grupos com mínimo/máximo e preço adicional ou média).
+
+## 8. Como analisar um APK de concorrente (prompt para reaproveitar)
+
+```
+Quero usar o APK em <caminho> como REFERÊNCIA FUNCIONAL para modelar <funcionalidade>.
+Análise estática apenas: não execute o app, não acesse servidores dele e não copie código, imagens,
+textos ou identidade visual. Trabalhe numa pasta temporária.
+Levante: (1) AndroidManifest e recursos; (2) strings dos .dex: rotas /v1/..., nomes de classes de
+modelo, CREATE/ALTER TABLE, enums; (3) campos das classes de modelo; (4) fluxos (telas e rotas).
+Entregue só sobre <funcionalidade>: tabela "o que o app faz" com a evidência (classe ou rota),
+separando certeza de inferência; comparação com o nosso sistema (o que temos, falta, muda no modelo);
+proposta em fatias pequenas e o que depende de decisão do negócio. Não implemente antes de aprovação.
+```
+
+Achados do APK usados aqui: rotas separadas de comanda (`/v1/order/tab/{id}` e `/close`) e de mesa
+(`/v1/order/table/{id}` e `/close`); `TabOrTable` no pagamento; `/callwaiter`, `/closetab`;
+registro do tablet por código da mesa; preços nomeados por item (tamanhos) e grupos de escolha com
+obrigatório/quantidade.

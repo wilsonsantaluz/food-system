@@ -34,11 +34,11 @@ export const tabletNavigation = [
 
 /** Moldura do atendimento: cabeçalho com empresa/filial/mesa, conteúdo e navegação por toque. */
 export function TabletShell({ identity, table, employeeName = "", path, online, theme, onToggleTheme, onNavigate,
-  cartCount = 0, openRequests = 0, onService, children }: {
+  cartCount = 0, openRequests = 0, onService, tabs, children }: {
   identity: TerminalIdentity; table?: { identification: string } | null; employeeName?: string;
   path: string; online: boolean; theme: Theme;
   onToggleTheme: () => void; onNavigate: (path: string) => void; cartCount?: number;
-  openRequests?: number; onService?: () => void; children: ReactNode;
+  openRequests?: number; onService?: () => void; tabs?: ReactNode; children: ReactNode;
 }) {
   const current = tabletNavigation.find(item => path.startsWith(item.path))?.path ?? false;
   const currentTable = table === undefined ? identity.table : table;
@@ -69,6 +69,7 @@ export function TabletShell({ identity, table, employeeName = "", path, online, 
         </Box>
         {!compact && <Chip color="primary" label={currentTable ? `Mesa ${currentTable.identification}` : "Sem mesa"}
           sx={{ fontSize: 18, fontWeight: 700, height: 44, px: 1 }} />}
+        {!compact && tabs}
         {/* Fase 9.5: chamar o atendente, pedir a conta ou ajuda, de qualquer tela. */}
         {onService && <Badge badgeContent={openRequests} color="warning">
           <Button variant="outlined" onClick={onService} startIcon={<SupportAgentIcon />}
@@ -88,6 +89,7 @@ export function TabletShell({ identity, table, employeeName = "", path, online, 
         borderTop: 1, borderColor: "divider", pt: 1 }}>
         <Chip color="primary" label={currentTable ? `Mesa ${currentTable.identification}` : "Sem mesa"}
           sx={{ fontSize: 16, fontWeight: 700, height: 40, px: 0.5 }} />
+        {tabs}
         <Typography color="text.secondary" noWrap sx={{ fontSize: 14 }}>
           {identity.establishment.name}{employeeName ? ` · ${employeeName}` : ""}
         </Typography>

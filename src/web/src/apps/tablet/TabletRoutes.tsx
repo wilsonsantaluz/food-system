@@ -22,6 +22,7 @@ import { CartPage } from "./CartPage";
 import { MenuPage } from "./MenuPage";
 import { sessionQueryKey, terminalQueryKey } from "./queryKeys";
 import { StatusScreen } from "./StatusScreen";
+import { TabsButton } from "./TabsButton";
 import { TabletShell } from "./TabletShell";
 
 export { terminalQueryKey };
@@ -213,7 +214,7 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
  * atendimento termina (ou muda), volta às boas-vindas (cardápio) com o aviso de encerramento.
  */
 function CartShell({ serviceOpen, onServiceOpen, ...props }: Omit<Parameters<typeof TabletShell>[0],
-  "cartCount" | "openRequests" | "onService"> & { serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
+  "cartCount" | "openRequests" | "onService" | "tabs"> & { serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
   const cart = useCart();
   const navigate = useNavigate();
   const seen = useRef(cart.ended);
@@ -224,7 +225,7 @@ function CartShell({ serviceOpen, onServiceOpen, ...props }: Omit<Parameters<typ
   }, [cart.ended, navigate, props.path]);
   return <>
     <TabletShell {...props} cartCount={cartCount(cart.state.lines)} openRequests={cart.requests.length}
-      onService={() => onServiceOpen(true)} />
+      onService={() => onServiceOpen(true)} tabs={cart.attendance ? <TabsButton switchTable={(pin, code) => terminalApi.startSession(pin, code)} /> : null} />
     {serviceOpen && <ServiceDialog onClose={() => onServiceOpen(false)} />}
   </>;
 }

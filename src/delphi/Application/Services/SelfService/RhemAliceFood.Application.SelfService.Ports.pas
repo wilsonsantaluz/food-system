@@ -106,7 +106,7 @@ type
   TServiceRequest = record
     Id, CompanyId, EstablishmentId, TableId, TableIdentification, RoomName, TerminalId, TerminalName: string;
     OrderId, Kind, Status, CreatedAt, AcknowledgedAt, ResolvedAt, CancelledAt,
-    AcknowledgedByName, ResolvedByName: string;
+    AcknowledgedByName, ResolvedByName, TabName: string;
     OrderNumber, Version: Integer;
   end;
 
@@ -138,6 +138,18 @@ type
   end;
   // Conflito de estado (outro terminal ativo na mesa): 409.
   ETerminalConflict = class(Exception);
+
+  // Uma das comandas abertas da mesa. O tablet mostra só nome e número (sem valores).
+  TTableTab = record
+    OrderId, Name: string;
+    OrderNumber: Integer;
+    Current: Boolean;
+  end;
+
+  TTableTabs = record
+    Tabs: TArray<TTableTab>;
+    SelfOpen: Boolean;
+  end;
 
   ITableTerminalRepository = interface
     ['{7B0E2F4A-61C8-4D3B-9A57-2E8C4F1D6B93}']
@@ -175,7 +187,11 @@ type
     function FindRequest(const AEstablishmentId, AId: string; out ARequest: TServiceRequest): Boolean;
     // Trava a linha do chamado até o fim da transação; False se não existir na filial.
     function LockRequest(const AEstablishmentId, AId: string): Boolean;
-    function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
+    // O chamado de conta é por comanda (AOrderId); os demais continuam um por mesa.
+    function FindOpenRequest(const AEstablishmentId, ATableId, AKind, AOrderId: string;
+      out ARequest: TServiceRequest): Boolean;
+    // Comandas abertas da mesa, na ordem de abertura.
+    function ListTableTabs(const AEstablishmentId, ATableId: string): TArray<TTableTab>;
     procedure InsertRequest(const ARequest: TServiceRequest);
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
     // Autoatendimento (migração 021): o tablet abre a comanda no primeiro envio.

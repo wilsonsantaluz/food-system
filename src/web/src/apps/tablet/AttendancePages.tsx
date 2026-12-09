@@ -238,7 +238,7 @@ export function BillView({ attendance, requests, busy, onBill, onMenu }: {
       </Stack>
     </Card>
     <Typography color="text.secondary" sx={{ mt: 2 }}>
-      O pagamento é feito com o atendente. A taxa de serviço é opcional: combine com ele no fechamento.
+      O pagamento é feito na maquininha: o garçom leva até a mesa, ou você paga no caixa. Cada comanda é paga separadamente. A taxa de serviço é opcional: combine no fechamento.
     </Typography>
     <Box sx={{ mt: 3, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
       <Button variant="contained" size="large" startIcon={busy ? <CircularProgress size={22} color="inherit" /> : <ReceiptLongIcon />}

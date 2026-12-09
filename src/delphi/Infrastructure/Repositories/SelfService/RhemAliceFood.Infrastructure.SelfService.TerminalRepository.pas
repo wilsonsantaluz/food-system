@@ -45,7 +45,9 @@ type
     function ListRequests(const AEstablishmentId, ATableId: string; const AOpenOnly: Boolean): TArray<TServiceRequest>;
     function FindRequest(const AEstablishmentId, AId: string; out ARequest: TServiceRequest): Boolean;
     function LockRequest(const AEstablishmentId, AId: string): Boolean;
-    function FindOpenRequest(const AEstablishmentId, ATableId, AKind: string; out ARequest: TServiceRequest): Boolean;
+    function FindOpenRequest(const AEstablishmentId, ATableId, AKind, AOrderId: string;
+      out ARequest: TServiceRequest): Boolean;
+    function ListTableTabs(const AEstablishmentId, ATableId: string): TArray<TTableTab>;
     procedure InsertRequest(const ARequest: TServiceRequest);
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
     function ReadSelfOpen(const AEstablishmentId: string): Boolean;
@@ -97,7 +99,7 @@ const
 
 const
   RequestSelect = 'SELECT r.id, r.company_id, r.establishment_id, r.table_id, d.identification, rm.name AS room_name, ' +
-    'r.terminal_id, t.name AS terminal_name, r.order_id, o.order_number, r.kind, r.status, r.created_at, ' +
+    'r.terminal_id, t.name AS terminal_name, r.order_id, o.order_number, o.tab_name, r.kind, r.status, r.created_at, ' +
     'r.acknowledged_at, r.resolved_at, r.cancelled_at, r.version, ' +
     'COALESCE(ua.display_name, '''') AS acknowledged_by_name, ' +
     'COALESCE(ur.display_name, '''') AS resolved_by_name FROM service_requests r ' +
@@ -111,7 +113,7 @@ const
     'CASE WHEN o.customer_id IS NULL THEN 0 ELSE 1 END AS customer_identified, ' +
     'CASE WHEN s.customer_skipped_at IS NULL THEN 0 ELSE 1 END AS customer_skipped ' +
     'FROM table_attendance_sessions s JOIN dining_tables d ON d.id = s.table_id ' +
-    'JOIN rooms rm ON rm.id = d.room_id JOIN users u ON u.id = s.employee_id ' +
+    'JOIN rooms rm ON rm.id = d.room_id LEFT JOIN users u ON u.id = s.employee_id ' +
     'JOIN orders o ON o.id = s.order_id ';
 
 function ReadSessionRow(const AQuery: TFDQuery): TAttendanceSession;
@@ -153,6 +155,7 @@ begin
     Row.TerminalName := AQuery.FieldByName('terminal_name').AsString;
     Row.OrderId := AQuery.FieldByName('order_id').AsString;
     Row.OrderNumber := AQuery.FieldByName('order_number').AsInteger;
+    Row.TabName := AQuery.FieldByName('tab_name').AsString;
     Row.Kind := AQuery.FieldByName('kind').AsString;
     Row.Status := AQuery.FieldByName('status').AsString;
     Row.CreatedAt := AQuery.FieldByName('created_at').AsString;
@@ -692,7 +695,33 @@ begin
   end;
 end;
 
-function TTableTerminalRepository.FindOpenRequest(const AEstablishmentId, ATableId, AKind: string;
+function TTableTerminalRepository.ListTableTabs(const AEstablishmentId, ATableId: string): TArray<TTableTab>;
+var
+  Q: TFDQuery;
+  Tab: TTableTab;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT id, order_number, tab_name FROM orders WHERE establishment_id = :e AND table_id = :t ' +
+    'AND status IN (''open'', ''closing'') ORDER BY opened_at, order_number');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('t').AsString := ATableId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Tab := Default(TTableTab);
+      Tab.OrderId := Q.FieldByName('id').AsString;
+      Tab.OrderNumber := Q.FieldByName('order_number').AsInteger;
+      Tab.Name := Q.FieldByName('tab_name').AsString;
+      Result := Result + [Tab];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TTableTerminalRepository.FindOpenRequest(const AEstablishmentId, ATableId, AKind, AOrderId: string;
   out ARequest: TServiceRequest): Boolean;
 var
   Q: TFDQuery;
@@ -700,11 +729,12 @@ var
 begin
   ARequest := Default(TServiceRequest);
   Q := NewQuery(RequestSelect + 'WHERE r.establishment_id = :e AND r.table_id = :t AND r.kind = :k AND ' +
-    'r.status IN (''pending'', ''acknowledged'')');
+    'r.status IN (''pending'', ''acknowledged'') AND (r.kind <> ''bill'' OR r.order_id = :o)');
   try
     Q.ParamByName('e').AsString := AEstablishmentId;
     Q.ParamByName('t').AsString := ATableId;
     Q.ParamByName('k').AsString := AKind;
+    Q.ParamByName('o').AsString := AOrderId;
     Rows := ReadRequests(Q);
   finally
     Q.Free;
@@ -785,7 +815,7 @@ procedure TTableTerminalRepository.InsertSession(const ASession: TAttendanceSess
 begin
   FConnection.ExecSQL('INSERT INTO table_attendance_sessions (id, company_id, establishment_id, terminal_id, ' +
     'order_id, table_id, employee_id, opened_at, version) ' +
-    'VALUES (:id, :c, :e, :terminal, :o, :t, :u, :at, 1)',
+    'VALUES (:id, :c, :e, :terminal, :o, :t, NULLIF(CAST(:u AS VARCHAR(36)), ''''), :at, 1)',
     [ASession.Id, ASession.CompanyId, ASession.EstablishmentId, ASession.TerminalId, ASession.OrderId,
     ASession.TableId, ASession.EmployeeId, ASession.OpenedAt]);
 end;

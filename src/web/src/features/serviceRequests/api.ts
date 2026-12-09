@@ -6,7 +6,7 @@ import type { FetchLike } from "../../shared/api/client";
 export type ServiceRequest = {
   id: string; kind: "waiter" | "bill" | "help"; status: "pending" | "acknowledged" | "resolved" | "cancelled";
   table_id: string; table_identification: string; room_name: string; terminal_name: string;
-  attendance_id: string | null; order_number: number | null; created_at: string;
+  attendance_id: string | null; order_number: number | null; tab_name?: string | null; created_at: string;
   acknowledged_at: string | null; acknowledged_by_name: string | null;
   resolved_at: string | null; resolved_by_name: string | null; cancelled_at: string | null; version: number;
 };

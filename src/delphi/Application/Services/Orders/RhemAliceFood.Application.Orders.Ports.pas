@@ -92,6 +92,8 @@ type
     FinishOnPayment: Boolean;
     // Fase 7: senha do pedido (chamada no balcão e na retirada).
     CallNumber: string;
+    // Nome da comanda quando a mesa tem mais de uma ('' = comanda principal).
+    TabName: string;
     // Fase E: itens cuja produção foi cancelada e ainda aguardam regularização comercial.
     CommercialPendingCount: Integer;
     Items: TArray<TOrderItem>;
@@ -107,7 +109,8 @@ type
     TableId, Identification, RoomId, RoomName, Occupancy, OrderId, OrderStatus, Channel,
     OpenedAt, OpenedByName: string;
     OrderNumber, People, ReadyCount, PreparingCount, WaitingCount, ServicePendingCount,
-    CommercialPendingCount: Integer;
+    CommercialPendingCount, TabCount: Integer;
+    TablePendingCents: Int64;
     BillRequested, LegacyWithoutProduction: Boolean;
   end;
 
@@ -132,7 +135,7 @@ type
   // Dados do pedido que o atendente informa na abertura ou altera depois (Fase 4). Given lista os
   // campos presentes no pedido HTTP: ausente mantém o valor atual; vazio limpa.
   TOrderDetails = record
-    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note, CallNumber: string;
+    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note, CallNumber, TabName: string;
     FinishOnPayment: Boolean;
     Given: TArray<string>;
     function Has(const AName: string): Boolean;
@@ -189,6 +192,7 @@ type
   // Terminal autenticado pela credencial do dispositivo (a mesa é a do cadastro do terminal).
   TTabletActor = record
     TerminalId, CompanyId, EstablishmentId, TableId: string;
+    AttendanceId: string; // comanda escolhida no tablet (sessão ativa)
   end;
 
   // Autenticação do tablet na mesma transação do pedido (implementada sobre table_terminals).

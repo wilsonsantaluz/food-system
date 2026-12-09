@@ -53,6 +53,7 @@ begin
     AActor.CompanyId := Identity.CompanyId;
     AActor.EstablishmentId := Identity.EstablishmentId;
     AActor.TableId := Identity.TableId;
+    AActor.AttendanceId := Identity.AttendanceId;
   end;end;
 
 procedure TTabletAuthenticator.Audit(const AAction, AOutcome: string; const AActor: TTabletActor;

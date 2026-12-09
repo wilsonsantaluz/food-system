@@ -1288,6 +1288,29 @@ begin
     GrantToInstallationRole(['financial_reports.read'])];
 end;
 
+// Tablet livre: o cliente abre a mesa sem garçom, então a comanda e a sessão podem não ter funcionário.
+function Migration049: TArray<string>;
+begin
+  Result := [
+    'ALTER TABLE orders ALTER COLUMN opened_by DROP NOT NULL',
+    'ALTER TABLE table_attendance_sessions ALTER COLUMN employee_id DROP NOT NULL'];
+end;
+
+// Várias comandas abertas por mesa: a principal não tem nome (continua única) e as demais se
+// distinguem pelo nome. O chamado de conta passa a ser um por comanda.
+function Migration048: TArray<string>;
+begin
+  Result := [
+    'ALTER TABLE orders ADD tab_name VARCHAR(40)',
+    'DROP INDEX ux_orders_open_table',
+    'CREATE UNIQUE INDEX ux_orders_open_tab ON orders COMPUTED BY ' +
+      '(IIF(status IN (''open'',''closing''), table_id || ''|'' || LOWER(COALESCE(tab_name, '''')), NULL))',
+    'DROP INDEX ux_service_requests_open',
+    'CREATE UNIQUE INDEX ux_service_requests_open ON service_requests COMPUTED BY ' +
+      '(IIF(status IN (''pending'',''acknowledged''), table_id || ''|'' || kind || ''|'' || ' +
+      'IIF(kind = ''bill'', COALESCE(order_id, ''''), ''''), NULL))'];
+end;
+
 function Migration047: TArray<string>;
 begin
   Result := [
@@ -1698,7 +1721,9 @@ begin
     TMigration.New(44, '044_payables', Migration044),
     TMigration.New(45, '045_receivables', Migration045),
     TMigration.New(46, '046_financial_report', Migration046),
-    TMigration.New(47, '047_supplier_address', Migration047)];
+    TMigration.New(47, '047_supplier_address', Migration047),
+    TMigration.New(48, '048_table_tabs', Migration048),
+    TMigration.New(49, '049_tablet_free', Migration049)];
 end;
 
 end.

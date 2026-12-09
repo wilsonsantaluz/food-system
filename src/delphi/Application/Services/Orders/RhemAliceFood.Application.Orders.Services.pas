@@ -393,6 +393,12 @@ begin
       raise EDomainValidation.Create('invalid_field:call_number');
     AOrder.CallNumber := Trim(ADetails.CallNumber);
   end;
+  if ADetails.Has('tab_name') then
+  begin
+    if not TOrderRules.ValidTabName(ADetails.TabName, False) or ((Trim(ADetails.TabName) <> '') and (AOrder.Channel <> 'salon')) then
+      raise EDomainValidation.Create('invalid_field:tab_name');
+    AOrder.TabName := Trim(ADetails.TabName);
+  end;
   if ADetails.Has('finish_on_payment') then
   begin
     if ADetails.FinishOnPayment and not Staged then
@@ -678,7 +684,9 @@ function TOrderService.OpenTabletOrder(const AActor: TTabletActor): string;
 var
   Order: TOrder;
 begin
-  Result := FRepository.CurrentTableOrder(AActor.EstablishmentId, AActor.TableId);
+  Result := AActor.AttendanceId;
+  if Result = '' then
+    Result := FRepository.CurrentTableOrder(AActor.EstablishmentId, AActor.TableId);
   if Result <> '' then
   begin
     if not FRepository.Lock(AActor.EstablishmentId, Result) then
@@ -1081,7 +1089,9 @@ begin
       Exit;
     end;
     // A comanda é aberta pelo funcionário (CM-01/CM-02) ou pelo garçom ao iniciar a sessão.
-    Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
+    Id := Actor.AttendanceId;
+    if Id = '' then
+      Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
     if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, True, Order) then
     begin
       Result.Present := True;

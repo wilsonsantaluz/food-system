@@ -297,9 +297,10 @@ begin
     Access := TAccessCenterForm.Create(nil);
     try
       Access.Preview;
-      Assert.AreEqual(10, Access.ScrollCards.ControlCount);
-      Assert.AreEqual('Retaguarda administrativa', TRhemCard(Access.ScrollCards.Controls[0]).Title);
-      Assert.IsTrue(TRhemCard(Access.ScrollCards.Controls[0]).Hint.Contains('/admin'));
+      // Um cartão por destino distinto (BuildCards): início, PDV, pedidos, cozinha, painel, tablet e setup.
+      Assert.AreEqual(7, Access.ScrollCards.ControlCount);
+      Assert.AreEqual('Página inicial', TRhemCard(Access.ScrollCards.Controls[0]).Title);
+      Assert.IsTrue(TRhemCard(Access.ScrollCards.Controls[1]).Hint.Contains('/pdv'));
       Assert.IsTrue(Assigned(Access.ButtonNetwork.OnClick) and Assigned(Access.ButtonRefresh.OnClick));
     finally
       Access.Free;

@@ -35,7 +35,7 @@ export type Order = {
   customer_phone: string | null; delivery_address: unknown; delivery_zone_id: string | null;
   delivery_zone_description: string | null; delivery_fee_cents: number; estimated_minutes: number | null;
   scheduled_for: string | null; courier_id: string | null; attendant_id: string | null; note: string | null;
-  stage: string | null; call_number: string | null; finish_on_payment: boolean;
+  stage: string | null; call_number: string | null; finish_on_payment: boolean; tab_name?: string | null;
   commercial_pending_count: number;
   items: OrderItem[]; payments: OrderPayment[]; fiscal: OrderFiscal | null;
 };
@@ -44,7 +44,7 @@ export type SalonTable = {
   table_id: string; identification: string; room_id: string; room_name: string;
   occupancy: "free" | "occupied"; order_id: string | null; order_number: number | null;
   order_status: OrderStatus | null; channel: OrderChannel | null; opened_at: string | null;
-  opened_by_name: string | null; people: number | null; ready_count: number; preparing_count: number;
+  opened_by_name: string | null; people: number | null; ready_count: number; preparing_count: number; tab_count?: number; table_pending_cents?: number;
   waiting_count: number; service_pending_count: number; bill_requested: boolean;
   commercial_pending_count: number; legacy_without_production: boolean;
 };

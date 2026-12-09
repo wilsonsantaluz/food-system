@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Dispatch, ReactNode } from "react";
 import { useActivity } from "../pwa/updatePolicy";
 import { ApiError } from "../../shared/api/client";
@@ -30,6 +30,8 @@ export type CartContextValue = {
   refreshAttendance: () => void;
   notice: string;
   clearNotice: () => void;
+  /** Troca ou abre comanda da mesa: cada uma mantém o próprio carrinho. */
+  switchTab: (change: () => Promise<unknown>) => Promise<void>;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -47,6 +49,9 @@ export function CartProvider({ api, enabled, onDenied, children }: {
   const [notice, setNotice] = useState("");
   const [ended, setEnded] = useState(0);
   const queryClient = useQueryClient();
+  // Carrinhos das outras comandas da mesa e a marca de troca pedida nesta tela (não é encerramento).
+  const carts = useRef(new Map<string, CartState>());
+  const switching = useRef(false);
   const attendance = useQuery({
     queryKey: attendanceQueryKey,
     queryFn: ({ signal }) => api.tableState(signal),
@@ -63,14 +68,22 @@ export function CartProvider({ api, enabled, onDenied, children }: {
   const currentId = attendance.data === undefined ? undefined : attendance.data.attendance?.id ?? null;
   useEffect(() => {
     if (currentId === undefined || currentId === state.attendanceId) return;
+    const saved = currentId === null ? undefined : carts.current.get(currentId);
+    if (switching.current) {
+      switching.current = false;
+      if (state.attendanceId !== null) carts.current.set(state.attendanceId, state);
+      dispatch({ type: "restore", state: saved ?? { ...emptyCart, attendanceId: currentId } });
+      return;
+    }
+    if (currentId === null) carts.current.clear();
     if (state.attendanceId !== null) {
       setNotice(state.lines.length > 0
         ? "O atendimento anterior desta mesa foi encerrado. Os itens não enviados foram descartados."
         : "Atendimento encerrado. Obrigado pela visita!");
       setEnded(count => count + 1);
     }
-    dispatch({ type: "attendance", attendanceId: currentId });
-  }, [currentId, state.attendanceId, state.lines.length]);
+    dispatch(saved ? { type: "restore", state: saved } : { type: "attendance", attendanceId: currentId });
+  }, [currentId, state]);
 
   // A atualização automática da PWA espera enquanto houver itens no carrinho.
   useActivity("cart", state.lines.length > 0);
@@ -83,6 +96,16 @@ export function CartProvider({ api, enabled, onDenied, children }: {
     ended,
     refreshAttendance: () => void queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
     notice, clearNotice: () => setNotice(""),
+    switchTab: async change => {
+      switching.current = true;
+      try {
+        await change();
+      } catch (error) {
+        switching.current = false;
+        throw error;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["tablet"] });
+    },
   }), [state, api, attendance.data, ended, queryClient, notice]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

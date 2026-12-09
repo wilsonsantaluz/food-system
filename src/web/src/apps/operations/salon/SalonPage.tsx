@@ -126,6 +126,16 @@ export function SalonPage({ module, theme, onToggleTheme }: {
     enabled: Boolean(token && establishmentId && selectedOrderId),
     refetchInterval: 4_000,
   });
+  // Mesa com várias comandas (grupos diferentes): o garçom escolhe qual abrir.
+  const tabCount = board.data?.data.find(table => table.table_id === selectedTableId)?.tab_count ?? 0;
+  const tableTabs = useQuery({
+    queryKey: ["salon-tabs", establishmentId, selectedTableId, tabCount],
+    queryFn: async () => (await Promise.all(["open", "closing"].map(status =>
+      ordersApi.list(token ?? "", establishmentId, { status, tableId: selectedTableId ?? "", limit: 50 }))))
+      .flatMap(page => page.data).sort((a, b) => a.number - b.number),
+    enabled: Boolean(token && establishmentId && selectedTableId && tabCount > 1),
+    refetchInterval: 4_000,
+  });
   const timeline = useQuery({
     queryKey: ["salon-timeline", establishmentId, selectedOrderId, canMoney],
     queryFn: () => ordersApi.timeline(token ?? "", establishmentId, selectedOrderId ?? "", canMoney),
@@ -368,6 +378,12 @@ export function SalonPage({ module, theme, onToggleTheme }: {
           {!selectedTable && <StateView state="empty" title="Selecione uma mesa">
             Toque em uma mesa para ver o atendimento, os itens e as pendências.
           </StateView>}
+          {selectedTable && tabCount > 1 && <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 1 }}
+            role="group" aria-label="Comandas da mesa">
+            {(tableTabs.data ?? []).map(item => <Chip key={item.id} label={item.tab_name ?? `Comanda ${item.number}`}
+              color={item.id === selectedOrderId ? "primary" : "default"} aria-pressed={item.id === selectedOrderId}
+              onClick={() => setSelectedOrderId(item.id)} sx={{ height: 40 }} />)}
+          </Stack>}
           {selectedTable && <TableDetail table={selectedTable} order={selectedOrder} orderLoading={order.isPending}
             production={orderProduction} requests={selectedRequests} timeline={timeline.data ?? []}
             timelineLoading={timeline.isPending} tab={detailTab} onTab={setDetailTab}
@@ -428,7 +444,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
             sx={{ p: 1.5, borderLeft: 5, borderLeftColor: request.status === "pending" ? "warning.main" : "info.main" }}>
             <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "center" }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800 }}>Mesa {request.table_identification} · {kindLabel[request.kind]}</Typography>
+                <Typography sx={{ fontWeight: 800 }}>Mesa {request.table_identification} · {kindLabel[request.kind]}{request.tab_name ? ` · ${request.tab_name}` : ""}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {request.room_name} · {fmtTime(request.created_at)} · {elapsedText(request.created_at, Date.now())}
                   {request.status === "acknowledged" ? ` · em atendimento${request.acknowledged_by_name
@@ -505,7 +521,8 @@ function TableCard({ table, selected, now, onClick }: {
         </Stack>
         <Typography variant="body2" color="text.secondary">{table.room_name}</Typography>
         {table.occupancy === "occupied" ? <>
-          <Typography variant="body2">Comanda {table.order_number} · {elapsedText(table.opened_at, now)}</Typography>
+          <Typography variant="body2">{(table.tab_count ?? 0) > 1 ? `${table.tab_count} comandas`
+            : `Comanda ${table.order_number}`} · {elapsedText(table.opened_at, now)}</Typography>
           <Stack direction="row" gap={0.5} flexWrap="wrap">
             {table.ready_count > 0 && <Chip size="small" color="success" label={`${table.ready_count} pronto(s)`} />}
             {table.service_pending_count > 0 && <Chip size="small" color="warning"
@@ -684,7 +701,7 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
           requests.map(request => <Paper key={request.id} variant="outlined" sx={{ p: 1.5 }}>
             <Stack direction="row" gap={1} alignItems="center">
               <Box sx={{ flex: 1 }}>
-                <Typography sx={{ fontWeight: 700 }}>{kindLabel[request.kind]}</Typography>
+                <Typography sx={{ fontWeight: 700 }}>{kindLabel[request.kind]}{request.tab_name ? ` · ${request.tab_name}` : ""}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {fmtTime(request.created_at)} · {request.status === "pending" ? "aguardando" :
                     `em atendimento${request.acknowledged_by_name ? ` (${request.acknowledged_by_name})` : ""}`}

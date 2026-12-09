@@ -85,17 +85,17 @@ const
     'o.delivery_zip_code, o.delivery_street, o.delivery_number, o.delivery_complement, o.delivery_district, ' +
     'o.delivery_city, o.delivery_state, o.delivery_reference, o.delivery_zone_id, ' +
     'z.description AS delivery_zone_description, o.delivery_fee_cents, o.estimated_minutes, o.scheduled_for, ' +
-    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number, ' +
+    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number, o.tab_name, ' +
     '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
     'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count';
   OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id ' +
     'LEFT JOIN delivery_zones z ON z.id = o.delivery_zone_id';
   // Colunas de retirada e entrega (Fase 4), gravadas na abertura e em toda alteração.
-  DetailColumns: array[0..22] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
+  DetailColumns: array[0..23] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
     'delivery_zip_code', 'delivery_street', 'delivery_number', 'delivery_complement', 'delivery_district',
     'delivery_city', 'delivery_state', 'delivery_reference', 'delivery_zone_id', 'delivery_fee_cents',
     'estimated_minutes', 'scheduled_for', 'courier_id', 'attendant_id', 'note', 'stage', 'finish_on_payment',
-    'total_cents', 'call_number');
+    'total_cents', 'call_number', 'tab_name');
 
 function DetailList(const APrefix, ASeparator: string): string;
 var
@@ -220,7 +220,7 @@ begin
       Q.ParamByName('people').AsInteger := AOrder.People
     else
       Q.ParamByName('people').Value := Null;
-    Q.ParamByName('opened_by').AsString := AOrder.OpenedBy;
+    Q.ParamByName('opened_by').Value := Nullable(AOrder.OpenedBy);
     Q.ParamByName('opened_at').AsString := AOrder.OpenedAt;
     Q.ParamByName('service_fee_bps').AsInteger := AOrder.ServiceFeeBps;
     try
@@ -307,6 +307,7 @@ begin
   AOrder.Stage := AQuery.FieldByName('stage').AsString;
   AOrder.FinishOnPayment := AQuery.FieldByName('finish_on_payment').AsInteger = 1;
   AOrder.CallNumber := AQuery.FieldByName('call_number').AsString;
+  AOrder.TabName := AQuery.FieldByName('tab_name').AsString;
   AOrder.CommercialPendingCount := AQuery.FieldByName('commercial_pending_count').AsInteger;
 end;
 
@@ -338,6 +339,7 @@ begin
   AQuery.ParamByName('finish_on_payment').Value := Ord(AOrder.FinishOnPayment);
   AQuery.ParamByName('total_cents').AsLargeInt := AOrder.TotalCents;
   AQuery.ParamByName('call_number').Value := Nullable(AOrder.CallNumber);
+  AQuery.ParamByName('tab_name').Value := Nullable(AOrder.TabName);
 end;
 
 procedure TOrderRepository.LoadDetails(var AOrder: TOrder);
@@ -585,6 +587,13 @@ begin
   finally
     Q.Free;
   end;
+  // Mesa com várias comandas: ao encerrar uma, o tablet que a usava passa para outra que já está
+  // aberta neste instante. Sem outra, a sessão termina e a próxima mesa exige o garçom.
+  if (AOrder.TableId <> '') and (AOrder.Status in [osPaid, osCancelled]) then
+    FConnection.ExecSQL('UPDATE table_attendance_sessions s SET s.order_id = COALESCE((SELECT FIRST 1 o.id ' +
+      'FROM orders o WHERE o.table_id = s.table_id AND o.status IN (''open'', ''closing'') ' +
+      'ORDER BY IIF(o.tab_name IS NULL, 0, 1), o.opened_at), s.order_id), s.version = s.version + 1 ' +
+      'WHERE s.order_id = :o AND s.ended_at IS NULL', [AOrder.Id]);
 end;
 
 procedure TOrderRepository.InsertItem(const AOrderId, ACompanyId: string; const AItem: TOrderItem);
@@ -1029,9 +1038,10 @@ function TOrderRepository.CurrentTableOrder(const AEstablishmentId, ATableId: st
 var
   Value: Variant;
 begin
-  // ux_orders_open_table garante no máximo uma comanda aberta ou em fechamento por mesa (CM-01).
-  Value := FConnection.ExecSQLScalar('SELECT id FROM orders WHERE establishment_id = :e AND table_id = :t AND ' +
-    'status IN (''open'', ''closing'')', [AEstablishmentId, ATableId]);
+  // Com várias comandas na mesa vale a principal (sem nome); sem ela, a mais antiga.
+  Value := FConnection.ExecSQLScalar('SELECT FIRST 1 id FROM orders WHERE establishment_id = :e AND ' +
+    'table_id = :t AND status IN (''open'', ''closing'') ORDER BY IIF(tab_name IS NULL, 0, 1), opened_at, id',
+    [AEstablishmentId, ATableId]);
   if VarIsNull(Value) or VarIsEmpty(Value) then
     Result := ''
   else
@@ -1155,6 +1165,9 @@ begin
     'AND sr.status IN (''pending'',''acknowledged'')) AS bill_requested, ' +
     '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
     'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count, ' +
+    '(SELECT COUNT(*) FROM orders ot WHERE ot.table_id = t.id AND ot.status IN (''open'',''closing'')) AS tab_count, ' +
+    '(SELECT COALESCE(SUM(ot.total_cents - ot.paid_cents), 0) FROM orders ot WHERE ot.table_id = t.id ' +
+    'AND ot.status IN (''open'',''closing'')) AS table_pending_cents, ' +
     'CASE WHEN o.id IS NOT NULL AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id ' +
     'AND oi.kind = ''product'' AND oi.status = ''sent'') AND NOT EXISTS ' +
     '(SELECT 1 FROM production_items pi WHERE pi.order_id = o.id) THEN 1 ELSE 0 END AS legacy_production ' +
@@ -1192,6 +1205,8 @@ begin
       Row.WaitingCount := Q.FieldByName('waiting_count').AsInteger;
       Row.ServicePendingCount := Q.FieldByName('service_pending_count').AsInteger;
       Row.BillRequested := Q.FieldByName('bill_requested').AsInteger > 0;
+      Row.TabCount := Q.FieldByName('tab_count').AsInteger;
+      Row.TablePendingCents := Q.FieldByName('table_pending_cents').AsLargeInt;
       Row.CommercialPendingCount := Q.FieldByName('commercial_pending_count').AsInteger;
       Row.LegacyWithoutProduction := Q.FieldByName('legacy_production').AsInteger = 1;
       Result.Tables := Result.Tables + [Row];

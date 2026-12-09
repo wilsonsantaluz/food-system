@@ -36,7 +36,15 @@ type
     // "Conferir e rachar": parte do total que cabe aos itens escolhidos, proporcional ao subtotal
     // (taxas, entrega e desconto rateados), arredondada ao centavo e limitada ao que falta pagar.
     class function ItemsShare(const AItemsCents, ASubtotal, ATotal, ABalance: Int64): Int64; static;
+    // Várias comandas por mesa: a principal não tem nome; as demais têm nome de 1 a 40 letras.
+    // ARequired = True para uma comanda nova nomeada (vazio não vale).
+    class function ValidTabName(const AName: string; const ARequired: Boolean): Boolean; static;
+    class function TabLimitReached(const AOpenTabs: Integer): Boolean; static;
   end;
+
+const
+  MaxTabNameLength = 40;
+  MaxTabsPerTable = 20;
 
 implementation
 
@@ -152,6 +160,19 @@ begin
   for I := 0 to AParts - 1 do
     Result[I] := Amount div AParts;
   Result[0] := Result[0] + Amount mod AParts;
+end;
+
+class function TOrderRules.ValidTabName(const AName: string; const ARequired: Boolean): Boolean;
+var
+  Name: string;
+begin
+  Name := Trim(AName);
+  Result := (Length(Name) <= MaxTabNameLength) and (not ARequired or (Name <> ''));
+end;
+
+class function TOrderRules.TabLimitReached(const AOpenTabs: Integer): Boolean;
+begin
+  Result := AOpenTabs >= MaxTabsPerTable;
 end;
 
 class function TOrderRules.ItemsShare(const AItemsCents, ASubtotal, ATotal, ABalance: Int64): Int64;

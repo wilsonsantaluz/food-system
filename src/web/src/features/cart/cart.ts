@@ -195,6 +195,7 @@ export type CartAction =
   | { type: "prices"; changes: PriceChange[] }
   | { type: "pending"; pending: PendingKey }
   | { type: "attendance"; attendanceId: string | null }
+  | { type: "restore"; state: CartState }
   | { type: "clear" };
 
 function withQuantity(line: CartLine, quantity: number): CartLine {
@@ -246,6 +247,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       if (state.attendanceId === action.attendanceId) return state;
       if (state.attendanceId === null) return { ...state, attendanceId: action.attendanceId };
       return { ...emptyCart, attendanceId: action.attendanceId };
+    case "restore":
+      return action.state;
     case "clear":
       return { ...emptyCart, attendanceId: state.attendanceId };
   }
