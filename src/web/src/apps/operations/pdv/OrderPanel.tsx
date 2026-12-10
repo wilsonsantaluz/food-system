@@ -34,7 +34,7 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
     display: "flex", flexDirection: "column", gap: 1.5, maxHeight: { lg: "calc(100vh - 140px)" } }}>
     <Stack direction="row" alignItems="flex-start" gap={1}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ fontWeight: 800, fontSize: 20 }}>Comanda {order.number}</Typography>
+        <Typography sx={{ fontWeight: 800, fontSize: 20 }}>Comanda {order.tab_name ?? order.number}</Typography>
         <Typography variant="body2" color="text.secondary">
           {order.table_identification ? `Mesa ${order.table_identification}` : order.channel === "counter" ? "Balcão" : order.channel}
           {order.call_number ? ` · Senha ${order.call_number}` : ""}

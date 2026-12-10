@@ -146,7 +146,7 @@ financeiro; o cliente e alguem querendo ser servido. Quando houver duvida, atend
 
 **Cartao e codigo**
 - O cartao-comanda e um cartao fisico, por conta do cliente, com um codigo impresso (ex.: `REST-001`).
-  O padrao de numeracao e do cliente. Nao ha camera, QR nem leitor: o codigo e digitado.
+  O padrao de numeracao e do cliente. O cartao e impresso com o codigo e um QR Code que carrega so o codigo (Salao > Cartoes de comanda > Imprimir serie). O codigo pode ser digitado, lido por leitor de QR/codigo de barras que digita (PDV) ou pela camera do tablet (BarcodeDetector, quando o navegador tem).
 - Cada estabelecimento cadastra seus codigos (por prefixo e faixa), ativos ou inativos. A comparacao
   ignora maiusculas e espacos nas pontas.
 - O codigo e a identificacao da comanda do inicio ao fim: tablet, salao, PDV, cozinha, KDS,
@@ -198,3 +198,9 @@ Fonte: solicitacao explicita do responsavel ao revisar o modal de terminais.
   de negocio; credenciais e codigos de pareamento nao impedem, sozinhos, essa exclusao.
 - Essa decisao substitui a sugestao de nome/apelido opcional introduzida na Fase 9.9.
   Nao muda a regra de que o terminal pertence a filial e a mesa vem do atendimento.
+
+**Comanda obrigatoria (2026-12-10)**: nao ha mais operacao sem cartao-comanda. O tablet sempre pede o codigo ao
+confirmar (filial sem cartoes cadastrados nao consegue pedir: cadastre a faixa antes). No PDV web, "Nova venda" e
+o toque numa mesa livre pedem o codigo (mesa opcional; sem mesa = balcao); cartao com comanda aberta retoma essa
+comanda e, informada uma mesa, ela passa para a mesa atual. Entrega e retirada seguem sem cartao. A API de pedidos
+aceita `tab_code` ao abrir (`POST .../orders`); o Desktop ainda nao pede o codigo.

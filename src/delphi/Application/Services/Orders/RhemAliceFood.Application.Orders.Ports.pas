@@ -137,7 +137,8 @@ type
   // Dados do pedido que o atendente informa na abertura ou altera depois (Fase 4). Given lista os
   // campos presentes no pedido HTTP: ausente mantém o valor atual; vazio limpa.
   TOrderDetails = record
-    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note, CallNumber, TabName: string;
+    CustomerId, AddressId, DeliveryZoneId, ScheduledFor, CourierId, AttendantId, Note, CallNumber, TabName,
+      TabCode: string;  // TabCode: código do cartão-comanda (só ao abrir; não é campo de atualização)
     FinishOnPayment: Boolean;
     Given: TArray<string>;
     function Has(const AName: string): Boolean;

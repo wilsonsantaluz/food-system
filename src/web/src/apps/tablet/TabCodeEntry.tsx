@@ -5,6 +5,7 @@ import TextField from "@mui/material/TextField";
 import { useState } from "react";
 import type { CartApi } from "../../features/cart/api";
 import { ApiError } from "../../shared/api/client";
+import { QrScanButton } from "./QrScanButton";
 
 // Cartão-comanda: ao confirmar um pedido ou pedir a conta, o tablet pergunta o código impresso no
 // cartão. A conferência (POST /v1/tablet/tab-cards/check) acontece antes do envio: código inexistente
@@ -76,6 +77,7 @@ export function TabCodeField({ entry, disabled = false, onSubmit }: {
       onKeyDown={event => { if (event.key === "Enter" && onSubmit) { event.preventDefault(); onSubmit(); } }}
       slotProps={{ htmlInput: { autoCapitalize: "characters", autoComplete: "off", maxLength: 20,
         style: { fontSize: 22, letterSpacing: 1 } } }} />
+    <Box sx={{ mt: 1.5 }}><QrScanButton disabled={disabled} onCode={entry.setCode} /></Box>
     {entry.problem && <Alert severity="warning" role="alert" sx={{ mt: 1.5 }}>{entry.problem}</Alert>}
     {entry.suggestions.length > 0 && <Box sx={{ mt: 1, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
       <span>Quis dizer:</span>

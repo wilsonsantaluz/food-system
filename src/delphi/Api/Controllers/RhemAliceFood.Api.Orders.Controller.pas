@@ -131,8 +131,8 @@ begin
 end;
 
 const
-  DetailFields: array[0..9] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
-    'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name');
+  DetailFields: array[0..10] of string = ('customer_id', 'address_id', 'delivery_zone_id', 'scheduled_for',
+    'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name', 'tab_code');
 
 function ReadDetails(const ABody: TJSONObject): TOrderDetails;
 var
@@ -152,6 +152,7 @@ begin
   Result.FinishOnPayment := OptionalBool(ABody, 'finish_on_payment', False);
   Result.CallNumber := OptionalText(ABody, 'call_number');
   Result.TabName := OptionalText(ABody, 'tab_name');
+  Result.TabCode := OptionalText(ABody, 'tab_code');
 end;
 
 // Fase 7: [{item_id, quantity?}] (quantidade padrão 1).
@@ -412,7 +413,7 @@ begin
   Body := ReadJsonObject(Req);
   try
     RequireOnlyFields(Body, ['channel', 'table_id', 'people', 'customer_id', 'address_id', 'delivery_zone_id',
-      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name']);
+      'scheduled_for', 'courier_id', 'attendant_id', 'note', 'finish_on_payment', 'call_number', 'tab_name', 'tab_code']);
     Order := TApiScope.Resolve<TOrderService>(Req).OpenOrder(RequestCaller(Req), Req.Params['establishment_id'], TextField(Body, 'channel'), OptionalText(Body, 'table_id'), OptionalInt(Body, 'people', 0), ReadDetails(Body));
   finally
     Body.Free;

@@ -941,6 +941,12 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<ResourceRow>("POST",
         `${terminalPath(establishmentId)}/${requireId(terminalId)}/revoke`, token);
     },
+    /** Cadastra uma faixa de cartões-comanda (idempotente: o que já existe é ignorado). */
+    generateTabCards(token: string, establishmentId: string,
+      input: { prefix: string; from_number: number; to_number: number; width: number }):
+      Promise<{ created: number; skipped: number }> {
+      return call("POST", `${base("establishment", establishmentId)}/tab-card-batches`, token, input, 201);
+    },
     readTabletSettings(token: string, establishmentId: string): Promise<{ self_open: boolean }> {
       return call("GET", `${base("establishment", establishmentId)}/tablet-settings`, token);
     },

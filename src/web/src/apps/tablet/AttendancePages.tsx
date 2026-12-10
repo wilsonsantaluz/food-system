@@ -25,6 +25,7 @@ import type { ReactElement, ReactNode } from "react";
 import { submissionMessage } from "../../features/cart/api";
 import type { Attendance, AttendanceItem, ProductionStatus, ServiceKind, ServiceRequest } from "../../features/cart/api";
 import { useCart } from "../../features/cart/CartContext";
+import { recentTabCodes, rememberTabCode } from "../../features/cart/recentCodes";
 import { ApiError, formatCents } from "../../shared/api/client";
 import { TabCodeField, useTabCodeEntry } from "./TabCodeEntry";
 
@@ -151,13 +152,15 @@ function NoAttendance({ onMenu }: { onMenu: () => void }) {
 }
 
 /** "Meus pedidos": o consumo da mesa (sem dados da cozinha nem de funcionários). */
-export function ConsumptionView({ attendance, onMenu }: { attendance: Attendance | null; onMenu: () => void }) {
-  if (!attendance) return <Section title="Meus pedidos"><NoAttendance onMenu={onMenu} /></Section>;
+export function ConsumptionView({ attendance, onMenu, title = "Meus pedidos" }: {
+  attendance: Attendance | null; onMenu: () => void; title?: string;
+}) {
+  if (!attendance) return <Section title={title}><NoAttendance onMenu={onMenu} /></Section>;
   const lines = groupConsumption(attendance.items);
   const productionLines = lines.filter(line => line.kind === "product");
   const delivered = productionLines.reduce((sum, line) => sum + (line.delivered_quantity ?? 0), 0);
   const quantity = productionLines.reduce((sum, line) => sum + line.quantity, 0);
-  return <Section title="Meus pedidos">
+  return <Section title={title}>
     {lines.length === 0
       ? <Box role="status" sx={{ textAlign: "center", mt: 4 }}>
           <Typography variant="h3" component="p" gutterBottom>Nenhum pedido ainda</Typography>
@@ -286,7 +289,77 @@ function Loading({ title }: { title: string }) {
 export function OrdersPage({ onMenu }: { onMenu: () => void }) {
   const cart = useCart();
   if (cart.attendance === undefined) return <Loading title="Meus pedidos" />;
+  if (cart.codeRequired) return <OrdersByCode onMenu={onMenu} />;
   return <ConsumptionView attendance={cart.attendance} onMenu={onMenu} />;
+}
+
+/**
+ * "Meus pedidos" com cartões-comanda: o consumo é por comanda, então o cliente escolhe uma das comandas
+ * já usadas neste tablet (atalhos) ou informa/lê o código do seu cartão. Nada de outra comanda é mostrado
+ * sem o código.
+ */
+export function OrdersByCode({ onMenu }: { onMenu: () => void }) {
+  const cart = useCart();
+  const entry = useTabCodeEntry(cart.api);
+  const [found, setFound] = useState<{ code: string; attendance: Attendance | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const recent = recentTabCodes(cart.ended);
+
+  async function show(code: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const state = await cart.api.tableState(undefined, code);
+      rememberTabCode(code, cart.ended);
+      setFound({ code, attendance: state.attendance });
+    } catch (error) {
+      setMessage(error instanceof ApiError ? submissionMessage(error) : "Não foi possível consultar a comanda.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function look() {
+    setMessage("");
+    const code = await entry.confirm();
+    if (code !== null) await show(code);
+  }
+
+  if (found) return <>
+    {found.attendance
+      ? <ConsumptionView attendance={found.attendance} onMenu={onMenu} title={`Meus pedidos · Comanda ${found.code}`} />
+      : <Section title={`Meus pedidos · Comanda ${found.code}`}>
+          <Box role="status" sx={{ textAlign: "center", mt: 4 }}>
+            <Typography variant="h3" component="p" gutterBottom>Esta comanda ainda não tem pedidos</Typography>
+            <Button variant="contained" size="large" onClick={onMenu}>Ver cardápio</Button>
+          </Box>
+        </Section>}
+    <Box sx={{ maxWidth: 880, mx: "auto", mt: 2, display: "flex", gap: 1, flexWrap: "wrap" }}>
+      <Button variant="outlined" disabled={busy} onClick={() => void show(found.code)} sx={{ minHeight: 48 }}>
+        Atualizar</Button>
+      <Button onClick={() => { setFound(null); entry.setCode(""); setMessage(""); }} sx={{ minHeight: 48 }}>
+        Ver outra comanda</Button>
+    </Box>
+  </>;
+  return <Section title="Meus pedidos">
+    <Card variant="outlined" sx={{ p: 3, maxWidth: 520 }}>
+      {recent.length > 0 && <Box sx={{ mb: 2 }}>
+        <Typography sx={{ fontSize: 18, mb: 1 }}>Comandas usadas neste tablet</Typography>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          {recent.map(code => <Button key={code} variant="outlined" disabled={busy} onClick={() => void show(code)}
+            sx={{ minHeight: 56, fontSize: 20, fontWeight: 700 }}>{code}</Button>)}
+        </Box>
+      </Box>}
+      <Typography sx={{ fontSize: 18, mb: 2 }}>
+        {recent.length > 0 ? "Ou informe o código de outro cartão-comanda." : "Informe o código do seu cartão-comanda para ver os pedidos dele."}
+      </Typography>
+      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} />
+      {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
+      <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
+        onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver meus pedidos</Button>
+    </Card>
+  </Section>;
 }
 
 /**
@@ -307,6 +380,7 @@ export function BillByCode({ onMenu }: { onMenu: () => void }) {
     setBusy(true);
     try {
       const state = await cart.api.tableState(undefined, code);
+      rememberTabCode(code, cart.ended);
       setFound({ code, attendance: state.attendance, requests: state.requests });
     } catch (error) {
       setMessage(error instanceof ApiError ? submissionMessage(error) : "Não foi possível consultar a comanda.");

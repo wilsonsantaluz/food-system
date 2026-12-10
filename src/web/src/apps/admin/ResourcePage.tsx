@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Alert, Box, Button, MenuItem, Pagination, Stack, TextField,
 } from "@mui/material";
@@ -150,7 +151,7 @@ function cellValue(field: FieldDef | undefined, row: ResourceRow,
   }
 }
 
-export function ResourcePage({ def }: { def: ResourceDef }) {
+export function ResourcePage({ def, extraActions }: { def: ResourceDef; extraActions?: ReactNode }) {
   const auth = useOperationsAuth();
   const queryClient = useQueryClient();
   const token = auth.token;
@@ -373,11 +374,14 @@ export function ResourcePage({ def }: { def: ResourceDef }) {
 
   return <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
     <PageHeader title={def.title} description={def.description}
-      actions={<PermissionGuard permissions={permissions} required={`${def.permission}.write`}>
-        <Button variant="contained" startIcon={<AddRounded />} onClick={openCreate}>
-          {newLabel}
-        </Button>
-      </PermissionGuard>} />
+      actions={<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        {extraActions}
+        <PermissionGuard permissions={permissions} required={`${def.permission}.write`}>
+          <Button variant="contained" startIcon={<AddRounded />} onClick={openCreate}>
+            {newLabel}
+          </Button>
+        </PermissionGuard>
+      </Box>} />
 
     {notice && <Alert severity="success" role="status" onClose={() => setNotice("")}
       sx={{ mb: 2 }}>{notice}</Alert>}

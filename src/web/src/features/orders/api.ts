@@ -82,6 +82,8 @@ export type OpenOrderInput = {
   channel: OrderChannel; table_id?: string; people?: number; customer_id?: string; address_id?: string;
   delivery_zone_id?: string; scheduled_for?: string; courier_id?: string; attendant_id?: string;
   note?: string; finish_on_payment?: boolean; call_number?: string;
+  /** Código do cartão-comanda: abre a comanda do cartão (ou retoma a que já está aberta). */
+  tab_code?: string;
 };
 
 export type AddOrderItemInput = {

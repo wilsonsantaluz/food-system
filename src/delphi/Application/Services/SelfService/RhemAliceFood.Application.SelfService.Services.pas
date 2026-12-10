@@ -719,22 +719,12 @@ begin
         raise ETerminalConflict.Create('attendance_changed');
       FOrders.MoveToTable(Identity_.EstablishmentId, Current, Identity_.TableId);
     end
-    else if FOrders.TabCardsInUse(Identity_.EstablishmentId) then
+    else
     begin
-      // Com cartões a comanda é a do código: só a conta o exige; garçom e ajuda são da mesa.
+      // A comanda é a do código: só a conta o exige; garçom e ajuda são da mesa.
       if AKind = 'bill' then
         raise EDomainValidation.Create('required_field:tab_code');
       Current := '';
-    end
-    else
-    begin
-      Current := Identity_.AttendanceId;
-      if Current = '' then
-        Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
-      if Attendance <> Current then
-        raise ETerminalConflict.Create('attendance_changed');
-      if (AKind = 'bill') and (Current = '') then
-        raise ETerminalConflict.Create('attendance_required');
     end;
     if FRepository.FindOpenRequest(Identity_.EstablishmentId, Identity_.TableId, AKind, Current, Result) then
     begin

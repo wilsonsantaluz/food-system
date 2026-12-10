@@ -30,6 +30,7 @@ import { useActivity } from "../../features/pwa/updatePolicy";
 import { formatCents } from "../../shared/api/client";
 import { ProductDialog, Stepper } from "./ProductDialog";
 import { ProductPhoto } from "./ProductPhoto";
+import { rememberTabCode } from "../../features/cart/recentCodes";
 import { TabCodeField, useTabCodeEntry } from "./TabCodeEntry";
 import type { TabCodeEntry } from "./TabCodeEntry";
 import { terminalQueryKey } from "./queryKeys";
@@ -76,6 +77,7 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
       ...(tabCode === null ? {} : { tab_code: tabCode }), items: submissionItems(cart.state.lines) });
     if (outcome.kind === "sent") {
       cart.dispatch({ type: "clear" });
+      if (tabCode !== null) rememberTabCode(tabCode, cart.ended);
       // O consumo do tablet passa a incluir o que acabou de ser enviado sem esperar o polling.
       cart.refreshAttendance();
       setPhase({ kind: "sent", submission: outcome.submission });

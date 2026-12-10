@@ -31,7 +31,7 @@ class SampleDataTests(unittest.TestCase):
         self.assertEqual(0, sample(self.env).returncode)  # repetir não duplica
         connection = self.db()
         try:
-            self.assertEqual(5, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
+            self.assertEqual(6, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
             production = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
             self.assertGreaterEqual(production, 28)  # schema candidato da Fase H
             # Gatilho da 010: empresa nova já nasce com as formas de pagamento do Consumer.

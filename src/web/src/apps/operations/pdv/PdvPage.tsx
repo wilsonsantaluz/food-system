@@ -14,6 +14,7 @@ import { OperationsShell } from "../OperationsShell";
 import type { OperationalModule } from "../moduleAccess";
 import { StateView } from "../components/StateView";
 import { CashDialog } from "./CashDialog";
+import { ComandaDialog, comandaMessage } from "./ComandaDialog";
 import { OrderPanel } from "./OrderPanel";
 import { OrdersDialog } from "./OrdersDialog";
 import { PaymentDialog } from "./PaymentDialog";
@@ -47,6 +48,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const [cashOpen, setCashOpen] = useState(false);
   const [cashClose, setCashClose] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [saleDialog, setSaleDialog] = useState<{ tableId: string } | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -102,24 +104,23 @@ export function PdvPage({ module, theme, onToggleTheme }: {
     catch (error) { failure(error, "Não foi possível atualizar a comanda."); }
   }
 
-  async function openNewSale() {
-    if (!token || !establishmentId) return;
-    setBusy(true); setNotice(null);
-    try {
-      const created = await ordersApi.open(token, establishmentId, { channel: orderChannel });
-      setOrder(created); setMobileView("order"); invalidateOrders();
-    } catch (error) { failure(error, "Não foi possível abrir a venda."); }
-    finally { setBusy(false); }
+  /** Toda venda é uma comanda: pede o código do cartão (e, opcionalmente, a mesa) antes de abrir. */
+  function openNewSale(tableId = "") {
+    setOrdersOpen(false);
+    setSaleDialog({ tableId });
   }
 
-  async function openTable(tableId: string) {
-    if (!token || !establishmentId) return;
+  async function confirmSale(code: string, tableId: string): Promise<string> {
+    if (!token || !establishmentId) return "Sessão inválida. Entre novamente.";
     setBusy(true); setNotice(null);
     try {
-      const created = await ordersApi.open(token, establishmentId, { channel: "salon", table_id: tableId });
-      setOrder(created); setOrdersOpen(false); setMobileView("order"); invalidateOrders();
-    } catch (error) { failure(error, "Não foi possível abrir a mesa."); }
-    finally { setBusy(false); }
+      const created = await ordersApi.open(token, establishmentId, tableId
+        ? { channel: "salon", table_id: tableId, tab_code: code } : { channel: orderChannel, tab_code: code });
+      setOrder(created); setSaleDialog(null); setMobileView("order"); invalidateOrders();
+      return "";
+    } catch (error) {
+      return error instanceof ApiError ? comandaMessage(error) : "Não foi possível abrir a comanda.";
+    } finally { setBusy(false); }
   }
 
   async function selectOrder(id: string) {
@@ -212,7 +213,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
         <Typography color="text.secondary">{auth.selected?.company.name} · {auth.selected?.unit.name}</Typography>
       </Box>
       <Paper variant="outlined" sx={{ p: 1, display: "flex", gap: 1, flexWrap: "wrap" }}>
-        <Button startIcon={<AddCircle />} variant="contained" onClick={() => void openNewSale()} disabled={busy}
+        <Button startIcon={<AddCircle />} variant="contained" onClick={() => openNewSale()} disabled={busy}
           sx={{ minHeight: 48 }}>Nova venda</Button>
         <Button startIcon={<TableRestaurant />} onClick={() => setOrdersOpen(true)} disabled={busy}
           sx={{ minHeight: 48 }}>Mesas</Button>
@@ -259,7 +260,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
             }} />}
         </Box>}
         {(!mobile || mobileView === "order") && <Box>
-          <OrderPanel order={order} busy={busy} canTrack={permissions.includes("tracking.issue")} onNewSale={() => void openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
+          <OrderPanel order={order} busy={busy} canTrack={permissions.includes("tracking.issue")} onNewSale={() => openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
             onRefresh={() => void refreshOrder()} onSend={() => void sendOrder()} onRemove={item => void removeItem(item)}
             onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
             onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)}
@@ -275,7 +276,9 @@ export function PdvPage({ module, theme, onToggleTheme }: {
       onClose={() => setProduct(null)} onConfirm={choice => void addChoice(choice)} />}
     <OrdersDialog open={ordersOpen} onClose={() => setOrdersOpen(false)} orders={active.data?.data ?? []}
       rooms={rooms.data?.data ?? []} tables={tables.data?.data ?? []} canOpenTable={permissions.includes("orders.write")}
-      onSelectOrder={id => void selectOrder(id)} onOpenTable={id => void openTable(id)} />
+      onSelectOrder={id => void selectOrder(id)} onOpenTable={id => openNewSale(id)} />
+    <ComandaDialog open={saleDialog !== null} initialTableId={saleDialog?.tableId ?? ""} rooms={rooms.data?.data ?? []}
+      tables={tables.data?.data ?? []} busy={busy} onClose={() => setSaleDialog(null)} onConfirm={confirmSale} />
     <CashDialog open={cashOpen} onClose={() => setCashOpen(false)} session={cashSession} methods={methodsData}
       api={cashApi} token={token} establishmentId={establishmentId} onChanged={cashChanged}
       initialTab={cashClose ? "close" : "session"} />

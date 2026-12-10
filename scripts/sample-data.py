@@ -429,6 +429,14 @@ m5_body = emit([  # migração 5: textos de venda (composição) exibidos no car
     ]
 ])
 
+m6_body = emit([  # migração 6: cartões-comanda REST-001..REST-020 em cada unidade (o tablet e o PDV exigem comanda)
+    "INSERT INTO tab_cards(id, company_id, establishment_id, code, code_key) SELECT "
+    + ", ".join([q(uid(f"card-{unit_key}-{n}")), q(COMPANY), q(uid("est-" + unit_key)), q(f"REST-{n:03d}"), q(f"REST{n}")])
+    + " FROM RDB$DATABASE WHERE NOT EXISTS (SELECT 1 FROM tab_cards WHERE establishment_id = "
+    + q(uid("est-" + unit_key)) + " AND code_key = " + q(f"REST{n}") + ")"
+    for unit_key in UNITS for n in range(1, 21)
+])
+
 body = emit(rows)
 ops_body = emit(ops)
 TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.Migrations.SampleData;
@@ -475,6 +483,8 @@ begin
 {m4_body}
   ]), TMigration.New(5, '005_sample_composition', [
 {m5_body}
+  ]), TMigration.New(6, '006_sample_tab_cards', [
+{m6_body}
   ])];
 end;
 

@@ -231,3 +231,18 @@ Achados do APK usados aqui: rotas separadas de comanda (`/v1/order/tab/{id}` e `
 (`/v1/order/table/{id}` e `/close`); `TabOrTable` no pagamento; `/callwaiter`, `/closetab`;
 registro do tablet por código da mesa; preços nomeados por item (tamanhos) e grupos de escolha com
 obrigatório/quantidade.
+
+**Comanda obrigatória + QR + impressão de série (2026-12-10)**
+- Servidor: `GetTabletAttendance` devolve sempre `tab_code_required = true`; envio de pedido e pedido de conta sem
+  `tab_code` dão `422 required_field:tab_code` mesmo em filial sem cartões (fluxo por `attendance_id`/`tablet_self_open`
+  removido do serviço; `OpenTabletOrder` apagado). Filial sem cartões cadastrados: o código digitado volta
+  `tab_card_unknown`; cadastrar a faixa resolve. A demonstração ganhou a migração 6 (`REST-001..020` em cada unidade).
+- PDV: `POST .../orders` aceita `tab_code`: cartão livre abre comanda (nome = código, mesa opcional, balcão sem mesa); cartão
+  aberto devolve a comanda e, com mesa, move para ela. Tela: `ComandaDialog` em "Nova venda" e no toque numa mesa livre;
+  a lista mostra o código; mesa com várias comandas filtra a lista.
+- Impressão: Salão > Cartões de comanda > "Imprimir série" (prefixo, dígitos, de/até até 500, 6/8/12/21 por folha A4, opção de
+  cadastrar os códigos que faltam). QR = só o código. Prévia e impressão pelo navegador.
+- Leitura: tablet com botão "Ler QR Code do cartão" quando o navegador tem BarcodeDetector e câmera (HTTPS); o PDV aceita leitor
+  que digita no campo do código. Não verificado: câmera em tablet real.
+- Pendente: Desktop (VCL) pedir o código; "Meus pedidos" por código; histórico de mesas.
+
