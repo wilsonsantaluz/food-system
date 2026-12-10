@@ -396,6 +396,38 @@ for code, keys in {"CAM01": ["preparo-camarao"], "PIZ01": ["sabores", "borda", "
                                             "position": pos})
 m4.extend(stmt for code, stmt in image_ops.items() if code in M4_CODES)
 m4_body = emit(m4)
+m5_body = emit([  # migração 5: textos de venda (composição) exibidos no cardápio do tablet
+    "UPDATE products SET composition = " + q(text) + " WHERE id = " + q(uid("prod-" + code))
+    + " AND composition IS NULL"
+    for code, text in [
+        ("ENT01", "Seis bolinhos dourados de bacalhau do Porto com batata e salsa, crocantes por fora e macios por dentro. Acompanham molho tártaro da casa."),
+        ("ENT02", "Quatro pastéis fritos na hora, massa fina e sequinha, recheados com muito queijo mussarela derretido. Servidos bem quentinhos."),
+        ("ENT03", "Caldo cremoso de feijão carioca batido com bacon, calabresa e cheiro-verde. Vem com torradas e fica ótimo para começar."),
+        ("PRA01", "O prato do dia da casa: arroz soltinho, feijão caseiro, farofa, salada fresca e a carne escolhida pelo chef. Feito na hora, bem servido."),
+        ("PRA02", "Picanha grelhada no ponto da sua preferência, fatiada na hora, com fritas douradas, vinagrete e farofa de ovos. Serve bem duas pessoas."),
+        ("PRA03", "Moqueca capixaba de peixe fresco com pimentões, tomate, coentro e leite de coco, cozida na panela de barro. Acompanha arroz e pirão."),
+        ("PRA04", "Feijoada completa com feijão preto cozido por horas, carnes selecionadas, linguiça e bacon. Acompanha arroz, couve, farofa e laranja."),
+        ("BEB01", "Suco de laranja espremido na hora, sem adição de açúcar e bem gelado."),
+        ("BEB02", "Refrigerante em lata de 350 ml, servido gelado."),
+        ("BEB03", "Água mineral sem gás, garrafa de 500 ml, servida gelada."),
+        ("BEB04", "Limão batido com leite condensado e gelo: cremoso, refrescante e na medida certa. Jarra de 1 litro que serve bem duas pessoas."),
+        ("SOB01", "Pudim de leite condensado cremoso, sem furinhos, com calda de caramelo dourada. Receita da casa."),
+        ("SOB02", "Bolinho quente de chocolate com o centro derretendo, servido com sorvete de creme. Sai do forno na hora, leva uns 12 minutos."),
+        ("GUA01", "Arroz branco soltinho, feito na hora com alho e um fio de óleo. Escolha o tamanho conforme o número de pessoas."),
+        ("GUA02", "Feijão tropeiro mineiro com bacon, linguiça, farinha de mandioca, ovos e couve. Tradicional, bem temperado e servido quentinho."),
+        ("GUA03", "Mandioca frita sequinha e dourada, macia por dentro e crocante por fora, com sal na medida."),
+        ("GUA04", "Batatas fritas crocantes por fora e macias por dentro, sequinhas e bem quentes, salgadas na medida."),
+        ("COM01", "Tábua farta de frios: presunto, salame, queijo prato, queijo minas, azeitonas e tomatinhos, com torradas. Ótima para dividir."),
+        ("COM02", "Iscas de peixe empanadas e fritas na hora, crocantes e suculentas, com limão e molho tártaro."),
+        ("COM03", "Calabresa fatiada e salteada com muita cebola até dourar, servida na chapa quente com pão italiano."),
+        ("COM04", "Doze pastéis de carne moída temperada, fritos na hora, massa leve e crocante. Perfeito para dividir com a mesa."),
+        ("PRB01", "Peito de frango grelhado e suculento, temperado com ervas, com arroz, feijão, batata sauté e salada. Prato executivo servido rápido."),
+        ("PRB02", "Bife acebolado macio e bem temperado, com arroz, feijão, batata frita e salada. Prato executivo completo e bem servido."),
+        ("LAN01", "Hambúrguer artesanal de 180 g, pão brioche macio, queijo derretido, alface, tomate e molho da casa. Acompanha batata frita."),
+        ("CAM01", "Camarões graúdos limpos e preparados na hora, crocantes ou ao alho e óleo conforme sua escolha, com limão. Escolha 4, 8 ou 12 unidades."),
+        ("PIZ01", "Massa artesanal de fermentação lenta, molho de tomate fresco e queijo mussarela de verdade, assada no forno. Monte com até 2 sabores."),
+    ]
+])
 
 body = emit(rows)
 ops_body = emit(ops)
@@ -441,6 +473,8 @@ begin
 {m3_body}
   ]), TMigration.New(4, '004_sample_pizzaria_camarao', [
 {m4_body}
+  ]), TMigration.New(5, '005_sample_composition', [
+{m5_body}
   ])];
 end;
 
