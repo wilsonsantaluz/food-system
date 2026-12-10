@@ -15,7 +15,7 @@ export type TabCodeEntry = {
   code: string; problem: string; suggestions: string[]; checking: boolean;
   setCode: (value: string) => void;
   /** Confere o código; devolve o código a enviar ou null (o motivo fica em `problem`). */
-  confirm: () => Promise<string | null>;
+  confirm: (override?: string) => Promise<string | null>;
 };
 
 export function useTabCodeEntry(api: CartApi): TabCodeEntry {
@@ -30,8 +30,8 @@ export function useTabCodeEntry(api: CartApi): TabCodeEntry {
     setSuggestions([]);
   }
 
-  async function confirm(): Promise<string | null> {
-    const typed = code.trim();
+  async function confirm(override?: string): Promise<string | null> {
+    const typed = (override ?? code).trim();
     if (typed === "") {
       setProblem("Digite o código impresso no seu cartão-comanda.");
       return null;
@@ -67,8 +67,10 @@ export function useTabCodeEntry(api: CartApi): TabCodeEntry {
 }
 
 /** Campo do código do cartão com o erro e as sugestões da conferência. */
-export function TabCodeField({ entry, disabled = false, onSubmit }: {
+export function TabCodeField({ entry, disabled = false, onSubmit, onScanned }: {
   entry: TabCodeEntry; disabled?: boolean; onSubmit?: () => void;
+  /** QR Code lido pela câmera: o código já vem preenchido e a operação segue sem novo toque. */
+  onScanned?: (code: string) => void;
 }) {
   return <Box>
     <TextField label="Código da comanda" value={entry.code} fullWidth autoFocus disabled={disabled}
@@ -77,7 +79,7 @@ export function TabCodeField({ entry, disabled = false, onSubmit }: {
       onKeyDown={event => { if (event.key === "Enter" && onSubmit) { event.preventDefault(); onSubmit(); } }}
       slotProps={{ htmlInput: { autoCapitalize: "characters", autoComplete: "off", maxLength: 20,
         style: { fontSize: 22, letterSpacing: 1 } } }} />
-    <Box sx={{ mt: 1.5 }}><QrScanButton disabled={disabled} onCode={entry.setCode} /></Box>
+    <Box sx={{ mt: 1.5 }}><QrScanButton disabled={disabled} onCode={code => { entry.setCode(code); onScanned?.(code); }} /></Box>
     {entry.problem && <Alert severity="warning" role="alert" sx={{ mt: 1.5 }}>{entry.problem}</Alert>}
     {entry.suggestions.length > 0 && <Box sx={{ mt: 1, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
       <span>Quis dizer:</span>

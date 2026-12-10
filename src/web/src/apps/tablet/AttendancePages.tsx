@@ -320,9 +320,9 @@ export function OrdersByCode({ onMenu }: { onMenu: () => void }) {
     }
   }
 
-  async function look() {
+  async function look(scanned?: string) {
     setMessage("");
-    const code = await entry.confirm();
+    const code = await entry.confirm(scanned);
     if (code !== null) await show(code);
   }
 
@@ -354,7 +354,7 @@ export function OrdersByCode({ onMenu }: { onMenu: () => void }) {
       <Typography sx={{ fontSize: 18, mb: 2 }}>
         {recent.length > 0 ? "Ou informe o código de outro cartão-comanda." : "Informe o código do seu cartão-comanda para ver os pedidos dele."}
       </Typography>
-      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} />
+      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} onScanned={code => void look(code)} />
       {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
       <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
         onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver meus pedidos</Button>
@@ -373,9 +373,9 @@ export function BillByCode({ onMenu }: { onMenu: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function look() {
+  async function look(scanned?: string) {
     setMessage("");
-    const code = await entry.confirm();
+    const code = await entry.confirm(scanned);
     if (code === null) return;
     setBusy(true);
     try {
@@ -418,7 +418,7 @@ export function BillByCode({ onMenu }: { onMenu: () => void }) {
     <Card variant="outlined" sx={{ p: 3, maxWidth: 520 }}>
       <Typography sx={{ fontSize: 18, mb: 2 }}>
         Informe o código do seu cartão-comanda para ver a conta e pedir o fechamento.</Typography>
-      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} />
+      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} onScanned={code => void look(code)} />
       {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
       <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
         onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver minha conta</Button>

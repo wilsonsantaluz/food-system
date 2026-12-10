@@ -59,7 +59,7 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
   const blocked = orderBlocker(cart.attendance, cart.selfOpen, cart.codeRequired);
   const codeEntry = useTabCodeEntry(cart.api);
 
-  async function send() {
+  async function send(scanned?: string) {
     // null: mesa sem comanda; com autoatendimento o servidor abre a mesa neste envio. Com cartões, a
     // comanda é a do código informado (confere antes: código errado não chega a ser enviado).
     const attendanceId = cart.codeRequired ? null : cart.attendance?.id ?? null;
@@ -67,7 +67,7 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
       blocked !== "" || cart.state.lines.length === 0) return;
     let tabCode: string | null = null;
     if (cart.codeRequired) {
-      tabCode = await codeEntry.confirm();
+      tabCode = await codeEntry.confirm(scanned);
       if (tabCode === null) return;
     }
     const pending = submissionKey(cart.state, tabCode === null ? attendanceId : `card:${tabCode}`, newKey);
@@ -121,7 +121,7 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
     {phase.kind === "review" || phase.kind === "sending"
       ? <ReviewDialog lines={cart.state.lines} sending={phase.kind === "sending"} blocked={blocked}
           codeEntry={cart.codeRequired ? codeEntry : undefined}
-          onCancel={() => setPhase({ kind: "idle" })} onConfirm={() => void send()} />
+          onCancel={() => setPhase({ kind: "idle" })} onConfirm={() => void send()} onScanned={code => void send(code)} />
       : null}
     {phase.kind === "prices" && <PriceChangeDialog lines={cart.state.lines} changes={phase.changes}
       onCancel={() => { cart.dispatch({ type: "prices", changes: phase.changes }); setPhase({ kind: "idle" }); }}
@@ -229,9 +229,9 @@ function CartLineCard({ line, highlighted, unavailable, onQuantity, onRemove, on
 }
 
 /** Revisão final: itens, total e a confirmação do envio. */
-export function ReviewDialog({ lines, sending, blocked, codeEntry, onCancel, onConfirm }: {
+export function ReviewDialog({ lines, sending, blocked, codeEntry, onCancel, onConfirm, onScanned }: {
   lines: CartLine[]; sending: boolean; blocked: string; codeEntry?: TabCodeEntry; onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void; onScanned?: (code: string) => void;
 }) {
   return <Dialog open onClose={sending ? undefined : onCancel} fullWidth maxWidth="sm" aria-labelledby="revisao-titulo">
     <DialogTitle id="revisao-titulo" sx={{ fontSize: 24 }}>Confirme o seu pedido</DialogTitle>
@@ -257,7 +257,7 @@ export function ReviewDialog({ lines, sending, blocked, codeEntry, onCancel, onC
           : "O pedido vai direto para a cozinha e entra na conta da mesa. Depois de enviado, só o atendente pode alterá-lo."}
       </Typography>
       {codeEntry && <Box sx={{ mt: 2 }}>
-        <TabCodeField entry={codeEntry} disabled={sending} onSubmit={onConfirm} />
+        <TabCodeField entry={codeEntry} disabled={sending} onSubmit={onConfirm} onScanned={onScanned} />
       </Box>}
       {blocked && <Alert severity="warning" sx={{ mt: 2 }}>{blocked}</Alert>}
     </DialogContent>
