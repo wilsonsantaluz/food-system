@@ -17,6 +17,7 @@ import { ReceivablesPage } from "./ReceivablesPage";
 import { FinancialReportPage } from "./FinancialReportPage";
 import { SalesReportPage } from "./SalesReportPage";
 import { MontarCardapioPage } from "./MontarCardapioPage";
+import { DocsPage } from "./DocsPage";
 import { ProductImagesPage } from "./ProductImagesPage";
 import { ServiceBoardPage } from "./ServiceBoardPage";
 import { ResourcePage } from "./ResourcePage";
@@ -78,6 +79,7 @@ function AdminRoutesContent() {
   const items = adminNavItems;
   return <Routes>
     <Route index element={<DashboardPage />} />
+    <Route path="docs" element={<DocsPage />} />
     {items.map(item => {
       const CommandPage = stockCommandPages[item.path];
       if (CommandPage) return <Route key={item.path} path={item.path.replace(/^\/admin\/?/, "")}

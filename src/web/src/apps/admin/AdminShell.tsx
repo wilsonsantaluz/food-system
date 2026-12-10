@@ -12,6 +12,7 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import DarkModeRounded from "@mui/icons-material/DarkModeRounded";
 import LightModeRounded from "@mui/icons-material/LightModeRounded";
+import MenuBookRounded from "@mui/icons-material/MenuBookRounded";
 import RestaurantRounded from "@mui/icons-material/RestaurantRounded";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import type { Theme } from "../../shared/theme/preference";
@@ -187,6 +188,11 @@ export function AdminShell({ theme, onToggleTheme, children }: {
               {item.company.name} · {item.unit.name}
             </MenuItem>)}
           </TextField>}
+          <Tooltip title="Docs: tutoriais e ajuda">
+            <IconButton onClick={() => navigate("/admin/docs")} aria-label="Docs" size="small">
+              <MenuBookRounded fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Tooltip title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
             <IconButton onClick={onToggleTheme} aria-label="Alternar tema" size="small">
               {theme === "dark" ? <LightModeRounded fontSize="small" />
