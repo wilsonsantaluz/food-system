@@ -1,5 +1,6 @@
 import CssBaseline from "@mui/material/CssBaseline";
 import { ThemeProvider } from "@mui/material/styles";
+import GlobalStyles from "@mui/material/GlobalStyles";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { usePwaUpdate } from "../../features/pwa/usePwaUpdate";
@@ -33,6 +34,11 @@ export default function TabletApp() {
   return <QueryClientProvider client={queryClient}>
     <ThemeProvider theme={muiTheme}>
       <CssBaseline enableColorScheme />
+      {/* Celular (lado curto até ~520 px): a interface é desenhada para tablet; reduz tudo para caber. */}
+      <GlobalStyles styles={{
+        "@media (max-width: 520px), (max-height: 520px)": { "#root": { zoom: 0.78 } },
+        "@media (max-height: 520px)": { "#root": { zoom: 0.68 } },
+      }} />
       <TabletRoutes terminalApi={terminalApi} menuApi={menuApi} cartApi={cartApi} update={update} install={install}
         theme={theme} onToggleTheme={toggleTheme} version={__APP_VERSION__} />
     </ThemeProvider>
