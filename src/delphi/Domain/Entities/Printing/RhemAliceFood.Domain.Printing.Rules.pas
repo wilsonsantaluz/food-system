@@ -209,12 +209,12 @@ begin
   try
     if ATicket.Reprint then Center('*** REIMPRESSÃO ***');
     if (not Production) and (ATicket.CompanyName <> '') then Center(ATicket.CompanyName);
-    if Production and (ATicket.SectorName <> '') then Center(UpperCase(ATicket.SectorName))
+    if Production and (ATicket.SectorName <> '') then Center(AnsiUpperCase(ATicket.SectorName))
     else Center(KindTitles[ATicket.Kind]);
     Rule;
     Add(Columns(Format('PEDIDO %d', [ATicket.Number]), ATicket.ChannelLabel, Width));
     if ATicket.CallNumber <> '' then Center('SENHA ' + ATicket.CallNumber);
-    if ATicket.TabName <> '' then Center('COMANDA ' + UpperCase(ATicket.TabName));
+    if ATicket.TabName <> '' then Center('COMANDA ' + AnsiUpperCase(ATicket.TabName));
     if ATicket.When <> '' then Add(ATicket.When);
     if ATicket.Table <> '' then AddWrapped('Mesa: ', ATicket.Table);
     if ATicket.CustomerName <> '' then AddWrapped('Cliente: ', ATicket.CustomerName);
@@ -228,7 +228,7 @@ begin
       if Line.Kind = 'product' then
       begin
         if Production then
-          AddWrapped(Format('%dx ', [Line.Quantity]), UpperCase(Line.Description))
+          AddWrapped(Format('%dx ', [Line.Quantity]), AnsiUpperCase(Line.Description))
         else
           Add(Columns(Copy(Format('%dx %s', [Line.Quantity, Line.Description]), 1, Width - 12),
             Money(Line.TotalCents), Width));

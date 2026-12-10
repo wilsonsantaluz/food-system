@@ -78,13 +78,14 @@ begin
   Ticket.CallNumber := '23';
   Ticket.TabName := 'rest-001';
   Ticket.Lines := [Line(2, 'Parmegiana', 'product', 9180), Line(1, 'Ketchup extra', 'addon', 150),
-    Line(1, 'Molho', 'included', 0)];
+    Line(1, 'Molho', 'included', 0), Line(1, 'Porção de camarão', 'product', 6800)];
   Text := TPrintRules.Build(Ticket);
   CheckWidth(Text, 32);
   Assert.Contains(Text, 'COZINHA');
   Assert.Contains(Text, 'PEDIDO 12');
   Assert.Contains(Text, 'DELIVERY');
   Assert.Contains(Text, '2x PARMEGIANA');
+  Assert.Contains(Text, '1x PORÇÃO DE CAMARÃO'); // acentos também em maiúsculas
   Assert.Contains(Text, '  + 1x Ketchup extra');
   Assert.Contains(Text, '  = 1x Molho');
   Assert.Contains(Text, 'Entregador: João');

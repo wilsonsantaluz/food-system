@@ -23,8 +23,8 @@ class FreshDemoTests(unittest.TestCase):
             env["RHEMALICE_FOOD_DATA_DIR"] = directory
             loaded = sample_module.sample(env)
             self.assertEqual(0, loaded.returncode, loaded.stdout + loaded.stderr)
-            self.assertIn("Fotos de demonstracao copiadas: 13", loaded.stdout)
-            self.assertEqual(13, len(list((Path(directory) / "images").glob("*.bin"))))
+            self.assertIn("Fotos de demonstracao copiadas: 25", loaded.stdout)
+            self.assertEqual(25, len(list((Path(directory) / "images").glob("*.bin"))))
             db = fbdb.connect(Path(directory))
             try:
                 self.assertEqual(0, db.execute("SELECT count(*) FROM users").fetchone()[0])

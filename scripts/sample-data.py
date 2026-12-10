@@ -309,6 +309,7 @@ for code, keys in LINKS.items():
 # o arquivo para <banco>\images\<id>.bin; a tabela guarda tamanho, dimensões e SHA-256.
 IMAGES_DIR = ROOT / "assets" / "demo-images"
 IMAGE_FILES = []  # (id, código)
+image_ops = {}
 for photo in sorted(IMAGES_DIR.glob("*.jpg")):
     code = photo.stem
     data = photo.read_bytes()
@@ -322,7 +323,9 @@ for photo in sorted(IMAGES_DIR.glob("*.jpg")):
                f"FROM RDB$DATABASE WHERE EXISTS (SELECT 1 FROM products WHERE id = {q(uid('prod-' + code))}) "
                f"AND NOT EXISTS (SELECT 1 FROM product_images WHERE id = {q(image_id)} "
                f"OR product_id = {q(uid('prod-' + code))})")
-    m3.append(ops.pop())
+    image_ops[code] = ops.pop()
+M4_CODES = {"CAM01", "PIZ01"}  # produtos criados na migração 4: a foto entra nela (o produto precisa já existir)
+m3.extend(stmt for code, stmt in image_ops.items() if code not in M4_CODES)
 m3_body = emit(m3)
 image_consts = ",\n".join(f"    (Id: '{i}'; Code: '{c}')" for i, c in IMAGE_FILES)
 
@@ -391,6 +394,7 @@ for code, keys in {"CAM01": ["preparo-camarao"], "PIZ01": ["sabores", "borda", "
         m4_insert("product_option_groups", {"id": uid(f"link-{code}-{key}"), "company_id": COMPANY,
                                             "product_id": uid("prod-" + code), "option_group_id": uid("grp-" + key),
                                             "position": pos})
+m4.extend(stmt for code, stmt in image_ops.items() if code in M4_CODES)
 m4_body = emit(m4)
 
 body = emit(rows)

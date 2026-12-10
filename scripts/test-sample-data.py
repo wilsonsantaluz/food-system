@@ -43,7 +43,7 @@ class SampleDataTests(unittest.TestCase):
             self.assertEqual(18, connection.execute("SELECT count(*) FROM product_sizes").fetchone()[0])
             self.assertEqual(7, connection.execute("SELECT count(*) FROM option_groups").fetchone()[0])
             self.assertEqual(11, connection.execute("SELECT count(*) FROM product_option_groups").fetchone()[0])
-            self.assertEqual(13, connection.execute("SELECT count(*) FROM product_images").fetchone()[0])
+            self.assertEqual(25, connection.execute("SELECT count(*) FROM product_images").fetchone()[0])
             ids = [r[0] for r in connection.execute("SELECT id FROM product_images").fetchall()]
             images = Path(self.directory.name) / "images"
             for image_id in ids:
