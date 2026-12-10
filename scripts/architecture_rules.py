@@ -89,6 +89,8 @@ ALLOWED_CROSS_FEATURE = {
     for f in FEATURE_ALIASES.values() if f != "identity"
 }
 ALLOWED_CROSS_FEATURE[("identity", "users")] = "login verifies a user account"
+ALLOWED_CROSS_FEATURE[("orders", "floor")] = "a comanda pertence a um cartao-comanda e a uma mesa do salao"
+ALLOWED_CROSS_FEATURE[("selfservice", "floor")] = "o tablet confere o codigo do cartao-comanda cadastrado no salao"
 
 # Registration points may reference every feature and, in the API ring,
 # infrastructure. Matched against the lower-case unit name or file name.
