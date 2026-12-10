@@ -135,29 +135,41 @@ export function MenuView({ menu, category, search, onCategory, onSearch, onSelec
           <Typography variant="h3" component="h2" id={`categoria-${section.category}`} sx={{ mb: 2 }}>
             {section.category}
           </Typography>
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr" }}>
             {section.items.map(item => <ProductCard key={item.product_id} item={item} onSelect={onSelect} />)}
           </Box>
         </Box>)}
   </Box>;
 }
 
+/** Um cartão por linha, como nos cardápios digitais: foto grande, nome, composição completa e preço. */
 function ProductCard({ item, onSelect }: { item: TabletMenuItem; onSelect: (item: TabletMenuItem) => void }) {
   const orderable = canOrder(item);
   return <Card variant="outlined" sx={{ opacity: orderable ? 1 : 0.6 }}>
-    <CardActionArea onClick={() => onSelect(item)} sx={{ height: "100%" }}
+    <CardActionArea onClick={() => onSelect(item)} sx={{ height: "100%", display: "flex", alignItems: "stretch",
+      flexDirection: { xs: "column", sm: "row" } }}
       aria-label={`${item.description}, ${orderable ? `${priceCaption(item) ? `${priceCaption(item)} ` : ""}${formatCents(item.amount_cents)}` : "indisponível"}`}>
-      <ProductPhoto url={item.image_url} height={150} />
-      <CardContent>
-        <Typography sx={{ fontWeight: 600, fontSize: 18, minHeight: 50, display: "-webkit-box",
-          WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.description}</Typography>
-        {orderable
-          ? <Box>
-            {priceCaption(item) && <Typography color="text.secondary" sx={{ fontSize: 13, lineHeight: 1.2 }}>
-              {priceCaption(item)}</Typography>}
-            <Typography color="primary" sx={{ fontWeight: 700, fontSize: 20 }}>{formatCents(item.amount_cents)}</Typography>
-          </Box>
-          : <Chip size="small" label="Indisponível" />}
+      <Box sx={{ width: { xs: "100%", sm: 280 }, flexShrink: 0, overflow: "hidden" }}>
+        <ProductPhoto url={item.image_url} height={180} />
+      </Box>
+      <CardContent sx={{ flex: 1, display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 2,
+        alignItems: { md: "center" }, justifyContent: "space-between" }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 700, fontSize: 20 }}>{item.description}</Typography>
+          {item.composition && <Typography color="text.secondary" sx={{ fontSize: 16, mt: 0.5, lineHeight: 1.4 }}>
+            {item.composition}</Typography>}
+        </Box>
+        <Box sx={{ flexShrink: 0, textAlign: { md: "right" } }}>
+          {orderable
+            ? <>
+              {priceCaption(item) && <Typography color="text.secondary" sx={{ fontSize: 13, lineHeight: 1.2 }}>
+                {priceCaption(item)}</Typography>}
+              <Typography color="primary" sx={{ fontWeight: 700, fontSize: 22 }}>{formatCents(item.amount_cents)}</Typography>
+              <Button component="span" variant="contained" aria-hidden tabIndex={-1} sx={{ mt: 1, minHeight: 44 }}>
+                Adicionar ao carrinho</Button>
+            </>
+            : <Chip size="small" label="Indisponível" />}
+        </Box>
       </CardContent>
     </CardActionArea>
   </Card>;
