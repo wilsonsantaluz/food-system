@@ -22,7 +22,8 @@ const companyWriteSegments = new Set([
   "financial-categories", "card-fee-rules",
 ]);
 const establishmentWriteSegments = new Set([
-  "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "production-sectors",
+  "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "tab-cards", "tab-card-batches",
+  "production-sectors",
   "stock-warehouses", "stock-policies", "stock-conversions", "stock-recipes",
   "stock-recipe-lines", "stock", "payables", "receivables", "delivery-zones", "table-terminals", "tablet-settings",
 ]);

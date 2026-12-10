@@ -689,6 +689,15 @@ begin
           Result := TRoomService.Create(Deps.Work, TRoomRepository.Create(Deps.Db), Deps.Directory, Deps.Authorizer,
             Deps.Sessions);
         end);
+      ARequest.Services.AddFactory(TTabCardService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TTabCardService.Create(Deps.Work, TTabCardRepository.Create(Deps.Db), TTabCardLookup.Create(Deps.Db),
+            Deps.Directory, Deps.Authorizer, Deps.Sessions);
+        end);
       ARequest.Services.AddFactory(TDiningTableService,
         function: TObject
         var

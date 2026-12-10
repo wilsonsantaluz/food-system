@@ -143,6 +143,8 @@ export const adminModules: AdminNavModule[] = [
       { label: "Ambientes", path: "/admin/salao/ambientes",
         icon: <MeetingRoomRounded fontSize="small" />, permission: "floor",
         resource: "rooms" },
+      { label: "Cartões de comanda", path: "/admin/salao/cartoes",
+        icon: <BadgeRounded fontSize="small" />, permission: "floor", resource: "tab-cards" },
       { label: "Terminais", path: "/admin/salao/terminais",
         icon: <PointOfSaleRounded fontSize="small" />, permission: "terminals" },
       { label: "Setores de produção", path: "/admin/salao/setores",

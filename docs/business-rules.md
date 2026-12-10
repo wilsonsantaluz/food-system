@@ -135,6 +135,56 @@ Fonte: decisao explicita do responsavel nesta conversa; detalhamento e plano em
 - A opcao aprovada de identificacao da mesa e codigo impresso digitado manualmente; QR/camera nao
   fazem parte da Fase 9.7.
 
+## Cartao-comanda (2026-12-09)
+
+Fonte: levantamento do socio com o cliente piloto em loco (sistema de referencia: Goomer) e decisao
+do responsavel. Substitui, no que for incompativel, a "Fase 9.7" acima e as decisoes 1 a 4 e 6 de
+`tablet-comandas.md`. Estado: **regras aprovadas, implementacao pendente**.
+
+Principio: o sistema e flexivel. Controle leve, pensado para um restaurante e nao para um sistema
+financeiro; o cliente e alguem querendo ser servido. Quando houver duvida, atender o caso de uso.
+
+**Cartao e codigo**
+- O cartao-comanda e um cartao fisico, por conta do cliente, com um codigo impresso (ex.: `REST-001`).
+  O padrao de numeracao e do cliente. Nao ha camera, QR nem leitor: o codigo e digitado.
+- Cada estabelecimento cadastra seus codigos (por prefixo e faixa), ativos ou inativos. A comparacao
+  ignora maiusculas e espacos nas pontas.
+- O codigo e a identificacao da comanda do inicio ao fim: tablet, salao, PDV, cozinha, KDS,
+  comprovante e caixa.
+- Um codigo tem no maximo **uma comanda aberta** no estabelecimento. Pago, pendurado ou cancelado, o
+  codigo fica livre para outro pedido.
+
+**Fluxo fisico**
+- Os cartoes ficam no caixa. O garcom entrega um ao cliente que chega, sem ordem nem ligacao fixa com
+  a mesa. Ao fechar, o cartao volta ao caixa.
+- Uma mesa pode ter varias comandas (varios cartoes), cada uma uma conta.
+- O cliente guarda o cartao e pode mudar de mesa. A comanda **acompanha o cartao**: a mesa e so o
+  lugar onde ela esta agora.
+
+**Tablet**
+- O tablet sabe apenas a mesa. O cliente navega, monta o carrinho, faz observacoes e chama o garcom
+  sem informar codigo.
+- Ao **confirmar** uma operacao (enviar pedido, pedir a conta, fechar) o tablet pergunta o codigo da
+  comanda e a operacao segue com ele. O tablet nao guarda qual comanda esta ativa.
+- Codigo livre: abre a comanda na mesa do tablet e grava o pedido. Codigo com comanda aberta: acrescenta
+  nela; se o tablet esta em outra mesa, a comanda **passa para a mesa atual** e o historico guarda as
+  mesas por onde passou. Codigo inexistente ou inativo: recusa com mensagem clara.
+- O garcom abre a mesa com o PIN, como hoje. O PIN tambem vale para as acoes de gestao abaixo.
+
+**Fechamento**
+- Pedir a conta exige o codigo; cada comanda e cobrada separadamente.
+- **Unir** comandas: os itens de uma passam para outra; a absorvida e encerrada sem cobranca e seu
+  codigo fica livre.
+- **Mover itens** entre comandas e **ratear** (partes iguais ou por itens) ficam disponiveis ao
+  garcom ou gerente. Rachar o pagamento ja existe no PDV.
+- Unir, mover itens, trocar de mesa e liberar um cartao abandonado exigem PIN de garcom ou gerente,
+  com autor e motivo registrados; nada se apaga.
+
+**Seguranca leve (aceita pelo perfil do cliente)**
+- Digitar o codigo de outra comanda e tecnicamente possivel; nao ha defesa alem de: o codigo precisa
+  existir e estar ativo, o salao mostra o terminal, a mesa e o horario de cada item, e o garcom
+  cancela o que veio por engano.
+
 ## Identificacao administrativa do terminal (2026-12-02)
 
 Fonte: solicitacao explicita do responsavel ao revisar o modal de terminais.

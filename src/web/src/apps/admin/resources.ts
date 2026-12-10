@@ -288,6 +288,17 @@ export const resourceDefs: ResourceDef[] = [
     columns: ["name", "position"],
   },
   {
+    key: "tab-cards", route: "tab-cards", scope: "establishment", permission: "floor",
+    title: "Cartões de comanda", singular: "cartão de comanda",
+    description: "Cartões impressos entregues ao cliente. O código identifica a comanda do pedido até o pagamento; "
+      + "depois de pago, o cartão volta ao caixa e fica livre. Maiúsculas, espaços e zeros à esquerda não importam.",
+    searchPlaceholder: "Buscar cartão…", sort: "code",
+    fields: [
+      { name: "code", label: "Código", kind: "text", required: true, maxLength: 20, placeholder: "REST-001" },
+    ],
+    columns: ["code"],
+  },
+  {
     key: "tables", route: "tables", scope: "establishment", permission: "floor",
     title: "Mesas", singular: "mesa", feminine: true,
     description: "Mesas e identificadores usados no salão e no QR Code.",

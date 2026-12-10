@@ -1290,6 +1290,25 @@ end;
 
 // Composição do produto e tamanhos: cada tamanho tem nome, código e ordem; o preço por tamanho é uma
 // linha de prices com size_id (vigência por filial/canal continua valendo). O pedido guarda o tamanho.
+// Cartão-comanda: cartão físico com código impresso (REST-001), cadastrado por filial. code_key é a
+// forma comparável (sem separadores nem zeros à esquerda): um código vale uma vez na filial. A comanda
+// aponta para o cartão; enquanto aberta, ele não serve a outra comanda. Fechada, o cartão fica livre.
+function Migration051: TArray<string>;
+begin
+  Result := [
+    'CREATE TABLE tab_cards (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, establishment_id VARCHAR(36) NOT NULL, ' +
+      'code VARCHAR(20) NOT NULL CHECK (CHAR_LENGTH(TRIM(code)) BETWEEN 1 AND 20), ' +
+      'code_key VARCHAR(20) NOT NULL CHECK (CHAR_LENGTH(TRIM(code_key)) BETWEEN 1 AND 20), ' + Common + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id), ' +
+      'CONSTRAINT uq_tab_cards_establishment UNIQUE (id, establishment_id))',
+    'CREATE UNIQUE INDEX ux_tab_cards_key ON tab_cards (establishment_id, code_key)',
+    'ALTER TABLE orders ADD tab_card_id VARCHAR(36)',
+    'ALTER TABLE orders ADD CONSTRAINT fk_orders_tab_card FOREIGN KEY (tab_card_id, establishment_id) ' +
+      'REFERENCES tab_cards(id, establishment_id)',
+    'CREATE UNIQUE INDEX ux_orders_open_card ON orders COMPUTED BY ' +
+      '(IIF(status IN (''open'',''closing''), tab_card_id, NULL))'] + TrysilKeys(['tab_cards']);
+end;
+
 function Migration050: TArray<string>;
 begin
   Result := [
@@ -1750,7 +1769,8 @@ begin
     TMigration.New(47, '047_supplier_address', Migration047),
     TMigration.New(48, '048_table_tabs', Migration048),
     TMigration.New(49, '049_tablet_free', Migration049),
-    TMigration.New(50, '050_product_sizes', Migration050)];
+    TMigration.New(50, '050_product_sizes', Migration050),
+    TMigration.New(51, '051_tab_cards', Migration051)];
 end;
 
 end.

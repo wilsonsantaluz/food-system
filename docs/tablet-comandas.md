@@ -25,6 +25,47 @@ Decisões do dono (valem até ele mudar):
    separadamente. A amarração do TEF com a comanda ainda não foi feita (ver pendências).
 6. O tablet mostra só o nome ou número das comandas (sem valores de outras comandas).
 
+### 1.1 Cartão-comanda (2026-12-09): supera as decisões 2, 3, 4 e 6
+
+Regras completas em `business-rules.md`, seção "Cartao-comanda". Resumo: cartão físico com código
+digitado (sem câmera/QR), cadastrado por estabelecimento; um código = no máximo uma comanda aberta,
+liberado ao pagar/pendurar/cancelar; o tablet só conhece a mesa e **pergunta o código ao confirmar**
+cada operação; a comanda acompanha o cartão e passa para a mesa atual; unir, mover itens e liberar
+cartão exigem PIN, com motivo. Flexibilidade vence rigidez.
+
+Continuam valendo: comanda = `orders`, várias por mesa, garçom abre a mesa com PIN, receber só por
+TEF/smart POS, pagamento por comanda.
+
+**Fatia 1 feita em 2026-12-09, compilada e testada** (build sem erros; DUnitX `TTabCardRuleTests` 8/8;
+`test-tab-cards-api.py` 5/5; `test-orders-api.py` 5/5; `check_architecture.py` PASS; `tsc` e Vitest do admin
+verdes; sem commit ainda):
+
+- Migração `051_tab_cards`: tabela `tab_cards` (`code`, `code_key`, único por filial), coluna
+  `orders.tab_card_id` e índice único `ux_orders_open_card` (um cartão por comanda aberta). Ninguém grava
+  `tab_card_id` ainda. Reaproveita as permissões `floor.read/write`.
+- Domínio (`Domain.Floor.Entities`): `TTabCard`, `TTabCardRules` (`Normalize`, `Key`, `Expand`, `Suggest`) e
+  a porta `ITabCardLookup`. A chave ignora maiúsculas, separadores e zeros à esquerda do número final
+  (`rest 001` = `REST-1`); `Suggest` aponta o código cadastrado a um engano de distância.
+- `TTabCardService` (`Application.Floor.Services`): CRUD, `Generate` (faixa idempotente, até 500) e `Check`
+  (`unknown`/`inactive`/`free`/`in_use`, com sugestões). Rotas no `Api.Floor.Controller`:
+  `/v1/establishments/{e}/tab-cards[/{id}]`, `POST .../tab-card-batches`, `GET .../tab-card-check?code=`.
+- Web admin: recurso `tab-cards` e item "Cartões de comanda" em Salão (CRUD simples). **Falta** o botão
+  "Gerar faixa" (hoje só pela API) e a tela de salão/PDV mostrar o código.
+- Testes: `TTabCardRuleTests` (em `RhemAliceFood.OrderTabs.Tests.pas`) e `scripts/test-tab-cards-api.py`. O
+  estado `in_use` só pode ser coberto quando a comanda gravar o cartão. Não verificado: aparência da tela
+  nova (o dono confere) e a suíte completa do DUnitX.
+
+**Pendente de implementação** (nada abaixo existe ainda):
+
+- A comanda gravar `tab_card_id` e o histórico de mesas dela.
+- Pergunta do código no envio de pedido, pedido de conta e fechamento no tablet; o servidor resolve a
+  comanda pelo código (livre abre, ocupada acrescenta e move de mesa, inválido recusa).
+- Remover a dependência da sessão de atendimento por comanda: `BindTab`, `SelectTableTab`,
+  `OpenTableTab`, `tablet_self_open` e o diálogo de alternar comandas (`TabsButton`). `tab_name`
+  vira apelido opcional. Comandas antigas por nome seguem até encerrar, sem migração de dados.
+- Unir comandas e mover itens (API, salão, PDV, Desktop); código no KDS, cozinha e comprovantes.
+- Painel e mapa admin ainda assumem uma comanda por mesa.
+
 ## 2. Banco (migrações; as publicadas não se editam)
 
 - **048 `048_table_tabs`**: `orders.tab_name VARCHAR(40)`; troca o índice `ux_orders_open_table` por
