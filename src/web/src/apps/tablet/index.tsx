@@ -2,7 +2,7 @@ import CssBaseline from "@mui/material/CssBaseline";
 import { ThemeProvider } from "@mui/material/styles";
 import GlobalStyles from "@mui/material/GlobalStyles";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePwaUpdate } from "../../features/pwa/usePwaUpdate";
 import { useInstallPrompt } from "../../features/pwa/useInstallPrompt";
 import { createCartApi } from "../../features/cart/api";
@@ -10,7 +10,7 @@ import { createTabletMenuApi } from "../../features/menu/api";
 import { createTerminalApi } from "../../features/terminals/api";
 import { apiBaseUrl } from "../../shared/api/client";
 import { createAppTheme } from "../../shared/theme/muiTheme";
-import { useThemePreference } from "../../shared/theme/useThemePreference";
+import type { Theme } from "../../shared/theme/preference";
 import { TabletRoutes } from "./TabletRoutes";
 
 // Cache só em memória (sem persistência): nada de dados da mesa no armazenamento do tablet.
@@ -21,7 +21,10 @@ function createQueryClient() {
 /** App de autoatendimento da mesa (rotas /tablet/*). Visual independente do administrativo. */
 export default function TabletApp() {
   const [queryClient] = useState(createQueryClient);
-  const [theme, toggleTheme] = useThemePreference();
+  // O tablet do cliente usa só o tema escuro (sem botão de tema); o claro segue nas telas do staff.
+  const theme: Theme = "dark";
+  const toggleTheme = useCallback(() => {}, []);
+  useEffect(() => { document.documentElement.dataset.theme = "dark"; }, []);
   const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
   const [terminalApi, menuApi, cartApi] = useMemo(() => {
     const fetchFn = window.fetch.bind(window);

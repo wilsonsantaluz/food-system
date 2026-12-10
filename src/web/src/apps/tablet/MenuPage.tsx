@@ -1,5 +1,7 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
@@ -20,21 +22,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { orderBlocker } from "../../features/cart/api";
-import { cartCount, cartTotal } from "../../features/cart/cart";
 import { useCart } from "../../features/cart/CartContext";
 import { canOrder, menuQueryKey, menuSections, optionRule, priceCaption } from "../../features/menu/api";
 import type { TabletMenu, TabletMenuApi, TabletMenuItem, TabletOptionGroup } from "../../features/menu/api";
 import { useActivity } from "../../features/pwa/updatePolicy";
 import { ApiError, formatCents } from "../../shared/api/client";
-import { WelcomeBanner } from "./AttendancePages";
+import { categoryIcon } from "./categoryIcons";
+import { tabletHeaderHeight } from "./TabletShell";
 import { ProductDialog } from "./ProductDialog";
 import { ProductPhoto } from "./ProductPhoto";
 import { terminalQueryKey } from "./queryKeys";
 
 /** Cardápio da mesa: busca o menu do salão vigente e reage a credencial revogada (volta ao pareamento). */
-export function MenuPage({ menuApi, onOpenCart, onCallService, table }: {
-  menuApi: TabletMenuApi; onOpenCart: () => void; onCallService: () => void; table: string;
-}) {
+export function MenuPage({ menuApi }: { menuApi: TabletMenuApi }) {
   const queryClient = useQueryClient();
   const cart = useCart();
   const [added, setAdded] = useState("");
@@ -65,11 +65,9 @@ export function MenuPage({ menuApi, onOpenCart, onCallService, table }: {
   // Item aberto que saiu do cardápio (indisponível ou sem preço) é atualizado ou fechado na reconsulta.
   const current = selected ? menu.data.items.find(item => item.product_id === selected.product_id) ?? null : null;
   const attendanceId = cart.attendance?.id ?? null;
-  return <Box sx={{ pb: cart.state.lines.length > 0 ? 10 : 0 }}>
+  return <Box>
     {cart.notice && <Alert severity="success" onClose={cart.clearNotice} sx={{ maxWidth: 1280, mx: "auto", mb: 2 }}>
       {cart.notice}</Alert>}
-    {cart.attendance === null && <Box sx={{ maxWidth: 1280, mx: "auto" }}>
-      <WelcomeBanner table={table} selfOpen={cart.selfOpen || cart.codeRequired} onCall={onCallService} /></Box>}
     <MenuView menu={menu.data} category={category} search={search} onCategory={setCategory}
       onSearch={setSearch} onSelect={setSelected} />
     {selected && <ProductDialog item={current ?? { ...selected, available: false, amount_cents: null }}
@@ -81,7 +79,6 @@ export function MenuPage({ menuApi, onOpenCart, onCallService, table }: {
         setSelected(null);
         setAdded(`${line.quantity}× ${line.description} adicionado ao pedido`);
       }} />}
-    <CartBar count={cartCount(cart.state.lines)} totalCents={cartTotal(cart.state.lines)} onOpen={onOpenCart} />
     <Snackbar open={added !== ""} autoHideDuration={2500} onClose={() => setAdded("")} message={added}
       anchorOrigin={{ vertical: "top", horizontal: "center" }} />
   </Box>;
@@ -100,47 +97,72 @@ export function CartBar({ count, totalCents, onOpen }: { count: number; totalCen
   </Paper>;
 }
 
-/** Conteúdo do cardápio (sem busca de dados): categorias, busca e cards com foto. */
+/** Conteúdo do cardápio (sem busca de dados): categorias na lateral (chips no celular), busca e cartões. */
 export function MenuView({ menu, category, search, onCategory, onSearch, onSelect }: {
   menu: TabletMenu; category: string | null; search: string;
   onCategory: (category: string | null) => void; onSearch: (text: string) => void;
   onSelect: (item: TabletMenuItem) => void;
 }) {
+  const wide = useMediaQuery("(min-width:600px)");
   if (menu.items.length === 0)
     return <MenuMessage tone="empty" title="Cardápio indisponível no momento">
       Nenhum produto está disponível para esta mesa agora. Chame um atendente.
     </MenuMessage>;
   const sections = menuSections(menu, category, search);
-  return <Box sx={{ maxWidth: 1280, mx: "auto" }}>
-    <>
-      <TextField value={search} onChange={event => onSearch(event.target.value)} placeholder="Buscar no cardápio"
-        type="search" autoComplete="off" fullWidth sx={{ mb: 2 }}
-        slotProps={{
-          htmlInput: { "aria-label": "Buscar no cardápio", maxLength: 60 },
-          input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> },
-        }} />
-      {/* Fixa as categorias logo abaixo do cabeçalho (72 px): trocar de categoria sem voltar ao topo. */}
-      <Box role="tablist" aria-label="Categorias" sx={{ display: "flex", gap: 1, overflowX: "auto", py: 1, mb: 2,
-        position: "sticky", top: 72, zIndex: 1, bgcolor: "background.default" }}>
-        {[null, ...menu.categories].map(name => <Chip key={name ?? "*"} role="tab" aria-selected={category === name}
-          label={name ?? "Todos"} clickable color={category === name ? "primary" : "default"}
-          variant={category === name ? "filled" : "outlined"} onClick={() => onCategory(name)}
-          sx={{ fontSize: 17, height: 44, px: 1, flexShrink: 0 }} />)}
-      </Box>
-    </>
+  const names = [null, ...menu.categories];
+  const list = <Box sx={{ flex: 1, minWidth: 0, maxWidth: 1100 }}>
+    <TextField value={search} onChange={event => onSearch(event.target.value)} placeholder="Buscar no cardápio"
+      type="search" autoComplete="off" fullWidth size="small" sx={{ mb: 2 }}
+      slotProps={{
+        htmlInput: { "aria-label": "Buscar no cardápio", maxLength: 60 },
+        input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> },
+      }} />
     {sections.length === 0
       ? <MenuMessage tone="search" title="Nada encontrado">
           Nenhum produto corresponde à busca. Tente outra palavra ou escolha "Todos".
         </MenuMessage>
-      : sections.map(section => <Box component="section" key={section.category} sx={{ mb: 4 }}
+      : sections.map(section => <Box component="section" key={section.category} sx={{ mb: 3 }}
           aria-labelledby={`categoria-${section.category}`}>
-          <Typography variant="h3" component="h2" id={`categoria-${section.category}`} sx={{ mb: 2 }}>
+          <Typography variant="h3" component="h2" id={`categoria-${section.category}`} sx={{ mb: 1.5 }}>
             {section.category}
           </Typography>
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr" }}>
+          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr" }}>
             {section.items.map(item => <ProductCard key={item.product_id} item={item} onSelect={onSelect} />)}
           </Box>
         </Box>)}
+  </Box>;
+  if (!wide)
+    return <Box>
+      <Box role="tablist" aria-label="Categorias" sx={{ display: "flex", gap: 1, overflowX: "auto", py: 1, mb: 1,
+        position: "sticky", top: tabletHeaderHeight, zIndex: 1, bgcolor: "background.default" }}>
+        {names.map(name => <Chip key={name ?? "*"} role="tab" aria-selected={category === name}
+          icon={categoryIcon(name)} label={name ?? "Todos"} clickable color={category === name ? "primary" : "default"}
+          variant={category === name ? "filled" : "outlined"} onClick={() => onCategory(name)}
+          sx={{ fontSize: 16, height: 44, px: 0.5, flexShrink: 0 }} />)}
+      </Box>
+      {list}
+    </Box>;
+  // Barra lateral fixa: só a lista de produtos rola.
+  return <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", maxWidth: 1280, mx: "auto" }}>
+    <Box component="nav" role="tablist" aria-label="Categorias" sx={{
+      position: "sticky", top: tabletHeaderHeight + 16, flexShrink: 0, width: { sm: 96, md: 128 },
+      maxHeight: `calc(100dvh - ${tabletHeaderHeight + 32}px)`, overflowY: "auto", display: "flex",
+      flexDirection: "column", gap: 0.5,
+    }}>
+      {names.map(name => {
+        const active = category === name;
+        return <ButtonBase key={name ?? "*"} role="tab" aria-selected={active} onClick={() => onCategory(name)}
+          sx={{ flexDirection: "column", gap: 0.5, px: 0.5, py: 1.25, borderRadius: 2, minHeight: 72, textAlign: "center",
+            color: active ? "primary.contrastText" : "text.secondary", bgcolor: active ? "primary.main" : "transparent",
+            border: 1, borderColor: active ? "primary.main" : "divider",
+            "&:hover": { bgcolor: active ? "primary.main" : "action.hover" } }}>
+          {categoryIcon(name)}
+          <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+            {name ?? "Todos"}</Typography>
+        </ButtonBase>;
+      })}
+    </Box>
+    {list}
   </Box>;
 }
 

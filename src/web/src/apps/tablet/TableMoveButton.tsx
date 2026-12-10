@@ -4,7 +4,9 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import IconButton from "@mui/material/IconButton";
 import Stack from "@mui/material/Stack";
+import Tooltip from "@mui/material/Tooltip";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
@@ -39,11 +41,12 @@ export function TableMoveButton({ switchTable }: { switchTable: (pin: string, ta
   });
   const canMove = newCode.trim() !== "" && pin.length === 6 && !move.isPending;
   return <>
-    <Button variant="outlined" color="secondary" startIcon={<SwapHorizIcon />}
-      onClick={() => { move.reset(); setOpen(true); }} aria-label="Garçom: trocar de mesa"
-      sx={{ minHeight: 48, flexShrink: 0 }}>
-      <Typography noWrap component="span" sx={{ fontWeight: 700 }}>Trocar mesa</Typography>
-    </Button>
+    <Tooltip title="Garçom: trocar de mesa">
+      <IconButton onClick={() => { move.reset(); setOpen(true); }} aria-label="Garçom: trocar de mesa"
+        sx={{ flexShrink: 0, width: 44, height: 44, color: "text.secondary" }}>
+        <SwapHorizIcon />
+      </IconButton>
+    </Tooltip>
     {open && <Dialog open onClose={() => setOpen(false)} fullWidth maxWidth="xs" aria-labelledby="trocar-mesa-titulo">
       <DialogTitle id="trocar-mesa-titulo">Trocar de mesa</DialogTitle>
       <DialogContent>

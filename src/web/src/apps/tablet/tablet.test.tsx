@@ -92,7 +92,7 @@ describe("tablet screens", () => {
   it("shell identifies company, establishment and table, with touch navigation", () => {
     for (const mode of ["light", "dark"] as const) {
       const markup = render(<TabletShell identity={identity} path="/tablet/orders" online theme={mode}
-        onToggleTheme={() => {}} onNavigate={() => {}}><p>conteúdo</p></TabletShell>, mode);
+        onService={() => {}} onNavigate={() => {}}><p>conteúdo</p></TabletShell>, mode);
       expect(markup).toContain("Sabor da Casa");
       expect(markup).toContain("Centro");
       expect(markup).toContain("Mesa 07");

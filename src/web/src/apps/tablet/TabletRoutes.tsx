@@ -8,7 +8,7 @@ import type { InstallPrompt } from "../../features/pwa/useInstallPrompt";
 import type { TabletMenuApi } from "../../features/menu/api";
 import type { CartApi } from "../../features/cart/api";
 import { attendanceQueryKey } from "../../features/cart/api";
-import { cartCount } from "../../features/cart/cart";
+import { cartCount, cartTotal } from "../../features/cart/cart";
 import { CartProvider, useCart } from "../../features/cart/CartContext";
 import type { TerminalApi, TerminalIdentity, TerminalStatus } from "../../features/terminals/api";
 import { ApiError } from "../../shared/api/client";
@@ -197,8 +197,7 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
       : needsStart ? <Navigate to="/tablet/start" replace />
       : !needsIdentification ? <Navigate to="/tablet/menu" replace />
       : <IdentifyPage online={online} state={identifyState} />} />
-    <Route path="menu" element={guarded(<MenuPage menuApi={menuApi} onOpenCart={() => navigate("/tablet/cart")}
-      onCallService={() => setServiceOpen(true)} table={table?.identification ?? ""} />)} />
+    <Route path="menu" element={guarded(<MenuPage menuApi={menuApi} />)} />
     <Route path="cart" element={guarded(<CartPage menuApi={menuApi} onMenu={() => navigate("/tablet/menu")}
       onOrders={() => navigate("/tablet/orders")} />)} />
     <Route path="orders" element={guarded(<OrdersPage onMenu={() => navigate("/tablet/menu")} />)} />
@@ -214,7 +213,7 @@ export function TabletRoutes({ terminalApi, menuApi, cartApi, update, install, t
  * atendimento termina (ou muda), volta às boas-vindas (cardápio) com o aviso de encerramento.
  */
 function CartShell({ serviceOpen, onServiceOpen, terminalApi, ...props }: Omit<Parameters<typeof TabletShell>[0],
-  "cartCount" | "openRequests" | "onService" | "tabs"> & { terminalApi: TerminalApi; serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
+  "cartCount" | "cartTotalCents" | "openRequests" | "onService" | "tabs"> & { terminalApi: TerminalApi; serviceOpen: boolean; onServiceOpen: (open: boolean) => void }) {
   const cart = useCart();
   const navigate = useNavigate();
   const seen = useRef(cart.ended);
@@ -224,7 +223,8 @@ function CartShell({ serviceOpen, onServiceOpen, terminalApi, ...props }: Omit<P
     if (props.path !== "/tablet/menu") navigate("/tablet/menu", { replace: true });
   }, [cart.ended, navigate, props.path]);
   return <>
-    <TabletShell {...props} cartCount={cartCount(cart.state.lines)} openRequests={cart.requests.length}
+    <TabletShell {...props} cartCount={cartCount(cart.state.lines)} cartTotalCents={cartTotal(cart.state.lines)}
+      openRequests={cart.requests.length}
       onService={() => onServiceOpen(true)} tabs={<TableMoveButton switchTable={(pin, code) => terminalApi.startSession(pin, code)} />} />
     {serviceOpen && <ServiceDialog onClose={() => onServiceOpen(false)} />}
   </>;
