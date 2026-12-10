@@ -43,6 +43,31 @@ begin
   end;
 end;
 
+// Fotos de demonstracao: <exe>\demo-images\<Codigo>.jpg vira <banco>\images\<id>.bin, so para as imagens que a
+// migracao de exemplo gravou na tabela e que ainda nao tem arquivo. Sem a pasta, o exemplo segue sem fotos.
+function CopySampleImages(ADatabase: TDbUnitOfWork; const AConfig: TDatabaseConfig): Integer;
+var
+  Source, Target, ImagesDir: string;
+  Image: TSampleImage;
+begin
+  Result := 0;
+  Source := TPath.Combine(ExtractFilePath(ParamStr(0)), 'demo-images');
+  if not TDirectory.Exists(Source) then
+    Exit;
+  ImagesDir := TPath.Combine(ExtractFileDir(AConfig.DatabasePath), 'images');
+  for Image in SampleImages do
+  begin
+    Target := TPath.Combine(ImagesDir, Image.Id + '.bin');
+    if TFile.Exists(Target) or not TFile.Exists(TPath.Combine(Source, Image.Code + '.jpg')) then
+      Continue;
+    if Integer(ADatabase.Connection.ExecSQLScalar('SELECT COUNT(*) FROM product_images WHERE id = :i', [Image.Id])) = 0 then
+      Continue;
+    TDirectory.CreateDirectory(ImagesDir);
+    TFile.Copy(TPath.Combine(Source, Image.Code + '.jpg'), Target);
+    Inc(Result);
+  end;
+end;
+
 var
   Config: TDatabaseConfig;
   Database: TDbUnitOfWork;
@@ -109,6 +134,7 @@ begin
       try
         TMigrationRunner.Apply(Database.Connection, TProductionMigrations.All);
         TMigrationRunner.Apply(Database.Connection, TSampleMigrations.All, 'sample_migrations');
+        WriteLn(Format('Fotos de demonstracao copiadas: %d.', [CopySampleImages(Database, Config)]));
       finally Database.Free; end;
       WriteLn('Dados de exemplo disponiveis. Entre com o administrador criado pelo bootstrap.');
       Exit;

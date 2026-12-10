@@ -45,6 +45,7 @@ param(
     [string]$ServerIp = '',
     [string]$InstallationId = '',
     [switch]$NewCertificateAuthority,
+    [switch]$LoadDemo,
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*$')][string]$Name = 'RhemAliceFoodServer',
     [switch]$Uninstall,
     [switch]$RemoveCertificates,
@@ -481,6 +482,21 @@ Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$Name" -Name Env
 if ($NoStart) {
     Write-Host 'Serviço configurado (não iniciado: -NoStart).'
     exit 0
+}
+if ($LoadDemo) {
+    # Só em instalação nova: se já existe banco, os dados de exemplo nunca são misturados a ele.
+    Step 'Restaurante de demonstração'
+    $hasDatabase = [bool](Get-ChildItem -Path $DataDir -Filter '*.fdb' -ErrorAction SilentlyContinue)
+    $adminTool = Join-Path $InstallDir 'RhemAliceFood.AdminTool.exe'
+    if ($hasDatabase) {
+        Write-Warning 'Já existe banco de dados neste computador; a demonstração não foi carregada.'
+    } elseif (-not (Test-Path $adminTool)) {
+        Write-Warning 'AdminTool ausente do pacote; a demonstração não foi carregada.'
+    } else {
+        $env:RHEMALICE_FOOD_DATA_DIR = $DataDir  # o AdminTool lê o diretório de dados, não o .ini
+        'CARREGAR EXEMPLO' | & $adminTool sample
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Falha ao carregar a demonstração (código $LASTEXITCODE); a instalação segue sem ela." }
+    }
 }
 Start-Service -Name $Name
 (Get-Service $Name).WaitForStatus('Running', '00:00:30')

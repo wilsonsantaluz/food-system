@@ -207,6 +207,125 @@ for key, est in EST.items():
                 "fiscal_code": FISCAL[method], "created_by": OPERATOR})
         op_counter(est, days, len(PLANS[key]))
 
+# ---------------------------------------------------------------------------
+# Migração 3: cardápio de demonstração completo (guarnições com tamanhos e preço próprio, itens para
+# compartilhar, grupos de opções e fotos). Migrações 1 e 2 ficam intactas (checksum de quem já as aplicou).
+# Cada INSERT só grava o que falta; produtos novos usam códigos GUA/COM/PRB/LAN, sem colidir com cadastros manuais.
+# ---------------------------------------------------------------------------
+import hashlib
+from PIL import Image
+
+m3 = []
+
+
+def m3_insert(table, values):
+    before = len(ops)
+    op_insert(table, values)
+    m3.extend(ops[before:])
+    del ops[before:]
+
+
+for key, name, pos in [("guarnicoes", "Guarnições", 5), ("compartilhar", "Para compartilhar", 6),
+                       ("lanches", "Lanches", 7)]:
+    m3_insert("categories", {"id": uid("cat-" + key), "company_id": COMPANY, "name": name, "position": pos})
+
+SIZES = [("1", "Serve até 1 pessoa"), ("2", "Serve até 2 pessoas"), ("4", "Serve de 3 a 4 pessoas")]
+SIZED = [  # code, description, prices por tamanho (centavos)
+    ("GUA01", "Arroz branco", (500, 800, 1400)),
+    ("GUA02", "Feijão tropeiro", (700, 1200, 2000)),
+    ("GUA03", "Mandioca frita", (800, 1400, 2400)),
+    ("GUA04", "Batata frita", (900, 1600, 2700)),
+]
+PLAIN = [  # code, description, categoria, unidade, preço
+    ("COM01", "Tábua de frios", "compartilhar", "POR", 6890),
+    ("COM02", "Isca de peixe", "compartilhar", "POR", 5490),
+    ("COM03", "Calabresa acebolada", "compartilhar", "POR", 3990),
+    ("COM04", "Pastel de carne (12 un.)", "compartilhar", "POR", 4290),
+    ("PRB01", "Executivo de frango grelhado", "pratos", "UN", 3490),
+    ("PRB02", "Executivo de bife acebolado", "pratos", "UN", 3690),
+    ("LAN01", "Hambúrguer artesanal", "lanches", "UN", 2890),
+]
+for code, desc, _ in SIZED:
+    m3_insert("products", {"id": uid("prod-" + code), "company_id": COMPANY, "code": code, "description": desc,
+                           "category_id": uid("cat-guarnicoes"), "unit_id": uid("unit-POR")})
+    for pos, (skey, sname) in enumerate(SIZES, start=1):
+        m3_insert("product_sizes", {"id": uid(f"size-{code}-{skey}"), "company_id": COMPANY,
+                                    "product_id": uid("prod-" + code), "name": sname, "position": pos})
+for code, desc, cat, unit, _ in PLAIN:
+    m3_insert("products", {"id": uid("prod-" + code), "company_id": COMPANY, "code": code, "description": desc,
+                           "category_id": uid("cat-" + cat), "unit_id": uid("unit-" + unit)})
+
+for unit_key in UNITS:
+    est = uid("est-" + unit_key)
+    channels = ["salon", "delivery"] if unit_key == "centro" else ["salon"]
+    for channel in channels:
+        menu = uid(f"menu-{unit_key}-{channel}")
+        factor = (lambda c: c) if channel == "salon" else (lambda c: (c * 110 + 50) // 100)
+        position = 100
+        for code, _, amounts in SIZED:
+            position += 1
+            m3_insert("menu_items", {"id": uid(f"item-{unit_key}-{channel}-{code}"), "company_id": COMPANY,
+                                     "establishment_id": est, "menu_id": menu, "product_id": uid("prod-" + code),
+                                     "position": position})
+            for (skey, _), cents in zip(SIZES, amounts):
+                m3_insert("prices", {"id": uid(f"price-{unit_key}-{channel}-{code}-{skey}"), "company_id": COMPANY,
+                                     "establishment_id": est, "product_id": uid("prod-" + code), "channel": channel,
+                                     "valid_from": START, "amount_cents": factor(cents),
+                                     "size_id": uid(f"size-{code}-{skey}")})
+        for code, _, _, _, cents in PLAIN:
+            position += 1
+            m3_insert("menu_items", {"id": uid(f"item-{unit_key}-{channel}-{code}"), "company_id": COMPANY,
+                                     "establishment_id": est, "menu_id": menu, "product_id": uid("prod-" + code),
+                                     "position": position})
+            m3_insert("prices", {"id": uid(f"price-{unit_key}-{channel}-{code}"), "company_id": COMPANY,
+                                 "establishment_id": est, "product_id": uid("prod-" + code), "channel": channel,
+                                 "valid_from": START, "amount_cents": factor(cents)})
+
+# Grupos de opções: (chave, pergunta, min respostas, max respostas, min qtd, max qtd, itens[(descrição, adicional)])
+GROUPS = [
+    ("guarnicoes", "Escolha as guarnições", 1, 2, 1, 2,
+     [("Arroz", 0), ("Feijão tropeiro", 0), ("Farofa", 0), ("Batata frita", 0), ("Salada", 0)]),
+    ("ponto", "Ponto da carne", 1, 1, 1, 1, [("Mal passada", 0), ("Ao ponto", 0), ("Bem passada", 0)]),
+    ("adicionais", "Deseja adicionais?", 0, 3, 0, 5, [("Ovo frito", 300), ("Queijo", 400), ("Bacon", 500)]),
+]
+LINKS = {"PRB01": ["guarnicoes", "adicionais"], "PRB02": ["ponto", "guarnicoes", "adicionais"],
+         "LAN01": ["ponto", "adicionais"]}
+for key, question, min_a, max_a, min_q, max_q, items in GROUPS:
+    m3_insert("option_groups", {"id": uid("grp-" + key), "company_id": COMPANY, "question": question,
+                                "min_answers": min_a, "max_answers": max_a, "min_quantity": min_q,
+                                "max_quantity": max_q})
+    for pos, (description, extra) in enumerate(items, start=1):
+        m3_insert("option_group_items", {"id": uid(f"opt-{key}-{pos}"), "company_id": COMPANY,
+                                         "option_group_id": uid("grp-" + key), "description": description,
+                                         "additional_cents": extra, "included": 1 if extra == 0 else 0,
+                                         "position": pos})
+for code, keys in LINKS.items():
+    for pos, key in enumerate(keys, start=1):
+        m3_insert("product_option_groups", {"id": uid(f"link-{code}-{key}"), "company_id": COMPANY,
+                                            "product_id": uid("prod-" + code), "option_group_id": uid("grp-" + key),
+                                            "position": pos})
+
+# Fotos (assets/demo-images/<CÓDIGO>.jpg): só entram no produto que ainda não tem imagem. O AdminTool copia
+# o arquivo para <banco>\images\<id>.bin; a tabela guarda tamanho, dimensões e SHA-256.
+IMAGES_DIR = ROOT / "assets" / "demo-images"
+IMAGE_FILES = []  # (id, código)
+for photo in sorted(IMAGES_DIR.glob("*.jpg")):
+    code = photo.stem
+    data = photo.read_bytes()
+    with Image.open(photo) as image:
+        width, height = image.size
+    image_id = uid("img-" + code)
+    IMAGE_FILES.append((image_id, code))
+    ops.append("INSERT INTO product_images(id,company_id,product_id,media_type,byte_size,width,height,sha256,"
+               f"\"POSITION\",created_at) SELECT {q(image_id)},{q(COMPANY)},{q(uid('prod-' + code))},'image/jpeg',"
+               f"{len(data)},{width},{height},{q(hashlib.sha256(data).hexdigest())},0,'2026-01-01T03:00:00.000Z' "
+               f"FROM RDB$DATABASE WHERE EXISTS (SELECT 1 FROM products WHERE id = {q(uid('prod-' + code))}) "
+               f"AND NOT EXISTS (SELECT 1 FROM product_images WHERE id = {q(image_id)} "
+               f"OR product_id = {q(uid('prod-' + code))})")
+    m3.append(ops.pop())
+m3_body = emit(m3)
+image_consts = ",\n".join(f"    (Id: '{i}'; Code: '{c}')" for i, c in IMAGE_FILES)
+
 body = emit(rows)
 ops_body = emit(ops)
 TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.Migrations.SampleData;
@@ -228,8 +347,16 @@ type
     class function All: TArray<TMigration>; static;
   end;
 
+type
+  TSampleImage = record
+    Id, Code: string;
+  end;
+
 const
   SampleCompanyId = '{COMPANY}';
+  // Fotos de demonstração: <pasta demo-images>\\<Code>.jpg vira <banco>\\images\\<Id>.bin.
+  SampleImages: array[0..{len(IMAGE_FILES)-1}] of TSampleImage = (
+{image_consts});
 
 implementation
 
@@ -239,9 +366,11 @@ begin
 {body}
   ]), TMigration.New(2, '002_sample_operations', [
 {ops_body}
+  ]), TMigration.New(3, '003_sample_menu_options', [
+{m3_body}
   ])];
 end;
 
 end.
 """).replace("\n", "\r\n").encode("utf-8"))
-print("ok", len(rows), "statements +", len(ops), "operations")
+print("ok", len(rows), "statements +", len(ops), "operations +", len(m3), "menu/options")

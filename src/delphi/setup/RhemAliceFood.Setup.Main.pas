@@ -50,6 +50,7 @@ type
     EditSource: TEdit;
     CheckRemoveCertificates: TCheckBox;
     CheckMigrateLocalCa: TCheckBox;
+    CheckLoadDemo: TCheckBox;
     CardProgress: TCard;
     LabelStep: TLabel;
     ProgressBar: TProgressBar;
@@ -475,6 +476,8 @@ begin
       EditTerminalServer.Text := FState.Terminal.ServerUrl;
     CheckMigrateLocalCa.Visible := False;
     CheckMigrateLocalCa.Checked := False;
+    CheckLoadDemo.Visible := False;
+    CheckLoadDemo.Checked := False;
     Exit;
   end;
   EditEstablishmentName.Text := AOptions.EstablishmentName;
@@ -490,6 +493,9 @@ begin
   // Só faz sentido converter uma instalação existente que usa certificado público.
   CheckMigrateLocalCa.Visible := FState.Installed and (Trim(AOptions.CertificateThumbprint) <> '');
   CheckMigrateLocalCa.Checked := False;
+  // Demonstração só em instalação nova: nunca mistura dados de exemplo com um banco que já existe.
+  CheckLoadDemo.Visible := not FState.Installed and not FState.DatabasePresent;
+  CheckLoadDemo.Checked := False;
 end;
 
 function TSetupForm.ReadOptions(out AOptions: TSetupOptions): Boolean;
@@ -562,6 +568,7 @@ begin
   AOptions.PublicHost := Trim(EditPublicHost.Text);
   AOptions.CertificateThumbprint := Trim(EditCertificate.Text).Replace(' ', '');
   AOptions.MigrateToLocalCa := CheckMigrateLocalCa.Visible and CheckMigrateLocalCa.Checked;
+  AOptions.LoadDemo := CheckLoadDemo.Visible and CheckLoadDemo.Checked;
   if AOptions.MigrateToLocalCa then
     AOptions.CertificateThumbprint := '';
   AOptions.Source := Trim(EditSource.Text);

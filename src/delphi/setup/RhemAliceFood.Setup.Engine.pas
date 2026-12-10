@@ -37,6 +37,7 @@ type
     ServerIp: string;            // IP privado divulgado aos dispositivos (detectado/ editável)
     InstallationId: string;      // identidade persistente; nunca muda na atualização
     MigrateToLocalCa: Boolean;   // opção explícita: trocar certificado público pela CA da instalação
+    LoadDemo: Boolean;           // instalação nova: carregar o restaurante de demonstração (cardápio, mesas, fotos)
     Source: string;             // pasta de releases (URL ou pasta local)
   end;
 
@@ -892,6 +893,8 @@ begin
   end;
   if Trim(AOptions.PublicHost) <> '' then
     Result := Result + ['-PublicHost', Trim(AOptions.PublicHost)];
+  if AOptions.LoadDemo then
+    Result := Result + ['-LoadDemo'];
 end;
 
 function TSetupEngine.Install(const AState: TSetupState; const AOptions: TSetupOptions): string;

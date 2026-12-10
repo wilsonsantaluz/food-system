@@ -485,6 +485,15 @@ object SetupForm: TSetupForm
           Caption = 'Migrar para HTTPS local offline (gerar CA desta instala'#231#227'o)'
           TabOrder = 6
         end
+        object CheckLoadDemo: TCheckBox
+          Left = 0
+          Top = 7800
+          Width = 400
+          Height = 24
+          Align = alTop
+          Caption = 'Carregar restaurante de demonstra'#231#227'o (card'#225'pio, mesas e fotos de exemplo)'
+          TabOrder = 8
+        end
         object CheckRemoveCertificates: TCheckBox
           Left = 0
           Top = 8000
