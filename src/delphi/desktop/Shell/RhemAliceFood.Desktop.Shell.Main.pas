@@ -140,6 +140,7 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure NavigationItemClick(Sender: TObject);
+    procedure ShowCatalogMovedNotice;
     procedure NavigationItemEnter(Sender: TObject);
     procedure NavigationItemLeave(Sender: TObject);
     procedure NavLogoutClick(Sender: TObject);
@@ -526,7 +527,21 @@ end;
 
 procedure TMainForm.NavigationItemClick(Sender: TObject);
 begin
-  ShowPage(TComponent(Sender).Tag);
+  // Produtos e cardápios (páginas 2 e 3) ficam só na web enquanto o Desktop não for atualizado.
+  if TComponent(Sender).Tag in [2, 3] then
+    ShowCatalogMovedNotice
+  else
+    ShowPage(TComponent(Sender).Tag);
+end;
+
+procedure TMainForm.ShowCatalogMovedNotice;
+begin
+  if TRhemDialog.Confirm('Cadastro do cardápio na web',
+    'O cadastro de produtos, tamanhos, preços, perguntas e cardápios é feito no console web ' +
+    '(Catálogo > Montar cardápio). Esta tela do Desktop está desativada para não conflitar com a web.' +
+    sLineBreak + sLineBreak + 'Abrir a Central de acesso para chegar ao console web?',
+    rdkInfo, 'Abrir central de acesso', 'Fechar') and (FSession <> nil) then
+    TAccessCenterForm.Execute(FSession);
 end;
 
 procedure TMainForm.NavigationItemEnter(Sender: TObject);
@@ -631,16 +646,16 @@ begin
   LabelGroup1.Visible := not FCollapsed and (NavCash.Visible or NavOrders.Visible or NavPrinting.Visible);
   LabelGroupCatalog.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
   LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
-  DashboardFrame.SetShortcuts(Has('catalog.write'), Has('floor.write'), Has('menus.write'), Has('users.write'),
+  DashboardFrame.SetShortcuts(False, Has('floor.write'), False, Has('users.write'),
     Has('orders.read'), Has('cash.operate'));
 end;
 
 procedure TMainForm.Shortcut(AShortcut: Integer);
 begin
   case AShortcut of
-    0: begin ShowPage(2); CatalogFrame.StartNewProduct; end;
+    0: ShowCatalogMovedNotice;
     1: begin ShowPage(1); FloorFrame.StartNewTable; end;
-    2: begin ShowPage(3); MenusFrame.StartNewMenu; end;
+    2: ShowCatalogMovedNotice;
     3: begin ShowPage(5); UsersFrame.StartNewUser; end;
     4: ShowPage(7);
     5: ShowPage(6);
