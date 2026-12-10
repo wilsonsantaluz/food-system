@@ -228,6 +228,8 @@ type
 
   TTabletSubmission = record
     Id, AttendanceId, IdempotencyKey, CreatedAt: string;
+    // Código do cartão-comanda (ou nome da comanda) para o tablet confirmar ao cliente.
+    TabName: string;
     OrderNumber: Integer;
     TotalCents: Int64;
     Replayed: Boolean;

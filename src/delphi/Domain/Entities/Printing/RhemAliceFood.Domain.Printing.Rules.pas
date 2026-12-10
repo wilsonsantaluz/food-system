@@ -38,6 +38,8 @@ type
     CompanyName, SectorName, ChannelLabel, Table, CustomerName, CustomerPhone, Address, Courier, Note: string;
     // Fase 7: senha do pedido (vazia = sem senha).
     CallNumber: string;
+    // Cartão-comanda / nome da comanda ('' = comanda principal da mesa).
+    TabName: string;
     Number: Integer;
     // Data e hora locais já formatadas (dd/mm/aaaa hh:nn).
     When: string;
@@ -212,6 +214,7 @@ begin
     Rule;
     Add(Columns(Format('PEDIDO %d', [ATicket.Number]), ATicket.ChannelLabel, Width));
     if ATicket.CallNumber <> '' then Center('SENHA ' + ATicket.CallNumber);
+    if ATicket.TabName <> '' then Center('COMANDA ' + UpperCase(ATicket.TabName));
     if ATicket.When <> '' then Add(ATicket.When);
     if ATicket.Table <> '' then AddWrapped('Mesa: ', ATicket.Table);
     if ATicket.CustomerName <> '' then AddWrapped('Cliente: ', ATicket.CustomerName);

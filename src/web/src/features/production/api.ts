@@ -9,7 +9,7 @@ export type ProductionChild = { description: string; kind: string; note: string 
 export type ProductionItem = {
   id: string; order_id: string; order_item_id: string; order_number: number;
   channel: "salon" | "counter" | "pickup" | "delivery"; table_identification: string | null;
-  call_number: string | null; order_status: string; paid: boolean; product_id: string; description: string;
+  call_number: string | null; tab_name?: string | null; order_status: string; paid: boolean; product_id: string; description: string;
   note: string | null; origin: string; quantity: number; delivered_quantity: number; delivery_status: DeliveryStatus;
   status: ProductionStatus; sector_id: string | null; sector_name: string | null; sector_missing: boolean;
   direct_delivery: boolean; attention_minutes: number; critical_minutes: number;

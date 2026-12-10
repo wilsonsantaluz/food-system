@@ -56,7 +56,7 @@ export type SubmittedItem = {
   unit_price_cents: number; total_cents: number; note: string | null; status: string;
 };
 export type Submission = {
-  id: string; idempotency_key: string; attendance_id: string; order_number: number; total_cents: number;
+  id: string; idempotency_key: string; attendance_id: string; order_number: number; tab_name?: string; total_cents: number;
   created_at: string; replayed: boolean; items: SubmittedItem[];
 };
 

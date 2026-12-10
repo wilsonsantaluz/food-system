@@ -706,6 +706,7 @@ begin
   Result.IdempotencyKey := ARow.IdempotencyKey;
   Result.CreatedAt := ARow.CreatedAt;
   Result.OrderNumber := AOrder.Number;
+  Result.TabName := AOrder.TabName;
   Result.TotalCents := ARow.TotalCents;
   for Item in AOrder.Items do
     if Item.SubmissionId = ARow.Id then

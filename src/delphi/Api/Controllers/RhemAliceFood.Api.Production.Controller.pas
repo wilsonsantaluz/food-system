@@ -78,6 +78,7 @@ begin
   Result.AddPair('channel', AItem.Channel);
   Result.AddPair('table_identification', Nullable(AItem.TableIdentification));
   Result.AddPair('call_number', Nullable(AItem.CallNumber));
+  Result.AddPair('tab_name', Nullable(AItem.TabName));
   Result.AddPair('order_status', AItem.OrderStatus);
   Result.AddPair('paid', TJSONBool.Create(AItem.OrderPaid));
   Result.AddPair('product_id', AItem.ProductId);

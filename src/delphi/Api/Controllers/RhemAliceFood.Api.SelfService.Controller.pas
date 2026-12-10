@@ -749,6 +749,8 @@ begin
   Result.AddPair('idempotency_key', ASubmission.IdempotencyKey);
   Result.AddPair('attendance_id', ASubmission.AttendanceId);
   Result.AddPair('order_number', TJSONNumber.Create(ASubmission.OrderNumber));
+  if ASubmission.TabName <> '' then
+    Result.AddPair('tab_name', ASubmission.TabName);
   Result.AddPair('total_cents', TJSONNumber.Create(ASubmission.TotalCents));
   Result.AddPair('created_at', ASubmission.CreatedAt);
   Result.AddPair('replayed', TJSONBool.Create(ASubmission.Replayed));

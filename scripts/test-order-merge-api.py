@@ -193,6 +193,17 @@ class OrderMergeApiTests(unittest.TestCase):
         # corpo inválido
         self.ok("PUT", settings, {"kitchen_flow": "sim"}, status=422)
 
+    def test_card_code_shows_on_kitchen_surfaces(self):
+        unit, secret = self.ready()
+        a = self.comanda(unit, secret, "rest 1", (1,))
+        sent = self.submit(secret, "REST-001")
+        # fila/KDS e impressão da produção trazem o código do cartão
+        self.assertTrue(all(i["tab_name"] == "REST-001" for i in self.board_of(unit, a)))
+        jobs = self.ok("GET", unit["base"] + "/print-jobs")[1]["data"]
+        self.assertTrue(jobs and all("COMANDA REST-001" in j["content"] for j in jobs), [j["content"] for j in jobs])
+        # a confirmação do envio no tablet diz o código, não só o número
+        self.assertEqual("REST-001", sent["tab_name"])
+
 
 if __name__ == "__main__":
     unittest.main()

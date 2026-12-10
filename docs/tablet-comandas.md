@@ -83,10 +83,16 @@ do tablet verdes; `tsc` e Vitest 231/231). A comanda grava `tab_card_id` e o tab
 - PDV web: botão "Unir / mover itens" no painel da comanda do salão (permissão `orders.write`), com motivo obrigatório: "trazer outra comanda para esta" ou "mover itens desta".
 - Não verificado: o rateio por item depois de mover, a aparência das telas novas (PDV e Configurações) e o Desktop (ainda sem unir/mover). Com a cozinha desligada, o menu do KDS continua visível (fica vazio).
 
+**Fatia 4 feita em 2026-12-10** (DUnitX completo 192/192; `test-order-merge-api.py` 8/8; `tsc` e Vitest 234/234): o código da comanda (`tab_name`, que no cartão é o próprio código) aparece onde a comanda é identificada:
+- Impressão: cupom de produção, conta e demais tickets ganham a linha `COMANDA REST-001` (só quando a comanda tem nome/código).
+- Fila e KDS: o item de produção traz `tab_name` e o cartão do KDS mostra "· Comanda REST-001".
+- Tablet: a confirmação do envio diz "comanda REST-001" em vez do número interno.
+- O mapa do salão e os chamados já mostravam o nome da comanda. Não verificado: a aparência (KDS e tablet), o comprovante de pagamento no PDV e o Desktop.
+
 **Pendente de implementação:**
 
 - Histórico de mesas por onde a comanda passou (hoje só a auditoria registra a troca).
-- "Meus pedidos" no tablet por código, e o código na confirmação de envio.
+- "Meus pedidos" no tablet por código.
 - Remover a dependência da sessão de atendimento por comanda: `BindTab`, `SelectTableTab`,
   `OpenTableTab`, `tablet_self_open` e o diálogo de alternar comandas (`TabsButton`). `tab_name`
   vira apelido opcional. Comandas antigas por nome seguem até encerrar, sem migração de dados.

@@ -38,7 +38,7 @@ implementation
 const
   ItemColumns = 'pi.id, pi.company_id, pi.establishment_id, pi.order_id, pi.order_item_id, ' +
     'oi.product_id, oi.description, oi.note, oi.origin, o.status AS order_status, o.channel, ' +
-    't.identification AS table_identification, o.call_number, o.order_number, o.opened_at, ' +
+    't.identification AS table_identification, o.call_number, o.tab_name, o.order_number, o.opened_at, ' +
     'oi.sent_at, pi.status, pi.quantity, pi.delivered_quantity, pi.sector_missing, ' +
     'pi.direct_delivery, pi.production_sector_id, s.name AS sector_name, ' +
     's.attention_minutes, s.critical_minutes, pi.cancel_request_status, pi.cancel_requested_by, ' +
@@ -89,6 +89,7 @@ begin
   AItem.Channel := AQuery.FieldByName('channel').AsString;
   AItem.TableIdentification := AQuery.FieldByName('table_identification').AsString;
   AItem.CallNumber := AQuery.FieldByName('call_number').AsString;
+  AItem.TabName := AQuery.FieldByName('tab_name').AsString;
   AItem.OrderNumber := AQuery.FieldByName('order_number').AsInteger;
   AItem.OpenedAt := AQuery.FieldByName('opened_at').AsString;
   AItem.SentAt := AQuery.FieldByName('sent_at').AsString;

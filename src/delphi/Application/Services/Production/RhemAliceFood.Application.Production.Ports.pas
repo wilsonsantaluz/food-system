@@ -26,7 +26,7 @@ type
 
   TProductionItem = record
     Id, CompanyId, EstablishmentId, OrderId, OrderItemId, ProductId, ItemDescription, Note, Origin: string;
-    OrderStatus, Channel, TableIdentification, CallNumber, SectorId, SectorName: string;
+    OrderStatus, Channel, TableIdentification, CallNumber, TabName, SectorId, SectorName: string;
     Status, CancelRequestStatus, CancelRequestedBy, CancelRequestedAt, CancelReason,
     CancelAuthorizedBy, CancelAuthorizedAt, CancelDeniedBy, CancelDeniedAt, CancelDeniedReason: string;
     CommercialResolution, CommercialResolvedBy, CommercialResolvedAt, CommercialResolutionReason: string;

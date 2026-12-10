@@ -305,7 +305,7 @@ export function SentView({ submission, onMenu, onOrders }: { submission: Submiss
     <CheckCircleIcon color="success" sx={{ fontSize: 80 }} aria-hidden />
     <Typography variant="h2" component="h1" gutterBottom>Pedido enviado!</Typography>
     <Typography color="text.secondary" sx={{ fontSize: 18, mb: 3 }}>
-      A cozinha já recebeu o seu pedido. Ele foi incluído na conta da mesa (comanda {submission.order_number}).
+      A cozinha já recebeu o seu pedido. Ele foi incluído na conta da mesa ({submission.tab_name ? `comanda ${submission.tab_name}` : `comanda ${submission.order_number}`}).
     </Typography>
     <Card variant="outlined" sx={{ p: 2, textAlign: "left", mb: 3 }}>
       <Stack spacing={1}>

@@ -215,6 +215,7 @@ export function KdsCard({ item, now, mode, can, busy, onStart, onReady, onDelive
         <Typography sx={{ fontWeight: 900, fontSize: mode === "display" ? 24 : 18 }}>
           #{item.order_number} · {item.table_identification ? `Mesa ${item.table_identification}`
             : item.call_number ? `Senha ${item.call_number}` : "Balcão"}
+          {item.tab_name ? ` · Comanda ${item.tab_name}` : ""}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {item.sector_name ?? (item.sector_missing ? "Setor não configurado" : "Sem preparo")} ·

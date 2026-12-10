@@ -138,6 +138,7 @@ begin
   end;
   Result.Note := AOrder.Note;
   Result.CallNumber := AOrder.CallNumber;
+  Result.TabName := AOrder.TabName;
 end;
 
 // Linhas do pedido: cada item principal seguido dos seus adicionais e inclusos.
