@@ -73,6 +73,13 @@ do tablet verdes; `tsc` e Vitest 231/231). A comanda grava `tab_card_id` e o tab
 - Não verificado: aparência no tablet (o dono confere), a suíte completa do DUnitX e o fluxo no navegador.
   "Meus pedidos" com cartões ainda não mostra o consumo por código.
 
+**Fatia 3 feita em 2026-12-09, só no servidor** (migração `052_order_item_moves`; build sem erros; `test-order-merge-api.py` 5/5 e as suítes de pedidos e tablet verdes):
+
+- `POST .../orders/{id}/merge` (If-Match = destino; `{source_order_id, source_version, reason}`): os itens da origem passam para a comanda `{id}` mantendo os ids (a cozinha, os adicionais e o histórico acompanham), a origem é encerrada como `cancelled` sem cobrança ("Unida à comanda N") e o código dela fica livre. Recusa: origem com pagamento (`order_has_payments`), com desconto (`order_has_discount`), comanda que não esteja aberta ou fora do salão (`order_not_open`), motivo ausente (`required_field:reason`), versão velha (412).
+- `POST .../orders/{id}/move-items` (If-Match = origem; `{to_order_id, to_version, item_ids, reason}`): move só os itens principais escolhidos (com os adicionais). Recusa item cancelado (`item_cancelled`), já pago por item (`item_paid`) ou que não é da origem. Devolve `{source, target}`.
+- Cada item movido grava uma linha em `order_item_moves` (origem, destino, motivo, autor, hora) e a auditoria `orders.merge`/`orders.move_items`. Permissão: `orders.write` (o login do garçom ou gerente no PDV já é a identificação; sem tela de PIN extra).
+- Não verificado: a produção (KDS) depois de mover itens já enviados, o rateio por item depois de mover, e qualquer tela. **Falta a interface** (PDV/salão web e Desktop) para unir e mover.
+
 **Pendente de implementação:**
 
 - Histórico de mesas por onde a comanda passou (hoje só a auditoria registra a troca).

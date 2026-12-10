@@ -269,6 +269,11 @@ type
     CardId, Code, OpenOrderId: string;
   end;
 
+  // Resultado de mover itens: as duas comandas já recalculadas (origem e destino).
+  TOrderMoveResult = record
+    Source, Target: TOrder;
+  end;
+
   IOrderRepository = interface
     ['{8C3A1F52-6B0E-4D27-9A41-2E7D5C9B0F13}']
     // Cartões-comanda (migração 051). AKey é a chave comparável (TTabCardRules.Key).
@@ -278,6 +283,12 @@ type
     function ActiveTabCodes(const AEstablishmentId: string): TArray<string>;
     // A comanda segue o cartão: passa para a mesa onde o código foi digitado (aberta ou em fechamento).
     procedure MoveToTable(const AEstablishmentId, AOrderId, ATableId: string);
+    // Move itens principais (e os adicionais deles) de uma comanda para outra mantendo os ids; a
+    // produção acompanha. AItemIds vazio = todos os itens (união). Grava o histórico em order_item_moves.
+    procedure MoveItems(const AEstablishmentId, AFromOrderId, AToOrderId, AKind, AReason, AUserId, AAt: string;
+      const AItemIds: TArray<string>);
+    // Na união: cancela os chamados abertos da comanda absorvida e leva os envios do tablet à comanda destino.
+    procedure MergeSideRecords(const AFromOrderId, AToOrderId, AAt: string);
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
     // Fase 7: próxima senha do dia (o contador do dia já existe: NextNumber vem antes).
     function NextCallNumber(const AEstablishmentId, ABusinessDate: string): Integer;

@@ -1309,6 +1309,26 @@ begin
       '(IIF(status IN (''open'',''closing''), tab_card_id, NULL))'] + TrysilKeys(['tab_cards']);
 end;
 
+// Unir comandas e mover itens entre comandas. O item muda de comanda (order_id) sem trocar de id, então a
+// cozinha e os pagamentos continuam apontando para ele; o vínculo item-adicional passa a acompanhar o pai
+// (ON UPDATE CASCADE). order_item_moves guarda quem moveu, de onde, para onde e por quê: nada se apaga.
+function Migration052: TArray<string>;
+begin
+  Result := [
+    'ALTER TABLE order_items DROP CONSTRAINT fk_order_items_parent',
+    'ALTER TABLE order_items ADD CONSTRAINT fk_order_items_parent FOREIGN KEY(parent_item_id, order_id) ' +
+      'REFERENCES order_items(id, order_id) ON UPDATE CASCADE',
+    'CREATE TABLE order_item_moves (' + IdColumn + ', company_id VARCHAR(36) NOT NULL, ' +
+      'establishment_id VARCHAR(36) NOT NULL, kind VARCHAR(5) NOT NULL CHECK (kind IN (''merge'',''move'')), ' +
+      'from_order_id VARCHAR(36) NOT NULL REFERENCES orders(id), to_order_id VARCHAR(36) NOT NULL REFERENCES orders(id), ' +
+      'order_item_id VARCHAR(36) NOT NULL REFERENCES order_items(id), reason VARCHAR(140) NOT NULL, ' +
+      'moved_by VARCHAR(36) NOT NULL REFERENCES users(id), moved_at VARCHAR(24) NOT NULL, ' + Stamps + ', ' +
+      'FOREIGN KEY (establishment_id, company_id) REFERENCES establishments(id, company_id))',
+    StampTrigger('order_item_moves'),
+    'CREATE INDEX ix_order_item_moves_to ON order_item_moves (to_order_id)',
+    'CREATE INDEX ix_order_item_moves_from ON order_item_moves (from_order_id)'];
+end;
+
 function Migration050: TArray<string>;
 begin
   Result := [
@@ -1770,7 +1790,8 @@ begin
     TMigration.New(48, '048_table_tabs', Migration048),
     TMigration.New(49, '049_tablet_free', Migration049),
     TMigration.New(50, '050_product_sizes', Migration050),
-    TMigration.New(51, '051_tab_cards', Migration051)];
+    TMigration.New(51, '051_tab_cards', Migration051),
+    TMigration.New(52, '052_order_item_moves', Migration052)];
 end;
 
 end.

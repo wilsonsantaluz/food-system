@@ -118,6 +118,12 @@ type
     function SplitOrder(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AParts: Integer; const AItems: TArray<TPaymentItem>): TSplitResult;
     function SubmitTabletOrder(const ACaller: TCaller; const ASecret: string; const ARequest: TTabletSubmissionRequest): TTabletSubmission;
     function TransferOrder(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const ATableId: string; const AExpectedVersion: Integer): TOrder;
+    // Cartão-comanda: unir duas comandas (os itens da origem passam para o destino e a origem é encerrada sem
+    // cobrança) e mover itens entre comandas. Exigem motivo e ficam em order_item_moves; nada é apagado.
+    function MergeOrders(const ACaller: TCaller; const AEstablishmentId, ATargetId, ASourceId, AReason: string;
+      const ATargetVersion, ASourceVersion: Integer): TOrder;
+    function MoveOrderItems(const ACaller: TCaller; const AEstablishmentId, ASourceId, ATargetId, AReason: string;
+      const AItemIds: TArray<string>; const ASourceVersion, ATargetVersion: Integer): TOrderMoveResult;
     function UpdateOrderDetails(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const ADetails: TOrderDetails; const AExpectedVersion: Integer): TOrder;
   end;
 
@@ -1967,6 +1973,159 @@ begin
       raise EDomainValidation.Create('invalid_reference:table_id');
     Order.TableId := LowerCase(ATableId);
     Result := Finish(Context, Order, 'orders.transfer');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.MergeOrders(const ACaller: TCaller; const AEstablishmentId, ATargetId, ASourceId, AReason: string;
+  const ATargetVersion, ASourceVersion: Integer): TOrder;
+var
+  Context: TAccessContext;
+  Target, Source: TOrder;
+  Reason, At, TargetId, SourceId: string;
+begin
+  Context := Start(ACaller.Token, AEstablishmentId, 'orders.write', ACaller.RequestId, ACaller.Origin);
+  try
+    Reason := Trim(AReason);
+    if (Length(Reason) < 3) or (Length(Reason) > 140) then
+      raise EDomainValidation.Create('required_field:reason');
+    TargetId := LowerCase(ATargetId);
+    SourceId := LowerCase(ASourceId);
+    if TargetId = SourceId then
+      raise EDomainValidation.Create('invalid_field:source_order_id');
+    // Trava em ordem fixa de id: duas uniões cruzadas não se bloqueiam uma à outra.
+    if TargetId < SourceId then
+    begin
+      Target := LockOrder(Context, TargetId);
+      Source := LockOrder(Context, SourceId);
+    end
+    else
+    begin
+      Source := LockOrder(Context, SourceId);
+      Target := LockOrder(Context, TargetId);
+    end;
+    CheckVersion(Target, ATargetVersion);
+    CheckVersion(Source, ASourceVersion);
+    if (Target.Status <> osOpen) or (Source.Status <> osOpen) or (Target.Channel <> 'salon') or
+      (Source.Channel <> 'salon') then
+      raise EOrderConflict.Create('order_not_open');
+    // A origem some como comanda: nada pago nem desconto pode ficar para trás.
+    if Length(Source.Payments) > 0 then
+      raise EOrderConflict.Create('order_has_payments');
+    if Source.DiscountCents > 0 then
+      raise EOrderConflict.Create('order_has_discount');
+    DemandNoCardPending(Source.Id);
+    At := UtcNowText;
+    FRepository.MoveItems(Target.EstablishmentId, SourceId, TargetId, 'merge', Reason, Context.Identity.UserId, At, nil);
+    FRepository.MergeSideRecords(SourceId, TargetId, At);
+    if not FRepository.Find(Context.Scope.EstablishmentId, TargetId, True, Target) then
+      raise ERecordNotFound.Create('not_found');
+    if not FRepository.Find(Context.Scope.EstablishmentId, SourceId, True, Source) then
+      raise ERecordNotFound.Create('not_found');
+    Recalculate(Target);
+    Recalculate(Source);
+    // Encerrada sem cobrança: o código do cartão volta a ficar livre (o índice só vale para aberta/fechando).
+    Source.Status := osCancelled;
+    Source.CancelReason := Copy('Unida à comanda ' + IntToStr(Target.Number) + ': ' + Reason, 1, 140);
+    Source.ClosedBy := Context.Identity.UserId;
+    Source.ClosedAt := At;
+    Store(Context, Source, 'orders.merge_source');
+    Result := Finish(Context, Target, 'orders.merge');
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TOrderService.MoveOrderItems(const ACaller: TCaller; const AEstablishmentId, ASourceId, ATargetId,
+  AReason: string; const AItemIds: TArray<string>; const ASourceVersion, ATargetVersion: Integer): TOrderMoveResult;
+var
+  Context: TAccessContext;
+  Source, Target: TOrder;
+  Reason, At, SourceId, TargetId, Wanted: string;
+  Ids: TArray<string>;
+  Item: TOrderItem;
+  Found: Boolean;
+  I, J: Integer;
+begin
+  Context := Start(ACaller.Token, AEstablishmentId, 'orders.write', ACaller.RequestId, ACaller.Origin);
+  try
+    Reason := Trim(AReason);
+    if (Length(Reason) < 3) or (Length(Reason) > 140) then
+      raise EDomainValidation.Create('required_field:reason');
+    SourceId := LowerCase(ASourceId);
+    TargetId := LowerCase(ATargetId);
+    if SourceId = TargetId then
+      raise EDomainValidation.Create('invalid_field:to_order_id');
+    if (Length(AItemIds) < 1) or (Length(AItemIds) > 100) then
+      raise EDomainValidation.Create('invalid_field:item_ids');
+    SetLength(Ids, Length(AItemIds));
+    for I := 0 to High(AItemIds) do
+    begin
+      Ids[I] := LowerCase(AItemIds[I]);
+      if not IsCanonicalId(Ids[I]) then
+        raise EDomainValidation.Create('invalid_field:item_ids');
+      for J := 0 to I - 1 do
+        if Ids[J] = Ids[I] then
+          raise EDomainValidation.Create('invalid_field:item_ids');
+    end;
+    if SourceId < TargetId then
+    begin
+      Source := LockOrder(Context, SourceId);
+      Target := LockOrder(Context, TargetId);
+    end
+    else
+    begin
+      Target := LockOrder(Context, TargetId);
+      Source := LockOrder(Context, SourceId);
+    end;
+    CheckVersion(Source, ASourceVersion);
+    CheckVersion(Target, ATargetVersion);
+    if (Source.Status <> osOpen) or (Target.Status <> osOpen) or (Source.Channel <> 'salon') or
+      (Target.Channel <> 'salon') then
+      raise EOrderConflict.Create('order_not_open');
+    // Só itens principais da origem, ainda não cancelados nem pagos (pagamento por item já os quitou).
+    for Wanted in Ids do
+    begin
+      Found := False;
+      for Item in Source.Items do
+        if Item.Id = Wanted then
+        begin
+          if Item.ParentItemId <> '' then
+            raise EDomainValidation.Create('invalid_reference:item_ids');
+          if Item.Status = isCancelled then
+            raise EOrderConflict.Create('item_cancelled');
+          if Item.PaidQuantity > 0 then
+            raise EOrderConflict.Create('item_paid');
+          Found := True;
+          Break;
+        end;
+      if not Found then
+        raise EDomainValidation.Create('invalid_reference:item_ids');
+    end;
+    At := UtcNowText;
+    FRepository.MoveItems(Source.EstablishmentId, SourceId, TargetId, 'move', Reason, Context.Identity.UserId, At, Ids);
+    if not FRepository.Find(Context.Scope.EstablishmentId, SourceId, True, Source) then
+      raise ERecordNotFound.Create('not_found');
+    if not FRepository.Find(Context.Scope.EstablishmentId, TargetId, True, Target) then
+      raise ERecordNotFound.Create('not_found');
+    Recalculate(Source);
+    Recalculate(Target);
+    Store(Context, Source, 'orders.move_items');
+    Store(Context, Target, 'orders.move_items');
+    if not FRepository.Find(Context.Scope.EstablishmentId, SourceId, True, Result.Source) then
+      raise ERecordNotFound.Create('not_found');
+    if not FRepository.Find(Context.Scope.EstablishmentId, TargetId, True, Result.Target) then
+      raise ERecordNotFound.Create('not_found');
+    FWork.Commit;
   except
     on E: Exception do
     begin

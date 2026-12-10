@@ -15,6 +15,8 @@
 //   POST .../orders/{id}/items/{item_id}/cancel                {reason?} (obrigatório se enviado)
 //   POST .../orders/{id}/send                                  envia pendentes à produção
 //   POST .../orders/{id}/transfer      (If-Match)              {table_id}
+//   POST .../orders/{id}/merge         (If-Match = destino)    {source_order_id, source_version, reason}
+//   POST .../orders/{id}/move-items    (If-Match = origem)     {to_order_id, to_version, item_ids, reason}
 //   POST .../orders/{id}/close         (If-Match)              {service_fee?, discount_cents?,
 //                                                               discount_reason?, customer_document?}
 //   POST .../orders/{id}/reopen        (If-Match)
@@ -50,6 +52,8 @@ type
     procedure CancelItem(Req: THorseRequest; Res: THorseResponse);
     procedure SendOrder(Req: THorseRequest; Res: THorseResponse);
     procedure TransferOrder(Req: THorseRequest; Res: THorseResponse);
+    procedure MergeOrders(Req: THorseRequest; Res: THorseResponse);
+    procedure MoveOrderItems(Req: THorseRequest; Res: THorseResponse);
     procedure CloseOrder(Req: THorseRequest; Res: THorseResponse);
     procedure ReopenOrder(Req: THorseRequest; Res: THorseResponse);
     procedure PayOrder(Req: THorseRequest; Res: THorseResponse);
@@ -365,6 +369,8 @@ begin
   THorse.Post(Base + '/:order_id/items/:item_id/cancel', CancelItem);
   THorse.Post(Base + '/:order_id/send', SendOrder);
   THorse.Post(Base + '/:order_id/transfer', TransferOrder);
+  THorse.Post(Base + '/:order_id/merge', MergeOrders);
+  THorse.Post(Base + '/:order_id/move-items', MoveOrderItems);
   THorse.Post(Base + '/:order_id/close', CloseOrder);
   THorse.Post(Base + '/:order_id/reopen', ReopenOrder);
   THorse.Post(Base + '/:order_id/payments', PayOrder);
@@ -556,6 +562,65 @@ begin
     Body.Free;
   end;
   WriteOrder(Res, Order);
+end;
+
+// Une a comanda de origem na comanda {id} (destino): os itens passam, a origem é encerrada sem cobrança.
+procedure TOrdersController.MergeOrders(Req: THorseRequest; Res: THorseResponse);
+var
+  Body: TJSONObject;
+  Order: TOrder;
+  Expected: Integer;
+begin
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['source_order_id', 'source_version', 'reason']);
+    Order := TApiScope.Resolve<TOrderService>(Req).MergeOrders(RequestCaller(Req), Req.Params['establishment_id'],
+      Req.Params['order_id'], TextField(Body, 'source_order_id'), TextField(Body, 'reason'), Expected,
+      Integer(OptionalInt(Body, 'source_version', -1)));
+  finally
+    Body.Free;
+  end;
+  WriteOrder(Res, Order);
+end;
+
+// Move itens principais da comanda {id} (origem) para outra; devolve as duas comandas atualizadas.
+procedure TOrdersController.MoveOrderItems(Req: THorseRequest; Res: THorseResponse);
+var
+  Body: TJSONObject;
+  Moved: TOrderMoveResult;
+  Ids: TJSONArray;
+  Value: TJSONValue;
+  List: TArray<string>;
+  Reply: TJSONObject;
+  I: Integer;
+  Expected: Integer;
+begin
+  Expected := ReadIfMatch(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['to_order_id', 'to_version', 'item_ids', 'reason']);
+    Value := Body.GetValue('item_ids');
+    if not (Value is TJSONArray) or (TJSONArray(Value).Count < 1) or (TJSONArray(Value).Count > 100) then
+      raise EResourceValidation.Create('invalid_field:item_ids');
+    Ids := TJSONArray(Value);
+    SetLength(List, Ids.Count);
+    for I := 0 to Ids.Count - 1 do
+    begin
+      if not (Ids.Items[I] is TJSONString) then
+        raise EResourceValidation.Create('invalid_field:item_ids');
+      List[I] := Ids.Items[I].Value;
+    end;
+    Moved := TApiScope.Resolve<TOrderService>(Req).MoveOrderItems(RequestCaller(Req), Req.Params['establishment_id'],
+      Req.Params['order_id'], TextField(Body, 'to_order_id'), TextField(Body, 'reason'), List, Expected,
+      Integer(OptionalInt(Body, 'to_version', -1)));
+  finally
+    Body.Free;
+  end;
+  Reply := TJSONObject.Create;
+  Reply.AddPair('source', OrderJson(Moved.Source, True));
+  Reply.AddPair('target', OrderJson(Moved.Target, True));
+  WriteJson(Res, 200, Reply);
 end;
 
 procedure TOrdersController.CloseOrder(Req: THorseRequest; Res: THorseResponse);

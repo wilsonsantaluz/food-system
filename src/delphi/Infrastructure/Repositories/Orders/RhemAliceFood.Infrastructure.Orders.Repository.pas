@@ -56,6 +56,9 @@ type
     function TabCardsInUse(const AEstablishmentId: string): Boolean;
     function ActiveTabCodes(const AEstablishmentId: string): TArray<string>;
     procedure MoveToTable(const AEstablishmentId, AOrderId, ATableId: string);
+    procedure MoveItems(const AEstablishmentId, AFromOrderId, AToOrderId, AKind, AReason, AUserId, AAt: string;
+      const AItemIds: TArray<string>);
+    procedure MergeSideRecords(const AFromOrderId, AToOrderId, AAt: string);
     function FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
@@ -1086,6 +1089,62 @@ begin
   FConnection.ExecSQL('UPDATE orders SET table_id = :t, version = version + 1, updated_at = utc_now() ' +
     'WHERE id = :o AND establishment_id = :e AND status IN (''open'', ''closing'') AND table_id <> :t2',
     [ATableId, AOrderId, AEstablishmentId, ATableId]);
+end;
+
+procedure TOrderRepository.MoveItems(const AEstablishmentId, AFromOrderId, AToOrderId, AKind, AReason, AUserId,
+  AAt: string; const AItemIds: TArray<string>);
+var
+  Q: TFDQuery;
+  Ids: TArray<string>;
+  Id, Company, Moved: string;
+  Offset: Integer;
+begin
+  Company := FConnection.ExecSQLScalar('SELECT company_id FROM orders WHERE id = :o', [AFromOrderId]);
+  // Os itens movidos ocupam números de linha acima de tudo o que existe nas duas comandas: nada colide.
+  Offset := Integer(FConnection.ExecSQLScalar('SELECT COALESCE(MAX(line_number), 0) FROM order_items ' +
+    'WHERE order_id = :o', [AFromOrderId])) + Integer(FConnection.ExecSQLScalar(
+    'SELECT COALESCE(MAX(line_number), 0) FROM order_items WHERE order_id = :o', [AToOrderId]));
+  Ids := AItemIds;
+  if Length(Ids) = 0 then
+  begin
+    Q := NewQuery('SELECT id FROM order_items WHERE order_id = :o AND parent_item_id IS NULL');
+    try
+      Q.ParamByName('o').AsString := AFromOrderId;
+      Q.Open;
+      while not Q.Eof do
+      begin
+        Ids := Ids + [Q.Fields[0].AsString];
+        Q.Next;
+      end;
+    finally
+      Q.Free;
+    end;
+  end;
+  for Id in Ids do
+  begin
+    FConnection.ExecSQL('UPDATE order_items SET line_number = line_number + :off, updated_at = utc_now() ' +
+      'WHERE order_id = :o AND (id = :i OR parent_item_id = :p)', [Offset, AFromOrderId, Id, Id]);
+    FConnection.ExecSQL('UPDATE production_items SET order_id = :t WHERE order_item_id IN (SELECT id FROM ' +
+      'order_items WHERE order_id = :o AND (id = :i OR parent_item_id = :p))', [AToOrderId, AFromOrderId, Id, Id]);
+    FConnection.ExecSQL('UPDATE production_events SET order_id = :t WHERE order_item_id IN (SELECT id FROM ' +
+      'order_items WHERE order_id = :o AND (id = :i OR parent_item_id = :p))', [AToOrderId, AFromOrderId, Id, Id]);
+    // Os adicionais seguem o item principal pela chave estrangeira (ON UPDATE CASCADE).
+    FConnection.ExecSQL('UPDATE order_items SET order_id = :t, updated_at = utc_now() WHERE id = :i AND order_id = :o',
+      [AToOrderId, Id, AFromOrderId]);
+    Moved := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+    FConnection.ExecSQL('INSERT INTO order_item_moves (id, company_id, establishment_id, kind, from_order_id, ' +
+      'to_order_id, order_item_id, reason, moved_by, moved_at, created_at, updated_at) VALUES (:id, :c, :e, :k, ' +
+      ':f, :t, :i, :r, :u, :at, :at2, :at3)',
+      [Moved, Company, AEstablishmentId, AKind, AFromOrderId, AToOrderId, Id, AReason, AUserId, AAt, AAt, AAt]);
+  end;
+end;
+
+procedure TOrderRepository.MergeSideRecords(const AFromOrderId, AToOrderId, AAt: string);
+begin
+  FConnection.ExecSQL('UPDATE service_requests SET status = ''cancelled'', cancelled_at = :at ' +
+    'WHERE order_id = :o AND kind = ''bill'' AND status IN (''pending'', ''acknowledged'')', [AAt, AFromOrderId]);
+  FConnection.ExecSQL('UPDATE tablet_order_submissions SET order_id = :t WHERE order_id = :o',
+    [AToOrderId, AFromOrderId]);
 end;
 
 function TOrderRepository.TabCardsInUse(const AEstablishmentId: string): Boolean;
