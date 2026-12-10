@@ -32,6 +32,7 @@ import { StockReceiptsPage } from "./StockReceiptsPage";
 import { StockTransfersPage } from "./StockTransfersPage";
 import { TerminalsPage } from "./TerminalsPage";
 import { TabCardsPage } from "./TabCardsPage";
+import { TablesPage } from "./TablesPage";
 import { UsersPage } from "./UsersPage";
 import { adminNavItems } from "./navigation";
 import { findResource } from "./resources";
@@ -50,6 +51,7 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/salao/atendimentos": ServiceBoardPage,
   "/admin/salao/terminais": TerminalsPage,
   "/admin/salao/cartoes": TabCardsPage,
+  "/admin/salao/mesas": TablesPage,
   "/admin/administracao/empresas": CompaniesPage,
   "/admin/administracao/filiais": EstablishmentsPage,
   "/admin/administracao/grupos": EconomicGroupsPage,

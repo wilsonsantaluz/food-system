@@ -14,16 +14,19 @@ type Detector = { detect: (source: CanvasImageSource) => Promise<{ rawValue: str
 type DetectorCtor = new (options: { formats: string[] }) => Detector;
 
 export function qrScanSupported(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   const scope = window as unknown as { BarcodeDetector?: DetectorCtor };
   return typeof scope.BarcodeDetector === "function" && Boolean(navigator.mediaDevices?.getUserMedia);
 }
 
-export function QrScanButton({ onCode, disabled = false }: { onCode: (code: string) => void; disabled?: boolean }) {
+export function QrScanButton({ onCode, disabled = false, label = "Ler QR Code do cartão" }: {
+  onCode: (code: string) => void; disabled?: boolean; label?: string;
+}) {
   const [open, setOpen] = useState(false);
   if (!qrScanSupported()) return null;
   return <>
     <Button variant="outlined" startIcon={<QrCodeScannerIcon />} disabled={disabled} onClick={() => setOpen(true)}
-      sx={{ minHeight: 56 }}>Ler QR Code do cartão</Button>
+      sx={{ minHeight: 56 }}>{label}</Button>
     {open && <ScanDialog onClose={() => setOpen(false)} onCode={code => { setOpen(false); onCode(code); }} />}
   </>;
 }
@@ -61,7 +64,7 @@ function ScanDialog({ onClose, onCode }: { onClose: () => void; onCode: (code: s
     return () => { stopped = true; window.clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); };
   }, [onCode]);
   return <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-    <DialogTitle>Aponte para o QR Code do cartão</DialogTitle>
+    <DialogTitle>Aponte a câmera para o QR Code</DialogTitle>
     <DialogContent>
       {problem
         ? <Alert severity="warning" role="alert">{problem}</Alert>

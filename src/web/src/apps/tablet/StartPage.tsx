@@ -12,6 +12,7 @@ import BadgeIcon from "@mui/icons-material/Badge";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { formatTableCodeInput } from "../../features/terminals/api";
+import { QrScanButton } from "./QrScanButton";
 
 export type StartState = { pending: boolean; error: string; submit: (pin: string, tableCode: string) => void };
 
@@ -52,7 +53,7 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
           <BadgeIcon color="primary" sx={{ fontSize: 72 }} aria-hidden />
           <Typography variant="h1">Iniciar atendimento</Typography>
           <Typography color="text.secondary" sx={{ fontSize: 18 }}>
-            Garçom: informe seu PIN e o código da mesa. O consumidor usa o tablet depois disso.
+            Garçom: informe seu PIN e leia o QR Code da mesa (ou digite o código). O consumidor usa o tablet depois disso.
           </Typography>
           <Box component="form" onSubmit={submit} noValidate sx={{ width: "100%", maxWidth: 460 }}>
             <Stack spacing={2}>
@@ -70,6 +71,8 @@ export function StartPage({ online, start }: { online: boolean; start: StartStat
                   maxLength: 20, autoCapitalize: "characters", spellCheck: false, inputMode: "text",
                   style: { fontSize: 28, letterSpacing: 2, textAlign: "center", fontWeight: 700 },
                 } }} />
+              <QrScanButton disabled={start.pending} label="Ler QR Code da mesa"
+                onCode={value => setCode(formatTableCodeInput(value))} />
               {start.error && <Alert severity="error" role="alert">{startMessage(start.error)}</Alert>}
               <Button type="submit" variant="contained" size="large" disabled={!complete || start.pending || !online}
                 startIcon={start.pending ? <CircularProgress size={20} color="inherit" aria-hidden /> : undefined}
