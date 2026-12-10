@@ -352,12 +352,10 @@ export function OrdersByCode({ onMenu }: { onMenu: () => void }) {
         </Box>
       </Box>}
       <Typography sx={{ fontSize: 18, mb: 2 }}>
-        {recent.length > 0 ? "Ou informe o código de outro cartão-comanda." : "Informe o código do seu cartão-comanda para ver os pedidos dele."}
+        {recent.length > 0 ? "Ou leia o QR Code de outro cartão-comanda." : "Leia o QR Code do seu cartão-comanda para ver os pedidos dele."}
       </Typography>
-      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} onScanned={code => void look(code)} />
+      <TabCodeField entry={entry} disabled={busy} onScanned={code => void look(code)} />
       {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
-      <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
-        onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver meus pedidos</Button>
     </Card>
   </Section>;
 }
@@ -417,11 +415,9 @@ export function BillByCode({ onMenu }: { onMenu: () => void }) {
   return <Section title="Minha conta">
     <Card variant="outlined" sx={{ p: 3, maxWidth: 520 }}>
       <Typography sx={{ fontSize: 18, mb: 2 }}>
-        Informe o código do seu cartão-comanda para ver a conta e pedir o fechamento.</Typography>
-      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} onScanned={code => void look(code)} />
+        Leia o QR Code do seu cartão-comanda para ver a conta e pedir o fechamento.</Typography>
+      <TabCodeField entry={entry} disabled={busy} onScanned={code => void look(code)} />
       {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
-      <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
-        onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver minha conta</Button>
     </Card>
   </Section>;
 }

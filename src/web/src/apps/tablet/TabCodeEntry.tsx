@@ -1,7 +1,5 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
 import { useState } from "react";
 import type { CartApi } from "../../features/cart/api";
 import { ApiError } from "../../shared/api/client";
@@ -9,7 +7,7 @@ import { QrScanButton } from "./QrScanButton";
 
 // Cartão-comanda: ao confirmar um pedido ou pedir a conta, o tablet pergunta o código impresso no
 // cartão. A conferência (POST /v1/tablet/tab-cards/check) acontece antes do envio: código inexistente
-// ou inativo não segue, e um código parecido com um cadastrado vira sugestão ("Quis dizer ...?").
+// ou inativo não segue.
 
 export type TabCodeEntry = {
   code: string; problem: string; suggestions: string[]; checking: boolean;
@@ -33,7 +31,7 @@ export function useTabCodeEntry(api: CartApi): TabCodeEntry {
   async function confirm(override?: string): Promise<string | null> {
     const typed = (override ?? code).trim();
     if (typed === "") {
-      setProblem("Digite o código impresso no seu cartão-comanda.");
+      setProblem("Não consegui ler o cartão. Aponte a câmera para o QR Code do cartão-comanda.");
       return null;
     }
     setChecking(true);
@@ -66,25 +64,15 @@ export function useTabCodeEntry(api: CartApi): TabCodeEntry {
   return { code, problem, suggestions, checking, setCode, confirm };
 }
 
-/** Campo do código do cartão com o erro e as sugestões da conferência. */
-export function TabCodeField({ entry, disabled = false, onSubmit, onScanned }: {
-  entry: TabCodeEntry; disabled?: boolean; onSubmit?: () => void;
-  /** QR Code lido pela câmera: o código já vem preenchido e a operação segue sem novo toque. */
-  onScanned?: (code: string) => void;
+/**
+ * O cliente não digita nada: só aponta a câmera para o QR Code do cartão-comanda. Ao ler, o código segue direto
+ * para a operação (`onScanned`); o motivo de uma recusa fica em `entry.problem`.
+ */
+export function TabCodeField({ entry, disabled = false, onScanned }: {
+  entry: TabCodeEntry; disabled?: boolean; onScanned: (code: string) => void;
 }) {
   return <Box>
-    <TextField label="Código da comanda" value={entry.code} fullWidth autoFocus disabled={disabled}
-      onChange={event => entry.setCode(event.target.value)} error={entry.problem !== ""}
-      helperText="Está impresso no seu cartão-comanda. Ex.: REST-001"
-      onKeyDown={event => { if (event.key === "Enter" && onSubmit) { event.preventDefault(); onSubmit(); } }}
-      slotProps={{ htmlInput: { autoCapitalize: "characters", autoComplete: "off", maxLength: 20,
-        style: { fontSize: 22, letterSpacing: 1 } } }} />
-    <Box sx={{ mt: 1.5 }}><QrScanButton disabled={disabled} onCode={code => { entry.setCode(code); onScanned?.(code); }} /></Box>
+    <QrScanButton primary disabled={disabled} onCode={code => { entry.setCode(code); onScanned(code); }} />
     {entry.problem && <Alert severity="warning" role="alert" sx={{ mt: 1.5 }}>{entry.problem}</Alert>}
-    {entry.suggestions.length > 0 && <Box sx={{ mt: 1, display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-      <span>Quis dizer:</span>
-      {entry.suggestions.map(suggestion => <Button key={suggestion} variant="outlined" sx={{ minHeight: 48 }}
-        onClick={() => entry.setCode(suggestion)}>{suggestion}</Button>)}
-    </Box>}
   </Box>;
 }

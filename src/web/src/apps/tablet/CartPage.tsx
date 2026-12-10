@@ -253,22 +253,24 @@ export function ReviewDialog({ lines, sending, blocked, codeEntry, onCancel, onC
       </Box>
       <Typography color="text.secondary" sx={{ mt: 1 }}>
         {codeEntry
-          ? "O pedido vai direto para a cozinha e entra na sua comanda. Depois de enviado, só o atendente pode alterá-lo."
+          ? "Para enviar, leia o QR Code do seu cartão-comanda. O pedido vai direto para a cozinha e entra na sua comanda; depois de enviado, só o atendente pode alterá-lo."
           : "O pedido vai direto para a cozinha e entra na conta da mesa. Depois de enviado, só o atendente pode alterá-lo."}
       </Typography>
       {codeEntry && <Box sx={{ mt: 2 }}>
-        <TabCodeField entry={codeEntry} disabled={sending} onSubmit={onConfirm} onScanned={onScanned} />
+        <TabCodeField entry={codeEntry} disabled={sending} onScanned={code => onScanned?.(code)} />
       </Box>}
       {blocked && <Alert severity="warning" sx={{ mt: 2 }}>{blocked}</Alert>}
     </DialogContent>
     <DialogActions sx={{ p: 2, gap: 1 }}>
       <Button size="large" onClick={onCancel} disabled={sending} sx={{ minHeight: 56 }}>Voltar</Button>
-      <Button size="large" variant="contained" onClick={onConfirm}
-        disabled={sending || blocked !== "" || (codeEntry !== undefined && (codeEntry.checking || codeEntry.code.trim() === ""))}
-        startIcon={sending || codeEntry?.checking ? <CircularProgress size={22} color="inherit" /> : undefined}
-        sx={{ minHeight: 56, px: 4 }}>
-        {sending ? "Enviando seu pedido..." : codeEntry?.checking ? "Conferindo o código..." : "Confirmar envio"}
-      </Button>
+      {codeEntry
+        ? (sending || codeEntry.checking) && <Typography role="status" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <CircularProgress size={22} /> {sending ? "Enviando seu pedido..." : "Conferindo o cartão..."}</Typography>
+        : <Button size="large" variant="contained" onClick={onConfirm} disabled={sending || blocked !== ""}
+            startIcon={sending ? <CircularProgress size={22} color="inherit" /> : undefined}
+            sx={{ minHeight: 56, px: 4 }}>
+            {sending ? "Enviando seu pedido..." : "Confirmar envio"}
+          </Button>}
     </DialogActions>
   </Dialog>;
 }

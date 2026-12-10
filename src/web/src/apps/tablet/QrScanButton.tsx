@@ -52,8 +52,8 @@ async function readFrame(source: HTMLVideoElement | HTMLImageElement, detector: 
   return jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" })?.data.trim() || null;
 }
 
-export function QrScanButton({ onCode, disabled = false, label = "Ler QR Code do cartão" }: {
-  onCode: (code: string) => void; disabled?: boolean; label?: string;
+export function QrScanButton({ onCode, disabled = false, primary = false, label = "Ler QR Code do cartão" }: {
+  onCode: (code: string) => void; disabled?: boolean; primary?: boolean; label?: string;
 }) {
   const [live, setLive] = useState(false);
   const [problem, setProblem] = useState("");
@@ -85,8 +85,9 @@ export function QrScanButton({ onCode, disabled = false, label = "Ler QR Code do
   }
 
   return <>
-    <Button variant="outlined" startIcon={<QrCodeScannerIcon />} disabled={disabled}
-      onClick={() => liveCameraAvailable() ? setLive(true) : photo.current?.click()} sx={{ minHeight: 56 }}>
+    <Button variant={primary ? "contained" : "outlined"} size={primary ? "large" : "medium"}
+      startIcon={<QrCodeScannerIcon />} disabled={disabled} fullWidth={primary}
+      onClick={() => liveCameraAvailable() ? setLive(true) : photo.current?.click()} sx={{ minHeight: primary ? 64 : 56 }}>
       {label}</Button>
     <input ref={photo} type="file" accept="image/*" capture="environment" hidden aria-hidden tabIndex={-1}
       onChange={event => void readPhoto(event.target.files?.[0])} />
