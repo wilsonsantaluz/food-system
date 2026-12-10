@@ -24,11 +24,15 @@
 //   POST /v1/tablet/tabs {name, pin?}  abre outra comanda e passa a usá-la (pin sem self_open)
 //   POST /v1/tablet/tabs/{id}/select   troca a comanda em uso no tablet
 //   GET  /v1/tablet/attendance         comanda aberta da mesa (9.4) com itens, totais e chamados (9.5)
-//   POST /v1/tablet/service-requests   {kind: waiter|bill|help, attendance_id|null}  chamado da mesa (9.5)
+//   POST /v1/tablet/service-requests   {kind: waiter|bill|help, attendance_id|null, tab_code?}  chamado da mesa (9.5);
+//        com cartões cadastrados a conta (bill) exige tab_code, o código do cartão-comanda
+//   POST /v1/tablet/tab-cards/check    {code}  confere o código digitado: state free|in_use|inactive|unknown + suggestions
 //   POST /v1/tablet/service-requests/{id}/cancel   o consumidor desiste do chamado pendente
 //   GET  /v1/establishments/{e}/service-requests[?status=open|all]   chamados (funcionário)
 //   POST /v1/establishments/{e}/service-requests/{id}/acknowledge|resolve
-//   POST /v1/tablet/orders/submissions {idempotency_key, attendance_id, items[]} envio do carrinho
+//   POST /v1/tablet/orders/submissions {idempotency_key, attendance_id|tab_code, items[]} envio do carrinho;
+//        com cartões cadastrados o tab_code (código do cartão-comanda) é obrigatório e a comanda segue o cartão
+//   GET  /v1/tablet/attendance[?tab_code=]   com cartões cadastrados a conta é a do código informado
 //   GET  /v1/tablet/orders/submissions/{key}  resultado de um envio (recuperação após timeout)
 //
 // Transporte: Secure no cookie quando a requisição chegou por HTTPS (TLS nativo do HTTP.sys,
@@ -75,6 +79,7 @@ type
     procedure TabletSubmit(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSubmission(Req: THorseRequest; Res: THorseResponse);
     procedure TabletCreateRequest(Req: THorseRequest; Res: THorseResponse);
+    procedure TabletCheckTabCard(Req: THorseRequest; Res: THorseResponse);
     procedure TabletTabs(Req: THorseRequest; Res: THorseResponse);
     procedure TabletOpenTab(Req: THorseRequest; Res: THorseResponse);
     procedure TabletSelectTab(Req: THorseRequest; Res: THorseResponse);
@@ -105,7 +110,7 @@ uses
   RhemAliceFood.Domain.Catalog.OptionRules, RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.SelfService.Ports, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Errors, RhemAliceFood.Application.Core.Errors,
-  RhemAliceFood.Api.Orders.Controller;
+  RhemAliceFood.Api.Orders.Controller, RhemAliceFood.Domain.Floor.Entities;
 
 const
   Base = '/v1/establishments/:establishment_id/table-terminals';
@@ -162,6 +167,24 @@ begin
   Body := TJSONObject.Create;
   Body.AddPair('error', ACode);
   Body.AddPair('item_index', TJSONNumber.Create(AIndex));
+  Body.AddPair('request_id', ARequestId);
+  WriteJson(AResponse, 422, Body);
+end;
+
+// Código do cartão-comanda recusado: o tablet mostra o motivo e, se houver, "você quis dizer…".
+procedure WriteTabCardError(const AResponse: THorseResponse; const ACode: string;
+  const ASuggestions: TArray<string>; const ARequestId: string);
+var
+  Body: TJSONObject;
+  Suggestions: TJSONArray;
+  Code: string;
+begin
+  Body := TJSONObject.Create;
+  Body.AddPair('error', ACode);
+  Suggestions := TJSONArray.Create;
+  for Code in ASuggestions do
+    Suggestions.Add(Code);
+  Body.AddPair('suggestions', Suggestions);
   Body.AddPair('request_id', ARequestId);
   WriteJson(AResponse, 422, Body);
 end;
@@ -299,6 +322,7 @@ begin
   THorse.Post('/v1/tablet/orders/submissions', TabletSubmit);
   THorse.Get('/v1/tablet/orders/submissions/:key', TabletSubmission);
   THorse.Post('/v1/tablet/service-requests', TabletCreateRequest);
+  THorse.Post('/v1/tablet/tab-cards/check', TabletCheckTabCard);
   THorse.Post('/v1/tablet/service-requests/:request_id/cancel', TabletCancelRequest);
   THorse.Get('/v1/establishments/:establishment_id/service-requests', ListRequests);
   THorse.Post('/v1/establishments/:establishment_id/service-requests/:request_id/acknowledge', AcknowledgeRequest);
@@ -755,11 +779,13 @@ var
   Line: TTabletLine;
   Number: Int64;
 begin
-  RequireOnlyFields(ABody, ['idempotency_key', 'attendance_id', 'items']);
+  RequireOnlyFields(ABody, ['idempotency_key', 'attendance_id', 'tab_code', 'items']);
   Result := Default(TTabletSubmissionRequest);
   Result.IdempotencyKey := TextField(ABody, 'idempotency_key');
   // null: sem comanda aberta (o envio abre a mesa quando a filial permite autoatendimento).
   Result.AttendanceId := TextField(ABody, 'attendance_id', True);
+  // Código do cartão-comanda digitado ao confirmar; com ele a comanda vem do cartão (attendance_id = null).
+  Result.TabCode := TextField(ABody, 'tab_code', True);
   Value := ABody.GetValue('items');
   if not (Value is TJSONArray) or (TJSONArray(Value).Count < 1) or (TJSONArray(Value).Count > TabletMaxLines) then
     raise EResourceValidation.Create('invalid_field:items');
@@ -832,9 +858,12 @@ var
   Total, Active, Cancelled, Received, Awaiting, Preparing, Ready, Delivered, Partial: Integer;
 begin
   RequireTransport(Req);
-  Attendance := TApiScope.Resolve<TOrderService>(Req).GetTabletAttendance(RequestCaller(Req), TerminalSecret(Req));
+  Attendance := TApiScope.Resolve<TOrderService>(Req).GetTabletAttendance(RequestCaller(Req), TerminalSecret(Req),
+    QueryValue(Req, 'tab_code'));
   Requests := TApiScope.Resolve<TSelfServiceService>(Req).ListTabletRequests(RequestCaller(Req), TerminalSecret(Req));
   Body := TJSONObject.Create;
+  // Com cartões cadastrados o tablet só mostra a conta de quem informa o código.
+  Body.AddPair('tab_code_required', TJSONBool.Create(Attendance.TabCodeRequired));
   if Attendance.Present then
   begin
     Row := TJSONObject.Create;
@@ -987,8 +1016,8 @@ begin
   RequireCsrf(Req);
   Body := ReadJsonObject(Req);
   try
-    RequireOnlyFields(Body, ['kind', 'attendance_id']);
-    Request := TApiScope.Resolve<TSelfServiceService>(Req).CreateServiceRequest(RequestCaller(Req), TerminalSecret(Req), TextField(Body, 'kind'), OptionalText(Body, 'attendance_id'), Created);
+    RequireOnlyFields(Body, ['kind', 'attendance_id', 'tab_code']);
+    Request := TApiScope.Resolve<TSelfServiceService>(Req).CreateServiceRequest(RequestCaller(Req), TerminalSecret(Req), TextField(Body, 'kind'), OptionalText(Body, 'attendance_id'), OptionalText(Body, 'tab_code'), Created);
   finally
     Body.Free;
   end;
@@ -1017,7 +1046,38 @@ begin
   end;
   Result := TJSONObject.Create;
   Result.AddPair('self_open', TJSONBool.Create(ATabs.SelfOpen));
+  Result.AddPair('tab_code_required', TJSONBool.Create(ATabs.CodeRequired));
   Result.AddPair('data', Items);
+end;
+
+procedure TTableTerminalsController.TabletCheckTabCard(Req: THorseRequest; Res: THorseResponse);
+const
+  States: array[TTabCardState] of string = ('unknown', 'inactive', 'free', 'in_use');
+var
+  Body, Data: TJSONObject;
+  Found: TTabCardCheck;
+  Suggestions: TJSONArray;
+  Code: string;
+begin
+  RequireTransport(Req);
+  RequireCsrf(Req);
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['code']);
+    Found := TApiScope.Resolve<TSelfServiceService>(Req).CheckTabCard(RequestCaller(Req), TerminalSecret(Req),
+      TextField(Body, 'code', True));
+  finally
+    Body.Free;
+  end;
+  Data := TJSONObject.Create;
+  Data.AddPair('state', States[Found.State]);
+  if Found.Code <> '' then
+    Data.AddPair('code', Found.Code);
+  Suggestions := TJSONArray.Create;
+  for Code in Found.Suggestions do
+    Suggestions.Add(Code);
+  Data.AddPair('suggestions', Suggestions);
+  WriteJson(Res, 200, Data);
 end;
 
 procedure TTableTerminalsController.TabletTabs(Req: THorseRequest; Res: THorseResponse);
@@ -1095,7 +1155,9 @@ end;
 function Handle(const E: Exception; const AReply: TErrorReply): Boolean;
 begin
   Result := True;
-  if E is ETabletLineRejected then
+  if E is ETabCardRejected then
+    WriteTabCardError(AReply.Response, E.Message, ETabCardRejected(E).Suggestions, AReply.RequestId)
+  else if E is ETabletLineRejected then
     // Linha do carrinho recusada; o tablet aponta o item pelo índice.
     WriteTabletLineError(AReply.Response, E.Message, ETabletLineRejected(E).Index, AReply.RequestId)
   else if E is ETerminalDenied then

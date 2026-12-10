@@ -94,6 +94,8 @@ type
     CallNumber: string;
     // Nome da comanda quando a mesa tem mais de uma ('' = comanda principal).
     TabName: string;
+    // Cartão-comanda que identifica a comanda ('' = comanda sem cartão); a mesa é só onde ela está agora.
+    TabCardId: string;
     // Fase E: itens cuja produção foi cancelada e ainda aguardam regularização comercial.
     CommercialPendingCount: Integer;
     Items: TArray<TOrderItem>;
@@ -181,6 +183,15 @@ type
 
   // Fase 9.4: linha do envio do tablet recusada (produto indisponível, opções inválidas): 422 com
   // o índice da linha, para o tablet apontar o item do carrinho. Nada do envio é gravado.
+  // Código do cartão-comanda recusado (inexistente ou inativo); sugere os cadastrados parecidos.
+  ETabCardRejected = class(EDomainValidation)
+  private
+    FSuggestions: TArray<string>;
+  public
+    constructor Create(const ACode: string; const ASuggestions: TArray<string>);
+    property Suggestions: TArray<string> read FSuggestions;
+  end;
+
   ETabletLineRejected = class(EDomainValidation)
   private
     FIndex: Integer;
@@ -226,6 +237,8 @@ type
 
   TTabletSubmissionRequest = record
     IdempotencyKey, AttendanceId: string;
+    // Código do cartão-comanda digitado ao confirmar ('' = fluxo anterior, pela comanda da sessão).
+    TabCode: string;
     Lines: TArray<TTabletLine>;
   end;
 
@@ -238,6 +251,8 @@ type
   // Atendimento da mesa: a comanda aberta (ou em fechamento) da mesa do terminal.
   TTabletAttendance = record
     Present: Boolean;
+    // A filial usa cartão-comanda: o tablet precisa do código para mostrar a conta.
+    TabCodeRequired: Boolean;
     Id, Status, OpenedAt: string;
     Number: Integer;
     // Fase 9.5: a comanda com itens e totais oficiais (consumo e conta no tablet).
@@ -248,8 +263,21 @@ type
     SelfOpen: Boolean;
   end;
 
+  // Cartão-comanda conferido pelo código digitado: existe? ativo? e a comanda aberta que o usa.
+  TTabCardRef = record
+    Found, Active: Boolean;
+    CardId, Code, OpenOrderId: string;
+  end;
+
   IOrderRepository = interface
     ['{8C3A1F52-6B0E-4D27-9A41-2E7D5C9B0F13}']
+    // Cartões-comanda (migração 051). AKey é a chave comparável (TTabCardRules.Key).
+    function ResolveTabCard(const AEstablishmentId, AKey: string): TTabCardRef;
+    // A filial tem cartão ativo cadastrado? Então o tablet precisa do código ao confirmar.
+    function TabCardsInUse(const AEstablishmentId: string): Boolean;
+    function ActiveTabCodes(const AEstablishmentId: string): TArray<string>;
+    // A comanda segue o cartão: passa para a mesa onde o código foi digitado (aberta ou em fechamento).
+    procedure MoveToTable(const AEstablishmentId, AOrderId, ATableId: string);
     function NextNumber(const AEstablishmentId, ABusinessDate: string): Integer;
     // Fase 7: próxima senha do dia (o contador do dia já existe: NextNumber vem antes).
     function NextCallNumber(const AEstablishmentId, ABusinessDate: string): Integer;
@@ -360,6 +388,12 @@ begin
   // Dia de operação = data local do servidor (o "dia de operação" com abertura e fechamento
   // pelo gerente, CX-05, chega com o módulo de caixa).
   Result := FormatDateTime('yyyy"-"mm"-"dd', Now);
+end;
+
+constructor ETabCardRejected.Create(const ACode: string; const ASuggestions: TArray<string>);
+begin
+  inherited Create(ACode);
+  FSuggestions := ASuggestions;
 end;
 
 constructor ETabletLineRejected.Create(const ACode: string; const AIndex: Integer);

@@ -26,6 +26,7 @@ import { submissionMessage } from "../../features/cart/api";
 import type { Attendance, AttendanceItem, ProductionStatus, ServiceKind, ServiceRequest } from "../../features/cart/api";
 import { useCart } from "../../features/cart/CartContext";
 import { ApiError, formatCents } from "../../shared/api/client";
+import { TabCodeField, useTabCodeEntry } from "./TabCodeEntry";
 
 // Fase 9.5: consumo ("Meus pedidos"), conta ("Minha conta") e chamados da mesa. Valores sempre os
 // oficiais do servidor; o tablet não dá desconto, não cancela, não recebe e não fecha a comanda.
@@ -288,10 +289,74 @@ export function OrdersPage({ onMenu }: { onMenu: () => void }) {
   return <ConsumptionView attendance={cart.attendance} onMenu={onMenu} />;
 }
 
+/**
+ * "Minha conta" com cartões-comanda: a mesa não tem uma comanda só; o cliente informa o código do
+ * seu cartão, vê a conta dessa comanda e pede o fechamento com o mesmo código.
+ */
+export function BillByCode({ onMenu }: { onMenu: () => void }) {
+  const cart = useCart();
+  const entry = useTabCodeEntry(cart.api);
+  const [found, setFound] = useState<{ code: string; attendance: Attendance | null; requests: ServiceRequest[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function look() {
+    setMessage("");
+    const code = await entry.confirm();
+    if (code === null) return;
+    setBusy(true);
+    try {
+      const state = await cart.api.tableState(undefined, code);
+      setFound({ code, attendance: state.attendance, requests: state.requests });
+    } catch (error) {
+      setMessage(error instanceof ApiError ? submissionMessage(error) : "Não foi possível consultar a comanda.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function askBill() {
+    if (!found || busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await cart.api.callService("bill", null, found.code);
+      setMessage("Conta pedida. O atendente traz em instantes.");
+      const state = await cart.api.tableState(undefined, found.code);
+      setFound({ code: found.code, attendance: state.attendance, requests: state.requests });
+    } catch (error) {
+      setMessage(error instanceof ApiError ? submissionMessage(error) : "Não foi possível registrar o chamado.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (found) return <>
+    <BillView attendance={found.attendance} requests={found.requests} busy={busy} onBill={() => void askBill()}
+      onMenu={onMenu} />
+    {message && <Alert severity="info" sx={{ maxWidth: 880, mx: "auto", mt: 2 }}>{message}</Alert>}
+    <Box sx={{ maxWidth: 880, mx: "auto", mt: 2 }}>
+      <Button onClick={() => { setFound(null); entry.setCode(""); setMessage(""); }} sx={{ minHeight: 48 }}>
+        Consultar outra comanda</Button>
+    </Box>
+  </>;
+  return <Section title="Minha conta">
+    <Card variant="outlined" sx={{ p: 3, maxWidth: 520 }}>
+      <Typography sx={{ fontSize: 18, mb: 2 }}>
+        Informe o código do seu cartão-comanda para ver a conta e pedir o fechamento.</Typography>
+      <TabCodeField entry={entry} disabled={busy} onSubmit={() => void look()} />
+      {message && <Alert severity="warning" sx={{ mt: 2 }}>{message}</Alert>}
+      <Button variant="contained" size="large" disabled={busy || entry.checking || entry.code.trim() === ""}
+        onClick={() => void look()} sx={{ mt: 2, minHeight: 56, px: 4 }}>Ver minha conta</Button>
+    </Card>
+  </Section>;
+}
+
 export function BillPage({ onMenu }: { onMenu: () => void }) {
   const cart = useCart();
   const calls = useServiceCalls();
   if (cart.attendance === undefined) return <Loading title="Minha conta" />;
+  if (cart.codeRequired) return <BillByCode onMenu={onMenu} />;
   return <>
     <BillView attendance={cart.attendance} requests={cart.requests} busy={calls.busy}
       onBill={() => void calls.call("bill")} onMenu={onMenu} />
@@ -300,8 +365,10 @@ export function BillPage({ onMenu }: { onMenu: () => void }) {
 }
 
 /** Painel "Chamar garçom" (botão do cabeçalho): chamados abertos e os três tipos. */
-export function ServicePanel({ requests, hasAttendance, busy, message, onCall, onCancel }: {
+export function ServicePanel({ requests, hasAttendance, busy, message, billByCode = false, onCall, onCancel }: {
   requests: ServiceRequest[]; hasAttendance: boolean; busy: boolean; message: string;
+  /** Com cartões, a conta é pedida em "Minha conta", com o código da comanda. */
+  billByCode?: boolean;
   onCall: (kind: ServiceKind) => void; onCancel: (id: string) => void;
 }) {
   const icons: Record<ServiceKind, ReactNode> = {
@@ -315,10 +382,11 @@ export function ServicePanel({ requests, hasAttendance, busy, message, onCall, o
     </Alert>)}
     {(["waiter", "bill", "help"] as ServiceKind[]).map(kind => {
       const open = requests.some(request => request.kind === kind);
-      const unavailable = kind === "bill" && !hasAttendance;
+      const byCode = kind === "bill" && billByCode;
+      const unavailable = kind === "bill" && !hasAttendance && !byCode;
       return <Button key={kind} variant={kind === "waiter" ? "contained" : "outlined"} size="large" startIcon={icons[kind]}
-        disabled={busy || open || unavailable} onClick={() => onCall(kind)} sx={{ minHeight: 60, fontSize: 18 }}>
-        {serviceLabels[kind]}{open ? " (já chamado)" : unavailable ? " (mesa não aberta)" : ""}
+        disabled={busy || open || unavailable || byCode} onClick={() => onCall(kind)} sx={{ minHeight: 60, fontSize: 18 }}>
+        {serviceLabels[kind]}{open ? " (já chamado)" : unavailable ? " (mesa não aberta)" : byCode ? " (em Minha conta)" : ""}
       </Button>;
     })}
     {message && <Typography role="status" color="text.secondary">{message}</Typography>}
@@ -336,6 +404,7 @@ export function ServicePage() {
     </Typography>
     <Card variant="outlined" sx={{ p: 2.5 }}>
       <ServicePanel requests={cart.requests} hasAttendance={Boolean(cart.attendance)} busy={calls.busy}
+        billByCode={cart.codeRequired}
         message={calls.message} onCall={kind => void calls.call(kind)} onCancel={id => void calls.cancel(id)} />
     </Card>
   </Section>;
@@ -348,6 +417,7 @@ export function ServiceDialog({ onClose }: { onClose: () => void }) {
     <DialogTitle id="chamado-titulo" sx={{ fontSize: 24 }}>Atendimento</DialogTitle>
     <DialogContent>
       <ServicePanel requests={cart.requests} hasAttendance={Boolean(cart.attendance)} busy={calls.busy}
+        billByCode={cart.codeRequired}
         message={calls.message} onCall={kind => void calls.call(kind)} onCancel={id => void calls.cancel(id)} />
     </DialogContent>
     <DialogActions sx={{ p: 2 }}>

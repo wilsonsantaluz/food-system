@@ -41,10 +41,10 @@ describe("table state client", () => {
     expect(state.attendance?.total_cents).toBe(4840);
     expect(state.requests.map(r => r.kind)).toEqual(["waiter"]);
     await expect(createCartApi(async () => json(200, { attendance: null })).tableState())
-      .resolves.toEqual({ attendance: null, requests: [], self_open: false });
+      .resolves.toEqual({ attendance: null, requests: [], self_open: false, tab_code_required: false });
     // Autoatendimento: sem comanda, a mesa pode pedir (o primeiro envio abre a mesa).
     await expect(createCartApi(async () => json(200, { attendance: null, self_open: true })).tableState())
-      .resolves.toEqual({ attendance: null, requests: [], self_open: true });
+      .resolves.toEqual({ attendance: null, requests: [], self_open: true, tab_code_required: false });
     expect(orderBlocker(null, true)).toBe("");
     expect(orderBlocker(null)).toMatch(/não foi aberta/);
   });

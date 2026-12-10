@@ -69,13 +69,14 @@ export function MenuPage({ menuApi, onOpenCart, onCallService, table }: {
     {cart.notice && <Alert severity="success" onClose={cart.clearNotice} sx={{ maxWidth: 1280, mx: "auto", mb: 2 }}>
       {cart.notice}</Alert>}
     {cart.attendance === null && <Box sx={{ maxWidth: 1280, mx: "auto" }}>
-      <WelcomeBanner table={table} selfOpen={cart.selfOpen} onCall={onCallService} /></Box>}
+      <WelcomeBanner table={table} selfOpen={cart.selfOpen || cart.codeRequired} onCall={onCallService} /></Box>}
     <MenuView menu={menu.data} category={category} search={search} onCategory={setCategory}
       onSearch={setSearch} onSelect={setSelected} />
     {selected && <ProductDialog item={current ?? { ...selected, available: false, amount_cents: null }}
-      menuApi={menuApi} blocked={orderBlocker(cart.attendance, cart.selfOpen)} onClose={() => setSelected(null)}
+      menuApi={menuApi} blocked={orderBlocker(cart.attendance, cart.selfOpen, cart.codeRequired)}
+      onClose={() => setSelected(null)}
       onConfirm={line => {
-        if (attendanceId === null && !cart.selfOpen) return;
+        if (attendanceId === null && !cart.selfOpen && !cart.codeRequired) return;
         cart.dispatch({ type: "add", line, attendanceId });
         setSelected(null);
         setAdded(`${line.quantity}× ${line.description} adicionado ao pedido`);

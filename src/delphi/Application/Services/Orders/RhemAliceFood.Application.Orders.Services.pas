@@ -41,6 +41,10 @@ type
     function Start(const AToken, AEstablishmentId, APermission, ARequestId, AOrigin: string): TAccessContext;
     function StartTablet(const ASecret: string): TTabletActor;
     function OpenTabletOrder(const AActor: TTabletActor): string;
+    // Cartão-comanda: do código digitado à comanda (ETabCardRejected se não vale). Código livre abre a
+    // comanda na mesa do tablet quando AOpen; com comanda aberta devolve a dela, em qualquer mesa.
+    function CardOrderOf(const AActor: TTabletActor; const ACode: string; const AOpen: Boolean): string;
+    function OpenCardOrder(const AActor: TTabletActor; const ACard: TTabCardRef): string;
     procedure Fail(const E: Exception);
     function LockOrder(const AContext: TAccessContext; const AId: string): TOrder;
     function Load(const AContext: TAccessContext; const AId: string): TOrder;
@@ -102,7 +106,8 @@ type
     function GetOrderProductOptions(const ACaller: TCaller; const AEstablishmentId: string; const AProductId: string): TArray<TOptionGroup>;
     function GetOrderTimeline(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AIncludeFinancial: Boolean): TArray<TTimelineEntry>;
     function GetSalonBoard(const ACaller: TCaller; const AEstablishmentId: string; const ARoomId: string): TSalonBoard;
-    function GetTabletAttendance(const ACaller: TCaller; const ASecret: string): TTabletAttendance;
+    function GetTabletAttendance(const ACaller: TCaller; const ASecret: string;
+      const ATabCode: string = ''): TTabletAttendance;
     function GetTabletSubmission(const ACaller: TCaller; const ASecret: string; const AKey: string): TTabletSubmission;
     function ListOrders(const ACaller: TCaller; const AEstablishmentId: string; const AStatus: string; const AChannel: string; const ATableId: string; const ALimit: Integer): TArray<TOrder>;
     function OpenOrder(const ACaller: TCaller; const AEstablishmentId: string; const AChannel: string; const ATableId: string; const APeople: Integer; const ADetails: TOrderDetails): TOrder;
@@ -120,7 +125,8 @@ type
 implementation
 
 uses
-  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Core.Formats;
+  RhemAliceFood.Application.Core.Errors, System.DateUtils, RhemAliceFood.Domain.Core.Formats,
+  RhemAliceFood.Domain.Floor.Entities;
 
 constructor TDeliveryZoneService.Create(const AWork: IUnitOfWork; const ARepository: IScopedRepository<TDeliveryZone>;
   const ADirectory: IScopeDirectory; const AAuthorizer: IAuthorizer; const ASessions: ISessionAuthenticator);
@@ -745,6 +751,61 @@ begin
   Result := Order.Id;
 end;
 
+function TOrderService.CardOrderOf(const AActor: TTabletActor; const ACode: string; const AOpen: Boolean): string;
+var
+  Key: string;
+  Card: TTabCardRef;
+begin
+  Key := TTabCardRules.Key(ACode);
+  Card := Default(TTabCardRef);
+  if Key <> '' then
+    Card := FRepository.ResolveTabCard(AActor.EstablishmentId, Key);
+  if not Card.Found then
+    raise ETabCardRejected.Create('tab_card_unknown',
+      TTabCardRules.Suggest(Key, FRepository.ActiveTabCodes(AActor.EstablishmentId)));
+  if not Card.Active then
+    raise ETabCardRejected.Create('tab_card_inactive', nil);
+  Result := Card.OpenOrderId;
+  if (Result = '') and AOpen then
+    Result := OpenCardOrder(AActor, Card);
+end;
+
+// Comanda nova de um cartão livre: na mesa do tablet, com o código como nome (único na filial, então
+// também cumpre o índice de uma comanda por nome e mesa). O garçom já abriu a mesa com o PIN.
+function TOrderService.OpenCardOrder(const AActor: TTabletActor; const ACard: TTabCardRef): string;
+var
+  Order: TOrder;
+begin
+  if not FRepository.TableIsUsable(AActor.EstablishmentId, AActor.TableId) then
+    raise EOrderConflict.Create('attendance_changed');
+  Order := Default(TOrder);
+  Order.Id := LowerCase(TGUID.NewGuid.ToString.Substring(1, 36));
+  Order.CompanyId := AActor.CompanyId;
+  Order.EstablishmentId := AActor.EstablishmentId;
+  Order.Channel := 'salon';
+  Order.TableId := AActor.TableId;
+  Order.TabName := ACard.Code;
+  Order.TabCardId := ACard.CardId;
+  Order.ServiceFeeBps := FRepository.ServiceFeeBps(Order.EstablishmentId);
+  Order.Status := osOpen;
+  Order.EstimatedMinutes := -1;
+  Recalculate(Order);
+  Order.BusinessDate := LocalBusinessDate;
+  Order.Number := FRepository.NextNumber(Order.EstablishmentId, Order.BusinessDate);
+  Order.OpenedBy := AActor.TerminalId;
+  Order.OpenedAt := UtcNowText;
+  Order.Version := 1;
+  try
+    FRepository.Insert(Order);
+  except
+    // ux_orders_open_card: outro tablet abriu a comanda deste cartão no mesmo instante.
+    on E: EOrderConflict do
+      if E.Message = 'table_occupied' then raise EOrderConflict.Create('attendance_changed') else raise;
+  end;
+  FTablet.Audit('tablet.orders.open', 'success', AActor, '', '');
+  Result := Order.Id;
+end;
+
 function TOrderService.AddOrderItem(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AProductId: string; const AQuantity: Integer; const ANote: string; const AOptions: TArray<TOptionSelection>; const ASizeId: string): TOrder;
 var
   Context: TAccessContext;
@@ -1095,7 +1156,8 @@ begin
   end;
 end;
 
-function TOrderService.GetTabletAttendance(const ACaller: TCaller; const ASecret: string): TTabletAttendance;
+function TOrderService.GetTabletAttendance(const ACaller: TCaller; const ASecret: string;
+  const ATabCode: string): TTabletAttendance;
 var
   Actor: TTabletActor;
   Order: TOrder;
@@ -1110,10 +1172,19 @@ begin
       FWork.Commit;
       Exit;
     end;
-    // A comanda é aberta pelo funcionário (CM-01/CM-02) ou pelo garçom ao iniciar a sessão.
-    Id := Actor.AttendanceId;
-    if Id = '' then
-      Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
+    // Com cartões cadastrados a conta é de quem informa o código; sem código nada é mostrado.
+    Result.TabCodeRequired := FRepository.TabCardsInUse(Actor.EstablishmentId);
+    if Trim(ATabCode) <> '' then
+      Id := CardOrderOf(Actor, ATabCode, False)
+    else if Result.TabCodeRequired then
+      Id := ''
+    else
+    begin
+      // A comanda é aberta pelo funcionário (CM-01/CM-02) ou pelo garçom ao iniciar a sessão.
+      Id := Actor.AttendanceId;
+      if Id = '' then
+        Id := FRepository.CurrentTableOrder(Actor.EstablishmentId, Actor.TableId);
+    end;
     if (Id <> '') and FRepository.Find(Actor.EstablishmentId, Id, True, Order) then
     begin
       Result.Present := True;
@@ -1706,7 +1777,7 @@ var
   Line: TTabletLine;
   Child: TOrderItem;
   MainIds: TArray<string>;
-  Hash, AttendanceId, Now: string;
+  Hash, AttendanceId, Now, TabCode: string;
   I: Integer;
   LineTotal, Total: Int64;
 begin
@@ -1729,7 +1800,15 @@ begin
     if Line.ExpectedTotalCents < 0 then
       raise ETabletLineRejected.Create('invalid_field:expected_total_cents', I);
   end;
-  Hash := TTerminalRules.SubmissionHash(AttendanceId, ARequest.Lines);
+  // Cartão-comanda: a comanda vem do código digitado, não da sessão do tablet.
+  TabCode := Trim(ARequest.TabCode);
+  if (TabCode <> '') and ((AttendanceId <> '') or (TTabCardRules.Key(TabCode) = '') or
+    (Length(TabCode) > TTabCardRules.MaxCodeLength * 2)) then
+    raise EDomainValidation.Create('invalid_field:tab_code');
+  if TabCode <> '' then
+    Hash := TTerminalRules.SubmissionHash('card:' + TTabCardRules.Key(TabCode), ARequest.Lines)
+  else
+    Hash := TTerminalRules.SubmissionHash(AttendanceId, ARequest.Lines);
   Actor := StartTablet(ASecret);
   try
     // A comanda fica travada até o commit: lançamentos e fechamento do Desktop e outro envio do
@@ -1750,15 +1829,33 @@ begin
     // Fase 9.7: terminal sem mesa (nenhuma sessão iniciada pelo garçom) não abre comanda.
     if Actor.TableId = '' then
       raise EOrderConflict.Create('attendance_required');
-    if AttendanceId = '' then
-      AttendanceId := OpenTabletOrder(Actor);
+    if TabCode <> '' then
+    begin
+      AttendanceId := CardOrderOf(Actor, TabCode, True);
+      if not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
+        raise EOrderConflict.Create('attendance_changed');
+    end
+    else
+    begin
+      // Filial com cartões: sem o código não há comanda (o tablet pergunta ao confirmar).
+      if FRepository.TabCardsInUse(Actor.EstablishmentId) then
+        raise EDomainValidation.Create('required_field:tab_code');
+      if AttendanceId = '' then
+        AttendanceId := OpenTabletOrder(Actor);
+    end;
     // Só a comanda de salão da mesa do terminal (id de outra mesa, filial ou atendimento anterior
-    // transferido não vale). Encerrada (em fechamento, paga, cancelada): nada é incluído.
+    // transferido não vale); com cartão a comanda segue o cartão e vem para a mesa do tablet.
+    // Encerrada (em fechamento, paga, cancelada): nada é incluído.
     if not FRepository.Find(Actor.EstablishmentId, AttendanceId, True, Order) or (Order.Channel <> 'salon') or
-      (Order.TableId <> Actor.TableId) then
+      ((TabCode = '') and (Order.TableId <> Actor.TableId)) then
       raise EOrderConflict.Create('attendance_changed');
     if Order.Status <> osOpen then
       raise EOrderConflict.Create('attendance_closed');
+    if Order.TableId <> Actor.TableId then
+    begin
+      Order.TableId := Actor.TableId;
+      FTablet.Audit('tablet.orders.move', 'success', Actor, ACaller.RequestId, ACaller.Origin);
+    end;
     Scope.CompanyId := Actor.CompanyId;
     Scope.EstablishmentId := Actor.EstablishmentId;
     Now := UtcNowText;

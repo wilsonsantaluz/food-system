@@ -149,6 +149,8 @@ type
   TTableTabs = record
     Tabs: TArray<TTableTab>;
     SelfOpen: Boolean;
+    // A filial usa cartão-comanda: o tablet pede o código ao confirmar (e não troca de comanda).
+    CodeRequired: Boolean;
   end;
 
   ITableTerminalRepository = interface

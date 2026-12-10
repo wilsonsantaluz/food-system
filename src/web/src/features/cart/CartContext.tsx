@@ -25,6 +25,8 @@ export type CartContextValue = {
   requests: ServiceRequest[];
   /** Sem comanda, o primeiro envio do tablet abre a mesa (configuração da filial). */
   selfOpen: boolean;
+  /** A filial usa cartões-comanda: o código é pedido ao enviar o pedido e ao pedir a conta. */
+  codeRequired: boolean;
   /** Muda a cada atendimento encerrado ou trocado (as telas voltam às boas-vindas). */
   ended: number;
   refreshAttendance: () => void;
@@ -93,6 +95,7 @@ export function CartProvider({ api, enabled, onDenied, children }: {
     attendance: attendance.data === undefined ? undefined : attendance.data.attendance,
     requests: attendance.data?.requests ?? [],
     selfOpen: attendance.data?.self_open === true,
+    codeRequired: attendance.data?.tab_code_required === true,
     ended,
     refreshAttendance: () => void queryClient.invalidateQueries({ queryKey: attendanceQueryKey }),
     notice, clearNotice: () => setNotice(""),

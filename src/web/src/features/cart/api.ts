@@ -42,7 +42,14 @@ export type ServiceRequest = {
  * GET /v1/tablet/attendance: comanda (ou null) e chamados abertos da mesa. self_open: sem comanda, o
  * primeiro envio abre a mesa (autoatendimento ligado na filial).
  */
-export type TableState = { attendance: Attendance | null; requests: ServiceRequest[]; self_open?: boolean };
+export type TableState = {
+  attendance: Attendance | null; requests: ServiceRequest[]; self_open?: boolean;
+  /** A filial tem cartões-comanda: pedir e pedir a conta exigem o código do cartão. */
+  tab_code_required?: boolean;
+};
+
+/** Conferência do código digitado (POST /v1/tablet/tab-cards/check): só o estado e as sugestões. */
+export type TabCodeCheck = { state: "free" | "in_use" | "inactive" | "unknown"; code?: string; suggestions: string[] };
 
 export type SubmittedItem = {
   id: string; parent_item_id: string | null; kind: string; description: string; quantity: number;
@@ -89,13 +96,26 @@ export const tabLabel = (tab: TableTab): string => tab.name ?? `Comanda ${tab.or
 export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
   const { send, getJson, failure } = createTabletTransport(fetchFn, baseUrl);
   return {
-    async tableState(signal?: AbortSignal): Promise<TableState> {
-      const state = await getJson<TableState>(attendancePath, signal);
-      return { attendance: state.attendance, requests: state.requests ?? [], self_open: state.self_open === true };
+    /** tabCode: consulta a comanda do cartão informado (filial com cartões); sem ele a mesa não tem comanda. */
+    async tableState(signal?: AbortSignal, tabCode?: string): Promise<TableState> {
+      const path = tabCode ? `${attendancePath}?tab_code=${encodeURIComponent(tabCode)}` : attendancePath;
+      const state = await getJson<TableState>(path, signal);
+      return {
+        attendance: state.attendance, requests: state.requests ?? [], self_open: state.self_open === true,
+        tab_code_required: state.tab_code_required === true,
+      };
+    },
+    /** Confere o código antes de enviar: livre, em uso, inativo ou desconhecido (com sugestões). */
+    async checkTabCode(code: string): Promise<TabCodeCheck> {
+      const response = await send("POST", "/v1/tablet/tab-cards/check", { code });
+      if (response.status !== 200) throw await failure(response);
+      const check = (await response.json()) as TabCodeCheck;
+      return { ...check, suggestions: check.suggestions ?? [] };
     },
     /** Chamado da mesa: 201 novo; 200 o já aberto do mesmo tipo. attendanceId: o atendimento visto. */
-    async callService(kind: ServiceKind, attendanceId: string | null): Promise<ServiceRequest> {
-      const response = await send("POST", serviceRequestsPath, { kind, attendance_id: attendanceId });
+    async callService(kind: ServiceKind, attendanceId: string | null, tabCode?: string): Promise<ServiceRequest> {
+      const response = await send("POST", serviceRequestsPath,
+        tabCode ? { kind, attendance_id: null, tab_code: tabCode } : { kind, attendance_id: attendanceId });
       if (response.status !== 200 && response.status !== 201) throw await failure(response);
       return (await response.json()) as ServiceRequest;
     },
@@ -170,10 +190,12 @@ export async function sendCart(api: CartApi, body: SubmissionBody): Promise<Send
  * Por que a mesa não pode pedir agora ('' = pode). Sem comanda, só pede se a filial permite que o
  * primeiro envio abra a mesa (selfOpen); senão o funcionário abre.
  */
-export function orderBlocker(attendance: Pick<Attendance, "status"> | null | undefined, selfOpen = false): string {
+export function orderBlocker(attendance: Pick<Attendance, "status"> | null | undefined, selfOpen = false,
+  codeRequired = false): string {
   if (attendance === undefined) return "Verificando o atendimento da mesa...";
+  // Com cartões, a comanda é a do código informado ao enviar: a mesa não precisa estar aberta.
   if (attendance === null)
-    return selfOpen ? "" : "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
+    return selfOpen || codeRequired ? "" : "A mesa ainda não foi aberta. Chame o atendente para começar o seu pedido.";
   if (attendance.status !== "open")
     return "A conta desta mesa está em fechamento. Para pedir mais, chame o atendente.";
   return "";
@@ -189,6 +211,9 @@ const messages: Record<string, string> = {
   database_busy: "O sistema está ocupado. Tente enviar novamente.",
   attendance_required: "A conta só pode ser pedida com a mesa aberta. Chame o atendente.",
   service_request_not_pending: "O garçom já viu o seu chamado e está a caminho.",
+  tab_card_unknown: "Não encontramos esta comanda. Confira o código impresso no cartão.",
+  tab_card_inactive: "Esta comanda não está disponível. Chame o atendente.",
+  "required_field:tab_code": "Informe o código da sua comanda.",
 };
 
 /** Mensagem ao consumidor para uma recusa do envio. */

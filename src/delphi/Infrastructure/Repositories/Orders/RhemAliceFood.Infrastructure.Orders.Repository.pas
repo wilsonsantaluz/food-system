@@ -52,6 +52,10 @@ type
     function UserIsActive(const AUserId: string): Boolean;
     procedure InsertStage(const AOrderId: string; const AEntry: TOrderStageEntry);
     function CurrentTableOrder(const AEstablishmentId, ATableId: string): string;
+    function ResolveTabCard(const AEstablishmentId, AKey: string): TTabCardRef;
+    function TabCardsInUse(const AEstablishmentId: string): Boolean;
+    function ActiveTabCodes(const AEstablishmentId: string): TArray<string>;
+    procedure MoveToTable(const AEstablishmentId, AOrderId, ATableId: string);
     function FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;
     procedure InsertSubmission(const ARow: TTabletSubmissionRow);
     function MarkSubmissionSent(const AOrderId, ASubmissionId, AAt: string): Integer;
@@ -85,17 +89,17 @@ const
     'o.delivery_zip_code, o.delivery_street, o.delivery_number, o.delivery_complement, o.delivery_district, ' +
     'o.delivery_city, o.delivery_state, o.delivery_reference, o.delivery_zone_id, ' +
     'z.description AS delivery_zone_description, o.delivery_fee_cents, o.estimated_minutes, o.scheduled_for, ' +
-    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number, o.tab_name, ' +
+    'o.courier_id, o.attendant_id, o.note, o.stage, o.finish_on_payment, o.call_number, o.tab_name, o.tab_card_id, ' +
     '(SELECT COUNT(*) FROM production_items pi WHERE pi.order_id = o.id AND pi.status = ''cancelled'' ' +
     'AND pi.commercial_resolution = ''pending'') AS commercial_pending_count';
   OrderFrom = ' FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id ' +
     'LEFT JOIN delivery_zones z ON z.id = o.delivery_zone_id';
   // Colunas de retirada e entrega (Fase 4), gravadas na abertura e em toda alteração.
-  DetailColumns: array[0..23] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
+  DetailColumns: array[0..24] of string = ('customer_id', 'customer_name', 'customer_phone', 'address_id',
     'delivery_zip_code', 'delivery_street', 'delivery_number', 'delivery_complement', 'delivery_district',
     'delivery_city', 'delivery_state', 'delivery_reference', 'delivery_zone_id', 'delivery_fee_cents',
     'estimated_minutes', 'scheduled_for', 'courier_id', 'attendant_id', 'note', 'stage', 'finish_on_payment',
-    'total_cents', 'call_number', 'tab_name');
+    'total_cents', 'call_number', 'tab_name', 'tab_card_id');
 
 function DetailList(const APrefix, ASeparator: string): string;
 var
@@ -308,6 +312,7 @@ begin
   AOrder.FinishOnPayment := AQuery.FieldByName('finish_on_payment').AsInteger = 1;
   AOrder.CallNumber := AQuery.FieldByName('call_number').AsString;
   AOrder.TabName := AQuery.FieldByName('tab_name').AsString;
+  AOrder.TabCardId := AQuery.FieldByName('tab_card_id').AsString;
   AOrder.CommercialPendingCount := AQuery.FieldByName('commercial_pending_count').AsInteger;
 end;
 
@@ -340,6 +345,7 @@ begin
   AQuery.ParamByName('total_cents').AsLargeInt := AOrder.TotalCents;
   AQuery.ParamByName('call_number').Value := Nullable(AOrder.CallNumber);
   AQuery.ParamByName('tab_name').Value := Nullable(AOrder.TabName);
+  AQuery.ParamByName('tab_card_id').Value := Nullable(AOrder.TabCardId);
 end;
 
 procedure TOrderRepository.LoadDetails(var AOrder: TOrder);
@@ -1048,6 +1054,63 @@ begin
     Result := ''
   else
     Result := Value;
+end;
+
+function TOrderRepository.ResolveTabCard(const AEstablishmentId, AKey: string): TTabCardRef;
+var
+  Q: TFDQuery;
+begin
+  Result := Default(TTabCardRef);
+  Q := NewQuery('SELECT c.id, c.code, c.active, (SELECT FIRST 1 o.id FROM orders o WHERE o.tab_card_id = c.id ' +
+    'AND o.status IN (''open'', ''closing'')) AS open_order_id FROM tab_cards c ' +
+    'WHERE c.establishment_id = :e AND c.code_key = :k');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.ParamByName('k').AsString := AKey;
+    Q.Open;
+    if not Q.Eof then
+    begin
+      Result.Found := True;
+      Result.CardId := Q.FieldByName('id').AsString;
+      Result.Code := Q.FieldByName('code').AsString;
+      Result.Active := Q.FieldByName('active').AsInteger = 1;
+      Result.OpenOrderId := Q.FieldByName('open_order_id').AsString;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TOrderRepository.MoveToTable(const AEstablishmentId, AOrderId, ATableId: string);
+begin
+  FConnection.ExecSQL('UPDATE orders SET table_id = :t, version = version + 1, updated_at = utc_now() ' +
+    'WHERE id = :o AND establishment_id = :e AND status IN (''open'', ''closing'') AND table_id <> :t2',
+    [ATableId, AOrderId, AEstablishmentId, ATableId]);
+end;
+
+function TOrderRepository.TabCardsInUse(const AEstablishmentId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT COUNT(*) FROM (SELECT FIRST 1 id FROM tab_cards ' +
+    'WHERE establishment_id = :e AND active = 1)', [AEstablishmentId]) > 0;
+end;
+
+function TOrderRepository.ActiveTabCodes(const AEstablishmentId: string): TArray<string>;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := NewQuery('SELECT code FROM tab_cards WHERE establishment_id = :e AND active = 1 ORDER BY code_key, code');
+  try
+    Q.ParamByName('e').AsString := AEstablishmentId;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [Q.FieldByName('code').AsString];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
 end;
 
 function TOrderRepository.FindSubmission(const ATerminalId, AKey: string; out ARow: TTabletSubmissionRow): Boolean;

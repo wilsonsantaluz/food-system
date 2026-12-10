@@ -72,8 +72,8 @@ type
     class function Key(const AText: string): string; static;
     // Códigos de uma faixa: prefixo + número com AWidth dígitos (EDomainValidation se inválida).
     class function Expand(const APrefix: string; const AFrom, ATo, AWidth: Integer): TArray<string>; static;
-    // Códigos cadastrados que diferem da chave digitada por um só engano (letra a mais, a menos,
-    // trocada ou duas trocadas de lugar). Exige chave com 3 ou mais caracteres.
+    // Códigos cadastrados que diferem da chave digitada por um só engano (caractere a mais ou a menos, letra
+    // trocada ou duas trocadas de lugar; dígito trocado por outro não conta). Exige chave com 3+ caracteres.
     class function Suggest(const AKey: string; const ACodes: TArray<string>): TArray<string>; static;
   end;
 
@@ -82,7 +82,7 @@ implementation
 uses
   System.SysUtils, RhemAliceFood.Domain.Core.Validation, RhemAliceFood.Domain.Core.Exceptions;
 
-// True quando A e B são iguais ou diferem por uma inserção, remoção, troca ou inversão de vizinhas.
+// True quando A e B são iguais ou diferem por uma inserção, remoção, troca de letra ou inversão de vizinhas.
 function WithinOneEdit(const A, B: string): Boolean;
 var
   I, LA, LB: Integer;
@@ -98,7 +98,9 @@ begin
     Exit(True);
   if LA = LB then
   begin
-    if Copy(A, I + 1, MaxInt) = Copy(B, I + 1, MaxInt) then
+    // Número de cartão é arbitrário: trocar um dígito por outro leva a outro cartão, não a um engano.
+    if (Copy(A, I + 1, MaxInt) = Copy(B, I + 1, MaxInt)) and
+      not (CharInSet(A[I], ['0'..'9']) and CharInSet(B[I], ['0'..'9'])) then
       Exit(True);
     Exit((I < LA) and (A[I] = B[I + 1]) and (A[I + 1] = B[I]) and
       (Copy(A, I + 2, MaxInt) = Copy(B, I + 2, MaxInt)));

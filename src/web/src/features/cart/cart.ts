@@ -265,7 +265,11 @@ export type SubmissionItem = {
   options: { option_id: string; quantity: number }[]; expected_total_cents: number;
 };
 /** attendance_id null: mesa sem comanda; o servidor abre a mesa (autoatendimento) ou recusa. */
-export type SubmissionBody = { idempotency_key: string; attendance_id: string | null; items: SubmissionItem[] };
+export type SubmissionBody = {
+  idempotency_key: string; attendance_id: string | null; items: SubmissionItem[];
+  /** Código do cartão-comanda (filial com cartões); então attendance_id vai null. */
+  tab_code?: string;
+};
 
 export function submissionItems(lines: CartLine[]): SubmissionItem[] {
   return lines.map(line => ({

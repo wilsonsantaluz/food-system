@@ -55,11 +55,28 @@ verdes; sem commit ainda):
   estado `in_use` só pode ser coberto quando a comanda gravar o cartão. Não verificado: aparência da tela
   nova (o dono confere) e a suíte completa do DUnitX.
 
-**Pendente de implementação** (nada abaixo existe ainda):
+**Fatia 2 feita em 2026-12-09** (build sem erros; APIs `test-tablet-cards-api.py` 7/7 e as suítes vizinhas
+do tablet verdes; `tsc` e Vitest 231/231). A comanda grava `tab_card_id` e o tablet pergunta o código:
 
-- A comanda gravar `tab_card_id` e o histórico de mesas dela.
-- Pergunta do código no envio de pedido, pedido de conta e fechamento no tablet; o servidor resolve a
-  comanda pelo código (livre abre, ocupada acrescenta e move de mesa, inválido recusa).
+- Quando a filial tem algum cartão ativo (`tab_code_required` em `GET /v1/tablet/attendance`), o envio de
+  pedido e o pedido de conta exigem `tab_code`; o fluxo antigo (`attendance_id` da sessão) é recusado com
+  `422 required_field:tab_code`. Sem cartões cadastrados, o fluxo antigo continua igual.
+- Código livre abre a comanda (`tab_name` = código, canal salão); com comanda aberta acrescenta nela, em
+  qualquer mesa, e a comanda **muda para a mesa do tablet** (auditoria `tablet.orders.move`); inexistente ou
+  inativo → `422 tab_card_unknown`/`tab_card_inactive` com sugestões. A chave de idempotência fica presa ao
+  código (`409 idempotency_key_reused` se mudar).
+- `POST /v1/tablet/tab-cards/check` confere o código antes do envio e só devolve estado e sugestões (nada
+  de outra comanda). `GET /v1/tablet/attendance?tab_code=` devolve a conta dessa comanda.
+- Tablet web: o código é pedido na revisão do pedido (confere, sugere "Quis dizer ...?" e só então envia) e
+  em "Minha conta" (digita o código, vê a conta e pede o fechamento). O botão de alternar comandas some
+  quando não há comanda de sessão. O código não é preenchido de antemão.
+- Não verificado: aparência no tablet (o dono confere), a suíte completa do DUnitX e o fluxo no navegador.
+  "Meus pedidos" com cartões ainda não mostra o consumo por código.
+
+**Pendente de implementação:**
+
+- Histórico de mesas por onde a comanda passou (hoje só a auditoria registra a troca).
+- "Meus pedidos" no tablet por código, e o código na confirmação de envio.
 - Remover a dependência da sessão de atendimento por comanda: `BindTab`, `SelectTableTab`,
   `OpenTableTab`, `tablet_self_open` e o diálogo de alternar comandas (`TabsButton`). `tab_name`
   vira apelido opcional. Comandas antigas por nome seguem até encerrar, sem migração de dados.

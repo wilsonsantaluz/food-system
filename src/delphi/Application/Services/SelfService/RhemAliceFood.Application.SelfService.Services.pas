@@ -12,7 +12,8 @@ uses
   RhemAliceFood.Application.Core.Scopes, RhemAliceFood.Domain.Catalog.Views,
   RhemAliceFood.Application.Orders.Ports, RhemAliceFood.Domain.Catalog.OptionRules,
   RhemAliceFood.Domain.Orders.Rules, RhemAliceFood.Domain.SelfService.TerminalRules,
-  RhemAliceFood.Application.SelfService.Ports, RhemAliceFood.Application.Core.Service;
+  RhemAliceFood.Application.SelfService.Ports, RhemAliceFood.Application.Core.Service,
+  RhemAliceFood.Domain.Floor.Entities;
 
 
 type
@@ -63,7 +64,10 @@ type
     procedure AuthorizeBackup(const ACaller: TCaller; const AEstablishmentId: string);
     procedure AuthorizeDeployment(const ACaller: TCaller; const AEstablishmentId: string);
     function CancelServiceRequest(const ACaller: TCaller; const ASecret: string; const AId: string): TServiceRequest;
-    function CreateServiceRequest(const ACaller: TCaller; const ASecret: string; const AKind: string; const AAttendanceId: string; out ACreated: Boolean): TServiceRequest;
+    function CreateServiceRequest(const ACaller: TCaller; const ASecret: string; const AKind: string; const AAttendanceId, ATabCode: string; out ACreated: Boolean): TServiceRequest;
+    // Confere o código digitado no tablet: livre, em uso, inativo ou desconhecido (com sugestões). Nunca
+    // devolve dados da comanda de outro cliente.
+    function CheckTabCard(const ACaller: TCaller; const ASecret, ACode: string): TTabCardCheck;
     function GeneratePairingCode(const ACaller: TCaller; const AEstablishmentId: string; const AId: string): TPairingCode;
     function GenerateTableCode(const ACaller: TCaller; const AEstablishmentId: string; const ATableId: string): TTableCode;
     function GetCurrentDisplay(const ACaller: TCaller; const ASecret: string): TTerminalIdentity;
@@ -680,11 +684,12 @@ begin
   end;
 end;
 
-function TSelfServiceService.CreateServiceRequest(const ACaller: TCaller; const ASecret: string; const AKind: string; const AAttendanceId: string; out ACreated: Boolean): TServiceRequest;
+function TSelfServiceService.CreateServiceRequest(const ACaller: TCaller; const ASecret: string; const AKind: string; const AAttendanceId, ATabCode: string; out ACreated: Boolean): TServiceRequest;
 var
   Identity_: TTerminalIdentity;
   Request: TServiceRequest;
-  Attendance, Current: string;
+  Attendance, Current, Key: string;
+  Card: TTabCardRef;
 begin
   ACreated := False;
   if FOrders = nil then
@@ -701,13 +706,42 @@ begin
     // O terminal fica travado: dois toques simultâneos não criam dois chamados.
     if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
       raise ETerminalDenied.Create('invalid_terminal');
-    Current := Identity_.AttendanceId;
-    if Current = '' then
-      Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
-    if Attendance <> Current then
-      raise ETerminalConflict.Create('attendance_changed');
-    if (AKind = 'bill') and (Current = '') then
-      raise ETerminalConflict.Create('attendance_required');
+    Key := TTabCardRules.Key(ATabCode);
+    if AKind <> 'bill' then
+      Key := '';
+    if Key <> '' then
+    begin
+      // Cartão-comanda: a conta é da comanda do código, em qualquer mesa; ela vem para a mesa do tablet.
+      Card := FOrders.ResolveTabCard(Identity_.EstablishmentId, Key);
+      if not Card.Found then
+        raise ETabCardRejected.Create('tab_card_unknown',
+          TTabCardRules.Suggest(Key, FOrders.ActiveTabCodes(Identity_.EstablishmentId)));
+      if not Card.Active then
+        raise ETabCardRejected.Create('tab_card_inactive', nil);
+      if Card.OpenOrderId = '' then
+        raise ETerminalConflict.Create('attendance_required');
+      Current := Card.OpenOrderId;
+      if not FOrders.Lock(Identity_.EstablishmentId, Current) then
+        raise ETerminalConflict.Create('attendance_changed');
+      FOrders.MoveToTable(Identity_.EstablishmentId, Current, Identity_.TableId);
+    end
+    else if FOrders.TabCardsInUse(Identity_.EstablishmentId) then
+    begin
+      // Com cartões a comanda é a do código: só a conta o exige; garçom e ajuda são da mesa.
+      if AKind = 'bill' then
+        raise EDomainValidation.Create('required_field:tab_code');
+      Current := '';
+    end
+    else
+    begin
+      Current := Identity_.AttendanceId;
+      if Current = '' then
+        Current := FOrders.CurrentTableOrder(Identity_.EstablishmentId, Identity_.TableId);
+      if Attendance <> Current then
+        raise ETerminalConflict.Create('attendance_changed');
+      if (AKind = 'bill') and (Current = '') then
+        raise ETerminalConflict.Create('attendance_required');
+    end;
     if FRepository.FindOpenRequest(Identity_.EstablishmentId, Identity_.TableId, AKind, Current, Result) then
     begin
       FWork.Commit;
@@ -729,6 +763,48 @@ begin
     if not FRepository.FindRequest(Identity_.EstablishmentId, Request.Id, Result) then
       raise ERecordNotFound.Create('not_found');
     ACreated := True;
+    FWork.Commit;
+  except
+    on E: Exception do
+    begin
+      Fail(E);
+      raise;
+    end;
+  end;
+end;
+
+function TSelfServiceService.CheckTabCard(const ACaller: TCaller; const ASecret, ACode: string): TTabCardCheck;
+var
+  Identity_: TTerminalIdentity;
+  Key: string;
+  Card: TTabCardRef;
+begin
+  if FOrders = nil then
+    raise ENotSupportedException.Create('tablet_requests_not_configured');
+  Result := Default(TTabCardCheck);
+  Key := TTabCardRules.Key(ACode);
+  if Length(ACode) > TTabCardRules.MaxCodeLength * 2 then
+    Key := '';
+  Identity_ := BeginTabletIdentity(ASecret);
+  try
+    Card := Default(TTabCardRef);
+    if Key <> '' then
+      Card := FOrders.ResolveTabCard(Identity_.EstablishmentId, Key);
+    if not Card.Found then
+    begin
+      Result.State := tcUnknown;
+      Result.Suggestions := TTabCardRules.Suggest(Key, FOrders.ActiveTabCodes(Identity_.EstablishmentId));
+    end
+    else
+    begin
+      Result.Code := Card.Code;
+      if not Card.Active then
+        Result.State := tcInactive
+      else if Card.OpenOrderId <> '' then
+        Result.State := tcInUse
+      else
+        Result.State := tcFree;
+    end;
     FWork.Commit;
   except
     on E: Exception do
@@ -1315,6 +1391,7 @@ begin
   for I := 0 to High(Result.Tabs) do
     Result.Tabs[I].Current := Result.Tabs[I].OrderId = ASession.OrderId;
   Result.SelfOpen := FRepository.ReadSelfOpen(AIdentity.EstablishmentId);
+  Result.CodeRequired := (FOrders <> nil) and FOrders.TabCardsInUse(AIdentity.EstablishmentId);
 end;
 
 // A troca encerra a sessão e abre outra na comanda escolhida (mesmo garçom, mesa e terminal).

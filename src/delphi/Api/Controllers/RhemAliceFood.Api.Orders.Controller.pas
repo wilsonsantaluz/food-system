@@ -266,6 +266,7 @@ begin
   Result.AddPair('stage', Nullable(AOrder.Stage));
   Result.AddPair('call_number', Nullable(AOrder.CallNumber));
   Result.AddPair('tab_name', Nullable(AOrder.TabName));
+  Result.AddPair('tab_card_id', Nullable(AOrder.TabCardId));
   Result.AddPair('finish_on_payment', TJSONBool.Create(AOrder.FinishOnPayment));
   if not ADetails then
     Exit;

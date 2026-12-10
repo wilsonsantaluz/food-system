@@ -30,6 +30,8 @@ import { useActivity } from "../../features/pwa/updatePolicy";
 import { formatCents } from "../../shared/api/client";
 import { ProductDialog, Stepper } from "./ProductDialog";
 import { ProductPhoto } from "./ProductPhoto";
+import { TabCodeField, useTabCodeEntry } from "./TabCodeEntry";
+import type { TabCodeEntry } from "./TabCodeEntry";
 import { terminalQueryKey } from "./queryKeys";
 
 export type SendPhase =
@@ -53,18 +55,25 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
   const [phase, setPhase] = useState<SendPhase>({ kind: "idle" });
   const [editing, setEditing] = useState<CartLine | null>(null);
   useActivity("submit", phase.kind === "sending");
-  const blocked = orderBlocker(cart.attendance, cart.selfOpen);
+  const blocked = orderBlocker(cart.attendance, cart.selfOpen, cart.codeRequired);
+  const codeEntry = useTabCodeEntry(cart.api);
 
   async function send() {
-    // null: mesa sem comanda; com autoatendimento o servidor abre a mesa neste envio.
-    const attendanceId = cart.attendance?.id ?? null;
-    if (phase.kind === "sending" || (attendanceId === null && !cart.selfOpen) || blocked !== "" ||
-      cart.state.lines.length === 0) return;
-    const pending = submissionKey(cart.state, attendanceId, newKey);
+    // null: mesa sem comanda; com autoatendimento o servidor abre a mesa neste envio. Com cartões, a
+    // comanda é a do código informado (confere antes: código errado não chega a ser enviado).
+    const attendanceId = cart.codeRequired ? null : cart.attendance?.id ?? null;
+    if (phase.kind === "sending" || (attendanceId === null && !cart.selfOpen && !cart.codeRequired) ||
+      blocked !== "" || cart.state.lines.length === 0) return;
+    let tabCode: string | null = null;
+    if (cart.codeRequired) {
+      tabCode = await codeEntry.confirm();
+      if (tabCode === null) return;
+    }
+    const pending = submissionKey(cart.state, tabCode === null ? attendanceId : `card:${tabCode}`, newKey);
     cart.dispatch({ type: "pending", pending });
     setPhase({ kind: "sending" });
     const outcome = await sendCart(cart.api, { idempotency_key: pending.key, attendance_id: attendanceId,
-      items: submissionItems(cart.state.lines) });
+      ...(tabCode === null ? {} : { tab_code: tabCode }), items: submissionItems(cart.state.lines) });
     if (outcome.kind === "sent") {
       cart.dispatch({ type: "clear" });
       // O consumo do tablet passa a incluir o que acabou de ser enviado sem esperar o polling.
@@ -109,6 +118,7 @@ export function CartPage({ menuApi, onMenu, onOrders }: { menuApi: TabletMenuApi
       onEdit={setEditing} onReview={() => setPhase({ kind: "review" })} onRetry={() => void send()} />
     {phase.kind === "review" || phase.kind === "sending"
       ? <ReviewDialog lines={cart.state.lines} sending={phase.kind === "sending"} blocked={blocked}
+          codeEntry={cart.codeRequired ? codeEntry : undefined}
           onCancel={() => setPhase({ kind: "idle" })} onConfirm={() => void send()} />
       : null}
     {phase.kind === "prices" && <PriceChangeDialog lines={cart.state.lines} changes={phase.changes}
@@ -217,8 +227,9 @@ function CartLineCard({ line, highlighted, unavailable, onQuantity, onRemove, on
 }
 
 /** Revisão final: itens, total e a confirmação do envio. */
-export function ReviewDialog({ lines, sending, blocked, onCancel, onConfirm }: {
-  lines: CartLine[]; sending: boolean; blocked: string; onCancel: () => void; onConfirm: () => void;
+export function ReviewDialog({ lines, sending, blocked, codeEntry, onCancel, onConfirm }: {
+  lines: CartLine[]; sending: boolean; blocked: string; codeEntry?: TabCodeEntry; onCancel: () => void;
+  onConfirm: () => void;
 }) {
   return <Dialog open onClose={sending ? undefined : onCancel} fullWidth maxWidth="sm" aria-labelledby="revisao-titulo">
     <DialogTitle id="revisao-titulo" sx={{ fontSize: 24 }}>Confirme o seu pedido</DialogTitle>
@@ -239,15 +250,22 @@ export function ReviewDialog({ lines, sending, blocked, onCancel, onConfirm }: {
         <Typography sx={{ fontSize: 20, fontWeight: 700 }}>{formatCents(cartTotal(lines))}</Typography>
       </Box>
       <Typography color="text.secondary" sx={{ mt: 1 }}>
-        O pedido vai direto para a cozinha e entra na conta da mesa. Depois de enviado, só o atendente pode alterá-lo.
+        {codeEntry
+          ? "O pedido vai direto para a cozinha e entra na sua comanda. Depois de enviado, só o atendente pode alterá-lo."
+          : "O pedido vai direto para a cozinha e entra na conta da mesa. Depois de enviado, só o atendente pode alterá-lo."}
       </Typography>
+      {codeEntry && <Box sx={{ mt: 2 }}>
+        <TabCodeField entry={codeEntry} disabled={sending} onSubmit={onConfirm} />
+      </Box>}
       {blocked && <Alert severity="warning" sx={{ mt: 2 }}>{blocked}</Alert>}
     </DialogContent>
     <DialogActions sx={{ p: 2, gap: 1 }}>
       <Button size="large" onClick={onCancel} disabled={sending} sx={{ minHeight: 56 }}>Voltar</Button>
-      <Button size="large" variant="contained" onClick={onConfirm} disabled={sending || blocked !== ""}
-        startIcon={sending ? <CircularProgress size={22} color="inherit" /> : undefined} sx={{ minHeight: 56, px: 4 }}>
-        {sending ? "Enviando seu pedido..." : "Confirmar envio"}
+      <Button size="large" variant="contained" onClick={onConfirm}
+        disabled={sending || blocked !== "" || (codeEntry !== undefined && (codeEntry.checking || codeEntry.code.trim() === ""))}
+        startIcon={sending || codeEntry?.checking ? <CircularProgress size={22} color="inherit" /> : undefined}
+        sx={{ minHeight: 56, px: 4 }}>
+        {sending ? "Enviando seu pedido..." : codeEntry?.checking ? "Conferindo o código..." : "Confirmar envio"}
       </Button>
     </DialogActions>
   </Dialog>;

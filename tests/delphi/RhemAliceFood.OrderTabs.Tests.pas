@@ -138,6 +138,9 @@ begin
   Found := TTabCardRules.Suggest(TTabCardRules.Key('REXT-001'), Cards);
   Assert.AreEqual('REST-001', Found[0]);
   Assert.AreEqual(0, Integer(Length(TTabCardRules.Suggest(TTabCardRules.Key('ZZZZ-9'), Cards))));
+  // Trocar um dígito por outro leva a outro cartão: não é engano de digitação; dígito a mais é.
+  Assert.AreEqual(0, Integer(Length(TTabCardRules.Suggest(TTabCardRules.Key('REST-009'), ['REST-001', 'REST-002']))));
+  Assert.AreEqual(1, Integer(Length(TTabCardRules.Suggest(TTabCardRules.Key('REST-021'), ['REST-012']))));
 end;
 
 procedure TTabCardRuleTests.SuggestIgnoresShortKeysAndExactMatches;
