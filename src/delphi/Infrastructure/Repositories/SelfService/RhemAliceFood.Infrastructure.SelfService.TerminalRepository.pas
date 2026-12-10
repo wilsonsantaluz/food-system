@@ -47,7 +47,6 @@ type
     function LockRequest(const AEstablishmentId, AId: string): Boolean;
     function FindOpenRequest(const AEstablishmentId, ATableId, AKind, AOrderId: string;
       out ARequest: TServiceRequest): Boolean;
-    function ListTableTabs(const AEstablishmentId, ATableId: string): TArray<TTableTab>;
     procedure InsertRequest(const ARequest: TServiceRequest);
     procedure SaveRequestStatus(const AId, AStatus, AUserId, AAt: string);
     function ReadSelfOpen(const AEstablishmentId: string): Boolean;
@@ -690,32 +689,6 @@ begin
     Q.ParamByName('e').AsString := AEstablishmentId;
     Q.Open;
     Result := not Q.Eof;
-  finally
-    Q.Free;
-  end;
-end;
-
-function TTableTerminalRepository.ListTableTabs(const AEstablishmentId, ATableId: string): TArray<TTableTab>;
-var
-  Q: TFDQuery;
-  Tab: TTableTab;
-begin
-  Result := nil;
-  Q := NewQuery('SELECT id, order_number, tab_name FROM orders WHERE establishment_id = :e AND table_id = :t ' +
-    'AND status IN (''open'', ''closing'') ORDER BY opened_at, order_number');
-  try
-    Q.ParamByName('e').AsString := AEstablishmentId;
-    Q.ParamByName('t').AsString := ATableId;
-    Q.Open;
-    while not Q.Eof do
-    begin
-      Tab := Default(TTableTab);
-      Tab.OrderId := Q.FieldByName('id').AsString;
-      Tab.OrderNumber := Q.FieldByName('order_number').AsInteger;
-      Tab.Name := Q.FieldByName('tab_name').AsString;
-      Result := Result + [Tab];
-      Q.Next;
-    end;
   finally
     Q.Free;
   end;

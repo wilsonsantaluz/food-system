@@ -20,9 +20,6 @@
 //   GET  /v1/tablet/menu               cardápio do salão vigente da filial (Fase 9.3)
 //   GET  /v1/tablet/products/{id}/options   perguntas/complementos de produto do cardápio
 //   GET  /v1/tablet/product-images/{id}     imagem de produto do cardápio vigente (ETag/304)
-//   GET  /v1/tablet/tabs               comandas abertas da mesa (nome e número) e self_open
-//   POST /v1/tablet/tabs {name, pin?}  abre outra comanda e passa a usá-la (pin sem self_open)
-//   POST /v1/tablet/tabs/{id}/select   troca a comanda em uso no tablet
 //   GET  /v1/tablet/attendance         comanda aberta da mesa (9.4) com itens, totais e chamados (9.5)
 //   POST /v1/tablet/service-requests   {kind: waiter|bill|help, attendance_id|null, tab_code?}  chamado da mesa (9.5);
 //        com cartões cadastrados a conta (bill) exige tab_code, o código do cartão-comanda
@@ -80,9 +77,6 @@ type
     procedure TabletSubmission(Req: THorseRequest; Res: THorseResponse);
     procedure TabletCreateRequest(Req: THorseRequest; Res: THorseResponse);
     procedure TabletCheckTabCard(Req: THorseRequest; Res: THorseResponse);
-    procedure TabletTabs(Req: THorseRequest; Res: THorseResponse);
-    procedure TabletOpenTab(Req: THorseRequest; Res: THorseResponse);
-    procedure TabletSelectTab(Req: THorseRequest; Res: THorseResponse);
     procedure TabletCancelRequest(Req: THorseRequest; Res: THorseResponse);
     procedure ListRequests(Req: THorseRequest; Res: THorseResponse);
     procedure AcknowledgeRequest(Req: THorseRequest; Res: THorseResponse);
@@ -316,9 +310,6 @@ begin
   THorse.Get('/v1/tablet/products/:product_id/options', TabletOptions);
   THorse.Get('/v1/tablet/product-images/:image_id', TabletImage);
   THorse.Get('/v1/tablet/attendance', TabletAttendance);
-  THorse.Get('/v1/tablet/tabs', TabletTabs);
-  THorse.Post('/v1/tablet/tabs', TabletOpenTab);
-  THorse.Post('/v1/tablet/tabs/:order_id/select', TabletSelectTab);
   THorse.Post('/v1/tablet/orders/submissions', TabletSubmit);
   THorse.Get('/v1/tablet/orders/submissions/:key', TabletSubmission);
   THorse.Post('/v1/tablet/service-requests', TabletCreateRequest);
@@ -1030,28 +1021,6 @@ begin
     WriteJson(Res, 200, RequestJson(Request));
 end;
 
-function TabsJson(const ATabs: TTableTabs): TJSONObject;
-var
-  Items: TJSONArray;
-  Item: TJSONObject;
-  Tab: TTableTab;
-begin
-  Items := TJSONArray.Create;
-  for Tab in ATabs.Tabs do
-  begin
-    Item := TJSONObject.Create;
-    Item.AddPair('attendance_id', Tab.OrderId);
-    Item.AddPair('order_number', TJSONNumber.Create(Tab.OrderNumber));
-    Item.AddPair('name', Nullable(Tab.Name));
-    Item.AddPair('current', TJSONBool.Create(Tab.Current));
-    Items.AddElement(Item);
-  end;
-  Result := TJSONObject.Create;
-  Result.AddPair('self_open', TJSONBool.Create(ATabs.SelfOpen));
-  Result.AddPair('tab_code_required', TJSONBool.Create(ATabs.CodeRequired));
-  Result.AddPair('data', Items);
-end;
-
 procedure TTableTerminalsController.TabletCheckTabCard(Req: THorseRequest; Res: THorseResponse);
 const
   States: array[TTabCardState] of string = ('unknown', 'inactive', 'free', 'in_use');
@@ -1080,38 +1049,6 @@ begin
     Suggestions.Add(Code);
   Data.AddPair('suggestions', Suggestions);
   WriteJson(Res, 200, Data);
-end;
-
-procedure TTableTerminalsController.TabletTabs(Req: THorseRequest; Res: THorseResponse);
-begin
-  RequireTransport(Req);
-  WriteJson(Res, 200, TabsJson(TApiScope.Resolve<TSelfServiceService>(Req).ListTableTabs(RequestCaller(Req), TerminalSecret(Req))));
-end;
-
-procedure TTableTerminalsController.TabletOpenTab(Req: THorseRequest; Res: THorseResponse);
-var
-  Body: TJSONObject;
-  Tabs: TTableTabs;
-begin
-  RequireTransport(Req);
-  RequireCsrf(Req);
-  Body := ReadJsonObject(Req);
-  try
-    RequireOnlyFields(Body, ['name', 'pin']);
-    Tabs := TApiScope.Resolve<TSelfServiceService>(Req).OpenTableTab(RequestCaller(Req), TerminalSecret(Req),
-      TextField(Body, 'name'), OptionalText(Body, 'pin'));
-  finally
-    Body.Free;
-  end;
-  WriteJson(Res, 201, TabsJson(Tabs));
-end;
-
-procedure TTableTerminalsController.TabletSelectTab(Req: THorseRequest; Res: THorseResponse);
-begin
-  RequireTransport(Req);
-  RequireCsrf(Req);
-  WriteJson(Res, 200, TabsJson(TApiScope.Resolve<TSelfServiceService>(Req).SelectTableTab(RequestCaller(Req),
-    TerminalSecret(Req), Req.Params['order_id'])));
 end;
 
 procedure TTableTerminalsController.TabletCancelRequest(Req: THorseRequest; Res: THorseResponse);

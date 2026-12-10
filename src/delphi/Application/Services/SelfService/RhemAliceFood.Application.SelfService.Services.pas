@@ -45,9 +45,6 @@ type
     function BeginTabletIdentity(const ASecret: string): TTerminalIdentity;
     function ChangeRequest(const AToken, AEstablishmentId, AId, AAction, ARequestId, AOrigin: string): TServiceRequest;
     function SalonMenu(const AScope: TRecordScope; const AAt: string): TArray<TMenuViewItem>;
-    function ActiveTabs(const AIdentity: TTerminalIdentity; out ASession: TAttendanceSession): TTableTabs;
-    procedure BindTab(const ASession: TAttendanceSession; const AOrderId: string;
-      const AAlreadyAsked: Boolean);
     function StartAttendance(const ASecret, APin, ATableCode, ARequestId, AOrigin: string;
       out ACreated: Boolean): TAttendanceSession;
   public
@@ -93,9 +90,6 @@ type
     procedure SkipTabletCustomer(const ACaller: TCaller; const ASecret: string);
     function StartTableSession(const ACaller: TCaller; const ASecret: string; const APin: string; const ATableCode: string; out ACreated: Boolean): TAttendanceSession;
     // Várias comandas na mesa: o mesmo tablet lista, abre e troca de comanda.
-    function ListTableTabs(const ACaller: TCaller; const ASecret: string): TTableTabs;
-    function OpenTableTab(const ACaller: TCaller; const ASecret, AName, APin: string): TTableTabs;
-    function SelectTableTab(const ACaller: TCaller; const ASecret, AOrderId: string): TTableTabs;
     function UpdateTerminal(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AName: string; const AActive: Boolean; const AExpectedVersion: Integer): TTableTerminal;
   end;
 
@@ -1376,181 +1370,6 @@ end;
 function TSelfServiceService.StartTableSession(const ACaller: TCaller; const ASecret: string; const APin: string; const ATableCode: string; out ACreated: Boolean): TAttendanceSession;
 begin
   Result := StartAttendance(ASecret, APin, ATableCode, ACaller.RequestId, ACaller.Origin, ACreated);
-end;
-
-// Sessão ativa do tablet e as comandas abertas da mesa dela.
-function TSelfServiceService.ActiveTabs(const AIdentity: TTerminalIdentity;
-  out ASession: TAttendanceSession): TTableTabs;
-var
-  I: Integer;
-begin
-  FRepository.EndStaleSessions(AIdentity.TerminalId, UtcNowText);
-  if not FRepository.FindActiveSession(AIdentity.TerminalId, ASession) then
-    raise ETerminalConflict.Create('attendance_required');
-  Result.Tabs := FRepository.ListTableTabs(AIdentity.EstablishmentId, ASession.TableId);
-  for I := 0 to High(Result.Tabs) do
-    Result.Tabs[I].Current := Result.Tabs[I].OrderId = ASession.OrderId;
-  Result.SelfOpen := FRepository.ReadSelfOpen(AIdentity.EstablishmentId);
-  Result.CodeRequired := (FOrders <> nil) and FOrders.TabCardsInUse(AIdentity.EstablishmentId);
-end;
-
-// A troca encerra a sessão e abre outra na comanda escolhida (mesmo garçom, mesa e terminal).
-procedure TSelfServiceService.BindTab(const ASession: TAttendanceSession; const AOrderId: string;
-  const AAlreadyAsked: Boolean);
-var
-  Next: TAttendanceSession;
-begin
-  if ASession.OrderId = AOrderId then
-    Exit;
-  FRepository.EndSession(ASession.Id, UtcNowText, 'tab_switched');
-  Next := ASession;
-  Next.Id := NewId;
-  Next.OrderId := AOrderId;
-  Next.OpenedAt := UtcNowText;
-  FRepository.InsertSession(Next);
-  // Voltar a uma comanda que já existe não repete a pergunta do CPF; comanda nova pergunta.
-  if AAlreadyAsked then
-    FRepository.SaveCustomerSkipped(Next.Id, Next.OpenedAt);
-end;
-
-function TSelfServiceService.ListTableTabs(const ACaller: TCaller; const ASecret: string): TTableTabs;
-var
-  Identity_: TTerminalIdentity;
-  Session: TAttendanceSession;
-begin
-  Identity_ := BeginTabletIdentity(ASecret);
-  try
-    Result := ActiveTabs(Identity_, Session);
-    FWork.Commit;
-  except
-    on E: Exception do
-    begin
-      Fail(E);
-      raise;
-    end;
-  end;
-end;
-
-function TSelfServiceService.SelectTableTab(const ACaller: TCaller; const ASecret, AOrderId: string): TTableTabs;
-var
-  Identity_: TTerminalIdentity;
-  Session: TAttendanceSession;
-  Tab: TTableTab;
-  Found: Boolean;
-begin
-  Identity_ := BeginTabletIdentity(ASecret);
-  try
-    if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
-      raise ETerminalDenied.Create('invalid_terminal');
-    Found := False;
-    for Tab in ActiveTabs(Identity_, Session).Tabs do
-      if Tab.OrderId = LowerCase(AOrderId) then
-        Found := True;
-    if not Found then
-      raise ERecordNotFound.Create('not_found');
-    BindTab(Session, LowerCase(AOrderId), True);
-    Result := ActiveTabs(Identity_, Session);
-    FWork.Commit;
-  except
-    on E: Exception do
-    begin
-      Fail(E);
-      raise;
-    end;
-  end;
-end;
-
-// Autoatendimento ligado: o consumidor abre a comanda. Desligado: exige o PIN de um garçom.
-function TSelfServiceService.OpenTableTab(const ACaller: TCaller; const ASecret, AName, APin: string): TTableTabs;
-var
-  Identity_: TTerminalIdentity;
-  Session: TAttendanceSession;
-  Tabs: TTableTabs;
-  Order: TOrder;
-  Name, PinHmac, EmployeeId, EmployeeName, PinHash, AttemptKey: string;
-  Attempt: TLoginAttempt;
-  LegacyMatch: Boolean;
-  Unix: Int64;
-begin
-  if (FOrders = nil) or (FHasher = nil) then
-    raise ENotSupportedException.Create('tablet_tabs_not_configured');
-  Name := Trim(AName);
-  if not TOrderRules.ValidTabName(Name, True) then
-    raise EDomainValidation.Create('invalid_field:name');
-  Identity_ := BeginTabletIdentity(ASecret);
-  try
-    if not FRepository.Lock(Identity_.EstablishmentId, Identity_.TerminalId) then
-      raise ETerminalDenied.Create('invalid_terminal');
-    Tabs := ActiveTabs(Identity_, Session);
-    if TOrderRules.TabLimitReached(Length(Tabs.Tabs)) then
-      raise ETerminalConflict.Create('tab_limit');
-    EmployeeId := Session.EmployeeId;
-    if not Tabs.SelfOpen then
-    begin
-      if not TTerminalRules.ValidPin(APin) then
-        raise EDomainValidation.Create('invalid_field:pin');
-      Unix := FClock.UnixSeconds;
-      AttemptKey := AttendanceKey + ':' + Identity_.TerminalId;
-      Attempt := FRepository.ReadAttempt(AttemptKey, ACaller.Origin);
-      if Attempt.BlockedUntil > Unix then
-        raise EAttendanceThrottled.Create(Attempt.BlockedUntil - Unix);
-      if (Attempt.WindowStart = 0) or (Unix - Attempt.WindowStart >= PairingWindowSeconds) then
-      begin
-        Attempt.WindowStart := Unix;
-        Attempt.Failures := 0;
-        Attempt.BlockedUntil := 0;
-      end;
-      PinHmac := '';
-      if (FPinKey <> nil) and FPinKey.Available then
-        PinHmac := FPinKey.Hmac(APin);
-      if not FRepository.FindEmployeePin(Identity_.CompanyId, Identity_.EstablishmentId, PinHmac, SecretHash(APin),
-        EmployeeId, EmployeeName, PinHash, LegacyMatch) or not FHasher.VerifyPassword(PinHash, APin) then
-      begin
-        Inc(Attempt.Failures);
-        if Attempt.Failures >= PairingMaxFailures then
-          Attempt.BlockedUntil := Unix + PairingBlockSeconds;
-        FRepository.SaveAttempt(AttemptKey, ACaller.Origin, Attempt);
-        raise EAttendanceRejected.Create('invalid_credentials');
-      end;
-      FRepository.ClearAttempt(AttemptKey, ACaller.Origin);
-    end;
-    Order := Default(TOrder);
-    Order.Id := NewId;
-    Order.CompanyId := Identity_.CompanyId;
-    Order.EstablishmentId := Identity_.EstablishmentId;
-    Order.Channel := 'salon';
-    Order.TableId := Session.TableId;
-    Order.TabName := Name;
-    Order.ServiceFeeBps := FOrders.ServiceFeeBps(Identity_.EstablishmentId);
-    Order.Status := osOpen;
-    Order.EstimatedMinutes := -1;
-    Order.BusinessDate := LocalBusinessDate;
-    Order.Number := FOrders.NextNumber(Identity_.EstablishmentId, Order.BusinessDate);
-    Order.OpenedBy := EmployeeId;
-    Order.AttendantId := EmployeeId;
-    Order.OpenedAt := UtcNowText;
-    Order.Version := 1;
-    try
-      FOrders.Insert(Order);
-    except
-      on E: EOrderConflict do
-        if E.Message = 'table_occupied' then
-          raise ETerminalConflict.Create('tab_name_taken')
-        else
-          raise;
-    end;
-    BindTab(Session, Order.Id, False);
-    FRepository.AuditTablet('tablet.tabs.open', 'success', Identity_.CompanyId, Identity_.EstablishmentId,
-      Identity_.TerminalId, ACaller.RequestId, ACaller.Origin, FClock.UnixSeconds);
-    Result := ActiveTabs(Identity_, Session);
-    FWork.Commit;
-  except
-    on E: Exception do
-    begin
-      Fail(E);
-      raise;
-    end;
-  end;
 end;
 
 function TSelfServiceService.UpdateTerminal(const ACaller: TCaller; const AEstablishmentId: string; const AId: string; const AName: string; const AActive: Boolean; const AExpectedVersion: Integer): TTableTerminal;

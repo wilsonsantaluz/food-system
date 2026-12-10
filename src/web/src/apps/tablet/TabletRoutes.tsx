@@ -22,7 +22,7 @@ import { CartPage } from "./CartPage";
 import { MenuPage } from "./MenuPage";
 import { sessionQueryKey, terminalQueryKey } from "./queryKeys";
 import { StatusScreen } from "./StatusScreen";
-import { TabsButton } from "./TabsButton";
+import { TableMoveButton } from "./TableMoveButton";
 import { TabletShell } from "./TabletShell";
 
 export { terminalQueryKey };
@@ -225,7 +225,7 @@ function CartShell({ serviceOpen, onServiceOpen, terminalApi, ...props }: Omit<P
   }, [cart.ended, navigate, props.path]);
   return <>
     <TabletShell {...props} cartCount={cartCount(cart.state.lines)} openRequests={cart.requests.length}
-      onService={() => onServiceOpen(true)} tabs={cart.attendance ? <TabsButton switchTable={(pin, code) => terminalApi.startSession(pin, code)} /> : null} />
+      onService={() => onServiceOpen(true)} tabs={<TableMoveButton switchTable={(pin, code) => terminalApi.startSession(pin, code)} />} />
     {serviceOpen && <ServiceDialog onClose={() => onServiceOpen(false)} />}
   </>;
 }

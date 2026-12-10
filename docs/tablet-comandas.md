@@ -89,6 +89,11 @@ do tablet verdes; `tsc` e Vitest 231/231). A comanda grava `tab_card_id` e o tab
 - Tablet: a confirmação do envio diz "comanda REST-001" em vez do número interno.
 - O mapa do salão e os chamados já mostravam o nome da comanda. Não verificado: a aparência (KDS e tablet), o comprovante de pagamento no PDV e o Desktop.
 
+**Fluxo antigo de comandas por sessão removido em 2026-12-10** (build sem erros, DUnitX 192/192, Vitest 228/228, suítes de sessão, atendimento, pedidos e cartões do tablet verdes):
+- Servidor: saíram `GET/POST /v1/tablet/tabs`, `POST /v1/tablet/tabs/{id}/select`, `BindTab`, `SelectTableTab`, `OpenTableTab`, `ListTableTabs` e os tipos `TTableTab(s)`. A sessão do tablet passa a ser só mesa + garçom.
+- Tablet web: o botão de comandas deu lugar a "Trocar mesa" (garçom com PIN e código da nova mesa), sempre visível. O cliente não escolhe nem abre comanda: ela é a do cartão informado ao enviar.
+- Removido o teste `test-tablet-tabs-api.py`. **Mantidos de propósito:** `tablet_self_open` (abertura da mesa sem PIN na filial sem cartões), a sessão de atendimento na mesa e o fluxo por `attendance_id` para filiais sem cartões; comandas antigas por nome seguem até encerrar. O índice `ux_orders_open_tab` e os testes de persistência (`TableTabs.Tests`) continuam valendo.
+
 **Pendente de implementação:**
 
 - Histórico de mesas por onde a comanda passou (hoje só a auditoria registra a troca).

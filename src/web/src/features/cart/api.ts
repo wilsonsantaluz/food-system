@@ -87,12 +87,6 @@ export function isUncertain(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 0 || error.status >= 500);
 }
 
-/** Uma das comandas abertas da mesa (nome e número; sem valores, a mesa é compartilhada). */
-export type TableTab = { attendance_id: string; order_number: number; name: string | null; current: boolean };
-export type TableTabs = { self_open: boolean; data: TableTab[] };
-export const tabsQueryKey = ["tablet", "tabs"] as const;
-export const tabLabel = (tab: TableTab): string => tab.name ?? `Comanda ${tab.order_number}`;
-
 export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
   const { send, getJson, failure } = createTabletTransport(fetchFn, baseUrl);
   return {
@@ -118,19 +112,6 @@ export function createCartApi(fetchFn: FetchLike, baseUrl = "") {
         tabCode ? { kind, attendance_id: null, tab_code: tabCode } : { kind, attendance_id: attendanceId });
       if (response.status !== 200 && response.status !== 201) throw await failure(response);
       return (await response.json()) as ServiceRequest;
-    },
-    tabs(signal?: AbortSignal): Promise<TableTabs> {
-      return getJson<TableTabs>("/v1/tablet/tabs", signal);
-    },
-    /** Abre outra comanda na mesa; pin só quando a filial não permite ao consumidor abrir. */
-    async openTab(name: string, pin?: string): Promise<void> {
-      const response = await send("POST", "/v1/tablet/tabs", pin ? { name, pin } : { name });
-      if (response.status !== 201) throw await failure(response);
-    },
-    async selectTab(attendanceId: string): Promise<void> {
-      if (!/^[0-9a-f-]{36}$/.test(attendanceId)) throw new RangeError("Comanda inválida.");
-      const response = await send("POST", `/v1/tablet/tabs/${attendanceId}/select`, {});
-      if (response.status !== 200) throw await failure(response);
     },
     async cancelService(id: string): Promise<ServiceRequest> {
       if (!/^[0-9a-f-]{36}$/.test(id)) throw new RangeError("Chamado inválido.");
