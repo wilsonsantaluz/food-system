@@ -31,7 +31,7 @@ class SampleDataTests(unittest.TestCase):
         self.assertEqual(0, sample(self.env).returncode)  # repetir não duplica
         connection = self.db()
         try:
-            self.assertEqual(3, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
+            self.assertEqual(4, connection.execute("SELECT count(*) FROM sample_migrations").fetchone()[0])
             production = connection.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
             self.assertGreaterEqual(production, 28)  # schema candidato da Fase H
             # Gatilho da 010: empresa nova já nasce com as formas de pagamento do Consumer.
@@ -40,9 +40,9 @@ class SampleDataTests(unittest.TestCase):
             self.assertEqual(1, connection.execute("SELECT count(*) FROM companies WHERE name='Restaurante Sabor da Casa'").fetchone()[0])
             self.assertEqual(1, connection.execute("SELECT count(*) FROM users").fetchone()[0])  # sem usuários de exemplo
             # Cardápio de demonstração (migração 3): guarnições com tamanhos de preço próprio, grupos de opções e fotos.
-            self.assertEqual(12, connection.execute("SELECT count(*) FROM product_sizes").fetchone()[0])
-            self.assertEqual(3, connection.execute("SELECT count(*) FROM option_groups").fetchone()[0])
-            self.assertEqual(7, connection.execute("SELECT count(*) FROM product_option_groups").fetchone()[0])
+            self.assertEqual(18, connection.execute("SELECT count(*) FROM product_sizes").fetchone()[0])
+            self.assertEqual(7, connection.execute("SELECT count(*) FROM option_groups").fetchone()[0])
+            self.assertEqual(11, connection.execute("SELECT count(*) FROM product_option_groups").fetchone()[0])
             self.assertEqual(13, connection.execute("SELECT count(*) FROM product_images").fetchone()[0])
             ids = [r[0] for r in connection.execute("SELECT id FROM product_images").fetchall()]
             images = Path(self.directory.name) / "images"
@@ -57,7 +57,7 @@ class SampleDataTests(unittest.TestCase):
         view = self.request("GET", "/v1/establishments/%s/menu-view?channel=salon&at=2026-06-01T12:00:00Z" % units["Unidade Centro"], token=token)[2]
         prices = {item["code"]: item["amount_cents"] for item in view["items"]}
         self.assertEqual(3200, prices["PRA01"])
-        self.assertIn("GUA01", prices)  # guarnição com tamanhos: o menu traz o item (preço por tamanho)
+        self.assertIn("CAM01", prices); self.assertIn("PIZ01", prices); self.assertIn("GUA01", prices)  # guarnição com tamanhos: o menu traz o item (preço por tamanho)
         delivery = self.request("GET", "/v1/establishments/%s/menu-view?channel=delivery&at=2026-06-01T12:00:00Z" % units["Unidade Centro"], token=token)[2]
         self.assertEqual(3520, {i["code"]: i["amount_cents"] for i in delivery["items"]}["PRA01"])
         shopping = self.request("GET", "/v1/establishments/%s/menu-view?channel=salon&at=2026-06-01T12:00:00Z" % units["Unidade Shopping"], token=token)[2]

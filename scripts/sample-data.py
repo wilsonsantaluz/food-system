@@ -326,6 +326,73 @@ for photo in sorted(IMAGES_DIR.glob("*.jpg")):
 m3_body = emit(m3)
 image_consts = ",\n".join(f"    (Id: '{i}'; Code: '{c}')" for i, c in IMAGE_FILES)
 
+# ---------------------------------------------------------------------------
+# Migração 4: porção de camarão com grade (4, 8 e 12) e pizzaria (tamanho, sabores, borda e molhos), para
+# apresentar o produto a restaurantes e pizzarias. Mesmo padrão da migração 3: só grava o que falta.
+# ---------------------------------------------------------------------------
+m4 = []
+
+
+def m4_insert(table, values):
+    before = len(ops)
+    op_insert(table, values)
+    m4.extend(ops[before:])
+    del ops[before:]
+
+
+m4_insert("categories", {"id": uid("cat-pizzas"), "company_id": COMPANY, "name": "Pizzas", "position": 8})
+SIZED4 = [  # código, descrição, categoria, [(chave, nome, centavos)]
+    ("CAM01", "Porção de camarão", "pratos",
+     [("4", "4 camarões", 3800), ("8", "8 camarões", 6800), ("12", "12 camarões", 9800)]),
+    ("PIZ01", "Pizza", "pizzas",
+     [("p", "Pequena (4 fatias)", 3490), ("m", "Média (6 fatias)", 4890), ("g", "Grande (8 fatias)", 6290)]),
+]
+for code, desc, cat, sizes in SIZED4:
+    m4_insert("products", {"id": uid("prod-" + code), "company_id": COMPANY, "code": code, "description": desc,
+                           "category_id": uid("cat-" + cat), "unit_id": uid("unit-POR" if code == "CAM01" else "unit-UN")})
+    for pos, (skey, sname, _) in enumerate(sizes, start=1):
+        m4_insert("product_sizes", {"id": uid(f"size-{code}-{skey}"), "company_id": COMPANY,
+                                    "product_id": uid("prod-" + code), "name": sname, "position": pos})
+for unit_key in UNITS:
+    est = uid("est-" + unit_key)
+    for channel in (["salon", "delivery"] if unit_key == "centro" else ["salon"]):
+        menu = uid(f"menu-{unit_key}-{channel}")
+        factor = (lambda c: c) if channel == "salon" else (lambda c: (c * 110 + 50) // 100)
+        for position, (code, _, _, sizes) in enumerate(SIZED4, start=200):
+            m4_insert("menu_items", {"id": uid(f"item-{unit_key}-{channel}-{code}"), "company_id": COMPANY,
+                                     "establishment_id": est, "menu_id": menu, "product_id": uid("prod-" + code),
+                                     "position": position})
+            for skey, _, cents in sizes:
+                m4_insert("prices", {"id": uid(f"price-{unit_key}-{channel}-{code}-{skey}"), "company_id": COMPANY,
+                                     "establishment_id": est, "product_id": uid("prod-" + code), "channel": channel,
+                                     "valid_from": START, "amount_cents": factor(cents),
+                                     "size_id": uid(f"size-{code}-{skey}")})
+GROUPS4 = [
+    ("preparo-camarao", "Como deseja o preparo?", 1, 1, 1, 1,
+     [("Alho e óleo", 0), ("À milanesa", 0), ("Empanado no coco", 0)]),
+    ("sabores", "Escolha até 2 sabores", 1, 2, 1, 2,
+     [("Mussarela", 0), ("Calabresa", 0), ("Portuguesa", 0), ("Frango com catupiry", 0),
+      ("Quatro queijos", 400), ("Filé com cheddar", 1000), ("Camarão", 1200)]),
+    ("borda", "Deseja borda recheada?", 0, 1, 0, 1, [("Catupiry", 800), ("Cheddar", 800), ("Chocolate", 1000)]),
+    ("molhos", "Molhos extras", 0, 3, 0, 3,
+     [("Molho de alho", 200), ("Barbecue", 200), ("Pimenta da casa", 200), ("Maionese temperada", 200)]),
+]
+for key, question, min_a, max_a, min_q, max_q, items in GROUPS4:
+    m4_insert("option_groups", {"id": uid("grp-" + key), "company_id": COMPANY, "question": question,
+                                "min_answers": min_a, "max_answers": max_a, "min_quantity": min_q,
+                                "max_quantity": max_q})
+    for pos, (description, extra) in enumerate(items, start=1):
+        m4_insert("option_group_items", {"id": uid(f"opt-{key}-{pos}"), "company_id": COMPANY,
+                                         "option_group_id": uid("grp-" + key), "description": description,
+                                         "additional_cents": extra, "included": 1 if extra == 0 else 0,
+                                         "position": pos})
+for code, keys in {"CAM01": ["preparo-camarao"], "PIZ01": ["sabores", "borda", "molhos"]}.items():
+    for pos, key in enumerate(keys, start=1):
+        m4_insert("product_option_groups", {"id": uid(f"link-{code}-{key}"), "company_id": COMPANY,
+                                            "product_id": uid("prod-" + code), "option_group_id": uid("grp-" + key),
+                                            "position": pos})
+m4_body = emit(m4)
+
 body = emit(rows)
 ops_body = emit(ops)
 TARGET.write_bytes(("﻿" + f"""unit RhemAliceFood.Infrastructure.Migrations.SampleData;
@@ -368,6 +435,8 @@ begin
 {ops_body}
   ]), TMigration.New(3, '003_sample_menu_options', [
 {m3_body}
+  ]), TMigration.New(4, '004_sample_pizzaria_camarao', [
+{m4_body}
   ])];
 end;
 
