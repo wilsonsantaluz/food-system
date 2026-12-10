@@ -112,20 +112,22 @@ export function MenuView({ menu, category, search, onCategory, onSearch, onSelec
     </MenuMessage>;
   const sections = menuSections(menu, category, search);
   return <Box sx={{ maxWidth: 1280, mx: "auto" }}>
-    <Stack spacing={2} sx={{ mb: 3 }}>
+    <>
       <TextField value={search} onChange={event => onSearch(event.target.value)} placeholder="Buscar no cardápio"
-        type="search" autoComplete="off" fullWidth
+        type="search" autoComplete="off" fullWidth sx={{ mb: 2 }}
         slotProps={{
           htmlInput: { "aria-label": "Buscar no cardápio", maxLength: 60 },
           input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> },
         }} />
-      <Box role="tablist" aria-label="Categorias" sx={{ display: "flex", gap: 1, overflowX: "auto", pb: 1 }}>
+      {/* Fixa as categorias logo abaixo do cabeçalho (72 px): trocar de categoria sem voltar ao topo. */}
+      <Box role="tablist" aria-label="Categorias" sx={{ display: "flex", gap: 1, overflowX: "auto", py: 1, mb: 2,
+        position: "sticky", top: 72, zIndex: 1, bgcolor: "background.default" }}>
         {[null, ...menu.categories].map(name => <Chip key={name ?? "*"} role="tab" aria-selected={category === name}
           label={name ?? "Todos"} clickable color={category === name ? "primary" : "default"}
           variant={category === name ? "filled" : "outlined"} onClick={() => onCategory(name)}
           sx={{ fontSize: 17, height: 44, px: 1, flexShrink: 0 }} />)}
       </Box>
-    </Stack>
+    </>
     {sections.length === 0
       ? <MenuMessage tone="search" title="Nada encontrado">
           Nenhum produto corresponde à busca. Tente outra palavra ou escolha "Todos".
