@@ -1316,6 +1316,191 @@ begin
   Result := ['ALTER TABLE establishments ADD kitchen_flow SMALLINT DEFAULT 1 NOT NULL CHECK (kitchen_flow IN (0,1))'];
 end;
 
+// Dados genericos de partida (modelo do Consumer: plano de contas, grupos do DRE e unidades). Entram nas empresas
+// que ja existem (so o que ainda nao houver, sem alterar o que o cliente cadastrou) e, no caso das categorias
+// financeiras, nas empresas novas por gatilho, como as formas de pagamento. A categoria principal traz o grupo do
+// DRE; as filhas herdam. Entrada de vendas nao e categoria: vem dos pedidos.
+type
+  TFinancialSeed = record
+    Kind, Parent, Name, DreGroup: string;
+    Position: Integer;
+  end;
+
+const
+  FinancialSeeds: array[0..73] of TFinancialSeed = (
+    // Despesas (principais).
+    (Kind: 'expense'; Parent: ''; Name: 'Fornecedores'; DreGroup: 'operating'; Position: 10),
+    (Kind: 'expense'; Parent: ''; Name: 'Despesas e Utilidades Prediais'; DreGroup: 'operating'; Position: 20),
+    (Kind: 'expense'; Parent: ''; Name: 'Salários, Encargos e Benefícios'; DreGroup: 'operating'; Position: 30),
+    (Kind: 'expense'; Parent: ''; Name: 'Administrativo - Geral'; DreGroup: 'operating'; Position: 40),
+    (Kind: 'expense'; Parent: ''; Name: 'Impostos e Contribuições'; DreGroup: 'tax'; Position: 50),
+    (Kind: 'expense'; Parent: ''; Name: 'Despesas Financeiras'; DreGroup: 'financial'; Position: 60),
+    (Kind: 'expense'; Parent: ''; Name: 'Empréstimos'; DreGroup: 'financial'; Position: 70),
+    (Kind: 'expense'; Parent: ''; Name: 'IR e CSLL'; DreGroup: 'income_tax'; Position: 80),
+    (Kind: 'expense'; Parent: ''; Name: 'Aquisição de Bens e Equipamentos'; DreGroup: 'other'; Position: 90),
+    (Kind: 'expense'; Parent: ''; Name: 'Outras Despesas'; DreGroup: 'other'; Position: 100),
+    // Receitas (principais). As vendas entram sozinhas pelos pedidos.
+    (Kind: 'income'; Parent: ''; Name: 'Outras Receitas'; DreGroup: 'operating'; Position: 10),
+    (Kind: 'income'; Parent: ''; Name: 'Receitas Financeiras'; DreGroup: 'financial'; Position: 20),
+    // Fornecedores.
+    (Kind: 'expense'; Parent: 'Fornecedores'; Name: 'Aquisição de Insumos'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Fornecedores'; Name: 'Aquisição de Produtos Acabados'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Fornecedores'; Name: 'Aquisição de Material'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Fornecedores'; Name: 'Bebidas'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Fornecedores'; Name: 'Embalagens e Descartáveis'; DreGroup: ''; Position: 50),
+    // Utilidades prediais.
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Aluguel'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Condomínio'; DreGroup: ''; Position: 15),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Água'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Energia Elétrica'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Gás'; DreGroup: ''; Position: 35),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'IPTU'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Telefone Fixo'; DreGroup: ''; Position: 50),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Telefone Celular Empresarial'; DreGroup: ''; Position: 60),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Internet'; DreGroup: ''; Position: 70),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Manutenção Predial'; DreGroup: ''; Position: 80),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Seguro Predial'; DreGroup: ''; Position: 90),
+    (Kind: 'expense'; Parent: 'Despesas e Utilidades Prediais'; Name: 'Serviço de Limpeza'; DreGroup: ''; Position: 100),
+    // Pessoal.
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Salários'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Previdência Social (INSS)'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'FGTS'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: '13º Salário'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Férias'; DreGroup: ''; Position: 50),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Horas Extras'; DreGroup: ''; Position: 60),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Rescisão Contratual'; DreGroup: ''; Position: 70),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Comissão'; DreGroup: ''; Position: 80),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Vale Transporte'; DreGroup: ''; Position: 90),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Plano de Saúde'; DreGroup: ''; Position: 100),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Vale Refeição'; DreGroup: ''; Position: 110),
+    (Kind: 'expense'; Parent: 'Salários, Encargos e Benefícios'; Name: 'Adiantamento'; DreGroup: ''; Position: 120),
+    // Administrativo.
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Pró-labore'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Contador'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Combustível'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Correios'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Marketing e Publicidade'; DreGroup: ''; Position: 50),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Alvará'; DreGroup: ''; Position: 60),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Contribuição Sindical'; DreGroup: ''; Position: 70),
+    (Kind: 'expense'; Parent: 'Administrativo - Geral'; Name: 'Sistemas e Assinaturas'; DreGroup: ''; Position: 80),
+    // Impostos.
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'Simples Nacional'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'ICMS'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'ISS'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'PIS'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'COFINS'; DreGroup: ''; Position: 50),
+    (Kind: 'expense'; Parent: 'Impostos e Contribuições'; Name: 'IPI'; DreGroup: ''; Position: 60),
+    // Financeiras.
+    (Kind: 'expense'; Parent: 'Despesas Financeiras'; Name: 'Tarifas Bancárias'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Despesas Financeiras'; Name: 'Juros e Multas Pagos'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Empréstimos'; Name: 'Financiamento'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Empréstimos'; Name: 'Empréstimo de Capital de Giro'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Empréstimos'; Name: 'Outros Empréstimos'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'IR e CSLL'; Name: 'IRPJ'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'IR e CSLL'; Name: 'CSLL'; DreGroup: ''; Position: 20),
+    // Bens e outras.
+    (Kind: 'expense'; Parent: 'Aquisição de Bens e Equipamentos'; Name: 'Mobiliário'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Aquisição de Bens e Equipamentos'; Name: 'Itens para Cozinha'; DreGroup: ''; Position: 20),
+    (Kind: 'expense'; Parent: 'Aquisição de Bens e Equipamentos'; Name: 'Mão de Obra'; DreGroup: ''; Position: 30),
+    (Kind: 'expense'; Parent: 'Aquisição de Bens e Equipamentos'; Name: 'Instalações Gerais'; DreGroup: ''; Position: 40),
+    (Kind: 'expense'; Parent: 'Aquisição de Bens e Equipamentos'; Name: 'Outros Equipamentos'; DreGroup: ''; Position: 50),
+    (Kind: 'expense'; Parent: 'Outras Despesas'; Name: 'Distribuição de Lucros'; DreGroup: ''; Position: 10),
+    (Kind: 'expense'; Parent: 'Outras Despesas'; Name: 'Despesas Diversas'; DreGroup: ''; Position: 20),
+    // Receitas.
+    (Kind: 'income'; Parent: 'Outras Receitas'; Name: 'Eventos e Reservas'; DreGroup: ''; Position: 10),
+    (Kind: 'income'; Parent: 'Outras Receitas'; Name: 'Aluguel de Espaço'; DreGroup: ''; Position: 20),
+    (Kind: 'income'; Parent: 'Outras Receitas'; Name: 'Recuperação de Despesas'; DreGroup: ''; Position: 30),
+    (Kind: 'income'; Parent: 'Receitas Financeiras'; Name: 'Rendimentos de Aplicações'; DreGroup: ''; Position: 10),
+    (Kind: 'income'; Parent: 'Receitas Financeiras'; Name: 'Juros Recebidos'; DreGroup: ''; Position: 20));
+
+  // Unidades de comercializacao (Consumer: g, kg, m, m2, m3, un, l, mil, t, pc, dz) e as de uso comum no salao.
+  UnitSeeds: array[0..13] of array[0..1] of string = (
+    ('UN', 'Unidade'), ('KG', 'Quilograma'), ('G', 'Grama'), ('L', 'Litro'), ('ML', 'Mililitro'),
+    ('POR', 'Porção'), ('PC', 'Peça'), ('DZ', 'Dúzia'), ('CX', 'Caixa'), ('PCT', 'Pacote'),
+    ('M', 'Metro'), ('M2', 'Metro quadrado'), ('MIL', 'Milheiro'), ('T', 'Tonelada'));
+
+  // Categorias de cardapio comuns, para o primeiro cadastro de produtos.
+  MenuCategorySeeds: array[0..5] of string = ('Entradas', 'Pratos Principais', 'Lanches', 'Porções', 'Bebidas',
+    'Sobremesas');
+
+function FinancialSeedColumns: string;
+begin
+  Result := 'id, company_id, name, parent_id, kind, dre_group, "POSITION"';
+end;
+
+function FinancialSeedRoot(const ASeed: TFinancialSeed; const ACompany, AFrom: string): string;
+begin
+  Result := Format('INSERT INTO financial_categories (%s) SELECT LOWER(UUID_TO_CHAR(GEN_UUID())), %s, %s, NULL, %s, %s, %d %s',
+    [FinancialSeedColumns, ACompany, QuotedStr(ASeed.Name), QuotedStr(ASeed.Kind), QuotedStr(ASeed.DreGroup),
+     ASeed.Position, AFrom]);
+end;
+
+function FinancialSeedChild(const ASeed: TFinancialSeed; const ACompany: string): string;
+begin
+  Result := Format('INSERT INTO financial_categories (%s) SELECT LOWER(UUID_TO_CHAR(GEN_UUID())), p.company_id, %s, p.id, %s, NULL, %d ' +
+    'FROM financial_categories p WHERE p.company_id = %s AND p.parent_id IS NULL AND p.kind = %s AND LOWER(p.name) = LOWER(%s)',
+    [FinancialSeedColumns, QuotedStr(ASeed.Name), QuotedStr(ASeed.Kind), ASeed.Position, ACompany,
+     QuotedStr(ASeed.Kind), QuotedStr(ASeed.Parent)]);
+end;
+
+function Migration054: TArray<string>;
+const
+  PerTrigger = 18; // varios gatilhos pequenos: um so, com ~90 comandos, estouraria o limite de BLR
+var
+  I, Count: Integer;
+  Seed: TFinancialSeed;
+  Body: string;
+  Triggers: TArray<string>;
+
+  procedure Flush;
+  begin
+    if Body = '' then
+      Exit;
+    Triggers := Triggers + [Format('CREATE TRIGGER companies_fin_categories_%d FOR companies ACTIVE AFTER INSERT ' +
+      'POSITION %d AS BEGIN %sEND', [Length(Triggers) + 1, 10 + Length(Triggers), Body])];
+    Body := '';
+    Count := 0;
+  end;
+
+begin
+  Result := nil;
+  Triggers := nil;
+  Body := '';
+  Count := 0;
+  // Principais primeiro, depois as filhas (a lista ja vem nessa ordem).
+  for I := 0 to High(FinancialSeeds) do
+  begin
+    Seed := FinancialSeeds[I];
+    if Seed.Parent = '' then
+    begin
+      // Empresas existentes: so o que ainda nao houver (o cliente pode ja ter cadastrado alguma).
+      Result := Result + [FinancialSeedRoot(Seed, 'c.id', 'FROM companies c WHERE NOT EXISTS (SELECT 1 FROM ' +
+        'financial_categories x WHERE x.company_id = c.id AND x.parent_id IS NULL AND LOWER(x.name) = LOWER(' +
+        QuotedStr(Seed.Name) + '))')];
+      Body := Body + FinancialSeedRoot(Seed, 'NEW.id', 'FROM RDB$DATABASE') + '; ';
+    end
+    else
+    begin
+      Result := Result + [FinancialSeedChild(Seed, 'p.company_id') + ' AND NOT EXISTS (SELECT 1 FROM financial_categories x ' +
+        'WHERE x.company_id = p.company_id AND x.parent_id = p.id AND LOWER(x.name) = LOWER(' + QuotedStr(Seed.Name) + '))'];
+      Body := Body + FinancialSeedChild(Seed, 'NEW.id') + '; ';
+    end;
+    Inc(Count);
+    if Count >= PerTrigger then
+      Flush;
+  end;
+  Flush;
+  Result := Result + Triggers;
+  for I := 0 to High(UnitSeeds) do
+    Result := Result + [Format('INSERT INTO units (id, company_id, code, description) SELECT LOWER(UUID_TO_CHAR(GEN_UUID())), ' +
+      'c.id, %s, %s FROM companies c WHERE NOT EXISTS (SELECT 1 FROM units u WHERE u.company_id = c.id AND ' +
+      'LOWER(u.code) = LOWER(%s))', [QuotedStr(UnitSeeds[I][0]), QuotedStr(UnitSeeds[I][1]), QuotedStr(UnitSeeds[I][0])])];
+  for I := 0 to High(MenuCategorySeeds) do
+    Result := Result + [Format('INSERT INTO categories (id, company_id, name, "POSITION") SELECT LOWER(UUID_TO_CHAR(GEN_UUID())), ' +
+      'c.id, %s, %d FROM companies c WHERE NOT EXISTS (SELECT 1 FROM categories k WHERE k.company_id = c.id AND ' +
+      'LOWER(k.name) = LOWER(%s))', [QuotedStr(MenuCategorySeeds[I]), (I + 1) * 10, QuotedStr(MenuCategorySeeds[I])])];
+end;
+
 // Unir comandas e mover itens entre comandas. O item muda de comanda (order_id) sem trocar de id, então a
 // cozinha e os pagamentos continuam apontando para ele; o vínculo item-adicional passa a acompanhar o pai
 // (ON UPDATE CASCADE). order_item_moves guarda quem moveu, de onde, para onde e por quê: nada se apaga.
@@ -1799,7 +1984,8 @@ begin
     TMigration.New(50, '050_product_sizes', Migration050),
     TMigration.New(51, '051_tab_cards', Migration051),
     TMigration.New(52, '052_order_item_moves', Migration052),
-    TMigration.New(53, '053_kitchen_flow', Migration053)];
+    TMigration.New(53, '053_kitchen_flow', Migration053),
+    TMigration.New(54, '054_default_data', Migration054)];
 end;
 
 end.

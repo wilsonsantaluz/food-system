@@ -76,7 +76,14 @@ como sangria; o estorno volta como suprimento. Testes: `scripts/test-payables-ap
 
 Fornecedor tem um endereço opcional (migração 047), preenchido à mão.
 
-Em aberto: nenhuma categoria vem pré-cadastrada; as listas de categoria e
+Dados de partida (migração 054): o plano de contas do Consumer (10 despesas e 2 receitas principais,
+com 62 subcategorias e o grupo do DRE nas principais) entra nas empresas existentes, só no que ainda não houver,
+e nas empresas novas por gatilho. Vendas não são categoria: vêm dos pedidos. A migração também completa
+unidades (UN, KG, L, POR...) e categorias de cardápio (Entradas, Pratos Principais, Lanches, Porções, Bebidas,
+Sobremesas) das empresas existentes; empresa criada depois delas não recebe essas duas listas. Teste:
+`scripts/test-default-data-api.py`.
+
+Em aberto: as listas de categoria e
 fornecedor da tela trazem só os 100 primeiros; aparência no tema escuro e em tela estreita não
 verificada.
 A linha de base R3 subiu para 55 (autorizado): contas a pagar usa o repositório do caixa.

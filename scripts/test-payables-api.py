@@ -71,7 +71,7 @@ class PayablesApiTests(unittest.TestCase):
 
     def test_installments_payment_cash_reversal_and_filters(self):
         ebase, cbase = self.bases()
-        root = self.category(cbase, "Fornecedores")
+        root = self.category(cbase, "Fornecedores do teste")
         child = self.category(cbase, "Bebidas", parent_id=root["id"])
         income = self.category(cbase, "Vendas", kind="income")
         supplier = self.ok("POST", cbase + "/suppliers", {"name": "Distribuidora Sul", "city": "Curitiba", "state": "PR", "zip_code": "80000000"}, status=201)[1]
