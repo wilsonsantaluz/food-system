@@ -1,4 +1,4 @@
-import { Add, DeleteOutline, LockClock, Remove, Refresh, ReceiptLong, Send } from "@mui/icons-material";
+import { Add, CallMerge, DeleteOutline, LockClock, Remove, Refresh, ReceiptLong, Send } from "@mui/icons-material";
 import { Alert, Box, Button, Chip, Divider, IconButton, Paper, Stack, Typography } from "@mui/material";
 import { formatCents } from "../../../shared/api/client";
 import type { Order, OrderItem } from "../../../features/orders/api";
@@ -9,11 +9,11 @@ const statusLabel: Record<Order["status"], string> = {
 };
 
 export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onRefresh, onSend, onRemove, onQuantity,
-  onPay, onSplit, onTracking }: {
+  onPay, onSplit, onMerge, onTracking }: {
   order: Order | null; busy: boolean; canTrack: boolean;
   onNewSale: () => void; onOpenOrders: () => void; onRefresh: () => void;
   onSend: () => void; onRemove: (item: OrderItem) => void; onQuantity: (item: OrderItem, quantity: number) => void;
-  onPay: () => void; onSplit: () => void; onTracking: () => void;
+  onPay: () => void; onSplit: () => void; onMerge?: () => void; onTracking: () => void;
 }) {
   if (!order) {
     return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 120 } }}>
@@ -114,6 +114,9 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
     <Stack gap={1}>
       <Button variant="outlined" startIcon={<Send />} disabled={busy || pending.length === 0 || order.status !== "open"}
         onClick={onSend} sx={{ minHeight: 48 }}>Enviar produção</Button>
+      {onMerge && order.channel === "salon" && order.status === "open" && <Button variant="outlined"
+        startIcon={<CallMerge />} disabled={busy} onClick={onMerge} sx={{ minHeight: 48 }}>
+        Unir / mover itens</Button>}
       <Stack direction="row" gap={1}>
         <Button variant="outlined" startIcon={<ReceiptLong />} disabled={busy || order.balance_cents <= 0}
           onClick={onSplit} sx={{ minHeight: 48, flex: 1 }}>Dividir</Button>

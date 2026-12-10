@@ -19,6 +19,7 @@ import { OrdersDialog } from "./OrdersDialog";
 import { PaymentDialog } from "./PaymentDialog";
 import { ProductGrid } from "./ProductGrid";
 import { ProductOptionsDialog } from "./ProductOptionsDialog";
+import { MergeDialog } from "./MergeDialog";
 import { SplitDialog } from "./SplitDialog";
 import { createPublicPanelApi } from "../../../features/publicPanel/api";
 import { TrackingQrDialog } from "../../../features/publicPanel/TrackingQrDialog";
@@ -48,6 +49,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"catalog" | "order">("catalog");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ severity: "success" | "warning" | "error" | "info"; text: string } | null>(null);
@@ -261,6 +263,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
             onRefresh={() => void refreshOrder()} onSend={() => void sendOrder()} onRemove={item => void removeItem(item)}
             onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
             onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)}
+            onMerge={permissions.includes("orders.write") ? () => order && setMergeOpen(true) : undefined}
             onTracking={() => void issueTracking()} />
           {order && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             Aberta em {fmtDateTime(order.opened_at)} · Operador: {auth.contexts?.display_name}
@@ -283,6 +286,9 @@ export function PdvPage({ module, theme, onToggleTheme }: {
       onUpdate={paymentUpdated} onOpenCash={() => { setPaymentOpen(false); setCashClose(false); setCashOpen(true); }} />}
     {order && <SplitDialog open={splitOpen} order={order} api={ordersApi} token={token}
       establishmentId={establishmentId} onClose={() => setSplitOpen(false)} />}
+    {order && <MergeDialog open={mergeOpen} order={order} others={active.data?.data ?? []} api={ordersApi}
+      token={token ?? ""} establishmentId={establishmentId} onClose={() => setMergeOpen(false)}
+      onDone={updated => { setOrder(updated); invalidateOrders(); }} />}
     {tracking && <TrackingQrDialog url={tracking.url} code={tracking.code} onClose={() => setTracking(null)}
       onPrint={token ? async () => {
         const printed = await publicApi.printTrackingReceipt(token, establishmentId, tracking.orderId,

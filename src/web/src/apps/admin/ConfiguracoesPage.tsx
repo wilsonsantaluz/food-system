@@ -386,6 +386,82 @@ function TabletSection() {
 }
 
 // ---------------------------------------------------------------------------
+// Cozinha
+// ---------------------------------------------------------------------------
+
+function KitchenSection() {
+  const auth = useOperationsAuth();
+  const client = useQueryClient();
+  const permissions = auth.contexts?.permissions ?? [];
+  const token = auth.token;
+  const establishmentId = auth.establishmentId;
+  const canRead = permissions.includes("production.read");
+  const canWrite = permissions.includes("production.configure");
+
+  const query = useQuery({
+    queryKey: ["admin-kitchen-flow", establishmentId],
+    queryFn: () => adminApi.readKitchenFlow(token!, establishmentId),
+    enabled: canRead && Boolean(token) && Boolean(establishmentId),
+  });
+
+  const [open, setOpen] = useState(false);
+  const [enabled, setEnabled] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function openEditor() {
+    setEnabled(query.data?.kitchen_flow ?? true);
+    setError("");
+    setOpen(true);
+  }
+
+  async function save() {
+    if (!token) return;
+    setSaving(true);
+    setError("");
+    try {
+      await adminApi.saveKitchenFlow(token, establishmentId, enabled);
+      await client.invalidateQueries({ queryKey: ["admin-kitchen-flow", establishmentId] });
+      setOpen(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  let body: ReactNode;
+  if (!canRead) body = <NoPermission module="production" />;
+  else if (query.isLoading) body = <LoadingState rows={2} />;
+  else if (query.isError) {
+    body = <ErrorState message={query.error instanceof Error ? query.error.message
+      : "Não foi possível carregar a configuração da cozinha."}
+      onRetry={() => void query.refetch()} />;
+  } else {
+    body = <InfoBody>
+      <InfoRow label="Processo de cozinha"
+        value={query.data?.kitchen_flow
+          ? <StatusBadge label="Ligado (fila e KDS)" tone="success" />
+          : <StatusBadge label="Desligado" tone="neutral" />} />
+    </InfoBody>;
+  }
+
+  return <SectionCard title="Cozinha"
+    description="Fila de produção e KDS. Desligado, o pedido segue só com comanda e impressão."
+    actions={canWrite
+      ? <Button size="small" variant="outlined" onClick={openEditor}
+          disabled={!canRead || query.isLoading}>Editar</Button>
+      : undefined}>
+    {body}
+    <EntityModal open={open} title="Editar processo de cozinha"
+      onClose={() => setOpen(false)} onSubmit={() => void save()} busy={saving} error={error}>
+      <BooleanField label="Usar fila de produção e KDS" value={enabled} onChange={setEnabled}
+        helperText="Desligado, os itens enviados não entram na fila nem no acompanhamento de preparo. Vale para os próximos envios." />
+    </EntityModal>
+  </SectionCard>;
+}
+
+// ---------------------------------------------------------------------------
 // SMTP
 // ---------------------------------------------------------------------------
 
@@ -963,6 +1039,7 @@ export function ConfiguracoesPage() {
     <Grid container spacing={2} alignItems="flex-start">
       <Grid size={{ xs: 12, lg: 6 }}><FiscalSection /></Grid>
       <Grid size={{ xs: 12, lg: 6 }}><TabletSection /></Grid>
+      <Grid size={{ xs: 12, lg: 6 }}><KitchenSection /></Grid>
       <Grid size={{ xs: 12, lg: 6 }}><SmtpSection /></Grid>
       <Grid size={{ xs: 12, lg: 6 }}><BackupSection /></Grid>
       <Grid size={{ xs: 12 }}><PublicPanelSection /></Grid>

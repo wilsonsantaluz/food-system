@@ -42,6 +42,9 @@ type
   IProductionRepository = interface
     ['{D8C4A1F2-7E35-4B60-9C21-5A7D3E8F1B46}']
     procedure InsertFromSources(const AItems: TArray<TProductionSource>; const AUserId, ATerminalId: string);
+    // Processo de cozinha da filial (desligado: os itens enviados nao entram na fila de producao).
+    function KitchenEnabled(const AEstablishmentId: string): Boolean;
+    procedure SaveKitchenEnabled(const AEstablishmentId: string; const AValue: Boolean);
     function ListBoard(const AEstablishmentId, ASectorId, AStatus: string;
       const ALimit: Integer): TArray<TProductionItem>;
     function Find(const AEstablishmentId, AId: string; out AItem: TProductionItem): Boolean;

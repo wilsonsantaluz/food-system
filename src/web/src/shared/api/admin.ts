@@ -949,6 +949,14 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
       return call<void>("PUT", `${base("establishment", establishmentId)}/tablet-settings`,
         token, { self_open: selfOpen }, 200);
     },
+    /** Processo de cozinha da filial: desligado, os itens enviados não entram na fila de produção/KDS. */
+    readKitchenFlow(token: string, establishmentId: string): Promise<{ kitchen_flow: boolean }> {
+      return call("GET", `${base("establishment", establishmentId)}/production/settings`, token);
+    },
+    saveKitchenFlow(token: string, establishmentId: string, kitchenFlow: boolean): Promise<void> {
+      return call<void>("PUT", `${base("establishment", establishmentId)}/production/settings`,
+        token, { kitchen_flow: kitchenFlow }, 200);
+    },
 
     // Configuração fiscal da filial. O GET devolve 404 enquanto não houver configuração;
     // o PUT substitui o documento inteiro e só exige If-Match quando já existe.

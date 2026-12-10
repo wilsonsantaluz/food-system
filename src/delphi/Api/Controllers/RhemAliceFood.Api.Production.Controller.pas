@@ -14,6 +14,8 @@ type
   TProductionController = class(TApiController)
   private
     procedure Board(Req: THorseRequest; Res: THorseResponse);
+    procedure ReadSettings(Req: THorseRequest; Res: THorseResponse);
+    procedure SaveSettings(Req: THorseRequest; Res: THorseResponse);
     procedure History(Req: THorseRequest; Res: THorseResponse);
     procedure StartItem(Req: THorseRequest; Res: THorseResponse);
     procedure CompleteItem(Req: THorseRequest; Res: THorseResponse);
@@ -159,6 +161,8 @@ begin
   TRecordRoutes<TSectorCategoryData, TSectorCategory>.Register('/v1/establishments/:establishment_id/sector-categories',
     TSectorCategoryService, ['category_id', 'production_sector_id'], []);
   THorse.Get(Base + '/board', Board);
+  THorse.Get(Base + '/settings', ReadSettings);
+  THorse.Put(Base + '/settings', SaveSettings);
   THorse.Get(Base + '/items/:item_id/events', History);
   THorse.Post(Base + '/items/:item_id/start', StartItem);
   THorse.Post(Base + '/items/:item_id/ready', CompleteItem);
@@ -166,6 +170,29 @@ begin
   THorse.Post(Base + '/items/:item_id/cancel-request', RequestCancel);
   THorse.Post(Base + '/items/:item_id/cancel-authorize', AuthorizeCancel);
   THorse.Post(Base + '/items/:item_id/cancel-deny', DenyCancel);
+end;
+
+// Processo de cozinha da filial: ligado, os itens enviados entram na fila/KDS; desligado, nao.
+procedure TProductionController.ReadSettings(Req: THorseRequest; Res: THorseResponse);
+begin
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('kitchen_flow', TJSONBool.Create(
+    TApiScope.Resolve<TProductionService>(Req).GetKitchenFlow(RequestCaller(Req), Req.Params['establishment_id']))));
+end;
+
+procedure TProductionController.SaveSettings(Req: THorseRequest; Res: THorseResponse);
+var
+  Body: TJSONObject;
+  Value: Boolean;
+begin
+  Body := ReadJsonObject(Req);
+  try
+    RequireOnlyFields(Body, ['kitchen_flow']);
+    Value := BoolField(Body, 'kitchen_flow');
+  finally
+    Body.Free;
+  end;
+  WriteJson(Res, 200, TJSONObject.Create.AddPair('kitchen_flow', TJSONBool.Create(
+    TApiScope.Resolve<TProductionService>(Req).SaveKitchenFlow(RequestCaller(Req), Req.Params['establishment_id'], Value))));
 end;
 
 procedure TProductionController.Board(Req: THorseRequest; Res: THorseResponse);

@@ -1294,7 +1294,8 @@ begin
     'AND ot.status IN (''open'',''closing'')) AS table_pending_cents, ' +
     'CASE WHEN o.id IS NOT NULL AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id ' +
     'AND oi.kind = ''product'' AND oi.status = ''sent'') AND NOT EXISTS ' +
-    '(SELECT 1 FROM production_items pi WHERE pi.order_id = o.id) THEN 1 ELSE 0 END AS legacy_production ' +
+    '(SELECT 1 FROM production_items pi WHERE pi.order_id = o.id) ' +
+    'AND (SELECT kitchen_flow FROM establishments WHERE id = t.establishment_id) = 1 THEN 1 ELSE 0 END AS legacy_production ' +
     'FROM dining_tables t JOIN rooms rm ON rm.id = t.room_id ' +
     'LEFT JOIN orders o ON o.id = (SELECT FIRST 1 o2.id FROM orders o2 WHERE o2.table_id = t.id ' +
     'AND o2.status IN (''open'',''closing'') ORDER BY o2.opened_at DESC) ' +

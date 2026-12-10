@@ -46,6 +46,8 @@ type
     function Deliver(const ACaller: TCaller; const AEstablishmentId, AId: string; const AQuantity, AExpectedVersion: Integer): TProductionItem;
     function DenyCancel(const ACaller: TCaller; const AEstablishmentId, AId, AReason: string; const AExpectedVersion: Integer): TProductionItem;
     function Board(const ACaller: TCaller; const AEstablishmentId, ASectorId, AStatus: string; const ALimit: Integer): TArray<TProductionItem>;
+    function GetKitchenFlow(const ACaller: TCaller; const AEstablishmentId: string): Boolean;
+    function SaveKitchenFlow(const ACaller: TCaller; const AEstablishmentId: string; const AValue: Boolean): Boolean;
     function History(const ACaller: TCaller; const AEstablishmentId, AItemId: string): TArray<TProductionEvent>;
     function RequestCancel(const ACaller: TCaller; const AEstablishmentId, AId, AReason: string; const AExpectedVersion: Integer): TProductionItem;
     function StartItem(const ACaller: TCaller; const AEstablishmentId, AId: string; const AExpectedVersion: Integer): TProductionItem;
@@ -291,6 +293,33 @@ begin
       if (ASectorId <> '') and (ASectorId <> 'unassigned') and not IsCanonicalId(LowerCase(ASectorId)) then
         raise EDomainValidation.Create('invalid_field:sector_id');
       Found := FRepository.ListBoard(Context.Scope.EstablishmentId, LowerCase(ASectorId), AStatus, ALimit);
+    end);
+  Result := Found;
+end;
+
+function TProductionService.GetKitchenFlow(const ACaller: TCaller; const AEstablishmentId: string): Boolean;
+var
+  Found: Boolean;
+begin
+  RunEstablishment(ACaller, AEstablishmentId, 'production.read', False,
+    procedure(Context: TAccessContext)
+    begin
+      Found := FRepository.KitchenEnabled(Context.Scope.EstablishmentId);
+    end);
+  Result := Found;
+end;
+
+function TProductionService.SaveKitchenFlow(const ACaller: TCaller; const AEstablishmentId: string;
+  const AValue: Boolean): Boolean;
+var
+  Found: Boolean;
+begin
+  RunEstablishment(ACaller, AEstablishmentId, 'production.configure', False,
+    procedure(Context: TAccessContext)
+    begin
+      FRepository.SaveKitchenEnabled(Context.Scope.EstablishmentId, AValue);
+      Audit('production.kitchen_flow', Context.Scope.EstablishmentId, Context);
+      Found := AValue;
     end);
   Result := Found;
 end;

@@ -36,6 +36,7 @@ export type Order = {
   delivery_zone_description: string | null; delivery_fee_cents: number; estimated_minutes: number | null;
   scheduled_for: string | null; courier_id: string | null; attendant_id: string | null; note: string | null;
   stage: string | null; call_number: string | null; finish_on_payment: boolean; tab_name?: string | null;
+  tab_card_id?: string | null;
   commercial_pending_count: number;
   items: OrderItem[]; payments: OrderPayment[]; fiscal: OrderFiscal | null;
 };
@@ -168,6 +169,18 @@ export function createOrdersApi(fetchFn: FetchLike, baseUrl = "") {
       request<Order>("POST", order(est, id) + "/payments", token, input),
     cancel: (token: string, est: string, id: string, reason: string, version: number) =>
       request<Order>("POST", order(est, id) + "/cancel", token, { reason }, 200,
+        { "If-Match": versionHeader(version) }),
+    /** Traz a comanda sourceId para a comanda id (destino); a origem é encerrada sem cobrança. */
+    merge: (token: string, est: string, id: string, version: number, sourceId: string, sourceVersion: number,
+      reason: string) =>
+      request<Order>("POST", order(est, id) + "/merge", token,
+        { source_order_id: requireId(sourceId), source_version: sourceVersion, reason }, 200,
+        { "If-Match": versionHeader(version) }),
+    /** Move itens principais da comanda id (origem) para outra; devolve as duas já recalculadas. */
+    moveItems: (token: string, est: string, id: string, version: number, toId: string, toVersion: number,
+      itemIds: string[], reason: string) =>
+      request<{ source: Order; target: Order }>("POST", order(est, id) + "/move-items", token,
+        { to_order_id: requireId(toId), to_version: toVersion, item_ids: itemIds.map(requireId), reason }, 200,
         { "If-Match": versionHeader(version) }),
     split: (token: string, est: string, id: string, parts: number) =>
       request<SplitResult>("POST", order(est, id) + "/split", token, { parts }),

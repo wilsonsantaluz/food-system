@@ -1309,6 +1309,13 @@ begin
       '(IIF(status IN (''open'',''closing''), tab_card_id, NULL))'] + TrysilKeys(['tab_cards']);
 end;
 
+// Processo de cozinha opcional por filial: ligado (padrao, como sempre foi) os itens enviados entram na fila de
+// producao/KDS; desligado, o pedido segue so com comanda e impressao, sem fila nem acompanhamento de preparo.
+function Migration053: TArray<string>;
+begin
+  Result := ['ALTER TABLE establishments ADD kitchen_flow SMALLINT DEFAULT 1 NOT NULL CHECK (kitchen_flow IN (0,1))'];
+end;
+
 // Unir comandas e mover itens entre comandas. O item muda de comanda (order_id) sem trocar de id, então a
 // cozinha e os pagamentos continuam apontando para ele; o vínculo item-adicional passa a acompanhar o pai
 // (ON UPDATE CASCADE). order_item_moves guarda quem moveu, de onde, para onde e por quê: nada se apaga.
@@ -1791,7 +1798,8 @@ begin
     TMigration.New(49, '049_tablet_free', Migration049),
     TMigration.New(50, '050_product_sizes', Migration050),
     TMigration.New(51, '051_tab_cards', Migration051),
-    TMigration.New(52, '052_order_item_moves', Migration052)];
+    TMigration.New(52, '052_order_item_moves', Migration052),
+    TMigration.New(53, '053_kitchen_flow', Migration053)];
 end;
 
 end.

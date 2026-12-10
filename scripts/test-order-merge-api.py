@@ -142,6 +142,57 @@ class OrderMergeApiTests(unittest.TestCase):
         self.assertEqual("invalid_reference:item_ids", self.move(unit, a, b, [str(uuid.uuid4())], status=422)["error"])
         self.assertEqual(2, len(self.live_items(self.order(unit, a))))
 
+    # ---- cozinha ----------------------------------------------------------------------------
+
+    def board(self, unit):
+        return self.ok("GET", unit["base"] + "/production/board?status=all&limit=200")[1]["data"]
+
+    def board_of(self, unit, order_id):
+        return [i for i in self.board(unit) if i["order_id"] == order_id]
+
+    def test_kitchen_follows_merged_and_moved_items(self):
+        unit, secret = self.ready()
+        a = self.comanda(unit, secret, "REST-001", (1,))
+        b = self.comanda(unit, secret, "REST-002", (1, 2))
+        c = self.comanda(unit, secret, "REST-003", (3,))
+        self.assertEqual((1, 2, 1), (len(self.board_of(unit, a)), len(self.board_of(unit, b)),
+                                     len(self.board_of(unit, c))))
+        # mover um item de b para c: a fila de produção acompanha o item (mesmo id de produção)
+        item = [i for i in self.order(unit, b)["items"] if i["quantity"] == 2][0]
+        before = [i for i in self.board_of(unit, b) if i["order_item_id"] == item["id"]][0]
+        self.move(unit, b, c, [item["id"]])
+        after = [i for i in self.board_of(unit, c) if i["order_item_id"] == item["id"]][0]
+        self.assertEqual(before["id"], after["id"])
+        self.assertEqual((1, 2), (len(self.board_of(unit, b)), len(self.board_of(unit, c))))
+        # unir b em a: tudo o que restava de b passa para a
+        self.merge(unit, a, b)
+        self.assertEqual((2, 0), (len(self.board_of(unit, a)), len(self.board_of(unit, b))))
+        # o item movido continua entregável na comanda nova
+        again = [i for i in self.board_of(unit, c) if i["order_item_id"] == item["id"]][0]
+        self.assertEqual(c, again["order_id"])
+
+    def test_kitchen_can_be_turned_off_per_establishment(self):
+        unit, secret = self.ready()
+        settings = unit["base"] + "/production/settings"
+        self.assertTrue(self.ok("GET", settings)[1]["kitchen_flow"])
+        a = self.comanda(unit, secret, "REST-001", (1,))
+        self.assertEqual(1, len(self.board_of(unit, a)))
+        # desligada: o próximo envio não gera fila de produção, mas a comanda segue normal
+        self.assertFalse(self.ok("PUT", settings, {"kitchen_flow": False})[1]["kitchen_flow"])
+        self.assertFalse(self.ok("GET", settings)[1]["kitchen_flow"])
+        b = self.comanda(unit, secret, "REST-002", (1, 2))
+        self.assertEqual(0, len(self.board_of(unit, b)))
+        self.assertEqual(2, len(self.live_items(self.order(unit, b))))
+        # unir e mover continuam funcionando sem cozinha
+        merged = self.merge(unit, a, b)
+        self.assertEqual(3, len(self.live_items(merged)))
+        # religada: volta a gerar fila
+        self.ok("PUT", settings, {"kitchen_flow": True})
+        c = self.comanda(unit, secret, "REST-003", (1,))
+        self.assertEqual(1, len(self.board_of(unit, c)))
+        # corpo inválido
+        self.ok("PUT", settings, {"kitchen_flow": "sim"}, status=422)
+
 
 if __name__ == "__main__":
     unittest.main()

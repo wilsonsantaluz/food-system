@@ -19,6 +19,8 @@ type
   public
     constructor Create(const AConnection: TFDConnection);
     procedure InsertFromSources(const AItems: TArray<TProductionSource>; const AUserId, ATerminalId: string);
+    function KitchenEnabled(const AEstablishmentId: string): Boolean;
+    procedure SaveKitchenEnabled(const AEstablishmentId: string; const AValue: Boolean);
     function ListBoard(const AEstablishmentId, ASectorId, AStatus: string;
       const ALimit: Integer): TArray<TProductionItem>;
     function Find(const AEstablishmentId, AId: string; out AItem: TProductionItem): Boolean;
@@ -154,6 +156,17 @@ begin
   end;
 end;
 
+function TProductionRepository.KitchenEnabled(const AEstablishmentId: string): Boolean;
+begin
+  Result := FConnection.ExecSQLScalar('SELECT kitchen_flow FROM establishments WHERE id = :e',
+    [AEstablishmentId]) = 1;
+end;
+
+procedure TProductionRepository.SaveKitchenEnabled(const AEstablishmentId: string; const AValue: Boolean);
+begin
+  FConnection.ExecSQL('UPDATE establishments SET kitchen_flow = :v WHERE id = :e', [Ord(AValue), AEstablishmentId]);
+end;
+
 procedure TProductionRepository.InsertFromSources(const AItems: TArray<TProductionSource>;
   const AUserId, ATerminalId: string);
 var
@@ -166,6 +179,9 @@ var
 begin
   for Source in AItems do
   begin
+    // Filial sem processo de cozinha: o item enviado nao gera fila de producao.
+    if not KitchenEnabled(Source.EstablishmentId) then
+      Continue;
     Q := NewQuery('SELECT p.requires_preparation, (SELECT FIRST 1 sc.production_sector_id ' +
       'FROM sector_categories sc JOIN production_sectors s ON s.id = sc.production_sector_id ' +
       'WHERE sc.establishment_id = :e AND sc.category_id = p.category_id AND s.active = 1) AS sector_id ' +
