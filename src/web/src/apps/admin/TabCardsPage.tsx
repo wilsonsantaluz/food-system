@@ -1,7 +1,7 @@
 import { useState } from "react";
 import QRCode from "qrcode";
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack,
+  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack,
   Switch, TextField, Typography,
 } from "@mui/material";
 import PrintRounded from "@mui/icons-material/PrintRounded";
