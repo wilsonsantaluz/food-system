@@ -14,15 +14,20 @@ type
   TFileServerLog = class(TInterfacedObject, IServerLog)
   private
     FDirectory: string;
+    FPrefix: string;
     FEcho: Boolean;
     FLock: TCriticalSection;
     procedure Write(const ALevel, AMessage: string; const AEcho: Boolean);
   public
-    constructor Create(const ADirectory: string; const AEchoToConsole: Boolean);
+    constructor Create(const ADirectory: string; const AEchoToConsole: Boolean;
+      const APrefix: string = 'server');
     destructor Destroy; override;
     procedure Info(const AMessage: string);
     procedure Error(const AMessage: string);
     procedure Request(const AMessage: string);
+    // Registro que não depende da configuração: %ProgramData%\RhemAliceFood\logs\bootstrap-AAAA-MM-DD.log.
+    // Cobre falhas antes de o log normal existir e conflitos entre instâncias. Nunca levanta exceção.
+    class procedure Bootstrap(const AMessage: string; const AIsError: Boolean = True); static;
   end;
 
 implementation
@@ -30,10 +35,12 @@ implementation
 uses
   System.SysUtils, System.Classes, System.IOUtils, System.DateUtils;
 
-constructor TFileServerLog.Create(const ADirectory: string; const AEchoToConsole: Boolean);
+constructor TFileServerLog.Create(const ADirectory: string; const AEchoToConsole: Boolean;
+  const APrefix: string);
 begin
   inherited Create;
   FDirectory := ADirectory;
+  FPrefix := APrefix;
   FEcho := AEchoToConsole;
   FLock := TCriticalSection.Create;
   TDirectory.CreateDirectory(FDirectory);
@@ -57,7 +64,7 @@ begin
   Line := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz"Z"', Now_) + ' ' + ALevel + ' ' +
     AMessage.Replace(#13, ' ').Replace(#10, ' ') + sLineBreak;
   Bytes := TEncoding.UTF8.GetBytes(Line);
-  Path := TPath.Combine(FDirectory, 'server-' + FormatDateTime('yyyy"-"mm"-"dd', Now_) + '.log');
+  Path := TPath.Combine(FDirectory, FPrefix + '-' + FormatDateTime('yyyy"-"mm"-"dd', Now_) + '.log');
   FLock.Enter;
   try
     if AEcho and FEcho then
@@ -77,6 +84,23 @@ begin
     end;
   finally
     FLock.Leave;
+  end;
+end;
+
+class procedure TFileServerLog.Bootstrap(const AMessage: string; const AIsError: Boolean);
+var
+  Log: IServerLog;
+begin
+  try
+    Log := TFileServerLog.Create(
+      TPath.Combine(TPath.Combine(GetEnvironmentVariable('ProgramData'), 'RhemAliceFood'), 'logs'),
+      False, 'bootstrap');
+    if AIsError then
+      Log.Error(AMessage)
+    else
+      Log.Info(AMessage);
+  except
+    // Diagnóstico nunca derruba o servidor (pasta sem permissão de escrita para o usuário comum).
   end;
 end;
 

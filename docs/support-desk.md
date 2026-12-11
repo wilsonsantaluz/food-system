@@ -135,3 +135,17 @@ Passos:
 - **Login HTTP 403 em estação/terminal remoto** (chamado #12, 0.9.44): a API (`TApiPipeline.Security`) só aceita rotas `/v1` de outra máquina por HTTPS; HTTP só em loopback. Com `http://IP:8090` o "Testar conexão" passa (o `/health` é liberado) e o login volta 403 `https_required`. Orientação: `https://IP-do-servidor:8443` em "Configurar estação" e CA (`rhemalice-food-ca.crt`, em `http://<servidor>:8090/setup`) nas Autoridades Raiz do computador; no próprio servidor usar `http://127.0.0.1:8090` (ou vazio). Desde a 0.9.44 o teste avisa e o erro 403 explica. Pendência para o proprietário: o Setup Terminal grava `http://...:8090` por padrão e não instala a CA (terminal ficaria com 403); decidir se o Terminal passa a usar HTTPS/CA ou se o Desktop pode usar HTTP na LAN (muda a política da Fase 9.9).
 - **"Confirmar regularização" não funciona** (chamado #13, 0.9.44): `POST .../production-pending/{id}/resolve` devolvia 409 `item_already_cancelled` quando a linha da comanda já estava cancelada (print: "Cancelado · produção cancelada") e a decisão era cancelar. Agora a pendência é encerrada sem recancelar a linha.
 - **Várias comandas por mesa pedidas no PDV** (chamado #14, 0.9.44): existe no tablet por cartões-comanda (0.9.45; de 0.9.39 a 0.9.44 era o fluxo de sessão, removido; `docs/tablet-comandas.md`, que ainda tem seções antigas); o PDV web "Nova venda" abre sem mesa/nome e a aba Mesas abre só a comanda existente. Dono entende que comanda por mesa depende da presença do garçom com o tablet; perguntado ao cliente se quer no PDV (resposta pendente). Antes de classificar como pedido novo, conferir `docs/tablet-comandas.md` e o menu Docs/vídeos (material em `C:\Work\Genilson\rhemalice-marketing`, que o triador não lê).
+
+## Logs do servidor (diagnóstico de quedas)
+
+Pasta: `C:\ProgramData\RhemAliceFood\logs` (ou `LogDir` do `server.ini`), todos enviados no chamado.
+
+- `server-AAAA-MM-DD.log`: cada início grava `inicio modo=servico|console|background pid= sessao= versao= exe= dados= porta=`;
+  encerramento limpo grava `API encerrada (pid=)`. Início sem encerramento limpo antes dele = processo morto à força.
+- `server.running` (na mesma pasta): marcador do processo em execução; se existir no próximo início, o log traz
+  `encerramento_anterior_nao_limpo pid=... inicio=...`.
+- `instance_conflict`: outra instância do servidor já roda (mutex global `Global\RhemAliceFoodServerInstance`, 0.9.52);
+  a mensagem lista `pid`, `sessao` (0 = serviço) e `exe` da outra. Também em `startup_failed` há `outras_instancias`.
+- `bootstrap-AAAA-MM-DD.log`: erros antes de existir o log normal (configuração inválida) e conflitos de instância.
+- Causa típica do chamado 18 (0.9.50): `.exe` aberto à mão em paralelo ao serviço → `Shared memory area is probably already
+  created by another engine instance` e quedas em ciclo. Orientar a usar só o serviço.

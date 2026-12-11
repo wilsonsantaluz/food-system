@@ -9,7 +9,7 @@ interface
 
 uses
   RhemAliceFood.Application.Core.ServerLog, RhemAliceFood.Bootstrap.Settings,
-  RhemAliceFood.Api.Server;
+  RhemAliceFood.Api.Server, RhemAliceFood.Infrastructure.Windows.InstanceGuard;
 
 type
   TServerHost = class
@@ -18,6 +18,12 @@ type
     FSettings: TServerSettings;
     FLog: IServerLog;
     FServer: TRhemAliceFoodApiServer;
+    FGuard: TInstanceGuard;
+    FMarkerPath: string;
+    procedure AcquireSingleInstance;
+    procedure CheckPreviousRun;
+    procedure ReleaseRunMarker;
+    function Mode: string;
   public
     constructor Create(const AServiceMode: Boolean);
     destructor Destroy; override;
@@ -29,13 +35,24 @@ type
 implementation
 
 uses
-  System.SysUtils, System.IOUtils,
+  Winapi.Windows, System.SysUtils, System.IOUtils,
   RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Migrations.Runner,
   RhemAliceFood.Infrastructure.Migrations.Schema,
   RhemAliceFood.Infrastructure.Logging.FileLog,
   RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Bootstrap.DependencyInjection;
+
+function AppVersion: string;
+var
+  FileName: string;
+begin
+  FileName := TPath.Combine(ExtractFilePath(ParamStr(0)), 'version.txt');
+  if TFile.Exists(FileName) then
+    Result := Trim(TFile.ReadAllText(FileName))
+  else
+    Result := 'desenvolvimento';
+end;
 
 constructor TServerHost.Create(const AServiceMode: Boolean);
 begin
@@ -46,7 +63,62 @@ end;
 destructor TServerHost.Destroy;
 begin
   Stop;
+  FGuard.Free;
   inherited;
+end;
+
+function TServerHost.Mode: string;
+begin
+  if FServiceMode then
+    Result := 'servico'
+  else if SameText(ParamStr(1), '--background') then
+    Result := 'background'
+  else
+    Result := 'console';
+end;
+
+procedure TServerHost.AcquireSingleInstance;
+var
+  Others, Msg: string;
+begin
+  FGuard := TInstanceGuard.Create;
+  if FGuard.TryAcquire then
+    Exit;
+  Others := TInstanceGuard.OtherInstances;
+  if Others = '' then
+    Others := '(processo nao localizado; pode pertencer a outra conta)';
+  Msg := Format('instance_conflict modo=%s pid=%d: outra instancia do servidor ja esta em execucao %s. ' +
+    'Nao inicie o executavel manualmente quando o servico "RhemAliceFoodServer" esta instalado: ' +
+    'pare o processo duplicado (Gerenciador de Tarefas) e use apenas o servico.',
+    [Mode, GetCurrentProcessId, Others]);
+  FLog.Error(Msg);
+  TFileServerLog.Bootstrap(Msg);
+  FreeAndNil(FGuard);
+  raise EInstanceConflict.Create(Msg);
+end;
+
+procedure TServerHost.CheckPreviousRun;
+begin
+  // Marcador gravado no início e removido no encerramento limpo: se ainda existe, o processo
+  // anterior morreu sem passar por Stop (kill, queda de energia ou falha fatal).
+  FMarkerPath := TPath.Combine(FSettings.LogDirectory, 'server.running');
+  try
+    if TFile.Exists(FMarkerPath) then
+      FLog.Error('encerramento_anterior_nao_limpo ' + Trim(TFile.ReadAllText(FMarkerPath)));
+    TFile.WriteAllText(FMarkerPath, Format('pid=%d modo=%s inicio=%s', [GetCurrentProcessId, Mode,
+      FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', Now)]));
+  except
+    // Marcador é só diagnóstico.
+  end;
+end;
+
+procedure TServerHost.ReleaseRunMarker;
+begin
+  try
+    if (FMarkerPath <> '') and TFile.Exists(FMarkerPath) then
+      TFile.Delete(FMarkerPath);
+  except
+  end;
 end;
 
 procedure TServerHost.Start;
@@ -56,9 +128,24 @@ var
 begin
   if Assigned(FServer) then
     Exit;
-  FSettings := TServerSettings.Load(FServiceMode);
+  try
+    FSettings := TServerSettings.Load(FServiceMode);
+  except
+    on E: Exception do
+    begin
+      // Ainda não há log normal: registra no log de bootstrap (ProgramData).
+      TFileServerLog.Bootstrap(Format('startup_failed modo=%s pid=%d configuracao: %s: %s',
+        [Mode, GetCurrentProcessId, E.ClassName, E.Message]));
+      raise;
+    end;
+  end;
   FLog := TFileServerLog.Create(FSettings.LogDirectory, not FServiceMode);
   try
+    FLog.Info(Format('inicio modo=%s pid=%d sessao=%d versao=%s exe=%s dados=%s porta=%d', [Mode,
+      GetCurrentProcessId, TInstanceGuard.SessionId, AppVersion, ParamStr(0), FSettings.DataDirectory,
+      FSettings.Port]));
+    AcquireSingleInstance;
+    CheckPreviousRun;
     // Restauração preparada pela API é aplicada com o banco fechado, antes das migrações.
     if not TLocalBackup.ApplyPendingRestore(FSettings.DataDirectory, FSettings.Database.DatabasePath,
       FSettings.ConfigFile, Error) then
@@ -77,7 +164,10 @@ begin
     on E: Exception do
     begin
       FLog.Error('startup_failed ' + E.ClassName + ': ' + E.Message);
+      if not (E is EInstanceConflict) and (TInstanceGuard.OtherInstances <> '') then
+        FLog.Error('outras_instancias ' + TInstanceGuard.OtherInstances);
       FreeAndNil(FServer);
+      ReleaseRunMarker;
       raise;
     end;
   end;
@@ -99,7 +189,8 @@ begin
     FServer.Stop;
     FreeAndNil(FServer);
     if Assigned(FLog) then
-      FLog.Info('API encerrada.');
+      FLog.Info(Format('API encerrada (pid=%d).', [GetCurrentProcessId]));
+    ReleaseRunMarker;
   finally
     TMonitor.Exit(Self);
   end;

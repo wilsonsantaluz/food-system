@@ -294,6 +294,7 @@
         <DCCReference Include="Api\Core\RhemAliceFood.Api.Core.HttpSys.pas"/>
         <DCCReference Include="Domain\Operations\RhemAliceFood.Domain.Operations.DeploymentRules.pas"/>
         <DCCReference Include="Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas"/>
+        <DCCReference Include="Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.InstanceGuard.pas"/>
         <DCCReference Include="Api\RhemAliceFood.Api.Modules.pas"/>
         <DCCReference Include="Api\RhemAliceFood.Api.Server.pas"/>
         <DCCReference Include="Bootstrap\RhemAliceFood.Bootstrap.Security.pas"/>

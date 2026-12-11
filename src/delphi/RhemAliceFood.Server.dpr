@@ -72,6 +72,7 @@ uses
   RhemAliceFood.Infrastructure.Fiscal.Acbr in 'Infrastructure\Fiscal\RhemAliceFood.Infrastructure.Fiscal.Acbr.pas',
   RhemAliceFood.Infrastructure.Logging.FileLog in 'Infrastructure\Logging\RhemAliceFood.Infrastructure.Logging.FileLog.pas',
   RhemAliceFood.Infrastructure.Windows.Deployment in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.Deployment.pas',
+  RhemAliceFood.Infrastructure.Windows.InstanceGuard in 'Infrastructure\Windows\RhemAliceFood.Infrastructure.Windows.InstanceGuard.pas',
   RhemAliceFood.Api.Core.Http in 'Api\Core\RhemAliceFood.Api.Core.Http.pas',
   RhemAliceFood.Api.Core.RequestContext in 'Api\Core\RhemAliceFood.Api.Core.RequestContext.pas',
   RhemAliceFood.Api.Core.HttpSys in 'Api\Core\RhemAliceFood.Api.Core.HttpSys.pas',
@@ -257,9 +258,14 @@ begin
     try
       Host := TServerHost.Create(False);
       try
-        Host.Start;
-        WaitForSingleObject(StopEvent, INFINITE);
-        Host.Stop;
+        try
+          Host.Start;
+          WaitForSingleObject(StopEvent, INFINITE);
+          Host.Stop;
+        except
+          // Falha já registrada no log (instância duplicada, porta ocupada, banco em uso).
+          ExitCode := 1;
+        end;
       finally
         FreeAndNil(Host);
       end;
