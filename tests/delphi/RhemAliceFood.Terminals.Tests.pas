@@ -240,6 +240,14 @@ begin
   Assert.AreEqual('10.0.0.5', Hosts[2]);
   Assert.AreEqual('caixa01', Hosts[3]);
   Assert.AreEqual(1, Length(TDeploymentRules.TabletHosts('', 'caixa01', [])));
+  // VPN (26.x do Radmin/Hamachi, 100.64/10 do Tailscale) nunca antes da rede local, qualquer que seja a ordem.
+  Hosts := TDeploymentRules.TabletHosts('', 'caixa01', ['26.202.187.167', '100.100.1.2', '192.168.10.115']);
+  Assert.AreEqual('192.168.10.115', Hosts[0]);
+  Assert.AreEqual('26.202.187.167', Hosts[1]);
+  Assert.AreEqual('192.168.10.115', TDeploymentRules.PreferLan(['26.202.187.167', '192.168.10.115'])[0]);
+  Assert.AreEqual(0, TDeploymentRules.AddressRank('172.20.0.5'));
+  Assert.AreEqual(1, TDeploymentRules.AddressRank('45.234.137.97'));
+  Assert.AreEqual(2, TDeploymentRules.AddressRank('100.64.0.1'));
   Assert.AreEqual('https://pdv.local', TDeploymentRules.BaseUrl('https', 'pdv.local', 443));
   Assert.AreEqual('https://192.168.0.10:8443', TDeploymentRules.BaseUrl('https', '192.168.0.10', 8443));
   Assert.AreEqual('http://servidor', TDeploymentRules.BaseUrl('HTTP', 'servidor', 80));

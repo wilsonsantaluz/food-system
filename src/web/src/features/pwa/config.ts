@@ -7,7 +7,9 @@ import type { VitePWAOptions } from "vite-plugin-pwa";
 
 export const brandColor = "#1e4a3b";
 
-export const apiNavigationDenylist = [/^\/v1(\/|$)/, /^\/health(\/|$)/];
+// /setup é a página do servidor (configuração de dispositivos), não uma rota do React: sem isto o service worker
+// devolvia o index.html (PDV) a quem já abriu o tablet nessa origem.
+export const apiNavigationDenylist = [/^\/v1(\/|$)/, /^\/health(\/|$)/, /^\/setup(\/|$)/];
 
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: "prompt",

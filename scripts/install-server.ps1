@@ -143,10 +143,19 @@ function Remove-IniKey([string]$Path, [string]$Key) {
     [IO.File]::WriteAllLines($Path, $lines, (New-Object Text.UTF8Encoding($false)))
 }
 
+# Rede local (0) antes de outros (1) e de VPN/sobreposição (2: 26/8 Radmin/Hamachi, 25/8, 100.64/10, 198.18/15).
+function Get-AddressRank([string]$Address) {
+    $o = $Address.Split('.') | ForEach-Object { [int]$_ }
+    if (($o[0] -eq 192 -and $o[1] -eq 168) -or $o[0] -eq 10 -or ($o[0] -eq 172 -and $o[1] -ge 16 -and $o[1] -le 31)) { return 0 }
+    if ($o[0] -eq 26 -or $o[0] -eq 25 -or ($o[0] -eq 100 -and $o[1] -ge 64 -and $o[1] -le 127) -or ($o[0] -eq 198 -and ($o[1] -eq 18 -or $o[1] -eq 19))) { return 2 }
+    return 1
+}
+
 function Get-LanAddresses {
     Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.AddressState -eq 'Preferred' } |
-        Select-Object -ExpandProperty IPAddress -Unique
+        Select-Object -ExpandProperty IPAddress -Unique |
+        Sort-Object { Get-AddressRank $_ }
 }
 
 function Test-IsIpv4([string]$Text) {

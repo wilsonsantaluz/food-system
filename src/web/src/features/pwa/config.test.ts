@@ -18,6 +18,9 @@ describe("PWA configuration", () => {
     expect(denied("/v1/tablet/terminal")).toBe(true);
     expect(denied("/v1")).toBe(true);
     expect(denied("/health")).toBe(true);
+    expect(denied("/setup")).toBe(true);
+    expect(denied("/setup/rhemalice-food-ca.mobileconfig")).toBe(true);
+    expect(denied("/setupx")).toBe(false);
     expect(denied("/tablet/menu")).toBe(false);
     expect(denied("/admin")).toBe(false);
   });

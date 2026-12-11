@@ -36,6 +36,11 @@ type
     // Pendências em códigos estáveis (o Desktop traduz). Vazio = pronto para os tablets.
     class function Issues(const AFacts: TDeploymentFacts): TArray<string>; static;
     class function IsUsableAddress(const AAddress: string): Boolean; static;
+    // 0 = rede local comum (192.168/16, 10/8, 172.16/12); 1 = outro endereço; 2 = placa de VPN ou rede
+    // sobreposta (26/8 Radmin/Hamachi, 25/8, 100.64/10 Tailscale/CGNAT, 198.18/15). Menor é melhor.
+    class function AddressRank(const AAddress: string): Integer; static;
+    // Mesmos endereços, a rede local primeiro e as VPNs por último (ordem original dentro de cada grupo).
+    class function PreferLan(const AAddresses: TArray<string>): TArray<string>; static;
   end;
 
 implementation
@@ -48,6 +53,38 @@ begin
   // Loopback e APIPA (sem DHCP) não servem para os tablets.
   Result := (AAddress <> '') and not AAddress.StartsWith('127.') and not AAddress.StartsWith('169.254.') and
     (AAddress <> '0.0.0.0');
+end;
+
+class function TDeploymentRules.AddressRank(const AAddress: string): Integer;
+var
+  Parts: TArray<string>;
+  First, Second: Integer;
+begin
+  Parts := AAddress.Split(['.']);
+  if (Length(Parts) <> 4) or not TryStrToInt(Parts[0], First) or not TryStrToInt(Parts[1], Second) then
+    Exit(1);
+  if (First = 192) and (Second = 168) then
+    Exit(0);
+  if First = 10 then
+    Exit(0);
+  if (First = 172) and (Second >= 16) and (Second <= 31) then
+    Exit(0);
+  if (First = 26) or (First = 25) or ((First = 100) and (Second >= 64) and (Second <= 127)) or
+    ((First = 198) and ((Second = 18) or (Second = 19))) then
+    Exit(2);
+  Result := 1;
+end;
+
+class function TDeploymentRules.PreferLan(const AAddresses: TArray<string>): TArray<string>;
+var
+  Rank: Integer;
+  Address: string;
+begin
+  Result := nil;
+  for Rank := 0 to 2 do
+    for Address in AAddresses do
+      if AddressRank(Address) = Rank then
+        Result := Result + [Address];
 end;
 
 class function TDeploymentRules.TabletHosts(const APublicHost, AHostName: string;
@@ -67,7 +104,7 @@ var
 begin
   Result := nil;
   Add(APublicHost);
-  for Address in AAddresses do
+  for Address in PreferLan(AAddresses) do
     if IsUsableAddress(Address) then
       Add(Address);
   Add(AHostName);

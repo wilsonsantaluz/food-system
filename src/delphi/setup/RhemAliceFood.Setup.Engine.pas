@@ -125,7 +125,8 @@ implementation
 uses
   Winapi.Windows, Winapi.WinSvc, Winapi.TlHelp32, System.IOUtils, System.IniFiles, System.Zip,
   System.Net.HttpClient, System.Net.URLClient, System.StrUtils, System.DateUtils, System.Generics.Collections,
-  System.Win.Registry, System.Hash, RhemAliceFood.Setup.Completion;
+  System.Win.Registry, System.Hash, RhemAliceFood.Setup.Completion,
+  RhemAliceFood.Domain.Operations.DeploymentRules;
 
 const
   PROCESS_QUERY_LIMITED_INFORMATION = $1000;
@@ -354,9 +355,17 @@ begin
   Result.WebPublished := TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'web\index.html'));
   Result.DatabasePath := TPath.Combine(Result.Options.DataDir, 'rhemalice-food.fdb');
   Result.DatabasePresent := TFile.Exists(Result.DatabasePath) and (TFile.GetSize(Result.DatabasePath) > 0);
+  // IP gravado de uma instalação anterior que seja de VPN (ex.: 26.x) não vale se há endereço de rede local.
+  if (Result.Options.ServerIp <> '') and (TDeploymentRules.AddressRank(Result.Options.ServerIp) = 2) then
+  begin
+    Addresses := TDeploymentRules.PreferLan(TWindowsDeploymentProbe.Addresses);
+    if (Length(Addresses) > 0) and (TDeploymentRules.AddressRank(Addresses[0]) < 2) then
+      Result.Options.ServerIp := '';
+  end;
   if Result.Options.ServerIp = '' then
   begin
-    Addresses := TWindowsDeploymentProbe.Addresses;
+    // A rede local vem antes de VPN/sobreposição (ex.: 26.x do Radmin/Hamachi).
+    Addresses := TDeploymentRules.PreferLan(TWindowsDeploymentProbe.Addresses);
     for I := 0 to High(Addresses) do
       if not Addresses[I].StartsWith('127.') and not Addresses[I].StartsWith('169.254.') then
       begin
