@@ -1,0 +1,12 @@
+# Critérios de aceite
+- [ ] Quatro áreas de catálogo sem perda de funcionalidade.
+- [ ] Criar/editar produto preço único e variantes.
+- [ ] Navegar etapas sem perder dados; cancelar e falhas parciais tratados.
+- [ ] Criar, editar e vincular perguntas/opções/complementos no contexto.
+- [ ] Nenhum UUID exibido como descrição.
+- [ ] Menu Builder preserva categoria, seleção e filtros após edição.
+- [ ] Escopos empresa/filial/canal e permissões preservados.
+- [ ] Aviso de impacto em registros compartilhados.
+- [ ] Grids mantêm recursos e tradução pt-BR.
+- [ ] Layout desktop/tablet, teclado e foco.
+- [ ] Build, typecheck e testes objetivos dos fluxos afetados. Sem benchmarks ou loops prolongados de automação visual.
