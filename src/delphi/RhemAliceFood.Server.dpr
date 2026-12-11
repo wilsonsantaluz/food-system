@@ -48,6 +48,7 @@ uses
   RhemAliceFood.Application.Identity.RecoverAdministrator in 'Application\Identity\RhemAliceFood.Application.Identity.RecoverAdministrator.pas',
   RhemAliceFood.Application.Identity.SignIn in 'Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas',
   RhemAliceFood.Application.Identity.SignOut in 'Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas',
+  RhemAliceFood.Application.Identity.SessionHandoff in 'Application\Identity\RhemAliceFood.Application.Identity.SessionHandoff.pas',
   RhemAliceFood.Application.Identity.Types in 'Application\Identity\RhemAliceFood.Application.Identity.Types.pas',
   RhemAliceFood.Application.Core.Transactions in 'Application\Core\RhemAliceFood.Application.Core.Transactions.pas',
   RhemAliceFood.Infrastructure.Core.Database in 'Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas',

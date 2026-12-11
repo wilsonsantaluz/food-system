@@ -33,6 +33,8 @@ type
       const AAllowNotFound: Boolean = False): TJSONObject;
   public
     constructor Create(const ATransport: IAdminTransport; const APort: Integer);
+    // Endereço do servidor desta estação (estação remota, variável de ambiente ou local com porta).
+    function BaseUrl: string;
     // Todas as funções são seguras para uso em thread de trabalho (sem estado mutável).
     function Get(const AToken, APath: string): TJSONObject;
     // Como Get, mas 404 (registro inexistente) devolve nil em vez de exceção: o depurador da IDE
@@ -339,6 +341,11 @@ end;
 function TApiClient.TryGet(const AToken, APath: string): TJSONObject;
 begin
   Result := Send('GET', APath, AToken, '', '', 200, True);
+end;
+
+function TApiClient.BaseUrl: string;
+begin
+  Result := ApiBaseUrl(FPort);
 end;
 
 function TApiClient.Post(const AToken, APath: string; const ABody: string): TJSONObject;

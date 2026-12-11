@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError } from "../../shared/api/client";
 import type { Api, CompanyContext, Contexts, NamedRef } from "../../shared/api/client";
@@ -46,40 +46,65 @@ export function OperationsAuthProvider({ api, children, allowEmpty = false }: {
     setEstablishmentIdState(current => establishments.some(item => item.unit.id === id) ? id : current);
   }, [establishments]);
 
+  // Abre a sessão a partir de um token já emitido (login por senha ou entrega do Desktop).
+  const openSession = useCallback(async (session: { token: string }) => {
+    const loaded = await api.contexts(session.token);
+    const first = loaded.companies.flatMap(company =>
+      company.establishments.map(unit => ({ company, unit })))[0];
+    if (!first && allowEmpty && loaded.installation) {
+      setToken(session.token);
+      setContexts(loaded);
+      setEstablishmentIdState("");
+      setStatus("ready");
+      return;
+    }
+    if (!first) {
+      try { await api.signOut(session.token); } catch { /* token local descartado */ }
+      setStatus("signedOut");
+      setError("Seu usuário não tem estabelecimento acessível.");
+      return;
+    }
+    setToken(session.token);
+    setContexts(loaded);
+    setEstablishmentIdState(first.unit.id);
+    setStatus("ready");
+  }, [api, allowEmpty]);
+
+  const failSignIn = useCallback((failure: unknown) => {
+    setStatus("signedOut");
+    setToken(null);
+    setContexts(null);
+    setEstablishmentIdState("");
+    setError(failure instanceof ApiError ? failure.message
+      : failure instanceof Error ? failure.message : "Falha inesperada ao entrar.");
+  }, []);
+
   const signIn = useCallback(async (login: string, password: string) => {
     setStatus("signingIn");
     setError("");
     try {
-      const session = await api.signIn(login, password);
-      const loaded = await api.contexts(session.token);
-      const first = loaded.companies.flatMap(company =>
-        company.establishments.map(unit => ({ company, unit })))[0];
-      if (!first && allowEmpty && loaded.installation) {
-        setToken(session.token);
-        setContexts(loaded);
-        setEstablishmentIdState("");
-        setStatus("ready");
-        return;
-      }
-      if (!first) {
-        try { await api.signOut(session.token); } catch { /* token local descartado */ }
-        setStatus("signedOut");
-        setError("Seu usuário não tem estabelecimento acessível.");
-        return;
-      }
-      setToken(session.token);
-      setContexts(loaded);
-      setEstablishmentIdState(first.unit.id);
-      setStatus("ready");
+      await openSession(await api.signIn(login, password));
     } catch (failure) {
-      setStatus("signedOut");
-      setToken(null);
-      setContexts(null);
-      setEstablishmentIdState("");
-      setError(failure instanceof ApiError ? failure.message
-        : failure instanceof Error ? failure.message : "Falha inesperada ao entrar.");
+      failSignIn(failure);
     }
-  }, [api, allowEmpty]);
+  }, [api, openSession, failSignIn]);
+
+  // Entrada vinda do Desktop: o endereço traz #handoff=<código de uso único>. O código fica no
+  // fragmento (não vai ao servidor nem a logs) e é removido da barra antes de ser trocado.
+  const handoffStarted = useRef(false);
+  useEffect(() => {
+    if (handoffStarted.current) return;
+    const match = /^#handoff=([0-9a-f]{64})$/.exec(window.location.hash);
+    if (!match) return;
+    handoffStarted.current = true;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setStatus("signingIn");
+    setError("");
+    api.redeemHandoff(match[1]).then(openSession).catch(failure => {
+      failSignIn(failure instanceof ApiError && failure.status === 401
+        ? new Error("O link do Desktop expirou ou já foi usado. Entre com usuário e senha.") : failure);
+    });
+  }, [api, openSession, failSignIn]);
 
   const signOut = useCallback(async () => {
     const current = token;

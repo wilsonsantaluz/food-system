@@ -19,6 +19,7 @@
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
+  OnMouseWheel = FormMouseWheel
   TextHeight = 17
   object PanelSidebar: TPanel
     Left = 0
@@ -101,871 +102,1111 @@
         Font.Color = $00E1D5CB
       end
     end
-    object LabelGroup0: TLabel
-      Left = 20
+    object ScrollNav: TScrollBox
+      Left = 0
       Top = 64
-      Width = 180
-      Height = 28
-      Caption = 'PRINCIPAL'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -11
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-      StyleElements = []
-      AlignWithMargins = True
-      Margins.Left = 20
-      Margins.Top = 12
-      Margins.Right = 8
-      Margins.Bottom = 0
-      Align = alTop
-      AutoSize = False
-      Layout = tlCenter
-      Font.Color = $008B7464
-    end
-    object NavDashboard: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 0
-      Left = 10
-      Top = 106
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Dashboard'
-      Align = alTop
-      Caption = 'Dashboard'
+      Width = 232
+      Height = 600
+      Align = alClient
+      BorderStyle = bsNone
       Color = $002D2316
-      StyleElements = []
       TabOrder = 1
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
       StyleElements = [seFont, seBorder]
-      object VirtualImageNavDashboard: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 0
-        ImageName = 'dashboard'
-        Tag = 0
-        Hint = 'Dashboard'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavDashboard: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Dashboard'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 0
+      HorzScrollBar.Visible = False
+      VertScrollBar.Visible = False
+      OnResize = ScrollNavResize
+      object PaintGroupMain: TPaintBox
+        AlignWithMargins = True
+        Margins.Left = 10
+        Margins.Top = 6
+        Margins.Right = 10
+        Margins.Bottom = 2
+        Left = 10
+        Top = 0
+        Width = 212
+        Height = 40
         Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
+        Align = alTop
+        Tag = 0
+        OnClick = GroupHeaderClick
+        OnMouseEnter = GroupHeaderEnter
+        OnMouseLeave = GroupHeaderLeave
+        OnPaint = GroupHeaderPaint
+      end
+      object PanelGroupMain: TPanel
+        Left = 0
+        Top = 100
+        Width = 232
+        Height = 72
+        Align = alTop
+        BevelOuter = bvNone
+        Color = $002D2316
+        Padding.Left = 8
+        ParentBackground = False
+        ShowCaption = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 10
+        object NavDashboard: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 0
+          Left = 10
+          Top = 0
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Dashboard'
+          Align = alTop
+          Caption = 'Dashboard'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 1
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavDashboard: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 0
+            ImageName = 'dashboard'
+            Tag = 0
+            Hint = 'Dashboard'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavDashboard: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Dashboard'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 0
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavAccess: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 12
+          Left = 10
+          Top = 40
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Central de acesso'
+          Align = alTop
+          Caption = 'Central de acesso'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 30
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavAccess: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'key'
+            Hint = 'Central de acesso'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavAccess: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Central de acesso'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+      end
+      object PaintGroupOperation: TPaintBox
+        AlignWithMargins = True
+        Margins.Left = 10
+        Margins.Top = 6
+        Margins.Right = 10
+        Margins.Bottom = 2
+        Left = 10
+        Top = 200
+        Width = 212
+        Height = 40
+        Cursor = crHandPoint
+        Align = alTop
+        Tag = 1
+        OnClick = GroupHeaderClick
+        OnMouseEnter = GroupHeaderEnter
+        OnMouseLeave = GroupHeaderLeave
+        OnPaint = GroupHeaderPaint
+      end
+      object PanelGroupOperation: TPanel
+        Left = 0
+        Top = 300
+        Width = 232
+        Height = 144
+        Align = alTop
+        BevelOuter = bvNone
+        Color = $002D2316
+        Padding.Left = 8
+        ParentBackground = False
+        ShowCaption = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 11
+        object NavFloor: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 1
+          Left = 10
+          Top = 0
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Sal'#227'o e mesas'
+          Align = alTop
+          Caption = 'Sal'#227'o e mesas'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 2
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavFloor: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 1
+            ImageName = 'floor'
+            Tag = 1
+            Hint = 'Sal'#227'o e mesas'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavFloor: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Sal'#227'o e mesas'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 1
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavCash: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 6
+          Left = 10
+          Top = 40
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Caixa'
+          Align = alTop
+          Caption = 'Caixa'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 3
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavCash: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'revenue'
+            Tag = 6
+            Hint = 'Caixa'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavCash: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Caixa'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 6
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavOrders: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 7
+          Left = 10
+          Top = 80
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Pedidos'
+          Align = alTop
+          Caption = 'Pedidos'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 3
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavOrders: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'orders'
+            Tag = 7
+            Hint = 'Pedidos'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavOrders: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Pedidos'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 7
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavPrinting: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 8
+          Left = 10
+          Top = 120
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Impress'#227'o'
+          Align = alTop
+          Caption = 'Impress'#227'o'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 20
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavPrinting: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'printer'
+            Tag = 8
+            Hint = 'Impress'#227'o'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavPrinting: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Impress'#227'o'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 8
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+      end
+      object PaintGroupCatalog: TPaintBox
+        AlignWithMargins = True
+        Margins.Left = 10
+        Margins.Top = 6
+        Margins.Right = 10
+        Margins.Bottom = 2
+        Left = 10
+        Top = 400
+        Width = 212
+        Height = 40
+        Cursor = crHandPoint
+        Align = alTop
+        Tag = 2
+        OnClick = GroupHeaderClick
+        OnMouseEnter = GroupHeaderEnter
+        OnMouseLeave = GroupHeaderLeave
+        OnPaint = GroupHeaderPaint
+      end
+      object PanelGroupCatalog: TPanel
+        Left = 0
+        Top = 500
+        Width = 232
+        Height = 72
+        Align = alTop
+        BevelOuter = bvNone
+        Color = $002D2316
+        Padding.Left = 8
+        ParentBackground = False
+        ShowCaption = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 12
+        object NavCatalog: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 2
+          Left = 10
+          Top = 0
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Cat'#225'logo'
+          Align = alTop
+          Caption = 'Cat'#225'logo'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 3
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavCatalog: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 2
+            ImageName = 'catalog'
+            Tag = 2
+            Hint = 'Cat'#225'logo'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavCatalog: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Cat'#225'logo'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 2
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavMenus: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 3
+          Left = 10
+          Top = 40
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Card'#225'pios e pre'#231'os'
+          Align = alTop
+          Caption = 'Card'#225'pios e pre'#231'os'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 4
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavMenus: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 3
+            ImageName = 'menus'
+            Tag = 3
+            Hint = 'Card'#225'pios e pre'#231'os'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavMenus: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Card'#225'pios e pre'#231'os'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 3
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+      end
+      object PaintGroupManagement: TPaintBox
+        AlignWithMargins = True
+        Margins.Left = 10
+        Margins.Top = 6
+        Margins.Right = 10
+        Margins.Bottom = 2
+        Left = 10
+        Top = 600
+        Width = 212
+        Height = 40
+        Cursor = crHandPoint
+        Align = alTop
+        Tag = 3
+        OnClick = GroupHeaderClick
+        OnMouseEnter = GroupHeaderEnter
+        OnMouseLeave = GroupHeaderLeave
+        OnPaint = GroupHeaderPaint
+      end
+      object PanelGroupManagement: TPanel
+        Left = 0
+        Top = 700
+        Width = 232
+        Height = 180
+        Align = alTop
+        BevelOuter = bvNone
+        Color = $002D2316
+        Padding.Left = 8
+        ParentBackground = False
+        ShowCaption = False
+        StyleElements = [seFont, seBorder]
+        TabOrder = 13
+        object NavCustomers: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 9
+          Left = 10
+          Top = 0
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Clientes'
+          Align = alTop
+          Caption = 'Clientes'
+          Color = $002D2316
+          StyleElements = []
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavCustomers: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 5
+            ImageName = 'users'
+            Tag = 9
+            Hint = 'Clientes'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavCustomers: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Clientes'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 9
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavOrganization: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 4
+          Left = 10
+          Top = 40
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Organiza'#231#227'o'
+          Align = alTop
+          Caption = 'Organiza'#231#227'o'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 5
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavOrganization: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 4
+            ImageName = 'organization'
+            Tag = 4
+            Hint = 'Organiza'#231#227'o'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavOrganization: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Organiza'#231#227'o'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 4
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavUsers: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 5
+          Left = 10
+          Top = 80
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Usu'#225'rios e perfis'
+          Align = alTop
+          Caption = 'Usu'#225'rios e perfis'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 6
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavUsers: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = 5
+            ImageName = 'users'
+            Tag = 5
+            Hint = 'Usu'#225'rios e perfis'
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavUsers: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Usu'#225'rios e perfis'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Tag = 5
+            Cursor = crHandPoint
+            Font.Color = $00E1D5CB
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavBackup: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 10
+          Left = 10
+          Top = 120
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Backup'
+          Align = alTop
+          Caption = 'Backup'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 40
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavBackup: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'save'
+            Hint = 'Backup'
+            Tag = 10
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavBackup: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Backup'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            Tag = 10
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavStock: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 13
+          Left = 10
+          Top = 120
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Estoque (abre no navegador)'
+          Align = alTop
+          Caption = 'Estoque'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 41
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavStock: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'layers'
+            Hint = 'Estoque (abre no navegador)'
+            Tag = 13
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavStock: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Estoque'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            Tag = 13
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavFinancial: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 14
+          Left = 10
+          Top = 120
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Financeiro (abre no navegador)'
+          Align = alTop
+          Caption = 'Financeiro'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 42
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavFinancial: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'currency'
+            Hint = 'Financeiro (abre no navegador)'
+            Tag = 14
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavFinancial: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Financeiro'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            Tag = 14
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavFiscal: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 15
+          Left = 10
+          Top = 120
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Fiscal (abre no navegador)'
+          Align = alTop
+          Caption = 'Fiscal'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 43
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavFiscal: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'shield'
+            Hint = 'Fiscal (abre no navegador)'
+            Tag = 15
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavFiscal: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Fiscal'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            Tag = 15
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
+        object NavSupport: TPanel
+          AlignWithMargins = True
+          Margins.Left = 10
+          Margins.Top = 0
+          Margins.Right = 10
+          Margins.Bottom = 0
+          Tag = 11
+          Left = 10
+          Top = 160
+          Width = 212
+          Height = 36
+          Cursor = crHandPoint
+          Hint = 'Suporte'
+          Align = alTop
+          Caption = 'Suporte'
+          Color = $002D2316
+          StyleElements = []
+          TabOrder = 40
+          OnClick = NavigationItemClick
+          OnMouseEnter = NavigationItemEnter
+          OnMouseLeave = NavigationItemLeave
+          BevelOuter = bvNone
+          ShowCaption = False
+          ParentBackground = False
+          StyleElements = [seFont, seBorder]
+          object VirtualImageNavSupport: TVirtualImage
+            Left = 12
+            Top = 8
+            Width = 20
+            Height = 20
+            ImageCollection = IconsModule.ImageCollectionLight
+            ImageWidth = 0
+            ImageHeight = 0
+            ImageIndex = -1
+            ImageName = 'bell'
+            Hint = 'Suporte'
+            Tag = 11
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+          object LabelNavSupport: TLabel
+            Left = 44
+            Top = 9
+            Width = 160
+            Height = 19
+            Caption = 'Suporte'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = $00E1D5CB
+            Font.Height = -13
+            Font.Name = 'Segoe UI'
+            Font.Style = []
+            ParentFont = False
+            StyleElements = []
+            Cursor = crHandPoint
+            Tag = 11
+            OnClick = NavigationItemClick
+            OnMouseEnter = NavigationItemEnter
+          end
+        end
       end
     end
-    object NavAccess: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 12
-      Left = 10
-      Top = 106
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Central de acesso'
-      Align = alTop
-      Caption = 'Central de acesso'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 30
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
+    object PanelNavThumb: TPanel
+      Left = 226
+      Top = 70
+      Width = 3
+      Height = 40
       BevelOuter = bvNone
-      ShowCaption = False
+      Color = $008B7464
       ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavAccess: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'key'
-        Hint = 'Central de acesso'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavAccess: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Central de acesso'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = $00E1D5CB
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Cursor = crHandPoint
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavFloor: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 1
-      Left = 10
-      Top = 150
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Sal'#227'o e mesas'
-      Align = alTop
-      Caption = 'Sal'#227'o e mesas'
-      Color = $002D2316
+      ShowCaption = False
       StyleElements = []
       TabOrder = 2
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavFloor: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 1
-        ImageName = 'floor'
-        Tag = 1
-        Hint = 'Sal'#227'o e mesas'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavFloor: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Sal'#227'o e mesas'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 1
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavOrders: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 7
-      Left = 10
-      Top = 193
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Pedidos'
-      Align = alTop
-      Caption = 'Pedidos'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 3
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavOrders: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'orders'
-        Tag = 7
-        Hint = 'Pedidos'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavOrders: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Pedidos'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 7
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavCash: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 6
-      Left = 10
-      Top = 192
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Caixa'
-      Align = alTop
-      Caption = 'Caixa'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 3
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavCash: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'revenue'
-        Tag = 6
-        Hint = 'Caixa'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavCash: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Caixa'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 6
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavPrinting: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 8
-      Left = 10
-      Top = 193
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Impress'#227'o'
-      Align = alTop
-      Caption = 'Impress'#227'o'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 20
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavPrinting: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'printer'
-        Tag = 8
-        Hint = 'Impress'#227'o'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavPrinting: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Impress'#227'o'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 8
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object LabelGroup1: TLabel
-      Left = 20
-      Top = 194
-      Width = 180
-      Height = 28
-      Caption = 'OPERA'#199#195'O'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -11
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-      StyleElements = []
-      AlignWithMargins = True
-      Margins.Left = 20
-      Margins.Top = 12
-      Margins.Right = 8
-      Margins.Bottom = 0
-      Align = alTop
-      AutoSize = False
-      Layout = tlCenter
-      Font.Color = $008B7464
-    end
-    object LabelGroupCatalog: TLabel
-      Left = 20
-      Top = 236
-      Width = 180
-      Height = 28
-      Caption = 'CAT'#193'LOGO'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -11
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-      StyleElements = []
-      AlignWithMargins = True
-      Margins.Left = 20
-      Margins.Top = 12
-      Margins.Right = 8
-      Margins.Bottom = 0
-      Align = alTop
-      AutoSize = False
-      Layout = tlCenter
-      Font.Color = $008B7464
-    end
-    object NavCatalog: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 2
-      Left = 10
-      Top = 236
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Cat'#225'logo'
-      Align = alTop
-      Caption = 'Cat'#225'logo'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 3
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavCatalog: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 2
-        ImageName = 'catalog'
-        Tag = 2
-        Hint = 'Cat'#225'logo'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavCatalog: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Cat'#225'logo'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 2
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavMenus: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 3
-      Left = 10
-      Top = 280
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Card'#225'pios e pre'#231'os'
-      Align = alTop
-      Caption = 'Card'#225'pios e pre'#231'os'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 4
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavMenus: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 3
-        ImageName = 'menus'
-        Tag = 3
-        Hint = 'Card'#225'pios e pre'#231'os'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavMenus: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Card'#225'pios e pre'#231'os'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 3
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavCustomers: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 9
-      Left = 10
-      Top = 320
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Clientes'
-      Align = alTop
-      Caption = 'Clientes'
-      Color = $002D2316
-      StyleElements = []
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavCustomers: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 5
-        ImageName = 'users'
-        Tag = 9
-        Hint = 'Clientes'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavCustomers: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Clientes'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 9
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object LabelGroup2: TLabel
-      Left = 20
-      Top = 324
-      Width = 180
-      Height = 28
-      Caption = 'GEST'#195'O'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -11
-      Font.Name = 'Segoe UI'
-      Font.Style = [fsBold]
-      ParentFont = False
-      StyleElements = []
-      AlignWithMargins = True
-      Margins.Left = 20
-      Margins.Top = 12
-      Margins.Right = 8
-      Margins.Bottom = 0
-      Align = alTop
-      AutoSize = False
-      Layout = tlCenter
-      Font.Color = $008B7464
-    end
-    object NavOrganization: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 4
-      Left = 10
-      Top = 366
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Organiza'#231#227'o'
-      Align = alTop
-      Caption = 'Organiza'#231#227'o'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 5
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavOrganization: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 4
-        ImageName = 'organization'
-        Tag = 4
-        Hint = 'Organiza'#231#227'o'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavOrganization: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Organiza'#231#227'o'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 4
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavUsers: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 5
-      Left = 10
-      Top = 410
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Usu'#225'rios e perfis'
-      Align = alTop
-      Caption = 'Usu'#225'rios e perfis'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 6
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavUsers: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = 5
-        ImageName = 'users'
-        Tag = 5
-        Hint = 'Usu'#225'rios e perfis'
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavUsers: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Usu'#225'rios e perfis'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = clWindowText
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Tag = 5
-        Cursor = crHandPoint
-        Font.Color = $00E1D5CB
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavBackup: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 10
-      Left = 10
-      Top = 446
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Backup'
-      Align = alTop
-      Caption = 'Backup'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 40
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavBackup: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'save'
-        Hint = 'Backup'
-        Tag = 10
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavBackup: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Backup'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = $00E1D5CB
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Cursor = crHandPoint
-        Tag = 10
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-    end
-    object NavSupport: TPanel
-      AlignWithMargins = True
-      Margins.Left = 10
-      Margins.Top = 0
-      Margins.Right = 10
-      Margins.Bottom = 0
-      Tag = 11
-      Left = 10
-      Top = 482
-      Width = 212
-      Height = 36
-      Cursor = crHandPoint
-      Hint = 'Suporte'
-      Align = alTop
-      Caption = 'Suporte'
-      Color = $002D2316
-      StyleElements = []
-      TabOrder = 40
-      OnClick = NavigationItemClick
-      OnMouseEnter = NavigationItemEnter
-      OnMouseLeave = NavigationItemLeave
-      BevelOuter = bvNone
-      ShowCaption = False
-      ParentBackground = False
-      StyleElements = [seFont, seBorder]
-      object VirtualImageNavSupport: TVirtualImage
-        Left = 12
-        Top = 8
-        Width = 20
-        Height = 20
-        ImageCollection = IconsModule.ImageCollectionLight
-        ImageWidth = 0
-        ImageHeight = 0
-        ImageIndex = -1
-        ImageName = 'bell'
-        Hint = 'Suporte'
-        Tag = 11
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
-      object LabelNavSupport: TLabel
-        Left = 44
-        Top = 9
-        Width = 160
-        Height = 19
-        Caption = 'Suporte'
-        Font.Charset = DEFAULT_CHARSET
-        Font.Color = $00E1D5CB
-        Font.Height = -13
-        Font.Name = 'Segoe UI'
-        Font.Style = []
-        ParentFont = False
-        StyleElements = []
-        Cursor = crHandPoint
-        Tag = 11
-        OnClick = NavigationItemClick
-        OnMouseEnter = NavigationItemEnter
-      end
+      Visible = False
     end
     object NavLogout: TPanel
       AlignWithMargins = True

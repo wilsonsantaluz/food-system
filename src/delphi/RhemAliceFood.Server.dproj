@@ -262,6 +262,7 @@
         <DCCReference Include="Application\Identity\RhemAliceFood.Application.Identity.RecoverAdministrator.pas"/>
         <DCCReference Include="Application\Identity\RhemAliceFood.Application.Identity.SignIn.pas"/>
         <DCCReference Include="Application\Identity\RhemAliceFood.Application.Identity.SignOut.pas"/>
+        <DCCReference Include="Application\Identity\RhemAliceFood.Application.Identity.SessionHandoff.pas"/>
         <DCCReference Include="Application\Identity\RhemAliceFood.Application.Identity.Types.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.AppDbContext.pas"/>

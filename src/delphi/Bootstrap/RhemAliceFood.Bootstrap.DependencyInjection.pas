@@ -33,7 +33,7 @@ uses
   System.SysUtils, RhemAliceFood.Application.Identity.Ports,
   RhemAliceFood.Application.Identity.AuthenticateSession,
   RhemAliceFood.Application.Identity.SignIn,
-  RhemAliceFood.Application.Identity.SignOut,
+  RhemAliceFood.Application.Identity.SignOut, RhemAliceFood.Application.Identity.SessionHandoff,
   RhemAliceFood.Application.Identity.BootstrapAdministrator, RhemAliceFood.Infrastructure.Core.Database,
   RhemAliceFood.Infrastructure.Security.PinKey, RhemAliceFood.Infrastructure.Backup.LocalBackup,
   RhemAliceFood.Infrastructure.Notification.Mail, RhemAliceFood.Bootstrap.Security,
@@ -141,6 +141,11 @@ begin
         function: TObject
         begin
           Result := Identity.CreateSignOut;
+        end);
+      ARequest.Services.AddFactory(TSessionHandoff,
+        function: TObject
+        begin
+          Result := Identity.CreateSessionHandoff;
         end);
       ARequest.Services.AddFactory(TBootstrapAdministrator,
         function: TObject

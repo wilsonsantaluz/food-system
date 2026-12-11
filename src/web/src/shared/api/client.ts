@@ -171,6 +171,10 @@ export function createApi(fetchFn: FetchLike, baseUrl = "") {
     signIn: (login: string, password: string) =>
       call<{ token: string; expires_at: string; idle_timeout_seconds: number }>(
         "POST", "/v1/sessions", null, { login, password }, 201),
+    /** Troca o código de uso único entregue pelo Desktop por uma sessão nova do mesmo usuário. */
+    redeemHandoff: (code: string) =>
+      call<{ token: string; expires_at: string; idle_timeout_seconds: number }>(
+        "POST", "/v1/sessions/handoff/redeem", null, { code }, 201),
     signOut: (token: string) => call<void>("DELETE", "/v1/sessions/current", token, undefined, 204),
     contexts: (token: string) => call<Contexts>("GET", "/v1/me/contexts", token),
     menuView: async (token: string, establishmentId: string, channel: Channel) =>

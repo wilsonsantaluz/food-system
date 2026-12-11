@@ -23,7 +23,7 @@ uses
   RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterFrame, RhemAliceFood.Desktop.Operations.BackupFrame,
   RhemAliceFood.Desktop.Support.Frame,
   RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
-  System.Generics.Collections, RhemAliceFood.UI.Controls;
+  System.Generics.Collections, System.Types, System.Math, RhemAliceFood.UI.Controls;
 
 type
   // Consulta GET /health fora da thread principal. Não toca em controles VCL.
@@ -45,7 +45,10 @@ type
     VirtualImageBrand: TVirtualImage;
     LabelBrandName: TLabel;
     LabelBrandTag: TLabel;
-    LabelGroup0: TLabel;
+    ScrollNav: TScrollBox;
+    PanelNavThumb: TPanel;
+    PaintGroupMain: TPaintBox;
+    PanelGroupMain: TPanel;
     NavDashboard: TPanel;
     VirtualImageNavDashboard: TVirtualImage;
     LabelNavDashboard: TLabel;
@@ -64,8 +67,10 @@ type
     NavOrders: TPanel;
     VirtualImageNavCash: TVirtualImage;
     LabelNavCash: TLabel;
-    LabelGroup1: TLabel;
-    LabelGroupCatalog: TLabel;
+    PaintGroupOperation: TPaintBox;
+    PanelGroupOperation: TPanel;
+    PaintGroupCatalog: TPaintBox;
+    PanelGroupCatalog: TPanel;
     NavCatalog: TPanel;
     VirtualImageNavCatalog: TVirtualImage;
     LabelNavCatalog: TLabel;
@@ -75,7 +80,8 @@ type
     NavCustomers: TPanel;
     VirtualImageNavCustomers: TVirtualImage;
     LabelNavCustomers: TLabel;
-    LabelGroup2: TLabel;
+    PaintGroupManagement: TPaintBox;
+    PanelGroupManagement: TPanel;
     NavOrganization: TPanel;
     VirtualImageNavOrganization: TVirtualImage;
     LabelNavOrganization: TLabel;
@@ -85,6 +91,15 @@ type
     NavBackup: TPanel;
     VirtualImageNavBackup: TVirtualImage;
     LabelNavBackup: TLabel;
+    NavStock: TPanel;
+    VirtualImageNavStock: TVirtualImage;
+    LabelNavStock: TLabel;
+    NavFinancial: TPanel;
+    VirtualImageNavFinancial: TVirtualImage;
+    LabelNavFinancial: TLabel;
+    NavFiscal: TPanel;
+    VirtualImageNavFiscal: TVirtualImage;
+    LabelNavFiscal: TLabel;
     NavSupport: TPanel;
     VirtualImageNavSupport: TVirtualImage;
     LabelNavSupport: TLabel;
@@ -140,8 +155,18 @@ type
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ScrollNavResize(Sender: TObject);
+    procedure GroupHeaderClick(Sender: TObject);
+    procedure GroupHeaderPaint(Sender: TObject);
+    procedure GroupHeaderEnter(Sender: TObject);
+    procedure GroupHeaderLeave(Sender: TObject);
+    procedure FormMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer;
+      MousePos: TPoint; var Handled: Boolean);
     procedure NavigationItemClick(Sender: TObject);
-    procedure ShowCatalogMovedNotice;
+    // Endereço do servidor de onde esta estação entrou (pode ser outra máquina da rede).
+    function ServerBaseUrl: string;
+    function WebPathOf(const ATag: Integer): string;
+    procedure OpenWebModule(const APath: string);
     procedure NavigationItemEnter(Sender: TObject);
     procedure NavigationItemLeave(Sender: TObject);
     procedure NavLogoutClick(Sender: TObject);
@@ -172,7 +197,15 @@ type
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
     FPages: array[0..12] of TFrame;
-    FNavItems: array[0..12] of TPanel;
+    // 0..12: páginas (frames) do Desktop; 13..15: módulos que só existem na web (abrem o navegador).
+    FNavItems: array[0..15] of TPanel;
+    // Menu lateral por grupos recolhíveis: cada página pertence a um grupo; a permissão e o recolhimento
+    // do grupo decidem juntos se o item aparece.
+    FGroupHeaders: array[0..3] of TPaintBox;
+    FGroupPanels: array[0..3] of TPanel; // container filho de cada grupo: hospeda os itens dele
+    FHoverGroup: Integer;
+    FGroupOpen: array[0..3] of Boolean;
+    FNavAllowed: array[0..15] of Boolean;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -198,6 +231,13 @@ type
     procedure FillContextCombos;
     procedure NotifyPages;
     procedure ApplyPermissions;
+    procedure BuildMenuGroups;
+    procedure RefreshMenu;
+    procedure ApplyGroupState;
+    function GroupContentHeight(const AGroup: Integer; const AOpen: Boolean): Integer;
+    function MenuContentHeight: Integer;
+    function PageGroupOf(const APage: Integer): Integer;
+    procedure UpdateNavThumb;
     procedure RefreshDashboard;
     procedure DashboardRefresh(Sender: TObject);
     procedure DashboardTable(const ATableId, AOrderId: string);
@@ -246,8 +286,13 @@ const
   PageTitles: array[0..12] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
     'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte', 'Central de acesso');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..12] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
+  PageGroups: array[0..12] of string = ('Principal', 'Operação', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
     'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão', 'Principal');
+
+  // Grupos do menu lateral, na ordem de exibição, com as páginas (Tag do item) de cada um.
+  MenuGroupTitles: array[0..3] of string = ('Principal', 'Operação', 'Catálogo', 'Gestão');
+  MenuGroupPages: array[0..3] of array of Integer = (
+    [0, 12], [1, 6, 7, 8], [2, 3], [9, 13, 14, 15, 4, 5, 10, 11]);
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -270,6 +315,7 @@ end;
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
   FExpandedWidth := PanelSidebar.Width;
+  FillChar(FNavAllowed, SizeOf(FNavAllowed), 1);
   FCompanyIds := TStringList.Create;
   FEstablishmentIds := TStringList.Create;
   BindControllers;
@@ -287,6 +333,8 @@ begin
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
   FPages[11] := SupportFrame; FNavItems[11] := NavSupport;
   FPages[12] := AccessFrame; FNavItems[12] := NavAccess;
+  FNavItems[13] := NavStock; FNavItems[14] := NavFinancial; FNavItems[15] := NavFiscal;
+  BuildMenuGroups;
   OrganizationFrame.OnOrganizationSaved := RefreshContexts;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
@@ -470,7 +518,7 @@ begin
   NotifyPages;
   // Instalação nova (sem nenhuma empresa): a implantação é o módulo web /implantacao (abre no navegador).
   if NeedsOnboarding then
-    ShellExecute(0, 'open', PChar(ApiBaseUrl(0) + '/implantacao'), nil, nil, SW_SHOWNORMAL);
+    ShellExecute(0, 'open', PChar(ServerBaseUrl + '/implantacao'), nil, nil, SW_SHOWNORMAL);
   FUpdates.Check(AToken);
 end;
 
@@ -533,22 +581,66 @@ begin
 end;
 
 procedure TMainForm.NavigationItemClick(Sender: TObject);
+var PageTag: Integer;
 begin
-  // Produtos e cardápios (páginas 2 e 3) ficam só na web enquanto o Desktop não for atualizado.
-  if TComponent(Sender).Tag in [2, 3] then
-    ShowCatalogMovedNotice
+  // Ícone e rótulo são filhos do painel; o índice vem sempre do painel do menu,
+  // nunca do Tag do filho (que pode divergir no .dfm).
+  PageTag := NavPanel(Sender).Tag;
+  // Catálogo, cardápios, estoque, financeiro e fiscal são feitos no console web: abre o navegador.
+  if WebPathOf(PageTag) <> '' then
+    OpenWebModule(WebPathOf(PageTag))
   else
-    ShowPage(TComponent(Sender).Tag);
+    ShowPage(PageTag);
 end;
 
-procedure TMainForm.ShowCatalogMovedNotice;
+function TMainForm.ServerBaseUrl: string;
 begin
-  if TRhemDialog.Confirm('Cadastro do cardápio na web',
-    'O cadastro de produtos, tamanhos, preços, perguntas e cardápios é feito no console web ' +
-    '(Catálogo > Montar cardápio). Esta tela do Desktop está desativada para não conflitar com a web.' +
-    sLineBreak + sLineBreak + 'Abrir a Central de acesso para chegar ao console web?',
-    rdkInfo, 'Abrir central de acesso', 'Fechar') and (FSession <> nil) then
-    ShowPage(12);
+  if (FSession <> nil) and (FSession.Client <> nil) then Result := FSession.Client.BaseUrl
+  else Result := ApiBaseUrl(TApiHealthClient.PortFromEnvironment);
+end;
+
+// Caminho no console web (/admin) dos itens do menu que não têm tela no Desktop.
+function TMainForm.WebPathOf(const ATag: Integer): string;
+begin
+  case ATag of
+    2: Result := '/admin/catalogo/produtos';
+    3: Result := '/admin/catalogo/cardapios';
+    13: Result := '/admin/estoque/visao-geral';
+    14: Result := '/admin/gestao/financeiro';
+    15: Result := '/admin/gestao/fiscal';
+  else Result := '';
+  end;
+end;
+
+// Abre o console web já logado: pede à API um código de uso único (60 s) e o envia no fragmento
+// (#handoff=...), que não vai ao servidor nem a logs; o web o troca por uma sessão nova do mesmo
+// usuário. Se o código não puder ser obtido, abre a página normal e o web pede o login.
+procedure TMainForm.OpenWebModule(const APath: string);
+var
+  Url, Code: string;
+  Response: TJSONObject;
+begin
+  Url := ServerBaseUrl + APath;
+  if (FSession <> nil) and (FSession.Token <> '') and (FSession.Client <> nil) then
+  begin
+    Screen.Cursor := crHourGlass;
+    try
+      try
+        Response := FSession.Client.Post(FSession.Token, '/v1/sessions/handoff', '{}');
+        try
+          Code := JsonText(Response, 'code');
+        finally
+          Response.Free;
+        end;
+        if Code <> '' then Url := Url + '#handoff=' + Code;
+      except
+        on Exception do ; // sem código: o web pede o login normalmente
+      end;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+  end;
+  ShellExecute(0, 'open', PChar(Url), nil, nil, SW_SHOWNORMAL);
 end;
 
 procedure TMainForm.NavigationItemEnter(Sender: TObject);
@@ -567,6 +659,12 @@ begin
   if (AIndex < Low(FPages)) or (AIndex > High(FPages)) then
     raise EArgumentOutOfRangeException.Create('Página indisponível.');
   FPageIndex := AIndex;
+  // Sanfona: ao abrir uma página, só o grupo dela fica aberto.
+  if FGroupHeaders[0] <> nil then
+  begin
+    for I := Low(FGroupOpen) to High(FGroupOpen) do FGroupOpen[I] := I = PageGroupOf(AIndex);
+    RefreshMenu;
+  end;
   for I := Low(FPages) to High(FPages) do
   begin
     FPages[I].Visible := I = AIndex;
@@ -594,13 +692,10 @@ begin
   if FCollapsed then PanelSidebar.Width := MulDiv(64, CurrentPPI, 96)
   else PanelSidebar.Width := FExpandedWidth;
   LabelBrandName.Visible := not FCollapsed; LabelBrandTag.Visible := not FCollapsed;
-  LabelGroup0.Visible := not FCollapsed;
-  LabelGroup1.Visible := not FCollapsed and (NavCash.Visible or NavOrders.Visible or NavPrinting.Visible);
-  LabelGroupCatalog.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
-  LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
+  RefreshMenu;
   // Recolhido: só ícones; o nome aparece na dica (Hint) de cada item.
   for Item in [NavDashboard, NavAccess, NavFloor, NavOrders, NavCash, NavPrinting, NavCatalog, NavMenus, NavCustomers,
-    NavOrganization, NavUsers, NavBackup, NavSupport, NavLogout, NavCollapse] do
+    NavOrganization, NavUsers, NavBackup, NavSupport, NavStock, NavFinancial, NavFiscal, NavLogout, NavCollapse] do
     for I := 0 to Item.ControlCount - 1 do
       if Item.Controls[I] is TLabel then Item.Controls[I].Visible := not FCollapsed;
   if FCollapsed then LabelNavCollapse.Caption := 'Expandir menu' else LabelNavCollapse.Caption := 'Recolher menu';
@@ -621,13 +716,237 @@ begin
     Key := 0; Exit;
   end;
   if not (ssCtrl in Shift) then Exit;
-  if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavItems[Key - Ord('1')].Visible then
+  if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavAllowed[Key - Ord('1')] then
   begin
     ShowPage(Key - Ord('1')); Key := 0;
   end
   else if Key = Ord('B') then
   begin
     NavCollapseClick(nil); Key := 0;
+  end;
+end;
+
+procedure TMainForm.BuildMenuGroups;
+var G: Integer;
+begin
+  FGroupHeaders[0] := PaintGroupMain; FGroupHeaders[1] := PaintGroupOperation;
+  FGroupHeaders[2] := PaintGroupCatalog; FGroupHeaders[3] := PaintGroupManagement;
+  FGroupPanels[0] := PanelGroupMain; FGroupPanels[1] := PanelGroupOperation;
+  FGroupPanels[2] := PanelGroupCatalog; FGroupPanels[3] := PanelGroupManagement;
+  FHoverGroup := -1;
+  for G := Low(FGroupHeaders) to High(FGroupHeaders) do
+    // Sanfona: um grupo aberto por vez, o da página atual.
+    FGroupOpen[G] := G = PageGroupOf(FPageIndex);
+  RefreshMenu;
+end;
+
+function TMainForm.PageGroupOf(const APage: Integer): Integer;
+var G, I: Integer;
+begin
+  for G := Low(MenuGroupPages) to High(MenuGroupPages) do
+    for I := 0 to High(MenuGroupPages[G]) do
+      if MenuGroupPages[G][I] = APage then Exit(G);
+  Result := -1;
+end;
+
+// Altura de um grupo no menu: cabeçalho (com margens) mais, se aberto, os itens permitidos.
+function TMainForm.GroupContentHeight(const AGroup: Integer; const AOpen: Boolean): Integer;
+var I, Page: Integer; H: TPaintBox; Item: TPanel;
+begin
+  Result := 0;
+  H := FGroupHeaders[AGroup];
+  for I := 0 to High(MenuGroupPages[AGroup]) do
+    if FNavAllowed[MenuGroupPages[AGroup][I]] then
+    begin
+      if Result = 0 then Result := H.Height + H.Margins.Top + H.Margins.Bottom;
+      if AOpen then
+      begin
+        Page := MenuGroupPages[AGroup][I];
+        Item := FNavItems[Page];
+        Inc(Result, Item.Height + Item.Margins.Top + Item.Margins.Bottom);
+      end;
+    end;
+end;
+
+function TMainForm.MenuContentHeight: Integer;
+var G, I, Page: Integer;
+begin
+  Result := 0;
+  for G := Low(FGroupHeaders) to High(FGroupHeaders) do
+    if FCollapsed then
+    begin
+      // Só ícones: sem cabeçalhos, todos os itens permitidos.
+      for I := 0 to High(MenuGroupPages[G]) do
+      begin
+        Page := MenuGroupPages[G][I];
+        if FNavAllowed[Page] then
+          Inc(Result, FNavItems[Page].Height + FNavItems[Page].Margins.Top + FNavItems[Page].Margins.Bottom);
+      end;
+    end
+    else Inc(Result, GroupContentHeight(G, FGroupOpen[G]));
+end;
+
+procedure TMainForm.ApplyGroupState;
+var G, I, Page, H, Y: Integer; Any: Boolean; Item: TPanel;
+begin
+  ScrollNav.DisableAlign;
+  try
+    Y := 0;
+    for G := Low(FGroupHeaders) to High(FGroupHeaders) do
+    begin
+      Any := False; H := 0;
+      for I := 0 to High(MenuGroupPages[G]) do
+      begin
+        Page := MenuGroupPages[G][I];
+        Item := FNavItems[Page];
+        Item.Visible := FNavAllowed[Page];
+        if FNavAllowed[Page] then
+        begin
+          // Top sequencial: o empilhamento (alTop) segue o Top, e controles ocultos guardam Top velho.
+          Item.Top := H + Item.Margins.Top;
+          Any := True;
+          Inc(H, Item.Height + Item.Margins.Top + Item.Margins.Bottom);
+        end;
+      end;
+      // O grupo é um container: os itens são filhos do painel dele, que aparece logo abaixo do cabeçalho.
+      // Menu em ícones: sem cabeçalhos nem recuo, todos os containers ficam abertos.
+      FGroupHeaders[G].Visible := Any and not FCollapsed;
+      FGroupPanels[G].Height := H;
+      if FCollapsed then FGroupPanels[G].Padding.Left := 0
+      else FGroupPanels[G].Padding.Left := MulDiv(8, CurrentPPI, 96);
+      FGroupPanels[G].Visible := Any and (FCollapsed or FGroupOpen[G]);
+      // Ordem hierárquica garantida: cabeçalho, depois o container dele, depois o próximo grupo.
+      if FGroupHeaders[G].Visible then
+      begin
+        FGroupHeaders[G].Top := Y + FGroupHeaders[G].Margins.Top;
+        Inc(Y, FGroupHeaders[G].Height + FGroupHeaders[G].Margins.Top + FGroupHeaders[G].Margins.Bottom);
+      end;
+      FGroupPanels[G].Top := Y;
+      if FGroupPanels[G].Visible then Inc(Y, FGroupPanels[G].Height);
+      FGroupHeaders[G].Invalidate;
+    end;
+  finally
+    ScrollNav.EnableAlign;
+  end;
+end;
+
+// Menu em sanfona: só o grupo da página atual (ou o que o usuário abriu) mostra os itens, logo
+// o conteúdo quase sempre cabe. Só quando nem um grupo cabe, o menu rola por dentro (sem barra).
+procedure TMainForm.RefreshMenu;
+begin
+  ApplyGroupState;
+  if MenuContentHeight <= ScrollNav.ClientHeight then ScrollNav.VertScrollBar.Position := 0;
+  UpdateNavThumb;
+end;
+
+// Indicador discreto de rolagem (3 px) só quando o menu transborda; substitui a barra nativa.
+procedure TMainForm.UpdateNavThumb;
+var Total, View, Range, ThumbH: Integer;
+begin
+  Total := MenuContentHeight;
+  View := ScrollNav.ClientHeight;
+  PanelNavThumb.Visible := (Total > View) and (View > 0);
+  if not PanelNavThumb.Visible then Exit;
+  Range := Total - View;
+  ThumbH := Max(24, MulDiv(View, View, Total));
+  PanelNavThumb.Height := ThumbH;
+  PanelNavThumb.Left := PanelSidebar.Width - PanelNavThumb.Width - 2;
+  PanelNavThumb.Top := ScrollNav.Top + MulDiv(ScrollNav.VertScrollBar.Position, View - ThumbH, Range);
+  PanelNavThumb.BringToFront;
+end;
+
+procedure TMainForm.ScrollNavResize(Sender: TObject);
+begin
+  if FGroupHeaders[0] <> nil then RefreshMenu;
+end;
+
+procedure TMainForm.GroupHeaderClick(Sender: TObject);
+var G, I: Integer; WillOpen: Boolean;
+begin
+  G := TPaintBox(Sender).Tag;
+  WillOpen := not FGroupOpen[G];
+  // Sanfona: abrir um grupo fecha os outros; os itens nunca se somam.
+  for I := Low(FGroupOpen) to High(FGroupOpen) do FGroupOpen[I] := False;
+  FGroupOpen[G] := WillOpen;
+  RefreshMenu;
+end;
+
+procedure TMainForm.GroupHeaderEnter(Sender: TObject);
+begin
+  FHoverGroup := TPaintBox(Sender).Tag;
+  TPaintBox(Sender).Invalidate;
+end;
+
+procedure TMainForm.GroupHeaderLeave(Sender: TObject);
+begin
+  FHoverGroup := -1;
+  TPaintBox(Sender).Invalidate;
+end;
+
+function MixColor(const AFrom, ATo: TColor; const APercent: Integer): TColor;
+var A, B: Integer;
+begin
+  A := ColorToRGB(AFrom); B := ColorToRGB(ATo);
+  Result := RGB(
+    GetRValue(A) + (GetRValue(B) - GetRValue(A)) * APercent div 100,
+    GetGValue(A) + (GetGValue(B) - GetGValue(A)) * APercent div 100,
+    GetBValue(A) + (GetBValue(B) - GetBValue(A)) * APercent div 100);
+end;
+
+// Cabeçalho do grupo como "pílula" arredondada com seta (▾ aberto, ▸ fechado), como em menus de sanfona.
+procedure TMainForm.GroupHeaderPaint(Sender: TObject);
+var
+  PB: TPaintBox; G, Cx, Cy, Arm: Integer; Fill: TColor; R: TRect;
+
+  function S(const AValue: Integer): Integer;
+  begin
+    Result := MulDiv(AValue, CurrentPPI, 96);
+  end;
+
+begin
+  PB := TPaintBox(Sender);
+  G := PB.Tag;
+  R := PB.ClientRect;
+  Fill := MixColor(FPalette.Sidebar, clWhite, 9);
+  if FHoverGroup = G then Fill := MixColor(FPalette.Sidebar, clWhite, 15);
+  PB.Canvas.Brush.Color := FPalette.Sidebar;
+  PB.Canvas.FillRect(R);
+  PB.Canvas.Brush.Color := Fill;
+  PB.Canvas.Pen.Style := psClear;
+  PB.Canvas.RoundRect(R.Left, R.Top, R.Right + 1, R.Bottom + 1, S(20), S(20));
+  PB.Canvas.Pen.Style := psSolid;
+  PB.Canvas.Pen.Color := FPalette.SidebarText;
+  PB.Canvas.Pen.Width := Max(1, S(2));
+  Cx := S(20); Cy := R.Height div 2; Arm := S(4);
+  if FGroupOpen[G] then
+  begin
+    PB.Canvas.MoveTo(Cx - Arm, Cy - Arm div 2);
+    PB.Canvas.LineTo(Cx, Cy + Arm div 2);
+    PB.Canvas.LineTo(Cx + Arm, Cy - Arm div 2);
+  end
+  else
+  begin
+    PB.Canvas.MoveTo(Cx - Arm div 2, Cy - Arm);
+    PB.Canvas.LineTo(Cx + Arm div 2, Cy);
+    PB.Canvas.LineTo(Cx - Arm div 2, Cy + Arm);
+  end;
+  PB.Canvas.Brush.Style := bsClear;
+  PB.Canvas.Font.Name := 'Segoe UI';
+  PB.Canvas.Font.Height := -S(13);
+  PB.Canvas.Font.Color := FPalette.SidebarText;
+  if FGroupOpen[G] then PB.Canvas.Font.Style := [fsBold] else PB.Canvas.Font.Style := [];
+  PB.Canvas.TextOut(S(40), (R.Height - PB.Canvas.TextHeight(MenuGroupTitles[G])) div 2, MenuGroupTitles[G]);
+end;
+
+procedure TMainForm.FormMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer;
+  MousePos: TPoint; var Handled: Boolean);
+begin
+  // A roda sobre o menu lateral rola o menu, qualquer que seja o controle com foco.
+  if PtInRect(ScrollNav.ClientRect, ScrollNav.ScreenToClient(MousePos)) then
+  begin
+    ScrollNav.VertScrollBar.Position := ScrollNav.VertScrollBar.Position - WheelDelta div 2;
+    UpdateNavThumb;
+    Handled := True;
   end;
 end;
 
@@ -641,19 +960,19 @@ begin
       Result := (FSession <> nil) and FSession.HasPermission(ACode);
     end;
   Access := MenuAccess(Has);
-  NavFloor.Visible := Access.Floor;
-  NavCash.Visible := Access.Cash;
-  NavOrders.Visible := Access.Orders;
-  NavPrinting.Visible := Access.Printing;
-  NavCatalog.Visible := Access.Catalog;
-  NavMenus.Visible := Access.Menus;
-  NavCustomers.Visible := Access.Customers;
-  NavOrganization.Visible := Access.Organization;
-  NavUsers.Visible := Access.Users;
-  LabelGroup0.Visible := not FCollapsed;
-  LabelGroup1.Visible := not FCollapsed and (NavCash.Visible or NavOrders.Visible or NavPrinting.Visible);
-  LabelGroupCatalog.Visible := not FCollapsed and (NavCatalog.Visible or NavMenus.Visible);
-  LabelGroup2.Visible := not FCollapsed and (NavCustomers.Visible or NavOrganization.Visible or NavUsers.Visible);
+  FNavAllowed[1] := Access.Floor;
+  FNavAllowed[6] := Access.Cash;
+  FNavAllowed[7] := Access.Orders;
+  FNavAllowed[8] := Access.Printing;
+  FNavAllowed[2] := Access.Catalog;
+  FNavAllowed[3] := Access.Menus;
+  FNavAllowed[9] := Access.Customers;
+  FNavAllowed[4] := Access.Organization;
+  FNavAllowed[5] := Access.Users;
+  FNavAllowed[13] := Has('stock.read');
+  FNavAllowed[14] := Has('financial_reports.read') or Has('payables.read') or Has('receivables.read');
+  FNavAllowed[15] := Has('fiscal.read');
+  RefreshMenu;
   DashboardFrame.SetShortcuts(False, Has('floor.write'), False, Has('users.write'),
     Has('orders.read'), Has('cash.operate'));
 end;
@@ -661,9 +980,9 @@ end;
 procedure TMainForm.Shortcut(AShortcut: Integer);
 begin
   case AShortcut of
-    0: ShowCatalogMovedNotice;
+    0: OpenWebModule('/admin/catalogo/montar');
     1: begin ShowPage(1); FloorFrame.StartNewTable; end;
-    2: ShowCatalogMovedNotice;
+    2: OpenWebModule('/admin/catalogo/montar');
     3: begin ShowPage(5); UsersFrame.StartNewUser; end;
     4: ShowPage(7);
     5: ShowPage(6);
@@ -779,6 +1098,11 @@ begin
   PaintSurface(PanelHost, FPalette.Background);
   PaintSurface(PanelSidebar, FPalette.Sidebar);
   PaintSurface(PanelBrand, FPalette.Sidebar);
+  ScrollNav.Color := FPalette.Sidebar;
+  for I := Low(FGroupPanels) to High(FGroupPanels) do
+    if FGroupPanels[I] <> nil then PaintSurface(FGroupPanels[I], FPalette.Sidebar);
+  for I := Low(FGroupHeaders) to High(FGroupHeaders) do
+    if FGroupHeaders[I] <> nil then FGroupHeaders[I].Invalidate;
   for I := Low(FNavItems) to High(FNavItems) do PaintNavItem(FNavItems[I], False);
   for Item in [NavLogout, NavCollapse] do PaintNavItem(Item, False);
   LabelPageContext.StyleElements := []; LabelPageContext.Font.Color := FPalette.Muted;
