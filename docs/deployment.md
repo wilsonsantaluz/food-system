@@ -30,7 +30,7 @@ Abertura do Desktop e da URL dos tablets ao concluir: [release 0.9.10](release-0
 `RhemAliceFood.Setup.exe` é o assistente para o restaurante: não há script para rodar à mão. Ele pede
 administrador sozinho e mostra uma verificação (versão instalada e publicada, serviço, servidor
 respondendo, aplicativo dos tablets, certificado, firewall) com a ação certa no botão principal:
-**Instalar**, **Atualizar para X** ou **Reparar**; **Opções** (pastas, portas, nomes na rede, certificado de
+**Instalar**, **Atualizar para X** ou **Aplicar e reparar** (grava as Opções editadas); **Opções** (pastas, portas, nomes na rede, certificado de
 domínio próprio, origem das versões) e **Remover** (o banco sempre fica).
 
 Ao concluir, a tela final simplificada mostra um **QR Code grande** da página HTTP `/setup`, orientação

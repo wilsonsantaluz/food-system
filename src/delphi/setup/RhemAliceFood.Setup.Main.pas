@@ -169,7 +169,7 @@ begin
     case TSetupEngine.ActionFor(AState) of
       saInstall: Result := 'Instalar terminal ' + AState.Manifest.Version;
       saUpdate: Result := 'Atualizar terminal para ' + AState.Manifest.Version;
-      saRepair: Result := 'Reparar terminal';
+      saRepair: Result := 'Aplicar e reparar';
     else
       Result := 'Instalar terminal';
     end;
@@ -178,7 +178,7 @@ begin
   case TSetupEngine.ActionFor(AState) of
     saInstall: Result := 'Instalar ' + AState.Manifest.Version;
     saUpdate: Result := 'Atualizar para ' + AState.Manifest.Version;
-    saRepair: Result := 'Reparar';
+    saRepair: Result := 'Aplicar e reparar';
   else
     Result := 'Instalar';
   end;
@@ -260,26 +260,26 @@ begin
     if AState.Healthy then
       Add('health', 'Servidor respondendo', 'Sim', ToneOk, AState.HealthUrl)
     else
-      Add('health', 'Servidor respondendo', 'Não', ToneDanger, AState.HealthUrl + ' — use Reparar.');
+      Add('health', 'Servidor respondendo', 'Não', ToneDanger, AState.HealthUrl + ' — use Aplicar e reparar.');
     if AState.WebPublished then
       Add('web', 'Aplicativo dos tablets', 'Publicado', ToneOk, AState.Options.InstallDir + '\web')
     else
-      Add('web', 'Aplicativo dos tablets', 'Ausente', ToneDanger, 'Use Reparar.');
+      Add('web', 'Aplicativo dos tablets', 'Ausente', ToneDanger, 'Use Aplicar e reparar.');
   end;
 
   if AState.Certificate.Found then
   begin
     Days := Trunc(AState.Certificate.NotAfter - TTimeZone.Local.ToUniversalTime(Now));
     if Days < 0 then
-      Add('certificate', 'Certificado HTTPS', 'Vencido', ToneDanger, 'Use Reparar para gerar outro.')
+      Add('certificate', 'Certificado HTTPS', 'Vencido', ToneDanger, 'Use Aplicar e reparar para gerar outro.')
     else if Days <= 30 then
-      Add('certificate', 'Certificado HTTPS', Format('Vence em %d dias', [Days]), ToneWarning, 'Use Reparar para renovar.')
+      Add('certificate', 'Certificado HTTPS', Format('Vence em %d dias', [Days]), ToneWarning, 'Use Aplicar e reparar para renovar.')
     else
       Add('certificate', 'Certificado HTTPS', 'Válido', ToneOk, AState.Certificate.Subject + ' · ' +
         FormatDateTime('dd/mm/yyyy', AState.Certificate.NotAfter));
   end
   else if AState.Installed then
-    Add('certificate', 'Certificado HTTPS', 'Ausente', ToneDanger, 'Use Reparar.')
+    Add('certificate', 'Certificado HTTPS', 'Ausente', ToneDanger, 'Use Aplicar e reparar.')
   else
     Add('certificate', 'Certificado HTTPS', 'Será criado', ToneNeutral, 'CA interna + certificado do servidor.');
 
@@ -372,8 +372,8 @@ begin
         ': só o Desktop, apontado para o servidor informado acima. Não cria serviço, banco, certificado nem firewall.';
       saUpdate: LabelSummary.Caption := 'Há uma versão nova (' + FState.Manifest.Version + '). A atualização troca só ' +
         'os programas do Desktop (guarda a versão atual) e mantém o endereço do servidor.';
-      saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Reparar terminal" reinstala o Desktop e ' +
-        'regrava o endereço do servidor.';
+      saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Aplicar e reparar" grava o que foi ' +
+        'editado em Opções, reinstala o Desktop e regrava o endereço do servidor. Nada é salvo antes de clicar.';
       saNone: LabelSummary.Caption := 'A versão do terminal (' + FState.Terminal.Version + ') é mais nova que a ' +
         'publicada (' + FState.Manifest.Version + '). Nada será instalado (sem rebaixamento).';
     end
@@ -383,8 +383,9 @@ begin
         ': serviço do Windows, HTTPS com certificado próprio, firewall e aplicativo dos tablets.';
       saUpdate: LabelSummary.Caption := 'Há uma versão nova (' + FState.Manifest.Version + '). A atualização faz ' +
         'backup do banco e dos programas e volta sozinha para a versão atual se algo falhar.';
-      saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Reparar" reinstala os programas e refaz ' +
-        'certificado, firewall e serviço, sem mexer no banco.';
+      saRepair: LabelSummary.Caption := 'Você está na versão mais nova. "Aplicar e reparar" grava o que foi editado ' +
+        'em Opções (IP, portas, pastas), reinstala os programas e refaz certificado, firewall e serviço, sem mexer ' +
+        'no banco. Nada é salvo antes de clicar.';
       saNone: LabelSummary.Caption := 'A versão instalada (' + FState.InstalledVersion + ') é mais nova que a ' +
         'publicada (' + FState.Manifest.Version + '). Nada será instalado (sem rebaixamento).';
     end;
