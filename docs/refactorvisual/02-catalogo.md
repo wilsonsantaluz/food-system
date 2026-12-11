@@ -1,0 +1,2 @@
+# Catálogo
+Quatro áreas: Produtos; Cardápios; Preços; Configurações do catálogo. Categorias e unidades em configurações e criação contextual. Perguntas, opções e complementos em personalização e manutenção centralizada. Tamanhos no editor comercial. Itens do cardápio no Menu Builder. Manter grids com filtros, paginação, ordenação, colunas e densidade. Preservar rotas necessárias e permissões. Não excluir cadastros existentes.
