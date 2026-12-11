@@ -1,0 +1,2 @@
+# Conceitos UX
+Stepper: criação progressiva, validação por etapa, navegação direta na edição. Master-detail: categorias e itens do cardápio, mantendo seleção e filtros. Drawer: edição contextual de entidades auxiliares sem perder contexto. Progressive disclosure: mostrar apenas campos pertinentes. Não confundir entidades de persistência com navegação. Evitar modais empilhados e scroll excessivo. Foco acessível, Escape, teclado, retorno de foco e confirmação de alterações não salvas.
