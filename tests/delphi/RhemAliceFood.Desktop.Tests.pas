@@ -342,7 +342,7 @@ begin
   try
     Assert.AreEqual('', Form.EditLogin.Text);
     Assert.IsTrue(Form.EditPassword.PasswordChar = '*');
-    Assert.IsTrue(Form.ButtonSignIn.Default);
+    Assert.IsTrue(Form.ButtonSignIn.Kind = bkPrimary); // Enter nos campos entra (EditKeyPress)
     Assert.AreEqual('', Form.Token);
     Assert.Contains(Form.LabelVersion.Caption, AppVersion);
   finally Form.Free; end;

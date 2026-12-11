@@ -9,29 +9,35 @@ interface
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.BaseImageCollection,
   Vcl.ImageCollection, Vcl.VirtualImage, RhemAliceFood.Desktop.Core.Http, RhemAliceFood.Desktop.Core.SessionClient,
-  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Shell.Controllers;
+  RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.UI.Controls;
 
 type
   TLoginForm = class(TForm)
-    PanelBackground: TPanel;
-    PanelCenter: TPanel;
-    PanelLogo: TPanel;
+    PanelBrand: TPanel;
+    PanelBrandContent: TPanel;
+    ShapeLogo: TShape;
     VirtualImageLogo: TVirtualImage;
     LabelAppName: TLabel;
     LabelTagline: TLabel;
-    PanelCardBorder: TPanel;
-    PanelCard: TPanel;
+    LabelHeadline: TLabel;
+    VirtualImagePillar1: TVirtualImage;
+    LabelPillar1: TLabel;
+    VirtualImagePillar2: TVirtualImage;
+    LabelPillar2: TLabel;
+    VirtualImagePillar3: TVirtualImage;
+    LabelPillar3: TLabel;
+    PanelRight: TPanel;
+    CardLogin: TRhemCard;
+    LabelEyebrow: TLabel;
     LabelCardTitle: TLabel;
     LabelCardHint: TLabel;
-    LabelLogin: TLabel;
+    FieldLogin: TRhemFormField;
     EditLogin: TEdit;
-    LabelPassword: TLabel;
+    FieldPassword: TRhemFormField;
     EditPassword: TEdit;
-    ButtonSignIn: TButton;
-    LabelMessage: TLabel;
+    ButtonSignIn: TRhemButton;
     LabelForgot: TLabel;
-    BevelSeparator: TBevel;
-    VirtualImageStatus: TVirtualImage;
+    LabelMessage: TLabel;
     LabelServerStatus: TLabel;
     LabelVersion: TLabel;
     LabelStation: TLabel;
@@ -40,6 +46,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure ButtonSignInClick(Sender: TObject);
+    procedure EditKeyPress(Sender: TObject; var Key: Char);
     procedure LabelStationClick(Sender: TObject);
     procedure LabelForgotClick(Sender: TObject);
   private
@@ -66,7 +73,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows, System.SysUtils, System.IOUtils, Vcl.Graphics, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Core.Icons,
+  Winapi.Windows, System.SysUtils, System.IOUtils, System.Math, Vcl.Graphics, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Core.Icons,
   RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm,
   RhemAliceFood.Desktop.Core.Tasks;
 
@@ -118,16 +125,18 @@ begin
 end;
 
 procedure TLoginForm.ShowServer(const AOnline: Boolean);
+var P: TUiPalette;
 begin
+  P := TUiPalette.Current;
   if AOnline then
   begin
-    LabelServerStatus.Caption := 'Servidor local conectado';
-    VirtualImageStatus.ImageName := 'check';
+    LabelServerStatus.Caption := #$25CF'  Servidor local conectado';
+    LabelServerStatus.Font.Color := P.Success;
   end
   else
   begin
-    LabelServerStatus.Caption := 'Servidor indisponível. Veja "Configurar estação".';
-    VirtualImageStatus.ImageName := 'alert';
+    LabelServerStatus.Caption := #$25CF'  Servidor indispon'#237'vel. Veja "Configurar esta'#231#227'o".';
+    LabelServerStatus.Font.Color := P.Danger;
   end;
 end;
 
@@ -140,24 +149,43 @@ begin
 end;
 
 procedure TLoginForm.FormResize(Sender: TObject);
+var Footer: Integer;
 begin
-  // Mantém o bloco central centralizado em qualquer tamanho de janela.
-  PanelCenter.Left := (PanelBackground.ClientWidth - PanelCenter.Width) div 2;
-  PanelCenter.Top := (PanelBackground.ClientHeight - PanelCenter.Height) div 2;
+  // Painel da marca ocupa ~42% da largura; os dois blocos de conteúdo ficam centralizados.
+  PanelBrand.Width := ClientWidth * 42 div 100;
+  PanelBrandContent.Left := (PanelBrand.ClientWidth - PanelBrandContent.Width) div 2;
+  PanelBrandContent.Top := (PanelBrand.ClientHeight - PanelBrandContent.Height) div 2;
+  Footer := LabelStation.Height + LabelVersion.Height + LabelStation.Margins.Top + LabelVersion.Margins.Bottom +
+    LabelVersion.Margins.Top + LabelStation.Margins.Bottom;
+  CardLogin.Left := (PanelRight.ClientWidth - CardLogin.Width) div 2;
+  CardLogin.Top := Max(16, (PanelRight.ClientHeight - Footer - CardLogin.Height) div 2);
 end;
 
 procedure TLoginForm.ApplyPalette;
 var P: TUiPalette;
 begin
   P := TUiPalette.Current;
-  PaintSurface(PanelBackground, P.Background);
-  PaintSurface(PanelCenter, P.Background);
-  PaintCard(PanelCardBorder, PanelCard, P);
-  PaintSurface(PanelLogo, P.SidebarActive);
-  LabelTagline.Font.Color := P.Muted; LabelTagline.StyleElements := [];
-  LabelCardHint.Font.Color := P.Muted; LabelCardHint.StyleElements := [];
-  LabelVersion.Font.Color := P.Muted; LabelVersion.StyleElements := [];
-  LabelMessage.Font.Color := P.Danger; LabelMessage.StyleElements := [];
+  PaintSurface(PanelRight, P.Background);
+  LabelEyebrow.Font.Color := P.Accent;
+  LabelCardHint.Font.Color := P.Muted;
+  LabelForgot.Font.Color := P.Accent;
+  LabelVersion.Font.Color := P.Muted;
+  LabelStation.Font.Color := P.Muted;
+  LabelMessage.Font.Color := P.Danger;
+  LabelServerStatus.Font.Color := P.Muted;
+  LabelEyebrow.StyleElements := []; LabelCardHint.StyleElements := []; LabelForgot.StyleElements := [];
+  LabelVersion.StyleElements := []; LabelStation.StyleElements := []; LabelMessage.StyleElements := [];
+  LabelServerStatus.StyleElements := [];
+end;
+
+procedure TLoginForm.EditKeyPress(Sender: TObject; var Key: Char);
+begin
+  // Enter nos campos entra no sistema (o botão Rhema não tem Default).
+  if Key = #13 then
+  begin
+    Key := #0;
+    ButtonSignInClick(nil);
+  end;
 end;
 
 procedure TLoginForm.LabelForgotClick(Sender: TObject);
