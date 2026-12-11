@@ -430,9 +430,26 @@ end;
 procedure TOrdersController.SendToProduction;
 var
   Id: string;
+  Items: TJSONValue;
+  Item: TJSONValue;
+  HasPending: Boolean;
 begin
   if FOrder = nil then
     Exit;
+  HasPending := False;
+  Items := FOrder.GetValue('items');
+  if Items is TJSONArray then
+    for Item in TJSONArray(Items) do
+      if (Item is TJSONObject) and (JsonText(TJSONObject(Item), 'status') = 'pending') then
+      begin
+        HasPending := True;
+        Break;
+      end;
+  if not HasPending then
+  begin
+    OnStatus('Não há itens pendentes: os itens do tablet já foram enviados à produção automaticamente.');
+    Exit;
+  end;
   Id := OrderId;
   Send(
     function(AGateway: IOrdersGateway): TJSONObject

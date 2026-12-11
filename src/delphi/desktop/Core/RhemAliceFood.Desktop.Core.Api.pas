@@ -213,6 +213,8 @@ begin
   else if ACode = 'card_manual_blocked' then Result := 'Esta forma só é recebida pela maquininha nesta filial.'
   else if ACode = 'card_refund_table_busy' then Result := 'A mesa já tem outro pedido aberto; encerre-o antes de estornar.'
   else if ACode = 'card_refund_fiscal_pending' then Result := 'Falta cancelar a NFC-e deste estorno.'
+  else if ACode = 'nothing_to_send' then
+    Result := 'Não há itens pendentes: os itens do tablet já foram enviados à produção automaticamente.'
   else Result := 'A API recusou a operação: ' + ACode + '.';
 end;
 
