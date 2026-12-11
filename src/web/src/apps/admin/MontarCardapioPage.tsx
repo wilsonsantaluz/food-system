@@ -142,7 +142,7 @@ function ProductEditor({ product, channel, now, token, companyId, establishmentI
       price.channel === channel && price.active !== false && text(price, "valid_from") <= now &&
       (!text(price, "valid_until") || now < text(price, "valid_until")));
     const body = { product_id: product.id, ...(sizeId ? { size_id: sizeId } : {}), channel,
-      valid_from: current ? text(current, "valid_from") : nowIso(), amount_cents: cents,
+      valid_from: current ? text(current, "valid_from") : nowIso(), amount_cents: cents, active: true,
       ...(current && text(current, "valid_until") ? { valid_until: text(current, "valid_until") } : {}) };
     if (current) await adminApi.update(token, "establishment", establishmentId, "prices", current.id, body, Number(current.version));
     else await adminApi.create(token, "establishment", establishmentId, "prices", body);
@@ -163,7 +163,7 @@ function ProductEditor({ product, channel, now, token, companyId, establishmentI
             onClick={() => void run(() => adminApi.update(token, "company", companyId, "products", product.id, {
               code: text(product, "code"), description: description.trim(), category_id: text(product, "category_id"),
               unit_id: text(product, "unit_id"), requires_preparation: product.requires_preparation === true,
-              composition: composition.trim(),
+              composition: composition.trim(), active: product.active !== false,
             }, Number(product.version)))}>Salvar descrição</Button>}
         </Section>
         <Section title={`Tamanhos e preços (${channel === "salon" ? "salão" : "delivery"})`}>
