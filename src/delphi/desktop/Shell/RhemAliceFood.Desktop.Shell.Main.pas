@@ -20,7 +20,7 @@ uses
   RhemAliceFood.Desktop.Organization.Frame, RhemAliceFood.Desktop.Users.Frame, RhemAliceFood.Desktop.Catalog.Frame,
   RhemAliceFood.Desktop.Customers.Frame, RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Floor.Frame,
   RhemAliceFood.Desktop.Cash.Frame, RhemAliceFood.Desktop.Orders.Frame,
-  RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterFrame, RhemAliceFood.Desktop.Operations.BackupFrame,
+  RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterFrame, RhemAliceFood.Desktop.Onboarding.Frame, RhemAliceFood.Desktop.Operations.BackupFrame,
   RhemAliceFood.Desktop.Support.Frame,
   RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
   System.Generics.Collections, RhemAliceFood.UI.Controls;
@@ -127,6 +127,7 @@ type
     CustomersFrame: TCustomersFrame;
     BackupFrame: TBackupFrame;
     AccessFrame: TAccessCenterFrame;
+    OnboardingFrame: TOnboardingFrame;
     SupportFrame: TSupportFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
@@ -171,8 +172,8 @@ type
     FBlinkOn: Boolean;
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
-    FPages: array[0..12] of TFrame;
-    FNavItems: array[0..12] of TPanel;
+    FPages: array[0..13] of TFrame;
+    FNavItems: array[0..13] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -183,6 +184,8 @@ type
     FKeepContext: Boolean;
     procedure BindControllers;
     procedure RefreshContexts;
+    procedure OnboardingFinished;
+    function NeedsOnboarding: Boolean;
     procedure OfferUpdate(const AInfo: TUpdateInfo);
     procedure ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
     procedure ShowRequests(const AState: TRequestsState; const ACalls: TDictionary<string, string>);
@@ -241,11 +244,11 @@ uses
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
-  PageTitles: array[0..12] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte', 'Central de acesso');
+  PageTitles: array[0..13] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte', 'Central de acesso', 'Assistente inicial');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..12] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
-    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão', 'Principal');
+  PageGroups: array[0..13] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
+    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão', 'Principal', 'Gestão');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -285,6 +288,8 @@ begin
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
   FPages[11] := SupportFrame; FNavItems[11] := NavSupport;
   FPages[12] := AccessFrame; FNavItems[12] := NavAccess;
+  FPages[13] := OnboardingFrame; FNavItems[13] := NavOrganization; // sem item próprio no menu
+  OnboardingFrame.OnFinished := OnboardingFinished;
   OrganizationFrame.OnOrganizationSaved := RefreshContexts;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
@@ -312,7 +317,7 @@ begin
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
   FreeAndNil(PrintingFrame); FreeAndNil(CustomersFrame); FreeAndNil(BackupFrame);
-  FreeAndNil(SupportFrame); FreeAndNil(AccessFrame);
+  FreeAndNil(SupportFrame); FreeAndNil(AccessFrame); FreeAndNil(OnboardingFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -427,6 +432,19 @@ begin
   FSessions.LoadContexts(FSession.Token);
 end;
 
+function TMainForm.NeedsOnboarding: Boolean;
+begin
+  Result := (FSession <> nil) and (FSession.Contexts <> nil) and JsonBool(FSession.Contexts, 'installation') and
+    (Length(Companies(FSession.Contexts)) = 0);
+end;
+
+procedure TMainForm.OnboardingFinished;
+begin
+  // Empresa e filial recém-criadas entram nos seletores; segue para o dashboard.
+  RefreshContexts;
+  ShowPage(0);
+end;
+
 procedure TMainForm.ContextsLoaded(const AToken: string; const AContexts: TJSONObject);
 var
   CompanyId, EstablishmentId: string;
@@ -460,6 +478,8 @@ begin
   ApplyPermissions;
   ShowPage(0); // após autenticar, abre o dashboard
   NotifyPages;
+  // Instalação nova (sem nenhuma empresa): o assistente leva ao básico para começar a usar.
+  if NeedsOnboarding then ShowPage(13);
   FUpdates.Check(AToken);
 end;
 
