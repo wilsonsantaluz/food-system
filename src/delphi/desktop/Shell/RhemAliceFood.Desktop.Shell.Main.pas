@@ -172,7 +172,7 @@ type
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
     FPages: array[0..12] of TFrame;
-    FNavItems: array[0..13] of TPanel;
+    FNavItems: array[0..12] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -513,6 +513,7 @@ end;
 procedure TMainForm.PaintNavItem(const AItem: TPanel; const AHover: Boolean);
 var I: Integer; Selected: Boolean;
 begin
+  if AItem = nil then Exit;
   Selected := (AItem.Tag >= Low(FNavItems)) and (AItem.Tag <= High(FNavItems)) and
     (FNavItems[AItem.Tag] = AItem) and (AItem.Tag = FPageIndex);
   if Selected then AItem.Color := FPalette.SidebarActive
