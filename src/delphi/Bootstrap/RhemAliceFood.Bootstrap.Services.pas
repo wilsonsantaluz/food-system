@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  RhemAliceFood.Api.Orders.CardPaymentsController,
+  System.IOUtils, RhemAliceFood.Api.Orders.CardPaymentsController,
   RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.People.CustomerService, RhemAliceFood.Application.People.SupplierService,
@@ -51,7 +51,8 @@ uses
   RhemAliceFood.Application.Printing.PrintQueue, RhemAliceFood.Application.Production.KitchenQueue,
   RhemAliceFood.Application.SelfService.TabletAuthentication, RhemAliceFood.Application.Printing.Services,
   RhemAliceFood.Application.PublicPanel.Services, RhemAliceFood.Infrastructure.PublicPanel.Repository,
-  RhemAliceFood.Application.Users.Services, RhemAliceFood.Application.Roles.Services,
+  RhemAliceFood.Application.Users.Services, RhemAliceFood.Application.Roles.Services, RhemAliceFood.Application.Organization.DemoData,
+  RhemAliceFood.Infrastructure.Organization.DemoDataLoader,
   RhemAliceFood.Application.Organization.Services, RhemAliceFood.Infrastructure.Users.Repository,
   RhemAliceFood.Infrastructure.Roles.Repository, RhemAliceFood.Infrastructure.Security.AccountRecovery,
   RhemAliceFood.Infrastructure.Security.Random,
@@ -544,6 +545,14 @@ begin
       Result := TUserService.Create(D.Work, TUserRepository.Create(D.Db.Connection), D.Authorizer, D.Sessions,
         AContext.Security.PasswordHasher, AContext.Clock, TSystemSecureRandom.Create, TAccountRecovery.Create,
         AContext.PinKey);
+    end);
+  // Dados de demonstração pelo assistente inicial; as fotos vêm da pasta demo-images ao lado do servidor.
+  AddService(ARequest, AContext, TDemoDataService,
+    function(const D: TScopedDeps): TObject
+    begin
+      Result := TDemoDataService.Create(D.Work,
+        TDemoDataLoader.Create(D.Db.Connection, AContext.Config,
+          TPath.Combine(ExtractFilePath(ParamStr(0)), 'demo-images')), D.Authorizer, D.Sessions);
     end);
   AddService(ARequest, AContext, TRoleService,
     function(const D: TScopedDeps): TObject

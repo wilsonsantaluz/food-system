@@ -51,7 +51,7 @@ uses
   RhemAliceFood.Api.Orders.CardPaymentsController,
   RhemAliceFood.Api.People.Controller, RhemAliceFood.Api.Printing.Controller,
   RhemAliceFood.Api.Production.Controller, RhemAliceFood.Api.Stock.Controller,
-  RhemAliceFood.Api.Dashboard.Controller, RhemAliceFood.Api.PublicPanel.Controller,
+  RhemAliceFood.Api.Dashboard.Controller, RhemAliceFood.Api.Organization.DemoDataController, RhemAliceFood.Api.PublicPanel.Controller,
   RhemAliceFood.Api.SelfService.Controller, RhemAliceFood.Api.Operations.DeploymentController,
   RhemAliceFood.Api.Operations.Module, RhemAliceFood.Api.Operations.BackupController, RhemAliceFood.Api.Operations.NotificationsController, Horse;
 
@@ -173,6 +173,7 @@ begin
     TProductionController.Create,
     TStockController.Create,
     TDashboardController.Create,
+    TDemoDataController.Create,
     TPublicPanelController.Create,
     TTableTerminalsController.Create,
     TDeploymentController.Create,

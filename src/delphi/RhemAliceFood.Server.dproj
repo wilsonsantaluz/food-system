@@ -264,6 +264,7 @@
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.Database.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.AppDbContext.pas"/>
         <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Runner.pas"/>
+        <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.SampleData.pas"/>
         <DCCReference Include="Infrastructure\Migrations\RhemAliceFood.Infrastructure.Migrations.Schema.pas"/>
         <DCCReference Include="Infrastructure\Core\RhemAliceFood.Infrastructure.Core.TrysilRepository.pas"/>
         <DCCReference Include="Infrastructure\Audit\RhemAliceFood.Infrastructure.Audit.Log.pas"/>
@@ -319,6 +320,9 @@
         <DCCReference Include="Infrastructure\Repositories\Financial\RhemAliceFood.Infrastructure.Financial.ReportRepository.pas"/>
         <DCCReference Include="Infrastructure\Repositories\Financial\RhemAliceFood.Infrastructure.Financial.Repositories.pas"/>
         <DCCReference Include="Api\Controllers\RhemAliceFood.Api.Dashboard.Controller.pas"/>
+        <DCCReference Include="Api\Organization\RhemAliceFood.Api.Organization.DemoDataController.pas"/>
+        <DCCReference Include="Application\Services\Organization\RhemAliceFood.Application.Organization.DemoData.pas"/>
+        <DCCReference Include="Infrastructure\Repositories\Organization\RhemAliceFood.Infrastructure.Organization.DemoDataLoader.pas"/>
         <DCCReference Include="Application\Services\Dashboard\RhemAliceFood.Application.Dashboard.Services.pas"/>
         <DCCReference Include="Domain\Entities\Dashboard\RhemAliceFood.Domain.Dashboard.SalesRules.pas"/>
         <DCCReference Include="Infrastructure\Repositories\Dashboard\RhemAliceFood.Infrastructure.Dashboard.SalesReportRepository.pas"/>

@@ -18,6 +18,11 @@ type
     function CreateRoom(const AEstablishmentId, AName: string): string;
     procedure CreateTable(const AEstablishmentId, ARoomId, AIdentification: string);
     procedure CreateTabCards(const AEstablishmentId, APrefix: string; const AFrom, ATo, AWidth: Integer);
+    // Restaurante de demonstração (cardápio, fotos, salão e mesas); repetir não duplica.
+    procedure LoadDemo;
+    // Terminal (tablet) da filial e o código de pareamento de uso único que ele digita.
+    function CreateTerminal(const AEstablishmentId, AName: string): string;
+    function NewPairingCode(const AEstablishmentId, ATerminalId: string): string;
   end;
 
   THttpOnboardingGateway = class(TInterfacedObject, IOnboardingGateway)
@@ -33,6 +38,9 @@ type
     function CreateRoom(const AEstablishmentId, AName: string): string;
     procedure CreateTable(const AEstablishmentId, ARoomId, AIdentification: string);
     procedure CreateTabCards(const AEstablishmentId, APrefix: string; const AFrom, ATo, AWidth: Integer);
+    procedure LoadDemo;
+    function CreateTerminal(const AEstablishmentId, AName: string): string;
+    function NewPairingCode(const AEstablishmentId, ATerminalId: string): string;
   end;
 
 // Fotografia da sessão; nil sem login.
@@ -105,6 +113,32 @@ procedure THttpOnboardingGateway.CreateTable(const AEstablishmentId, ARoomId, AI
 begin
   CreateAndGetId('/v1/establishments/' + AEstablishmentId + '/tables',
     JsonBody(['room_id', 'identification'], [ARoomId, AIdentification]));
+end;
+
+function THttpOnboardingGateway.CreateTerminal(const AEstablishmentId, AName: string): string;
+begin
+  Result := CreateAndGetId('/v1/establishments/' + AEstablishmentId + '/table-terminals', JsonBody(['name'], [AName]));
+end;
+
+function THttpOnboardingGateway.NewPairingCode(const AEstablishmentId, ATerminalId: string): string;
+var
+  Created: TJSONObject;
+begin
+  Created := FClient.Post(FToken, '/v1/establishments/' + AEstablishmentId + '/table-terminals/' + ATerminalId +
+    '/pairing-code', '{}');
+  try
+    Result := JsonText(Created, 'code');
+  finally
+    Created.Free;
+  end;
+end;
+
+procedure THttpOnboardingGateway.LoadDemo;
+var
+  Loaded: TJSONObject;
+begin
+  Loaded := FClient.Post(FToken, '/v1/installation/demo-data', '{}');
+  Loaded.Free;
 end;
 
 procedure THttpOnboardingGateway.CreateTabCards(const AEstablishmentId, APrefix: string;

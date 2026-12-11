@@ -19,6 +19,7 @@ type
     LabelMessage: TLabel;
     ButtonBack: TRhemButton;
     ButtonNext: TRhemButton;
+    ButtonDemo: TRhemButton;
     BodyCard: TRhemCard;
     ArtCard: TRhemCard;
     PaintArt: TPaintBox;
@@ -53,9 +54,14 @@ type
     LabelSummary: TLabel;
     LabelReviewHint: TLabel;
     CardDone: TRhemCard;
+    CardTablet: TRhemCard;
+    LabelTablet: TLabel;
+    FieldTablet: TRhemFormField;
+    EditTablet: TEdit;
     LabelDone: TLabel;
     procedure ButtonBackClick(Sender: TObject);
     procedure ButtonNextClick(Sender: TObject);
+    procedure ButtonDemoClick(Sender: TObject);
     procedure PaintArtPaint(Sender: TObject);
   private
     FSession: TDesktopSession;
@@ -70,6 +76,7 @@ type
     procedure SetBusy(const ABusy: Boolean);
     class function StepTitle(const AStep: TOnboardingStep): string; static;
     class function StepIcon(const AStep: TOnboardingStep): string; static;
+    class function DoneText(const APairingCode: string): string; static;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -88,7 +95,7 @@ uses
   RhemAliceFood.UI.Theme, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Onboarding.Gateway;
 
 const
-  StepCount = 7; // passos numerados (a conclusão não conta)
+  StepCount = 8; // passos numerados (a conclusão não conta)
 
 constructor TOnboardingFrame.Create(AOwner: TComponent);
 begin
@@ -101,6 +108,7 @@ begin
   FController.OnStatus := procedure(AText: string) begin LabelMessage.Caption := AText; end;
   FController.OnBusy := procedure(ABusy: Boolean) begin SetBusy(ABusy); end;
   FController.OnFinished := procedure begin ShowStep(osDone); end;
+  FController.OnDemoLoaded := procedure begin if Assigned(FOnFinished) then FOnFinished(); end;
   ShowStep(osWelcome);
 end;
 
@@ -120,6 +128,19 @@ begin
   // O assistente não consulta o servidor ao mudar de contexto: ele só cria quando a pessoa confirma.
 end;
 
+class function TOnboardingFrame.DoneText(const APairingCode: string): string;
+begin
+  Result := '';
+  if APairingCode <> '' then
+    Result := 'Código de pareamento do tablet: ' + APairingCode + sLineBreak +
+      'No tablet, abra o endereço deste servidor seguido de /tablet (exemplo: https://IP-do-servidor:8443/tablet) e digite o código. ' +
+      'Ele vale uma vez e por pouco tempo; se expirar, gere outro em Salão > Terminais.' + sLineBreak + sLineBreak;
+  Result := Result + 'Próximos passos:' + sLineBreak + sLineBreak +
+    '  •  Cadastre os produtos em Catálogo > Montar cardápio (console web).' + sLineBreak +
+    '  •  Imprima os cartões-comanda em Salão > Cartões de comanda.' + sLineBreak +
+    '  •  Os tutoriais em vídeo estão no menu Docs do console web.';
+end;
+
 class function TOnboardingFrame.StepTitle(const AStep: TOnboardingStep): string;
 begin
   case AStep of
@@ -129,6 +150,7 @@ begin
     osEstablishment: Result := 'Filial';
     osFloor: Result := 'Salão e mesas';
     osCards: Result := 'Cartões-comanda';
+    osTablet: Result := 'Parear tablet';
     osReview: Result := 'Conferir e criar';
   else
     Result := 'Tudo pronto';
@@ -143,6 +165,7 @@ begin
     osCompany: Result := 'catalog';
     osFloor: Result := 'floor';
     osCards: Result := 'ticket';
+    osTablet: Result := 'floor';
   else
     Result := 'check';
   end;
@@ -157,6 +180,7 @@ begin
     osEstablishment: Result := CardEstablishment;
     osFloor: Result := CardFloor;
     osCards: Result := CardCards;
+    osTablet: Result := CardTablet;
     osReview: Result := CardReview;
   else
     Result := CardDone;
@@ -174,6 +198,7 @@ begin
   Result.RoomName := Trim(EditRoom.Text);
   if TryStrToInt(Trim(EditTables.Text), Value) then Result.TableCount := Value else Result.TableCount := -1;
   Result.CardPrefix := Trim(EditPrefix.Text);
+  Result.TabletName := Trim(EditTablet.Text);
   if TryStrToInt(Trim(EditCards.Text), Value) then Result.CardCount := Value else Result.CardCount := -1;
 end;
 
@@ -186,6 +211,7 @@ begin
   FieldTables.ErrorText := '';
   FieldPrefix.ErrorText := '';
   FieldCards.ErrorText := '';
+  FieldTablet.ErrorText := '';
   LabelMessage.Caption := '';
 end;
 
@@ -198,6 +224,7 @@ begin
   else if AField = 'tables' then FieldTables.ErrorText := AMessage
   else if AField = 'prefix' then FieldPrefix.ErrorText := AMessage
   else if AField = 'cards' then FieldCards.ErrorText := AMessage
+  else if AField = 'tablet' then FieldTablet.ErrorText := AMessage
   else LabelMessage.Caption := AMessage;
 end;
 
@@ -211,6 +238,7 @@ begin
     osEstablishment: Target := EditEstablishment;
     osFloor: Target := EditRoom;
     osCards: Target := EditPrefix;
+    osTablet: Target := EditTablet;
   else
     Target := nil;
   end;
@@ -230,6 +258,8 @@ begin
   else
     HeaderCard.Description := Format('Passo %d de %d  —  %s', [Ord(AStep) + 1, StepCount, StepTitle(AStep)]);
   ButtonBack.Visible := AStep in [osGroup .. osReview];
+  // A demonstração substitui o passo a passo: só é oferecida na abertura.
+  ButtonDemo.Visible := AStep = osWelcome;
   case AStep of
     osWelcome: ButtonNext.Caption := 'Vamos lá';
     osReview: ButtonNext.Caption := 'Criar tudo';
@@ -239,7 +269,9 @@ begin
   end;
   if AStep = osReview then
     LabelSummary.Caption := TOnboardingController.Summary(ReadPlan);
-  if AStep <> osDone then
+  if AStep = osDone then
+    LabelDone.Caption := DoneText(FController.PairingCode)
+  else
     LabelMessage.Caption := '';
   PaintArt.Invalidate;
   FocusFirstField;
@@ -249,6 +281,7 @@ procedure TOnboardingFrame.SetBusy(const ABusy: Boolean);
 begin
   ButtonNext.Enabled := not ABusy;
   ButtonBack.Enabled := not ABusy;
+  ButtonDemo.Enabled := not ABusy;
 end;
 
 procedure TOnboardingFrame.ButtonBackClick(Sender: TObject);
@@ -258,6 +291,11 @@ begin
     ClearErrors;
     ShowStep(Pred(FStep));
   end;
+end;
+
+procedure TOnboardingFrame.ButtonDemoClick(Sender: TObject);
+begin
+  FController.LoadDemo;
 end;
 
 procedure TOnboardingFrame.ButtonNextClick(Sender: TObject);

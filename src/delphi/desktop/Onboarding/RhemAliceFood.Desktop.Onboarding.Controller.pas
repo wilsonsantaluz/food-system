@@ -10,7 +10,7 @@ uses
   System.SysUtils, RhemAliceFood.Desktop.Core.Tasks, RhemAliceFood.Desktop.Onboarding.Gateway;
 
 type
-  TOnboardingStep = (osWelcome, osGroup, osCompany, osEstablishment, osFloor, osCards, osReview, osDone);
+  TOnboardingStep = (osWelcome, osGroup, osCompany, osEstablishment, osFloor, osCards, osTablet, osReview, osDone);
 
   TOnboardingPlan = record
     GroupName: string;
@@ -20,6 +20,7 @@ type
     TableCount: Integer;      // 0 = não criar mesas agora
     CardPrefix: string;
     CardCount: Integer;       // 0 = não gerar cartões agora
+    TabletName: string;       // '' = não parear tablet agora
   end;
 
   TOnboardingController = class
@@ -29,18 +30,24 @@ type
     FGroupId, FCompanyId, FEstablishmentId, FRoomId, FStage: string;
     FTablesDone: Integer;
     FCardsDone: Boolean;
+    FTerminalId, FPairingCode: string;
     procedure Build(const AGateway: IOnboardingGateway; const APlan: TOnboardingPlan);
   public
     OnStatus: TProc<string>;
     OnBusy: TProc<Boolean>;
     OnFinished: TProc;
+    // Demonstração carregada: a instalação já tem empresa e cardápio, o assistente termina.
+    OnDemoLoaded: TProc;
     constructor Create(const ATasks: ITaskRunner; const AGateway: TFunc<IOnboardingGateway>);
+    // Código de pareamento do tablet criado (vazio quando nenhum tablet foi pedido).
+    function PairingCode: string;
     // '' = passo válido; senão a mensagem. AField indica o campo ('group', 'company', 'establishment',
     // 'room', 'tables', 'prefix', 'cards') para marcar o erro na tela.
     class function ValidateStep(const AStep: TOnboardingStep; const APlan: TOnboardingPlan;
       out AField: string): string; static;
     class function Summary(const APlan: TOnboardingPlan): string; static;
     procedure Execute(const APlan: TOnboardingPlan);
+    procedure LoadDemo;
   end;
 
 const
@@ -79,6 +86,7 @@ begin
   OnStatus := procedure(AText: string) begin end;
   OnBusy := procedure(ABusy: Boolean) begin end;
   OnFinished := procedure begin end;
+  OnDemoLoaded := procedure begin end;
 end;
 
 class function TOnboardingController.ValidateStep(const AStep: TOnboardingStep; const APlan: TOnboardingPlan;
@@ -116,6 +124,12 @@ begin
         AField := 'room';
         Result := 'Informe o nome do ambiente (ex.: Salão).';
       end;
+    osTablet:
+      if (Trim(APlan.TabletName) <> '') and not ValidName(APlan.TabletName) then
+      begin
+        AField := 'tablet';
+        Result := 'O nome do tablet deve ter até 120 letras (ou deixe vazio para parear depois).';
+      end;
     osCards:
       if (APlan.CardCount < 0) or (APlan.CardCount > MaxCards) then
       begin
@@ -146,6 +160,10 @@ begin
        Trim(APlan.CardPrefix) + IntToStr(APlan.CardCount).PadLeft(CardNumberWidth, '0'), APlan.CardCount])
   else
     Result := Result + 'Cartões-comanda: nenhum agora (gere depois em Salão > Cartões de comanda)';
+  if Trim(APlan.TabletName) <> '' then
+    Result := Result + sLineBreak + 'Tablet: "' + Trim(APlan.TabletName) + '" (com código de pareamento)'
+  else
+    Result := Result + sLineBreak + 'Tablet: nenhum agora (pareie depois em Salão > Terminais)';
 end;
 
 procedure TOnboardingController.Build(const AGateway: IOnboardingGateway; const APlan: TOnboardingPlan);
@@ -185,6 +203,55 @@ begin
     AGateway.CreateTabCards(FEstablishmentId, Trim(APlan.CardPrefix), 1, APlan.CardCount, CardNumberWidth);
     FCardsDone := True;
   end;
+  if Trim(APlan.TabletName) <> '' then
+  begin
+    if FTerminalId = '' then
+    begin
+      FStage := 'Tablet';
+      FTerminalId := AGateway.CreateTerminal(FEstablishmentId, Trim(APlan.TabletName));
+    end;
+    if FPairingCode = '' then
+    begin
+      FStage := 'Código de pareamento';
+      FPairingCode := AGateway.NewPairingCode(FEstablishmentId, FTerminalId);
+    end;
+  end;
+end;
+
+function TOnboardingController.PairingCode: string;
+begin
+  Result := FPairingCode;
+end;
+
+procedure TOnboardingController.LoadDemo;
+var
+  Gateway: IOnboardingGateway;
+begin
+  Gateway := FGateway();
+  if Gateway = nil then
+  begin
+    OnStatus('Entre no sistema para continuar.');
+    Exit;
+  end;
+  OnBusy(True);
+  OnStatus('Carregando o restaurante de demonstração (cardápio, fotos, salão e mesas)...');
+  if not FTasks.Run(
+    procedure
+    begin
+      Gateway.LoadDemo;
+    end,
+    procedure(AError: string)
+    begin
+      OnBusy(False);
+      if AError <> '' then
+      begin
+        OnStatus('Não foi possível carregar a demonstração: ' + AError);
+        Exit;
+      end;
+      OnStatus('Demonstração carregada.');
+      OnDemoLoaded();
+    end) then
+    OnBusy(False);
 end;
 
 procedure TOnboardingController.Execute(const APlan: TOnboardingPlan);
@@ -194,7 +261,7 @@ var
   Gateway: IOnboardingGateway;
   Plan: TOnboardingPlan;
 begin
-  for Step := osGroup to osCards do
+  for Step := osGroup to osTablet do
   begin
     Message := ValidateStep(Step, APlan, Field);
     if Message <> '' then

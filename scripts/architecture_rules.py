@@ -90,6 +90,7 @@ ALLOWED_CROSS_FEATURE = {
 }
 ALLOWED_CROSS_FEATURE[("identity", "users")] = "login verifies a user account"
 ALLOWED_CROSS_FEATURE[("orders", "floor")] = "a comanda pertence a um cartao-comanda e a uma mesa do salao"
+ALLOWED_CROSS_FEATURE[("organization", "migrations")] = "o assistente inicial carrega a migracao de exemplo (dados de demonstracao)"
 ALLOWED_CROSS_FEATURE[("selfservice", "floor")] = "o tablet confere o codigo do cartao-comanda cadastrado no salao"
 
 # Registration points may reference every feature and, in the API ring,

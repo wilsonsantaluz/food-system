@@ -15,6 +15,8 @@ type
     [Test] procedure ExecuteCreatesEverythingInOrder;
     [Test] procedure RetryContinuesWithoutDuplicating;
     [Test] procedure ZeroTablesAndCardsAreSkipped;
+    [Test] procedure DemoLoadsThroughTheGatewayAndFinishes;
+    [Test] procedure TabletIsCreatedAndPairedAfterTheCards;
   end;
 
 implementation
@@ -35,6 +37,9 @@ type
     function CreateRoom(const AEstablishmentId, AName: string): string;
     procedure CreateTable(const AEstablishmentId, ARoomId, AIdentification: string);
     procedure CreateTabCards(const AEstablishmentId, APrefix: string; const AFrom, ATo, AWidth: Integer);
+    procedure LoadDemo;
+    function CreateTerminal(const AEstablishmentId, AName: string): string;
+    function NewPairingCode(const AEstablishmentId, ATerminalId: string): string;
   end;
 
 constructor TFakeGateway.Create;
@@ -81,6 +86,23 @@ begin
     raise Exception.Create('falha de rede');
   end;
   Calls.Add('table:' + ARoomId + ':' + AIdentification);
+end;
+
+function TFakeGateway.CreateTerminal(const AEstablishmentId, AName: string): string;
+begin
+  Calls.Add('terminal:' + AName);
+  Result := 'term-1';
+end;
+
+function TFakeGateway.NewPairingCode(const AEstablishmentId, ATerminalId: string): string;
+begin
+  Calls.Add('code:' + ATerminalId);
+  Result := '4821';
+end;
+
+procedure TFakeGateway.LoadDemo;
+begin
+  Calls.Add('demo');
 end;
 
 procedure TFakeGateway.CreateTabCards(const AEstablishmentId, APrefix: string; const AFrom, ATo, AWidth: Integer);
@@ -222,6 +244,52 @@ begin
   try
     Controller.Execute(Plan);
     Assert.AreEqual(3, Gateway.Calls.Count);
+  finally
+    Controller.Free;
+  end;
+end;
+
+procedure TOnboardingTests.DemoLoadsThroughTheGatewayAndFinishes;
+var
+  Gateway: TFakeGateway;
+  Controller: TOnboardingController;
+  Interface_: IOnboardingGateway;
+  Loaded: Boolean;
+begin
+  Gateway := TFakeGateway.Create;
+  Interface_ := Gateway;
+  Loaded := False;
+  Controller := TOnboardingController.Create(TImmediateRunner.Create,
+    function: IOnboardingGateway begin Result := Interface_; end);
+  try
+    Controller.OnDemoLoaded := procedure begin Loaded := True; end;
+    Controller.LoadDemo;
+    Assert.AreEqual(1, Gateway.Calls.Count);
+    Assert.AreEqual('demo', Gateway.Calls[0]);
+    Assert.IsTrue(Loaded);
+  finally
+    Controller.Free;
+  end;
+end;
+
+procedure TOnboardingTests.TabletIsCreatedAndPairedAfterTheCards;
+var
+  Gateway: TFakeGateway;
+  Controller: TOnboardingController;
+  Interface_: IOnboardingGateway;
+  Plan: TOnboardingPlan;
+begin
+  Gateway := TFakeGateway.Create;
+  Interface_ := Gateway;
+  Plan := FullPlan;
+  Plan.TabletName := 'Tablet mesa 1';
+  Controller := TOnboardingController.Create(TImmediateRunner.Create,
+    function: IOnboardingGateway begin Result := Interface_; end);
+  try
+    Controller.Execute(Plan);
+    Assert.AreEqual('terminal:Tablet mesa 1', Gateway.Calls[Gateway.Calls.Count - 2]);
+    Assert.AreEqual('code:term-1', Gateway.Calls[Gateway.Calls.Count - 1]);
+    Assert.AreEqual('4821', Controller.PairingCode);
   finally
     Controller.Free;
   end;

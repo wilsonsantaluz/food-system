@@ -59,6 +59,22 @@
         Layout = tlCenter
         WordWrap = True
       end
+      object ButtonDemo: TRhemButton
+        Left = 1000
+        Top = 0
+        Width = 300
+        Height = 36
+        Align = alRight
+        AlignWithMargins = True
+        Margins.Left = 8
+        Margins.Top = 0
+        Margins.Right = 8
+        Margins.Bottom = 0
+        Kind = bkGhost
+        IconName = 'catalog'
+        Caption = 'Carregar restaurante de demonstra'#231#227'o'
+        OnClick = ButtonDemoClick
+      end
       object ButtonBack: TRhemButton
         Left = 2000
         Top = 0
@@ -515,6 +531,65 @@
             MaxLength = 3
             Text = '20'
             NumbersOnly = True
+          end
+        end
+      end
+      object CardTablet: TRhemCard
+        Left = 0
+        Top = 0
+        Width = 700
+        Height = 500
+        Align = alClient
+        Padding.Left = 28
+        Padding.Top = 20
+        Padding.Right = 28
+        Padding.Bottom = 20
+        Title = 'Parear tablet'
+        Description = 'O tablet da mesa recebe um c'#243'digo para se conectar.'
+        TitleIcon = 'floor'
+        TabOrder = 8
+        Visible = False
+        object LabelTablet: TLabel
+          Left = 0
+          Top = 1000
+          Width = 600
+          Height = 72
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 4
+          Margins.Right = 0
+          Margins.Bottom = 12
+          AutoSize = False
+          Caption = 'Informe um nome para o tablet (ex.: Tablet mesa 1) e o c'#243'digo de pareamento aparece no fim do assistente. Deixe vazio para parear depois em Sal'#227'o > Terminais.'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clWindowText
+          Font.Height = -15
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object FieldTablet: TRhemFormField
+          Left = 0
+          Top = 2000
+          Width = 600
+          Height = 82
+          Align = alTop
+          AlignWithMargins = True
+          Margins.Left = 0
+          Margins.Top = 0
+          Margins.Right = 0
+          Margins.Bottom = 8
+          Caption = 'Nome do tablet'
+          Description = 'Opcional. At'#233' 120 letras.'
+          object EditTablet: TEdit
+            Left = 12
+            Top = 31
+            Width = 576
+            Height = 21
+            MaxLength = 120
+            Text = 'Tablet 1'
           end
         end
       end
