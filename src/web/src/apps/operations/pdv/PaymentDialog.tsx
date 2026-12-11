@@ -135,17 +135,17 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
     } finally { submitting.current = false; setBusy(false); }
   }
 
-  return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" fullScreen={fullScreen}
+  return <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={fullScreen}
     aria-labelledby="payment-title">
-    <DialogTitle id="payment-title" sx={{ pr: 6 }}>
+    <DialogTitle id="payment-title" sx={{ pr: 6, py: 1.5, fontSize: 18, fontWeight: 700 }}>
       Recebimento · comanda {order.number}
       <IconButton aria-label="Fechar" onClick={onClose} disabled={busy} sx={{ position: "absolute", right: 8, top: 8 }}>
         <Close />
       </IconButton>
     </DialogTitle>
-    <DialogContent dividers>
-      <Stack spacing={2}>
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3,1fr)" }, gap: 1 }}>
+    <DialogContent dividers sx={{ py: 1.5 }}>
+      <Stack spacing={1.5}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 1 }}>
           <Summary label="Total" cents={order.total_cents} />
           <Summary label="Já recebido" cents={order.paid_cents} />
           <Summary label="Saldo" cents={order.balance_cents} emphasis />
@@ -176,31 +176,31 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
               <Typography>Taxa de serviço ({order.service_fee_bps / 100}%)</Typography>
             </Stack>}
             <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
-              <TextField label="Desconto (R$)" value={discount} onChange={event => setDiscount(event.target.value)}
+              <TextField size="small" label="Desconto (R$)" value={discount} onChange={event => setDiscount(event.target.value)}
                 inputMode="decimal" sx={{ flex: 1 }} />
-              <TextField label="Motivo do desconto" value={discountReason}
+              <TextField size="small" label="Motivo do desconto" value={discountReason}
                 onChange={event => setDiscountReason(event.target.value)} inputProps={{ maxLength: 140 }} sx={{ flex: 2 }} />
             </Stack>
-            <Button variant="contained" onClick={() => void closeOrder()} disabled={busy} sx={{ minHeight: 48 }}>
+            <Button variant="contained" onClick={() => void closeOrder()} disabled={busy} sx={{ minHeight: 44 }}>
               Fechar comanda
             </Button>
           </Stack>
         </Box>}
 
         {order.status === "closing" && <Box component="section">
-          <Typography component="h3" sx={{ fontWeight: 800, mb: 1 }}>Forma de pagamento</Typography>
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3,1fr)" }, gap: 1, mb: 2 }}>
+          <Typography component="h3" sx={{ fontWeight: 700, fontSize: 14, mb: 0.75 }}>Forma de pagamento</Typography>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2,1fr)", sm: "repeat(3,1fr)" }, gap: 0.75, mb: 1.5 }}>
             {availableMethods.map(item => <Button key={item.id} variant={methodId === item.id ? "contained" : "outlined"}
               onClick={() => { setMethodId(item.id); setCustomer(null); setReference(""); setPendingKey(""); }}
               startIcon={item.on_account ? <PersonSearch /> : item.allows_change ? <PointOfSale /> : <CreditCard />}
-              sx={{ minHeight: 56, justifyContent: "flex-start" }}>
+              sx={{ minHeight: 44, justifyContent: "flex-start", px: 1.5, fontSize: 14 }}>
               {item.description}
             </Button>)}
           </Box>
           {availableMethods.length === 0 && <Alert severity="warning">
             Nenhuma forma de pagamento ativa. Cadastre ou ative uma forma no administrativo.
           </Alert>}
-          {method && <Stack spacing={2}>
+          {method && <Stack spacing={1.5}>
             {method.on_account && <Box>
               {!canReadCustomers ? <Alert severity="warning">Seu perfil não pode consultar clientes para fiado.</Alert>
                 : customer ? <Stack direction="row" alignItems="center" gap={1}>
@@ -208,7 +208,7 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
                     onDelete={() => setCustomer(null)} />
                 </Stack>
                 : <Stack spacing={1}>
-                  <TextField label="Buscar cliente para fiado" value={customerSearch}
+                  <TextField size="small" label="Buscar cliente para fiado" value={customerSearch}
                     onChange={event => setCustomerSearch(event.target.value)} placeholder="Nome, telefone ou documento" />
                   {customers.isFetching && <Typography variant="body2" color="text.secondary">Buscando...</Typography>}
                   {customers.data?.map(item => <Button key={item.id} variant="outlined"
@@ -222,12 +222,12 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
               ligada à maquininha.
             </Alert>}
             <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
-              <TextField label="Valor informado (R$)" value={amount} onChange={event => { setAmount(event.target.value); setPendingKey(""); }}
+              <TextField size="small" label="Valor informado (R$)" value={amount} onChange={event => { setAmount(event.target.value); setPendingKey(""); }}
                 inputMode="decimal" sx={{ flex: 1 }} error={amountCents === null} />
-              {manual && method.requires_reference && <TextField label="Referência" value={reference}
+              {manual && method.requires_reference && <TextField size="small" label="Referência" value={reference}
                 onChange={event => setReference(event.target.value)} inputProps={{ maxLength: 60 }} sx={{ flex: 1 }} required />}
             </Stack>
-            <TextField label="Observação do pagamento" value={note} onChange={event => setNote(event.target.value)}
+            <TextField size="small" label="Observação do pagamento" value={note} onChange={event => setNote(event.target.value)}
               inputProps={{ maxLength: 140 }} />
             {changePreview > 0 && <Alert severity="info">Troco estimado: {formatCents(changePreview)}. O valor final é o do servidor.</Alert>}
             {amountCents !== null && !method.allows_change && amountCents > order.balance_cents &&
@@ -236,7 +236,7 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
                   methodId={method.id} amountCents={amountCents} balanceCents={order.balance_cents} note={note}
                   disabled={!cashOpen || busy} />}
             {manual && <Button variant={integrated ? "outlined" : "contained"} size="large" disabled={!canPay}
-              onClick={() => void receive()} sx={{ minHeight: 52 }}>
+              onClick={() => void receive()} sx={{ minHeight: 44 }}>
               {busy ? "Registrando..." : integrated ? "Registrar sem a maquininha" : "Confirmar recebimento"}
             </Button>}
           </Stack>}
@@ -256,15 +256,15 @@ export function PaymentDialog({ open, order, methods, cashOpen, canReadCustomers
         </Box>}
       </Stack>
     </DialogContent>
-    <DialogActions sx={{ p: 2 }}>
+    <DialogActions sx={{ px: 2, py: 1 }}>
       <Button onClick={onClose} disabled={busy}>Fechar</Button>
     </DialogActions>
   </Dialog>;
 }
 
 function Summary({ label, cents, emphasis }: { label: string; cents: number; emphasis?: boolean }) {
-  return <Box sx={{ bgcolor: "background.default", borderRadius: 2, p: 1.5 }}>
-    <Typography variant="body2" color="text.secondary">{label}</Typography>
-    <Typography sx={{ fontWeight: 800, fontSize: emphasis ? 22 : 18 }}>{formatCents(cents)}</Typography>
+  return <Box sx={{ bgcolor: "background.default", borderRadius: 2, px: 1.5, py: 1 }}>
+    <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{label}</Typography>
+    <Typography sx={{ fontWeight: 800, fontSize: emphasis ? 20 : 16 }}>{formatCents(cents)}</Typography>
   </Box>;
 }
