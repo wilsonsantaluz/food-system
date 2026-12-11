@@ -1,0 +1,2 @@
+# Correções
+Captura original mostra UUIDs no seletor de perguntas. Inspecionar API, DTO, lookup e mapeamento React antes de decidir a causa. Exibir descrição humana, manter ID como valor interno; igualdade por ID, pesquisa por descrição, estados vazio/carregamento/erro. Se descrição faltar, indicar registro indisponível, nunca mostrar UUID como label. Auditar demais relacionamentos. Traduzir Columns/Density para Colunas/Densidade. Verificar rótulos, preços em pt-BR e botões de salvar inconsistentes.
