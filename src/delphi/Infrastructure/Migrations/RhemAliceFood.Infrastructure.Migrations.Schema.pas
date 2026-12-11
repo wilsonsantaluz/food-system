@@ -1576,6 +1576,74 @@ begin
       'ADD city VARCHAR(60), ADD state VARCHAR(2) CHECK (state IS NULL OR state IN (' + UfList + '))'];
 end;
 
+// Funcoes da equipe (garcom, cozinheiro, caixa...) por empresa, com comissao opcional, e a permissao de abrir mesa.
+// A funcao diz o que a pessoa e no restaurante; o perfil continua dizendo o que ela pode fazer. As funcoes de partida
+// entram nas empresas existentes e, por gatilho, nas novas. Abrir mesa passa a exigir orders.open_table: quem ja podia
+// lancar pedidos (orders.write) a recebe, para nada parar de funcionar; depois o proprietario restringe por perfil.
+type
+  TStaffRoleSeed = record
+    Code, Name: string;
+    Commissioned, CommissionBps: Integer;
+  end;
+
+const
+  StaffRoleSeeds: array[0..6] of TStaffRoleSeed = (
+    (Code: 'waiter'; Name: 'Garçom'; Commissioned: 1; CommissionBps: 1000),
+    (Code: 'attendant'; Name: 'Atendente'; Commissioned: 0; CommissionBps: 0),
+    (Code: 'cashier'; Name: 'Operador de caixa'; Commissioned: 0; CommissionBps: 0),
+    (Code: 'cook'; Name: 'Cozinheiro(a)'; Commissioned: 0; CommissionBps: 0),
+    (Code: 'bartender'; Name: 'Barman'; Commissioned: 0; CommissionBps: 0),
+    (Code: 'delivery'; Name: 'Entregador'; Commissioned: 0; CommissionBps: 0),
+    (Code: 'manager'; Name: 'Gerente'; Commissioned: 0; CommissionBps: 0));
+
+function StaffRoleInsert(const ASeed: TStaffRoleSeed; const ACompany, AFrom: string): string;
+begin
+  Result := Format('INSERT INTO staff_roles (id, company_id, code, name, commissioned, commission_bps) ' +
+    'SELECT LOWER(UUID_TO_CHAR(GEN_UUID())), %s, %s, %s, %d, %d %s',
+    [ACompany, QuotedStr(ASeed.Code), QuotedStr(ASeed.Name), ASeed.Commissioned, ASeed.CommissionBps, AFrom]);
+end;
+
+function Migration055: TArray<string>;
+var
+  Seed: TStaffRoleSeed;
+  Trigger: string;
+begin
+  Result := [
+    'CREATE TABLE staff_roles (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'code VARCHAR(20) NOT NULL CHECK (CHAR_LENGTH(TRIM(code)) BETWEEN 1 AND 20), ' +
+      'name VARCHAR(80) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) BETWEEN 1 AND 80), ' +
+      'commissioned SMALLINT DEFAULT 0 NOT NULL CHECK (commissioned IN (0,1)), ' +
+      'commission_bps INTEGER DEFAULT 0 NOT NULL CHECK (commission_bps BETWEEN 0 AND 10000), ' + Common + ', ' +
+      'CONSTRAINT uq_staff_roles_company UNIQUE (id, company_id))',
+    'CREATE UNIQUE INDEX ux_staff_roles_code ON staff_roles COMPUTED BY (company_id || ''|'' || LOWER(code))'] +
+    TrysilKeys(['staff_roles']);
+  Result := Result + [
+    'INSERT INTO permissions(code, scope_kind) VALUES (''staff_roles.read'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''staff_roles.write'', ''establishment'')',
+    'INSERT INTO permissions(code, scope_kind) VALUES (''orders.open_table'', ''establishment'')',
+    GrantToInstallationRole(['staff_roles.read', 'staff_roles.write', 'orders.open_table']),
+    'INSERT INTO role_permissions(role_id, permission_code) SELECT rp.role_id, ''orders.open_table'' ' +
+      'FROM role_permissions rp WHERE rp.permission_code = ''orders.write'' AND NOT EXISTS (SELECT 1 FROM ' +
+      'role_permissions x WHERE x.role_id = rp.role_id AND x.permission_code = ''orders.open_table'')'];
+  Trigger := 'CREATE TRIGGER companies_staff_roles FOR companies ACTIVE AFTER INSERT POSITION 40 AS BEGIN ';
+  for Seed in StaffRoleSeeds do
+  begin
+    Result := Result + [StaffRoleInsert(Seed, 'c.id', 'FROM companies c')];
+    Trigger := Trigger + StaffRoleInsert(Seed, 'NEW.id', 'FROM RDB$DATABASE') + '; ';
+  end;
+  Result := Result + [Trigger + 'END'];
+end;
+
+// Funcao de cada usuario: uma por pessoa (indice unico em user_id). A funcao pertence a empresa; o usuario e da instalacao.
+function Migration056: TArray<string>;
+begin
+  Result := [
+    'CREATE TABLE staff_assignments (' + IdColumn + ', company_id VARCHAR(36) NOT NULL REFERENCES companies(id), ' +
+      'user_id VARCHAR(36) NOT NULL REFERENCES users(id), staff_role_id VARCHAR(36) NOT NULL, ' + Common + ', ' +
+      'FOREIGN KEY (staff_role_id, company_id) REFERENCES staff_roles(id, company_id))',
+    'CREATE UNIQUE INDEX ux_staff_assignments_user ON staff_assignments (user_id)'] + TrysilKeys(['staff_assignments']);
+end;
+
 class function TProductionMigrations.All: TArray<TMigration>;
 const
   OrgCodes: array[0..5] of string = ('groups.read', 'groups.write', 'companies.read', 'companies.write',
@@ -1985,7 +2053,9 @@ begin
     TMigration.New(51, '051_tab_cards', Migration051),
     TMigration.New(52, '052_order_item_moves', Migration052),
     TMigration.New(53, '053_kitchen_flow', Migration053),
-    TMigration.New(54, '054_default_data', Migration054)];
+    TMigration.New(54, '054_default_data', Migration054),
+    TMigration.New(55, '055_staff_roles', Migration055),
+    TMigration.New(56, '056_staff_assignments', Migration056)];
 end;
 
 end.

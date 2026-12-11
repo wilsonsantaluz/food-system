@@ -17,6 +17,9 @@ type PortalModule = {
 const modules: readonly PortalModule[] = [
   { path: "/admin", badge: "RT", title: "Retaguarda",
     description: "Empresa, usuários e perfis, catálogo, cardápios, mesas, caixa e relatórios." },
+  { path: "/implantacao", badge: "IM", title: "Implantação",
+    description: "Assistente para configurar a empresa, o salão, os cartões e os tablets; pode ser revisitado.",
+    note: "Exige o administrador da instalação." },
   { path: "/pdv", badge: "PDV", title: "PDV e caixa",
     description: "Venda de balcão, comandas, recebimento e fechamento de caixa." },
   { path: "/pedidos", badge: "SL", title: "Pedidos e salão",

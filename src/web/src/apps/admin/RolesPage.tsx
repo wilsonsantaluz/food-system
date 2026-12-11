@@ -30,12 +30,21 @@ const moduleLabels: Record<string, string> = {
   terminals: "Terminais", orders: "Comandas", cash: "Caixa", production: "Produção",
   production_sectors: "Setores de produção", stock: "Estoque", fiscal: "Fiscal",
   reports: "Relatórios", settings: "Configurações",
+  card_fee_rules: "Taxas de cartão", financial_categories: "Categorias financeiras",
+  payment_methods: "Formas de pagamento", payment_integration: "Integração de pagamento",
+  payments: "Pagamentos", payables: "Contas a pagar", receivables: "Contas a receber",
+  financial_reports: "Relatórios financeiros", delivery_zones: "Zonas de entrega",
+  suppliers: "Fornecedores", service_requests: "Chamados de mesa",
+  print_jobs: "Impressão", tracking: "Rastreio do pedido", staff_roles: "Funções da equipe",
 };
 
 const actionLabels: Record<string, string> = {
   read: "Consultar", write: "Alterar", receive: "Receber", issue: "Baixar",
   transfer: "Transferir", reverse: "Estornar", cancel: "Cancelar", close: "Fechar",
   reopen: "Reabrir", import: "Importar", export: "Exportar",
+  manage: "Gerenciar", operate: "Operar", cancel_item: "Cancelar item", refund: "Estornar",
+  complete: "Concluir", configure: "Configurar", start: "Iniciar", adjust: "Ajustar",
+  cost: "Ver custos", emit: "Emitir", revoke: "Revogar", open_table: "Abrir mesa",
 };
 
 export function RolesPage() {
@@ -106,6 +115,12 @@ export function RolesPage() {
       moduleName(a[0]).localeCompare(moduleName(b[0]), "pt-BR"));
   }, [visiblePermissions]);
 
+  // Trocar o escopo mantém o que foi marcado; só vale ao salvar o que existe no escopo atual.
+  const selectedInScope = useMemo(() => {
+    const valid = new Set(visiblePermissions.map(permission => permission.code));
+    return selected.filter(code => valid.has(code));
+  }, [selected, visiblePermissions]);
+
   const total = filtered.length;
   const pageCount = Math.max(1, Math.ceil(total / 25));
   const rows = filtered.slice((page - 1) * 25, page * 25);
@@ -132,18 +147,18 @@ export function RolesPage() {
     if (!editing && scopeKind === "company" && !companyId) {
       setFormError("Escolha a empresa do perfil."); return;
     }
-    if (selected.length === 0) { setFormError("Selecione ao menos uma permissão."); return; }
+    if (selectedInScope.length === 0) { setFormError("Selecione ao menos uma permissão."); return; }
     setBusy(true); setFormError("");
     try {
       if (editing) {
-        await adminApi.updateRole(token!, editing.id, { name, active, permissions: selected },
+        await adminApi.updateRole(token!, editing.id, { name, active, permissions: selectedInScope },
           Number(editing.version ?? 1));
         setNotice("Perfil atualizado.");
       } else {
         await adminApi.createRole(token!, {
           name, scopeKind,
           companyId: scopeKind === "company" ? companyId : undefined,
-          permissions: selected,
+          permissions: selectedInScope,
         });
         setNotice("Perfil criado.");
       }
@@ -219,10 +234,10 @@ export function RolesPage() {
       description="As permissões disponíveis dependem do escopo; o servidor recusa combinações
         incompatíveis." busy={busy} error={formError} maxWidth="md"
       onClose={() => setFormOpen(false)} onSubmit={() => void save()}>
-      <FormField label="Nome" value={name} onChange={setName} required maxLength={80}
+      <FormField label="Nome" value={name} onChange={value => { setName(value); setFormError(""); }} required maxLength={80}
         autoFocus />
       {!editing && <SelectField label="Escopo" value={scopeKind} required
-        onChange={value => { setScopeKind(value); setSelected([]); setCompanyId(""); }}
+        onChange={value => { setScopeKind(value); if (value !== "company") setCompanyId(""); }}
         options={[
           { value: "installation", label: "Instalação (todas as empresas)" },
           { value: "company", label: "Empresa" },
@@ -234,7 +249,7 @@ export function RolesPage() {
         onChange={setActive} helperText="Um perfil inativo deixa de conceder as permissões." />}
       <Box sx={{ mt: 1 }}>
         <Typography sx={{ fontWeight: 600, fontSize: 14.5, mb: 1 }}>
-          Permissões ({selected.length} selecionadas)
+          Permissões ({selectedInScope.length} {selectedInScope.length === 1 ? "selecionada" : "selecionadas"})
         </Typography>
         <Stack spacing={1.5} sx={{ maxHeight: 320, overflowY: "auto", pr: 1 }}>
           {groupedPermissions.map(([module, list]) => <Box key={module}>
@@ -245,7 +260,7 @@ export function RolesPage() {
             <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 1.5 }}>
               {list.map(permission => <FormControlLabel key={permission.code}
                 sx={{ mr: 0 }}
-                control={<Checkbox size="small" checked={selected.includes(permission.code)}
+                control={<Checkbox size="small" checked={selectedInScope.includes(permission.code)}
                   onChange={() => toggle(permission.code)} />}
                 label={permissionLabel(permission.code)} />)}
             </Box>
@@ -261,10 +276,15 @@ export function RolesPage() {
 }
 
 function moduleName(module: string): string {
-  return moduleLabels[module] ?? module;
+  return moduleLabels[module] ?? humanize(module);
 }
 
 function permissionLabel(code: string): string {
   const action = code.split(".")[1];
-  return actionLabels[action] ?? (action ? action : code);
+  return actionLabels[action] ?? (action ? humanize(action) : code);
+}
+
+function humanize(text: string): string {
+  const spaced = text.replace(/_/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

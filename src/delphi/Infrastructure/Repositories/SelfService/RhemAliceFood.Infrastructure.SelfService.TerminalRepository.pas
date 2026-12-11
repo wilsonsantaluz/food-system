@@ -802,12 +802,14 @@ begin
   AName := '';
   AHash := '';
   ALegacyMatch := False;
-  // Funcionário ativo com vínculo ativo nesta filial (instalação, empresa ou estabelecimento).
+  // Funcionário ativo com vínculo ativo nesta filial (instalação, empresa ou estabelecimento) e perfil com a
+  // permissão de abrir mesa (orders.open_table): só quem pode abrir mesa inicia atendimento no tablet.
   // HMAC (Fase 9.9) ou lookup SHA-256 legado; o serviço migra o legado após o Argon2id.
   Q := NewQuery('SELECT FIRST 1 u.id, u.display_name, u.pin_hash, ' +
     'CASE WHEN u.pin_hmac = :hm THEN 0 ELSE 1 END AS legacy FROM users u ' +
     'WHERE (u.pin_hmac = :hm OR u.pin_lookup = :lk) ' +
     'AND u.active = 1 AND EXISTS (SELECT 1 FROM role_bindings b JOIN roles r ON r.id = b.role_id AND r.active = 1 ' +
+    'JOIN role_permissions rp ON rp.role_id = r.id AND rp.permission_code = ''orders.open_table'' ' +
     'WHERE b.user_id = u.id AND (b.scope_kind = ''installation'' OR ' +
     '(b.scope_kind = ''company'' AND b.company_id = :c) OR ' +
     '(b.scope_kind = ''establishment'' AND b.establishment_id = :e)))');

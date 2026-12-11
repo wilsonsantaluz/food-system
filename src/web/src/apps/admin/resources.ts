@@ -156,6 +156,22 @@ export const resourceDefs: ResourceDef[] = [
     columns: ["code", "description"],
   },
   {
+    key: "staff-roles", route: "staff-roles", scope: "company", permission: "staff_roles",
+    title: "Funções da equipe", singular: "função", feminine: true,
+    description: "O que cada pessoa é no restaurante (garçom, caixa, cozinha…). O perfil define o que ela pode " +
+      "fazer; a função define como aparece nos relatórios e se recebe comissão.",
+    searchPlaceholder: "Buscar função…", sort: "name",
+    fields: [
+      { name: "code", label: "Código", kind: "text", required: true, maxLength: 20,
+        placeholder: "waiter", helper: "Sem espaços. Identifica a função nos relatórios." },
+      { name: "name", label: "Nome", kind: "text", required: true, maxLength: 80 },
+      { name: "commissioned", label: "Recebe comissão", kind: "boolean" },
+      { name: "commission_bps", label: "Comissão (%)", kind: "percent",
+        helper: "Só vale quando recebe comissão; 10% = 10,00." },
+    ],
+    columns: ["name", "code", "commissioned", "commission_bps"],
+  },
+  {
     key: "option-groups", route: "option-groups", scope: "company", permission: "catalog",
     title: "Complementos", singular: "pergunta", feminine: true,
     description: "Perguntas e grupos de opções apresentados ao montar um item.",

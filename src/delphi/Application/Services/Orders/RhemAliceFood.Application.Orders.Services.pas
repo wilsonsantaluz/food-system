@@ -1259,6 +1259,8 @@ begin
     Order.Channel := AChannel;
     if AChannel = 'salon' then
     begin
+      // Abrir mesa é permissão própria (ex.: só garçom); lançar pedido em comanda já aberta segue em orders.write.
+      FAuthorizer.Demand(Context.Identity, 'orders.open_table', Context.Scope, False, ACaller.RequestId, ACaller.Origin);
       // CM-02: mesa ativa da filial; CM-01: a unicidade da mesa ocupada é garantida pelo índice.
       if (ATableId = '') or not IsCanonicalId(LowerCase(ATableId)) then
         raise EDomainValidation.Create('required_field:table_id');

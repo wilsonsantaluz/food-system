@@ -388,6 +388,19 @@ export type SalesCategoryTotal = {
 };
 
 /** Relatório agregado de vendas (GET .../reports/sales). Sem datas, últimos 30 dias. */
+export type StaffPersonTotal = {
+  user_id: string; user_name: string; staff_role_name: string; orders: number;
+  base_cents: number; commission_bps: number; commission_cents: number;
+};
+export type StaffOrderLine = {
+  business_date: string; order_number: number; table_name: string; user_name: string;
+  base_cents: number; commission_cents: number;
+};
+export type StaffReport = {
+  from: string; to: string; orders_count: number; base_cents: number; commission_cents: number;
+  people: StaffPersonTotal[]; orders: StaffOrderLine[];
+};
+
 export type SalesReport = {
   from: string;
   to: string;
@@ -869,6 +882,17 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
         `${base("establishment", establishmentId)}/reports/sales${text ? `?${text}` : ""}`, token);
     },
 
+    /** Atendimento e comissão por pessoa (financial_reports.read): pedidos pagos no período. */
+    staffReport(token: string, establishmentId: string,
+      period: { from?: string; to?: string } = {}): Promise<StaffReport> {
+      const params = new URLSearchParams();
+      if (period.from) params.set("from", period.from);
+      if (period.to) params.set("to", period.to);
+      const text = params.toString();
+      return call<StaffReport>("GET",
+        `${base("establishment", establishmentId)}/reports/staff${text ? `?${text}` : ""}`, token);
+    },
+
     // Caixa: sessões do dia (permissão cash.manage). Sem data, o servidor usa o dia corrente.
     cashSessions(token: string, establishmentId: string, filters: { date?: string } = {}):
       Promise<CashSession[]> {
@@ -940,6 +964,10 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
     revokeTerminal(token: string, establishmentId: string, terminalId: string): Promise<ResourceRow> {
       return call<ResourceRow>("POST",
         `${terminalPath(establishmentId)}/${requireId(terminalId)}/revoke`, token);
+    },
+    /** Restaurante de demonstração (cardápio, fotos, salão e mesas); só o administrador da instalação. */
+    loadDemoData(token: string): Promise<unknown> {
+      return call("POST", "/v1/installation/demo-data", token, {}, [200, 201]);
     },
     /** Cadastra uma faixa de cartões-comanda (idempotente: o que já existe é ignorado). */
     generateTabCards(token: string, establishmentId: string,

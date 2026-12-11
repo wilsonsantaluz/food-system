@@ -25,7 +25,11 @@ type AuthValue = {
 const AuthContext = createContext<AuthValue | null>(null);
 
 /** Sessão do operador. O token fica somente nesta árvore React, nunca em storage. */
-export function OperationsAuthProvider({ api, children }: { api: Api; children: ReactNode }) {
+export function OperationsAuthProvider({ api, children, allowEmpty = false }: {
+  api: Api; children: ReactNode;
+  /** Implantação: o administrador da instalação entra mesmo sem empresa/filial cadastrada. */
+  allowEmpty?: boolean;
+}) {
   const [status, setStatus] = useState<AuthStatus>("signedOut");
   const [token, setToken] = useState<string | null>(null);
   const [contexts, setContexts] = useState<Contexts | null>(null);
@@ -48,6 +52,13 @@ export function OperationsAuthProvider({ api, children }: { api: Api; children: 
       const loaded = await api.contexts(session.token);
       const first = loaded.companies.flatMap(company =>
         company.establishments.map(unit => ({ company, unit })))[0];
+      if (!first && allowEmpty && loaded.installation) {
+        setToken(session.token);
+        setContexts(loaded);
+        setEstablishmentIdState("");
+        setStatus("ready");
+        return;
+      }
       if (!first) {
         try { await api.signOut(session.token); } catch { /* token local descartado */ }
         setStatus("signedOut");
@@ -66,7 +77,7 @@ export function OperationsAuthProvider({ api, children }: { api: Api; children: 
       setError(failure instanceof ApiError ? failure.message
         : failure instanceof Error ? failure.message : "Falha inesperada ao entrar.");
     }
-  }, [api]);
+  }, [api, allowEmpty]);
 
   const signOut = useCallback(async () => {
     const current = token;

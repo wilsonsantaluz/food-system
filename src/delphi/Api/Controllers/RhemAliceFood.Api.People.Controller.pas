@@ -7,6 +7,7 @@
 //   /v1/companies/{c}/customer-accounts               saldos do fiado e total
 //   /v1/establishments/{e}/customers/{id}/receipts    recebimento do fiado
 //   /v1/companies/{c}/suppliers[/{id}]                ?document=
+//   /v1/companies/{c}/staff-roles[/{id}]              funções da equipe (garçom, caixa...), comissão em bps
 // Só transporte: lê DTOs, chama o serviço e escreve a resposta (RhemAliceFood.Api.Core.Json).
 
 interface
@@ -45,6 +46,8 @@ uses
   System.SysUtils, System.JSON, RhemAliceFood.Domain.Core.Listing, RhemAliceFood.Domain.Core.Formats,
   RhemAliceFood.Application.People.Dtos, RhemAliceFood.Application.People.CustomerService,
   RhemAliceFood.Application.People.SupplierService, RhemAliceFood.Application.People.ReceiveCustomerPayment,
+  RhemAliceFood.Domain.People.StaffRole, RhemAliceFood.Application.People.StaffRoleService,
+  RhemAliceFood.Api.Core.RecordRoutes,
   RhemAliceFood.Api.Core.Http, RhemAliceFood.Api.Core.RequestContext, RhemAliceFood.Api.Core.Resources,
   RhemAliceFood.Api.Core.Json;
 
@@ -92,6 +95,10 @@ end;
 
 procedure TPeopleController.RegisterRoutes;
 begin
+  TRecordRoutes<TStaffRoleData, TStaffRole>.Register('/v1/companies/:company_id/staff-roles',
+    TStaffRoleService, [], []);
+  TRecordRoutes<TStaffAssignmentData, TStaffAssignment>.Register('/v1/companies/:company_id/staff-assignments',
+    TStaffAssignmentService, ['user_id', 'staff_role_id'], []);
   THorse.Get('/v1/companies/:company_id/customers', ListCustomers);
   THorse.Post('/v1/companies/:company_id/customers', CreateCustomer);
   THorse.Get('/v1/companies/:company_id/customers/:id', GetCustomer);

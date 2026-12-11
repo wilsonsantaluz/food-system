@@ -123,7 +123,7 @@ class TabletOrdersApiTests(unittest.TestCase):
         self.employee(unit, self.pin)
         return units, unit, products, options, prices, secret
 
-    def employee(self, unit, pin, permissions=("orders.read",)):
+    def employee(self, unit, pin, permissions=("orders.read", "orders.open_table")):
         user = self.ok("POST", "/v1/users", {"login": "garcom." + uuid.uuid4().hex[:8],
                                              "display_name": "Garçom " + uuid.uuid4().hex[:4],
                                              "password": "RhemAliceFood employee fixture 2026!"}, status=201)[1]

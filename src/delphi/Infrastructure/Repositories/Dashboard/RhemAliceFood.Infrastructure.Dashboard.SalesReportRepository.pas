@@ -21,6 +21,7 @@ type
   public
     constructor Create(const ADb: TAppDbContext);
     function Sales(const AEstablishmentId, AFrom, ATo: string): TSalesReport;
+    function Staff(const AEstablishmentId, AFrom, ATo: string): TStaffReport;
   end;
 
 implementation
@@ -29,6 +30,22 @@ const
   // Filtro comum: filial autenticada, período inclusivo e pedidos não cancelados.
   OrdersFilter = 'WHERE o.establishment_id = :e AND o.business_date BETWEEN :from AND :to ' +
     'AND o.status <> ''cancelled'' ';
+
+const
+  // Pedido pago -> responsável (primeiro atendimento do tablet; senão quem abriu), função comissionada e comissão
+  // do pedido (base x bps / 10000, truncada em centavos). Sem função ou sem comissão, bps = 0.
+  StaffOrders = 'SELECT w.id, w.business_date, w.order_number, w.table_id, w.user_id, w.base, ' +
+    'COALESCE(r.name, '''') AS role_name, ' +
+    'CASE WHEN r.commissioned = 1 THEN r.commission_bps ELSE 0 END AS bps, ' +
+    'CASE WHEN r.commissioned = 1 THEN (w.base * r.commission_bps) / 10000 ELSE 0 END AS commission ' +
+    'FROM (SELECT o.id, o.company_id, o.business_date, o.order_number, o.table_id, ' +
+    'COALESCE((SELECT FIRST 1 s.employee_id FROM table_attendance_sessions s WHERE s.order_id = o.id ' +
+    'ORDER BY s.opened_at), o.opened_by) AS user_id, ' +
+    'CASE WHEN o.subtotal_cents > o.discount_cents THEN o.subtotal_cents - o.discount_cents ELSE 0 END AS base ' +
+    'FROM orders o WHERE o.establishment_id = :e AND o.business_date BETWEEN :from AND :to ' +
+    'AND o.status = ''paid'') w ' +
+    'LEFT JOIN staff_assignments a ON a.user_id = w.user_id AND a.company_id = w.company_id AND a.active = 1 ' +
+    'LEFT JOIN staff_roles r ON r.id = a.staff_role_id AND r.active = 1 ';
 
 constructor TSalesReportRepository.Create(const ADb: TAppDbContext);
 begin
@@ -217,6 +234,67 @@ begin
       ProductItem.QuantityMilli := Q.FieldByName('quantity_milli').AsLargeInt;
       ProductItem.TotalCents := Q.FieldByName('total_cents').AsLargeInt;
       Result.TopProducts := Result.TopProducts + [ProductItem];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TSalesReportRepository.Staff(const AEstablishmentId, AFrom, ATo: string): TStaffReport;
+var
+  Q: TFDQuery;
+  Person: TStaffPersonTotal;
+  Line: TStaffOrderLine;
+begin
+  Result := Default(TStaffReport);
+
+  // Totais por pessoa (todos os pedidos pagos do período, sem o limite da lista).
+  Q := NewQuery('SELECT t.user_id, COALESCE(u.display_name, '''') AS user_name, t.role_name, t.bps, ' +
+    'COUNT(*) AS orders_count, SUM(t.base) AS base_cents, SUM(t.commission) AS commission_cents FROM (' +
+    StaffOrders + ') t LEFT JOIN users u ON u.id = t.user_id ' +
+    'GROUP BY t.user_id, u.display_name, t.role_name, t.bps ORDER BY 6 DESC, 2');
+  try
+    BindPeriod(Q, AEstablishmentId, AFrom, ATo);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Person := Default(TStaffPersonTotal);
+      Person.UserId := Q.FieldByName('user_id').AsString;
+      Person.UserName := Q.FieldByName('user_name').AsString;
+      Person.StaffRoleName := Q.FieldByName('role_name').AsString;
+      Person.CommissionBps := Q.FieldByName('bps').AsInteger;
+      Person.Orders := Q.FieldByName('orders_count').AsInteger;
+      Person.BaseCents := Q.FieldByName('base_cents').AsLargeInt;
+      Person.CommissionCents := Q.FieldByName('commission_cents').AsLargeInt;
+      Result.OrdersCount := Result.OrdersCount + Person.Orders;
+      Result.BaseCents := Result.BaseCents + Person.BaseCents;
+      Result.CommissionCents := Result.CommissionCents + Person.CommissionCents;
+      Result.People := Result.People + [Person];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+
+  // Histórico: os pedidos mais recentes com o responsável e a comissão de cada um.
+  Q := NewQuery('SELECT FIRST 500 t.business_date, t.order_number, COALESCE(d.identification, '''') AS table_name, ' +
+    'COALESCE(u.display_name, '''') AS user_name, t.base, t.commission FROM (' + StaffOrders + ') t ' +
+    'LEFT JOIN users u ON u.id = t.user_id LEFT JOIN dining_tables d ON d.id = t.table_id ' +
+    'ORDER BY t.business_date DESC, t.order_number DESC');
+  try
+    BindPeriod(Q, AEstablishmentId, AFrom, ATo);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Line := Default(TStaffOrderLine);
+      Line.BusinessDate := Q.FieldByName('business_date').AsString;
+      Line.OrderNumber := Q.FieldByName('order_number').AsInteger;
+      Line.TableName := Q.FieldByName('table_name').AsString;
+      Line.UserName := Q.FieldByName('user_name').AsString;
+      Line.BaseCents := Q.FieldByName('base').AsLargeInt;
+      Line.CommissionCents := Q.FieldByName('commission').AsLargeInt;
+      Result.Orders := Result.Orders + [Line];
       Q.Next;
     end;
   finally

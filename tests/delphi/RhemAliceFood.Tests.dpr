@@ -16,6 +16,7 @@ uses
   RhemAliceFood.Domain.People.Account in '..\..\src\delphi\Domain\Entities\People\RhemAliceFood.Domain.People.Account.pas',
   RhemAliceFood.Domain.People.Customer in '..\..\src\delphi\Domain\Entities\People\RhemAliceFood.Domain.People.Customer.pas',
   RhemAliceFood.Domain.People.Supplier in '..\..\src\delphi\Domain\Entities\People\RhemAliceFood.Domain.People.Supplier.pas',
+  RhemAliceFood.Domain.People.StaffRole in '..\..\src\delphi\Domain\Entities\People\RhemAliceFood.Domain.People.StaffRole.pas',
   RhemAliceFood.Domain.People.Repositories in '..\..\src\delphi\Domain\Repositories\People\RhemAliceFood.Domain.People.Repositories.pas',
   RhemAliceFood.Application.Core.Service in '..\..\src\delphi\Application\Core\RhemAliceFood.Application.Core.Service.pas',
   RhemAliceFood.Application.People.Dtos in '..\..\src\delphi\Application\Services\People\RhemAliceFood.Application.People.Dtos.pas',

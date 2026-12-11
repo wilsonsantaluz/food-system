@@ -19,7 +19,7 @@ const companyWriteSegments = new Set([
   "products", "categories", "units", "option-groups", "option-group-items", "product-option-groups",
   "customers",
   "customer-addresses", "suppliers", "payment-methods",
-  "financial-categories", "card-fee-rules",
+  "financial-categories", "card-fee-rules", "staff-roles", "staff-assignments",
 ]);
 const establishmentWriteSegments = new Set([
   "prices", "menus", "menu-items", "product-availability", "rooms", "tables", "tab-cards", "tab-card-batches",
@@ -46,6 +46,7 @@ function isSafePath(clean: string): boolean {
 // A API valida permissão e escopo; o proxy só libera o caminho de desenvolvimento.
 const consoleCreates: RegExp[] = [
   /^\/v1\/(companies|establishments|economic-groups)$/,
+  /^\/v1\/installation\/demo-data$/,
   /^\/v1\/users$/,
   /^\/v1\/users\/invite$/,
   /^\/v1\/roles$/,

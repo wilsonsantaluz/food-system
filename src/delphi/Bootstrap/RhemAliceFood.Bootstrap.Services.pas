@@ -24,6 +24,7 @@ uses
   RhemAliceFood.Application.Core.Access, RhemAliceFood.Application.Core.Scopes,
   RhemAliceFood.Application.Core.UnitOfWork, RhemAliceFood.Application.Orders.Ports,
   RhemAliceFood.Application.People.CustomerService, RhemAliceFood.Application.People.SupplierService,
+  RhemAliceFood.Application.People.StaffRoleService,
   RhemAliceFood.Application.People.ReceiveCustomerPayment, RhemAliceFood.Application.Financial.Services,
   RhemAliceFood.Application.Financial.Payables,
   RhemAliceFood.Application.Financial.Receivables,
@@ -594,6 +595,24 @@ begin
           Deps := TScopedDeps.Create(Context);
           Result := TSupplierService.Create(Deps.Work, TSupplierRepository.Create(Deps.Db), Deps.Directory,
             Deps.Authorizer, Deps.Sessions);
+        end);
+      ARequest.Services.AddFactory(TStaffRoleService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TStaffRoleService.Create(Deps.Work, TStaffRoleRepository.Create(Deps.Db), Deps.Directory,
+            Deps.Authorizer, Deps.Sessions);
+        end);
+      ARequest.Services.AddFactory(TStaffAssignmentService,
+        function: TObject
+        var
+          Deps: TScopedDeps;
+        begin
+          Deps := TScopedDeps.Create(Context);
+          Result := TStaffAssignmentService.Create(Deps.Work, TStaffAssignmentRepository.Create(Deps.Db),
+            Deps.Directory, Deps.Authorizer, Deps.Sessions);
         end);
       ARequest.Services.AddFactory(TReceiveCustomerPayment,
         function: TObject

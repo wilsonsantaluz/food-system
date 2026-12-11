@@ -81,6 +81,8 @@ export const adminModules: AdminNavModule[] = [
     items: [
       { label: "Vendas", path: "/admin/gestao/vendas",
         icon: <InsightsRounded fontSize="small" />, permission: "orders" },
+      { label: "Equipe e comissão", path: "/admin/gestao/equipe",
+        icon: <PeopleAltRounded fontSize="small" />, permission: "financial_reports" },
       { label: "Atendimentos", path: "/admin/salao/atendimentos",
         icon: <ReceiptLongRounded fontSize="small" />, permission: "orders" },
     ],
@@ -206,6 +208,11 @@ export const adminModules: AdminNavModule[] = [
         icon: <PeopleAltRounded fontSize="small" />, permission: "users" },
       { label: "Perfis e permissões", path: "/admin/administracao/perfis",
         icon: <BadgeRounded fontSize="small" />, permission: "roles" },
+      { label: "Equipe", path: "/admin/administracao/equipe",
+        icon: <PeopleAltRounded fontSize="small" />, permission: "staff_roles" },
+      { label: "Funções da equipe", path: "/admin/administracao/funcoes",
+        icon: <BadgeRounded fontSize="small" />, permission: "staff_roles",
+        resource: "staff-roles" },
     ],
   },
   {

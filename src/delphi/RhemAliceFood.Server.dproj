@@ -230,12 +230,14 @@
         <DCCReference Include="Domain\Entities\People\RhemAliceFood.Domain.People.Account.pas"/>
         <DCCReference Include="Domain\Entities\People\RhemAliceFood.Domain.People.Customer.pas"/>
         <DCCReference Include="Domain\Entities\People\RhemAliceFood.Domain.People.Supplier.pas"/>
+        <DCCReference Include="Domain\Entities\People\RhemAliceFood.Domain.People.StaffRole.pas"/>
         <DCCReference Include="Domain\Repositories\People\RhemAliceFood.Domain.People.Repositories.pas"/>
         <DCCReference Include="Application\Core\RhemAliceFood.Application.Core.Service.pas"/>
         <DCCReference Include="Application\Services\People\RhemAliceFood.Application.People.Dtos.pas"/>
         <DCCReference Include="Application\Services\People\RhemAliceFood.Application.People.Mappers.pas"/>
         <DCCReference Include="Application\Services\People\RhemAliceFood.Application.People.CustomerService.pas"/>
         <DCCReference Include="Application\Services\People\RhemAliceFood.Application.People.SupplierService.pas"/>
+        <DCCReference Include="Application\Services\People\RhemAliceFood.Application.People.StaffRoleService.pas"/>
         <DCCReference Include="Application\UseCases\People\RhemAliceFood.Application.People.ReceiveCustomerPayment.pas"/>
         <DCCReference Include="Infrastructure\Repositories\People\RhemAliceFood.Infrastructure.People.Repositories.pas"/>
         <DCCReference Include="Infrastructure\Repositories\People\RhemAliceFood.Infrastructure.People.CustomerLedger.pas"/>

@@ -1492,15 +1492,6 @@
         TabOrder = 12
         Visible = False
       end
-      inline OnboardingFrame: TOnboardingFrame
-        Left = 0
-        Top = 0
-        Width = 1048
-        Height = 673
-        Align = alClient
-        TabOrder = 13
-        Visible = False
-      end
       inline SupportFrame: TSupportFrame
         Left = 0
         Top = 0

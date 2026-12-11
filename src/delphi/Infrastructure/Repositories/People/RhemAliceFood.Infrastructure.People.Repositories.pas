@@ -8,7 +8,8 @@ interface
 
 uses
   Trysil.Types, Trysil.Attributes,
-  RhemAliceFood.Domain.People.Customer, RhemAliceFood.Domain.People.Supplier,
+  RhemAliceFood.Domain.Core.Listing, RhemAliceFood.Domain.People.Customer, RhemAliceFood.Domain.People.Supplier,
+  RhemAliceFood.Domain.People.StaffRole,
   RhemAliceFood.Domain.People.Repositories, RhemAliceFood.Infrastructure.Core.TrysilRepository;
 
 type
@@ -88,6 +89,43 @@ type
     City: TTNullable<String>;
     [TColumn('state')]
     State: TTNullable<String>;
+  end;
+
+  [TTable('staff_roles')]
+  [TSequence('seq_staff_roles')]
+  TStaffRoleRow = class(TScopedRow)
+  public
+    [TColumn('code')]
+    Code: String;
+    [TColumn('name')]
+    Name: String;
+    [TColumn('commissioned')]
+    Commissioned: Integer;
+    [TColumn('commission_bps')]
+    CommissionBps: Integer;
+  end;
+
+  [TTable('staff_assignments')]
+  [TSequence('seq_staff_assignments')]
+  TStaffAssignmentRow = class(TScopedRow)
+  public
+    [TColumn('user_id')]
+    UserId: String;
+    [TColumn('staff_role_id')]
+    StaffRoleId: String;
+  end;
+
+  TStaffAssignmentRepository = class(TRecordRepository<TStaffAssignmentRow, TStaffAssignmentData, TStaffAssignment>,
+    IScopedRepository<TStaffAssignment>)
+  strict protected
+    function ListSpec: TListSpec; override;
+    function ReferenceSpec: TArray<TTableReference>; override;
+  end;
+
+  TStaffRoleRepository = class(TRecordRepository<TStaffRoleRow, TStaffRoleData, TStaffRole>,
+    IScopedRepository<TStaffRole>)
+  strict protected
+    function ListSpec: TListSpec; override;
   end;
 
   TCustomerRepository = class(TEntityRepository<TCustomerRow, TCustomer>, ICustomerRepository)
@@ -193,6 +231,37 @@ begin
   ARow.State := AEntity.Data.State;
   ARow.Reference := NullIfEmpty(AEntity.Data.Reference);
   ARow.IsPrimary := Ord(AEntity.Data.IsPrimary);
+end;
+
+{ TStaffRoleRepository }
+
+function TStaffRoleRepository.ListSpec: TListSpec;
+begin
+  Result := Default(TListSpec);
+  Result.ScopeColumn := 'company_id';
+  Result.SearchColumns := ['name', 'code'];
+  Result.SortColumns := ['code', 'name', 'commissioned', 'commission_bps'];
+  Result.NumericColumns := ['commission_bps'];
+  Result.FilterColumns := ['commissioned'];
+  Result.DefaultOrder := 'name';
+end;
+
+{ TStaffAssignmentRepository }
+
+function TStaffAssignmentRepository.ListSpec: TListSpec;
+begin
+  Result := Default(TListSpec);
+  Result.ScopeColumn := 'company_id';
+  Result.SearchColumns := [];
+  Result.SortColumns := ['user_id', 'staff_role_id'];
+  Result.NumericColumns := [];
+  Result.FilterColumns := ['user_id', 'staff_role_id'];
+  Result.DefaultOrder := 'user_id';
+end;
+
+function TStaffAssignmentRepository.ReferenceSpec: TArray<TTableReference>;
+begin
+  Result := [TTableReference.Create('staff_role_id', 'staff_roles')];
 end;
 
 { TSupplierRepository }

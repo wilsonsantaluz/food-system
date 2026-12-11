@@ -348,12 +348,6 @@
         <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\Onboarding\RhemAliceFood.Desktop.Onboarding.Gateway.pas"/>
-        <DCCReference Include="desktop\Onboarding\RhemAliceFood.Desktop.Onboarding.Controller.pas"/>
-        <DCCReference Include="desktop\Onboarding\RhemAliceFood.Desktop.Onboarding.Frame.pas">
-            <Form>OnboardingFrame</Form>
-            <DesignClass>TFrame</DesignClass>
-        </DCCReference>
         <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterFrame.pas">
             <Form>AccessCenterFrame</Form>
             <DesignClass>TFrame</DesignClass>

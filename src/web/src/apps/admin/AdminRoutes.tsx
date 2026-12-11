@@ -33,6 +33,8 @@ import { StockTransfersPage } from "./StockTransfersPage";
 import { TerminalsPage } from "./TerminalsPage";
 import { TabCardsPage } from "./TabCardsPage";
 import { UsersPage } from "./UsersPage";
+import { StaffPage } from "./StaffPage";
+import { StaffReportPage } from "./StaffReportPage";
 import { adminNavItems } from "./navigation";
 import { findResource } from "./resources";
 import { EmptyState, PageHeader } from "../../shared/components/admin/primitives";
@@ -55,10 +57,12 @@ const stockCommandPages: Record<string, ComponentType> = {
   "/admin/administracao/grupos": EconomicGroupsPage,
   "/admin/administracao/usuarios": UsersPage,
   "/admin/administracao/perfis": RolesPage,
+  "/admin/administracao/equipe": StaffPage,
   "/admin/administracao/configuracoes": ConfiguracoesPage,
   "/admin/catalogo/imagens": ProductImagesPage,
   "/admin/catalogo/montar": MontarCardapioPage,
   "/admin/gestao/vendas": SalesReportPage,
+  "/admin/gestao/equipe": StaffReportPage,
   "/admin/gestao/financeiro": CashReportPage,
   "/admin/gestao/fiado": CustomerAccountsPage,
   "/admin/gestao/contas-pagar": PayablesPage,
