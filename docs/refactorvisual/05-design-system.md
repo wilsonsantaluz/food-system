@@ -1,0 +1,2 @@
+# Design system
+Verde sálvia #527961, fundo claro #F4F6F4, superfície #FFFFFF, bordas #DDE5DF, texto #26352D. Usar tokens existentes quando equivalentes. Cards com raio 8–12px, espaçamento 8/16/24px, ícones consistentes, hover discreto, transições 150–200ms e reduced-motion. Contraste acessível. Stepper horizontal desktop e compacto mobile. Drawer responsivo, tela inteira em viewport estreita. Manter biblioteca de componentes e DataGrid existentes. Sem tema novo paralelo. Mockups ilustrativos; dados de exemplo não devem virar seed.
