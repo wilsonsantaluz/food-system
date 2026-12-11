@@ -20,6 +20,7 @@ describe("PWA configuration", () => {
     expect(denied("/health")).toBe(true);
     expect(denied("/setup")).toBe(true);
     expect(denied("/setup/rhemalice-food-ca.mobileconfig")).toBe(true);
+    expect(denied("/setup?platform=ipad&step=2")).toBe(true);
     expect(denied("/setupx")).toBe(false);
     expect(denied("/tablet/menu")).toBe(false);
     expect(denied("/admin")).toBe(false);
