@@ -1802,11 +1802,15 @@ begin
   try
     // A comanda fica travada até o commit: lançamentos e fechamento do Desktop e outro envio do
     // tablet esperam. O segundo toque no botão (ou o reenvio após timeout) encontra a submissão.
+    // Com cartão, a comanda aberta do cartão (se já existe) é travada antes de procurar a submissão: o
+    // duplo toque espera aqui e encontra a submissão em vez de tentar gravá-la de novo.
+    if TabCode <> '' then
+      AttendanceId := CardOrderOf(Actor, TabCode, False);
     if (AttendanceId <> '') and not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
       raise EOrderConflict.Create('attendance_changed');
     if FRepository.FindSubmission(Actor.TerminalId, ARequest.IdempotencyKey, Row) then
     begin
-      if (Row.ContentHash <> Hash) or ((AttendanceId <> '') and (Row.OrderId <> AttendanceId)) then
+      if (Row.ContentHash <> Hash) or ((TabCode = '') and (AttendanceId <> '') and (Row.OrderId <> AttendanceId)) then
         raise EOrderConflict.Create('idempotency_key_reused');
       if not FRepository.Find(Actor.EstablishmentId, Row.OrderId, True, Order) then
         raise ERecordNotFound.Create('not_found');
@@ -1820,9 +1824,13 @@ begin
       raise EOrderConflict.Create('attendance_required');
     if TabCode <> '' then
     begin
-      AttendanceId := CardOrderOf(Actor, TabCode, True);
-      if not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
-        raise EOrderConflict.Create('attendance_changed');
+      // Cartão livre: abre a comanda agora (já travada, por ser nova).
+      if AttendanceId = '' then
+      begin
+        AttendanceId := CardOrderOf(Actor, TabCode, True);
+        if not FRepository.Lock(Actor.EstablishmentId, AttendanceId) then
+          raise EOrderConflict.Create('attendance_changed');
+      end;
     end
     else
       // Sem o código não há comanda (o tablet pergunta ao confirmar).

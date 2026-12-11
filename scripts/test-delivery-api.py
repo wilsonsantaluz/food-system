@@ -202,6 +202,81 @@ class DeliveryApiTests(unittest.TestCase):
         self.assertEqual("order_cancelled",
                          self.ok("POST", f"{orders}/{other['id']}/stage", {"stage": "ready"}, status=409)[1]["error"])
 
+    def board_of(self, f, order_id):
+        board = self.ok("GET", f["ebase"] + "/production/board?status=all&limit=200")[1]["data"]
+        return [i for i in board if i["order_id"] == order_id]
+
+    def test_delivery_pickup_and_counter_work_with_the_kitchen_off(self):
+        """Sem cozinha (kitchen_flow desligado): o envio não gera fila, mas as etapas manuais da entrega e da
+        retirada, o fechamento e o pagamento seguem normais; religada, a fila volta."""
+        f = self.delivery_fixture()
+        orders, ebase = f["orders"], f["ebase"]
+        category = self.ok("GET", f["cbase"] + "/categories")[1]["data"][0]["id"]
+        sector = self.ok("POST", ebase + "/production-sectors", {"name": "Cozinha"}, status=201)[1]
+        self.ok("POST", ebase + "/sector-categories", {"category_id": category,
+                                                       "production_sector_id": sector["id"]}, status=201)
+        courier, _ = self.member(ebase.rsplit("/", 1)[1], ["orders.read"])
+        self.ok("POST", ebase + "/cash-sessions", {"opening_cents": 0}, status=201)
+        settings = ebase + "/production/settings"
+
+        def delivery_order():
+            order = self.ok("POST", orders, {"channel": "delivery", "customer_id": f["maria"]["id"],
+                                             "address_id": f["home"]["id"],
+                                             "delivery_zone_id": f["zones"]["centro"]["id"]}, status=201)[1]
+            self.ok("POST", f"{orders}/{order['id']}/items", {"product_id": f["products"]["P1"]}, status=201)
+            return order["id"], f"{orders}/{order['id']}"
+
+        # Referência: com a cozinha ligada o envio gera a fila.
+        self.assertTrue(self.ok("GET", settings)[1]["kitchen_flow"])
+        with_kitchen, path = delivery_order()
+        self.ok("POST", path + "/send")
+        self.assertEqual(1, len(self.board_of(f, with_kitchen)))
+
+        # Desligada: entrega completa, etapa por etapa, sem item de produção.
+        self.assertFalse(self.ok("PUT", settings, {"kitchen_flow": False})[1]["kitchen_flow"])
+        order_id, path = delivery_order()
+        sent = self.ok("POST", path + "/send")[1]
+        self.assertEqual({"sent"}, {i["status"] for i in sent["items"]})
+        self.assertEqual([], self.board_of(f, order_id))
+        for stage in ("preparing", "ready"):
+            self.assertEqual(stage, self.ok("POST", path + "/stage", {"stage": stage})[1]["stage"])
+        order = self.ok("POST", path + "/stage", {"stage": "dispatched", "courier_id": courier["id"]})[1]
+        self.assertEqual("dispatched", order["stage"])
+        order = self.ok("POST", path + "/close", {}, headers={"If-Match": '"%d"' % order["version"]})[1]
+        self.assertEqual(("closing", 4990 + 800), (order["status"], order["total_cents"]))
+        order = self.pay(path, "DIN", 4990 + 800)
+        self.assertEqual(("paid", "dispatched"), (order["status"], order["stage"]))
+        order = self.ok("POST", path + "/stage", {"stage": "delivered"})[1]
+        self.assertEqual(["started", "preparing", "ready", "dispatched", "delivered"],
+                         [x["stage"] for x in order["stages"]])
+        self.assertEqual([], self.board_of(f, order_id))
+
+        # Retirada com "finalizar ao pagar": o pagamento conclui sem passar pela cozinha.
+        pickup = self.ok("POST", orders, {"channel": "pickup", "finish_on_payment": True}, status=201)[1]
+        ppath = f"{orders}/{pickup['id']}"
+        self.ok("POST", ppath + "/items", {"product_id": f["products"]["P2"], "quantity": 2}, status=201)
+        self.ok("POST", ppath + "/send")
+        self.assertEqual([], self.board_of(f, pickup["id"]))
+        order = self.ok("POST", ppath + "/stage", {"stage": "ready"})[1]
+        order = self.ok("POST", ppath + "/close", {}, headers={"If-Match": '"%d"' % order["version"]})[1]
+        order = self.pay(ppath, "PIX", 1600)
+        self.assertEqual(("paid", "picked_up"), (order["status"], order["stage"]))
+
+        # Balcão: envia, fecha e paga normalmente.
+        counter = self.ok("POST", orders, {"channel": "counter"}, status=201)[1]
+        cpath = f"{orders}/{counter['id']}"
+        self.ok("POST", cpath + "/items", {"product_id": f["products"]["P1"]}, status=201)
+        self.ok("POST", cpath + "/send")
+        self.assertEqual([], self.board_of(f, counter["id"]))
+        order = self.ok("POST", cpath + "/close", {}, headers={"If-Match": '"%d"' % self.ok("GET", cpath)[1]["version"]})[1]
+        self.assertEqual("paid", self.pay(cpath, "DIN", order["total_cents"])["status"])
+
+        # Religada: a fila volta no próximo envio.
+        self.ok("PUT", settings, {"kitchen_flow": True})
+        again, path = delivery_order()
+        self.ok("POST", path + "/send")
+        self.assertEqual(1, len(self.board_of(f, again)))
+
 
 if __name__ == "__main__":
     unittest.main()

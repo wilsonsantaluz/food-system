@@ -4,8 +4,7 @@ Com cartões cadastrados na filial: o envio do carrinho e o pedido de conta exig
 livre abre a comanda na mesa do tablet (nome = código), código com comanda aberta acrescenta nela e a
 traz para a mesa atual; código inexistente ou inativo é recusado com sugestão do cadastrado parecido;
 a conferência do tablet não revela dados de outras comandas; a conta só aparece com o código; o reenvio
-com a mesma chave não duplica. Sem cartões a filial segue o fluxo anterior (coberto em
-test-tablet-orders-api.py). Nunca usa o banco real.
+com a mesma chave não duplica. Sem cartões o tablet não envia nada (não há mais fluxo pela comanda da sessão). Nunca usa o banco real.
 """
 import importlib.util
 from pathlib import Path
@@ -116,13 +115,20 @@ class TabletCardsApiTests(unittest.TestCase):
         # nada foi criado pelas recusas
         self.assertFalse([o for o in self.open_orders(unit).values() if o["tab_name"] in ("REST-009", "REST-003")])
 
-    def test_without_cards_the_old_flow_still_works(self):
+    def test_without_cards_the_tablet_cannot_send(self):
+        # Comanda obrigatória: não existe mais o fluxo antigo pela comanda da sessão da mesa.
         unit, secret = self.ready(cards=0)
         base = self.ok("GET", unit["base"] + "/orders?status=active")[1]["data"]
-        self.assertTrue(base)  # a comanda que o garçom abriu ao iniciar a mesa
-        self.assertEqual(201, self.tablet("POST", SUBMIT, {
-            "idempotency_key": str(uuid.uuid4()), "attendance_id": base[0]["id"], "items": [self.juice()]},
-            cookie=secret)[0])
+        # enviar pela comanda da sessão (attendance_id) sem código é recusado
+        got, _, body = self.tablet("POST", SUBMIT, {
+            "idempotency_key": str(uuid.uuid4()), "attendance_id": base[0]["id"] if base else None,
+            "items": [self.juice()]}, cookie=secret)
+        self.assertEqual((422, "required_field:tab_code"), (got, body["error"]))
+        # com código, mas sem nenhum cartão cadastrado, também não passa
+        self.assertEqual("tab_card_unknown", self.submit(secret, "REST-001", status=422)["error"])
+        # o tablet avisa que o código é necessário mesmo sem cartões
+        got, _, body = self.tablet("GET", "/v1/tablet/attendance", cookie=secret)
+        self.assertEqual((200, True), (got, body["tab_code_required"]))
 
     def test_comanda_follows_the_card_to_another_table(self):
         unit, secret = self.ready()

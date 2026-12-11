@@ -122,6 +122,41 @@ class TabCardsApiTests(unittest.TestCase):
         self.as_user(reader, "POST", ebase + "/tab-card-batches",
                      {"prefix": "N", "from_number": 1, "to_number": 3}, status=403)
 
+    def test_pdv_opens_the_comanda_by_card_code(self):
+        """PDV: POST /orders com tab_code abre (ou retoma) a comanda do cartão; mesa é opcional."""
+        orders, products, tables = self.fixture()
+        ebase = orders.rsplit("/orders", 1)[0]
+        self.ok("POST", ebase + "/tab-card-batches", {"prefix": "REST-", "from_number": 1, "to_number": 4,
+                                                      "width": 3}, status=201)
+        # sem mesa: venda de balcão com o código (nome da comanda = código)
+        counter = self.ok("POST", orders, {"channel": "counter", "tab_code": "rest 1"}, status=201)[1]
+        self.assertEqual(("REST-001", "counter", None), (counter["tab_name"], counter["channel"],
+                                                         counter["table_id"]))
+        self.assertTrue(counter["tab_card_id"])
+        # o mesmo cartão escrito de outro jeito retoma a comanda aberta, sem duplicar
+        again = self.ok("POST", orders, {"channel": "counter", "tab_code": "REST-1"}, status=201)[1]
+        self.assertEqual(counter["id"], again["id"])
+        # no salão, com mesa: a comanda nasce na mesa; o cartão em uso vai para a mesa pedida
+        salon = self.ok("POST", orders, {"channel": "salon", "table_id": tables[0], "tab_code": "REST-002"},
+                        status=201)[1]
+        self.assertEqual((tables[0], "REST-002"), (salon["table_id"], salon["tab_name"]))
+        moved = self.ok("POST", orders, {"channel": "salon", "table_id": tables[1], "tab_code": "REST-002"},
+                         status=201)[1]
+        self.assertEqual((salon["id"], tables[1]), (moved["id"], moved["table_id"]))
+        # recusas: cartão inexistente (com sugestão), inativo, e entrega não usa cartão
+        got = self.ok("POST", orders, {"channel": "counter", "tab_code": "RSET-001"}, status=422)[1]
+        self.assertEqual(("tab_card_unknown", ["REST-001"]), (got["error"], got["suggestions"]))
+        card = [c for c in self.ok("GET", ebase + "/tab-cards")[1]["data"] if c["code"] == "REST-003"][0]
+        self.ok("PUT", f"{ebase}/tab-cards/{card['id']}", {"code": "REST-003", "active": False},
+                headers={"If-Match": '"%d"' % card["version"]})
+        self.assertEqual("tab_card_inactive",
+                         self.ok("POST", orders, {"channel": "counter", "tab_code": "REST-003"}, status=422)[1]["error"])
+        self.assertEqual("invalid_field:tab_code",
+                         self.ok("POST", orders, {"channel": "delivery", "tab_code": "REST-004"}, status=422)[1]["error"])
+        # as recusas não criaram nada: só as duas comandas por cartão estão abertas
+        active = self.ok("GET", orders + "?status=active")[1]["data"]
+        self.assertEqual({"REST-001", "REST-002"}, {o["tab_name"] for o in active})
+
 
 if __name__ == "__main__":
     unittest.main()

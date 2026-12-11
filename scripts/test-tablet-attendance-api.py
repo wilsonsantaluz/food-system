@@ -48,12 +48,18 @@ class TabletAttendanceApiTests(unittest.TestCase):
         _Shared.cls.start_server.__func__(cls)
 
     def state(self, secret):
-        code, _, body = self.tablet("GET", "/v1/tablet/attendance", cookie=secret)
+        path = "/v1/tablet/attendance"
+        if getattr(self, "last_code", None):  # comanda obrigatória: a conta vem do código do cartão
+            path += "?tab_code=" + self.last_code
+        code, _, body = self.tablet("GET", path, cookie=secret)
         self.assertEqual(200, code, body)
         return body
 
-    def call(self, secret, kind, attendance_id=None, status=201):
-        code, _, body = self.tablet("POST", REQUESTS, {"kind": kind, "attendance_id": attendance_id}, cookie=secret)
+    def call(self, secret, kind, attendance_id=None, status=201, tab_code=None):
+        payload = {"kind": kind, "attendance_id": attendance_id}
+        if tab_code:
+            payload["tab_code"] = tab_code
+        code, _, body = self.tablet("POST", REQUESTS, payload, cookie=secret)
         self.assertEqual(status, code, body)
         return body
 
@@ -136,15 +142,15 @@ class TabletAttendanceApiTests(unittest.TestCase):
         # O garçom inicia o atendimento; os chamados passam a usar a mesa da sessão.
         order = self.open_order(unit)
         self.attend(secret, unit)
-        waiter = self.call(secret, "waiter", order["id"])
-        self.assertEqual(("waiter", "pending", order["id"], "1"),
-                         (waiter["kind"], waiter["status"], waiter["attendance_id"],
-                          waiter["table_identification"]))
+        # Garçom e ajuda são da mesa (sem comanda); só a conta pede o código do cartão.
+        waiter = self.call(secret, "waiter")
+        self.assertEqual(("waiter", "pending", "1"),
+                         (waiter["kind"], waiter["status"], waiter["table_identification"]))
         # Toque repetido devolve o mesmo chamado; toques simultâneos também.
-        self.assertEqual(waiter["id"], self.call(secret, "waiter", order["id"], status=200)["id"])
+        self.assertEqual(waiter["id"], self.call(secret, "waiter", status=200)["id"])
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             codes = list(pool.map(lambda _: self.tablet("POST", REQUESTS,
-                                                        {"kind": "help", "attendance_id": order["id"]},
+                                                        {"kind": "help", "attendance_id": None},
                                                         cookie=secret)[0], range(6)))
         self.assertEqual(1, codes.count(201), codes)
         self.assertTrue(set(codes) <= {200, 201, 503}, codes)
@@ -153,8 +159,9 @@ class TabletAttendanceApiTests(unittest.TestCase):
         self.assertEqual(400, self.tablet("POST", REQUESTS, {"kind": "waiter", "table_id": "x"}, cookie=secret)[0])
 
         # Atendimento de outra mesa/inexistente é recusado; a conta usa a comanda da sessão.
-        self.assertEqual("attendance_changed", self.call(secret, "bill", str(uuid.uuid4()), status=409)["error"])
-        bill = self.call(secret, "bill", order["id"])
+        self.assertEqual("required_field:tab_code", self.call(secret, "bill", status=422)["error"])
+        self.assertEqual("tab_card_unknown", self.call(secret, "bill", tab_code="REST-099", status=422)["error"])
+        bill = self.call(secret, "bill", tab_code=self.last_code)
         self.assertEqual((order["id"], order["number"]), (bill["attendance_id"], bill["order_number"]))
 
         # Funcionário: lista na ordem de chegada, confirma (visto) e resolve; a outra filial não vê.
@@ -188,7 +195,7 @@ class TabletAttendanceApiTests(unittest.TestCase):
         self.assertEqual(3, len(self.ok("GET", base + "?status=all")[1]["data"]))  # garçom, ajuda, conta
         self.ok("GET", base + "?status=x", status=400)
         # Resolvido: um novo chamado do mesmo tipo pode ser aberto.
-        self.assertNotEqual(waiter["id"], self.call(secret, "waiter", order["id"])["id"])
+        self.assertNotEqual(waiter["id"], self.call(secret, "waiter")["id"])
         with self.db() as connection:
             rows = connection.execute("SELECT action FROM audit_events WHERE action LIKE '%service_requests%' "
                                       "AND establishment_id = ?", [unit["id"]]).fetchall()

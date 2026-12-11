@@ -145,20 +145,37 @@ class TabletOrdersApiTests(unittest.TestCase):
         return payload.get("session")
 
     def open_order(self, unit, table_index=0):
-        return self.ok("POST", unit["base"] + "/orders", {"channel": "salon",
-                                                          "table_id": unit["tables"][table_index]["id"]},
-                       status=201)[1]
+        """Comanda do salão aberta pelo código de um cartão (comanda obrigatória); lembra o código do pedido."""
+        if not hasattr(self, "codes"):
+            self.codes, self.carded, self.last_code = {}, set(), None
+        if unit["id"] not in self.carded:
+            self.ok("POST", unit["base"] + "/tab-card-batches",
+                    {"prefix": "REST-", "from_number": 1, "to_number": 40, "width": 3}, status=201)
+            self.carded.add(unit["id"])
+        code = "REST-%03d" % (len(self.codes) + 1)
+        order = self.ok("POST", unit["base"] + "/orders", {"channel": "salon", "tab_code": code,
+                                                           "table_id": unit["tables"][table_index]["id"]},
+                        status=201)[1]
+        self.codes[order["id"]] = code
+        self.last_code = code
+        return order
 
     def order(self, unit, order_id):
         return self.ok("GET", f"{unit['base']}/orders/{order_id}")[1]
 
     def attendance(self, secret, **kwargs):
-        code, _, body = self.tablet("GET", "/v1/tablet/attendance", cookie=secret, **kwargs)
+        path = "/v1/tablet/attendance"
+        if getattr(self, "last_code", None):
+            path += "?tab_code=" + self.last_code
+        code, _, body = self.tablet("GET", path, cookie=secret, **kwargs)
         self.assertEqual(200, code, body)
         return body["attendance"]
 
     def submit(self, secret, attendance_id, items, key=None, **kwargs):
         body = {"idempotency_key": key or str(uuid.uuid4()), "attendance_id": attendance_id, "items": items}
+        code = getattr(self, "codes", {}).get(attendance_id)
+        if code:  # comanda obrigatória: o envio é pelo código do cartão, não pela comanda da sessão
+            body["attendance_id"], body["tab_code"] = None, code
         return self.tablet("POST", SUBMIT, body, cookie=secret, **kwargs)
 
     def burger(self, o, extras=(), note=None, quantity=1, point="Ao ponto"):
@@ -270,29 +287,36 @@ class TabletOrdersApiTests(unittest.TestCase):
             self.assertEqual(0, connection.execute("SELECT COUNT(*) FROM orders WHERE establishment_id=?",
                                                    [unit["id"]]).fetchone()[0])
 
-        # O garçom inicia a sessão (PIN + código da mesa) e a comanda passa a existir.
-        session = self.attend(secret, unit)
-        attendance = self.attendance(secret)
-        self.assertEqual((session["attendance_id"], "open"),
-                         (attendance["id"], attendance["status"]))
-        order = self.order(unit, attendance["id"])
-        self.assertEqual((unit["tables"][0]["id"], "salon"),
-                         (order["table_id"], order["channel"]))
+        # O garçom inicia a sessão (PIN + código da mesa): a sessão não abre comanda; quem abre é o cartão.
+        self.ok("POST", unit["base"] + "/tab-card-batches",
+                {"prefix": "REST-", "from_number": 1, "to_number": 5, "width": 3}, status=201)
+        self.attend(secret, unit)
+        self.assertIsNone(self.attendance(secret))
+        code, _, body = self.submit(secret, None, [self.juice()])
+        self.assertEqual((422, "required_field:tab_code"), (code, body["error"]))
+
+        def send(key, quantity, card="REST-001"):
+            return self.tablet("POST", SUBMIT, {"idempotency_key": key, "attendance_id": None, "tab_code": card,
+                                                "items": [self.juice(quantity)]}, cookie=secret)
+
         key = str(uuid.uuid4())
-        code, _, created = self.submit(secret, None, [self.juice(2)], key=key)
+        code, _, created = send(key, 2)
         self.assertEqual(201, code, created)
-        self.assertEqual((attendance["id"], 1800), (created["attendance_id"], created["total_cents"]))
+        self.assertEqual(1800, created["total_cents"])
+        order = self.order(unit, created["attendance_id"])
+        self.assertEqual((unit["tables"][0]["id"], "salon", "REST-001"),
+                         (order["table_id"], order["channel"], order["tab_name"]))
         # Reenvio da mesma chave (resposta perdida): mesma submissão, nada duplicado.
-        code, _, replay = self.submit(secret, None, [self.juice(2)], key=key)
+        code, _, replay = send(key, 2)
         self.assertEqual((200, created["id"]), (code, replay["id"]))
-        # Outro envio "sem comanda" (tablet desatualizado) entra na sessão atual, sem abrir outra.
-        code, _, second = self.submit(secret, None, [self.juice()])
-        self.assertEqual((201, attendance["id"]), (code, second["attendance_id"]))
-        self.assertEqual(2700, self.order(unit, attendance["id"])["subtotal_cents"])
-        # O funcionário não consegue abrir outra comanda na mesma mesa.
-        code, _, body = self.request("POST", unit["base"] + "/orders",
-                                     {"channel": "salon", "table_id": unit["tables"][0]["id"]}, token=self.token)
-        self.assertEqual((409, "table_occupied"), (code, body["error"]))
+        # Outro envio com o mesmo cartão entra na mesma comanda, sem abrir outra.
+        code, _, second = send(str(uuid.uuid4()), 1)
+        self.assertEqual((201, created["attendance_id"]), (code, second["attendance_id"]))
+        self.assertEqual(2700, self.order(unit, created["attendance_id"])["subtotal_cents"])
+        # Um único envio de cartão = uma comanda com nome (a que o garçom abriu ao iniciar a mesa não tem cartão).
+        with self.db() as connection:
+            self.assertEqual(1, connection.execute("SELECT COUNT(*) FROM orders WHERE establishment_id=? "
+                                                   "AND tab_card_id IS NOT NULL", [unit["id"]]).fetchone()[0])
 
     def test_validation_is_atomic_and_prices_come_from_server(self):
         units, unit, self.products, o, prices, secret = self.setup_table()
@@ -355,18 +379,14 @@ class TabletOrdersApiTests(unittest.TestCase):
         units, unit, self.products, o, _, secret = self.setup_table()
         order = self.open_order(unit)
         self.attend(secret, unit)
-        # Terminal da mesa 2 e da outra filial não enviam para a comanda da mesa 1 (ids do cliente não valem).
-        table2 = self.pair(self.code(unit, self.terminal(unit, 1))["code"])[0]
+        # A comanda acompanha o cartão dentro da filial (coberto em test-tablet-cards-api.py); em outra filial
+        # o mesmo código não existe, então o terminal de lá não alcança a comanda daqui.
         beach = self.pair(self.code(units[1], self.terminal(units[1]))["code"])[0]
-        self.assertIsNone(self.attendance(table2))
-        # Cada terminal com sessão própria em outra mesa/filial: o id da comanda da mesa 1 não vale.
-        self.attend(table2, unit, table_index=1)
         beach_pin = "%06d" % (uuid.uuid4().int % 900000 + 100000)
         self.employee(units[1], beach_pin)
         self.attend(beach, units[1], pin=beach_pin)
-        for cookie in (table2, beach):
-            code, _, body = self.submit(cookie, order["id"], [self.juice()])
-            self.assertEqual((409, "attendance_changed"), (code, body["error"]))
+        code, _, body = self.submit(beach, order["id"], [self.juice()])
+        self.assertEqual((422, "tab_card_unknown"), (code, body["error"]))
         # Sem cookie, HTTP da rede e sem CSRF.
         self.assertEqual(401, self.submit(None, order["id"], [self.juice()])[0])
         self.assertEqual((403, "https_required"),
@@ -404,9 +424,10 @@ class TabletOrdersApiTests(unittest.TestCase):
         new_order = self.open_order(unit)
         self.attend(secret, unit)
         self.assertEqual(new_order["id"], self.attendance(secret)["id"])
+        # O cartão da comanda cancelada está livre: o envio com ele abre outra comanda e não toca a atual.
         code, _, body = self.submit(secret, order["id"], [self.juice()])
-        self.assertEqual(409, code, body)
-        self.assertIn(body["error"], ("attendance_closed", "attendance_changed"))
+        self.assertEqual(201, code, body)
+        self.assertNotIn(body["attendance_id"], (order["id"], new_order["id"]))
         self.assertEqual([], self.order(unit, new_order["id"])["items"])
 
         # Revogação durante o atendimento: o próximo envio já é recusado (e o cookie apagado).

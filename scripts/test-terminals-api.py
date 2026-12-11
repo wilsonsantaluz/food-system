@@ -512,8 +512,9 @@ class TerminalsApiTests(unittest.TestCase):
         self.assertEqual(["PF", "SUCO", "AGUA"], [item["code"] for item in menu["items"]])
         self.assertEqual(["Pratos", "Bebidas"], menu["categories"])
         by_code = {item["code"]: item for item in menu["items"]}
-        self.assertEqual({"product_id": products["SUCO"], "code": "SUCO", "description": "Suco", "category": "Bebidas",
-                          "unit": "UN", "available": True, "amount_cents": 900,
+        self.assertEqual({"product_id": products["SUCO"], "code": "SUCO", "description": "Suco", "composition": None,
+                          "category": "Bebidas", "unit": "UN", "available": True, "amount_cents": 900,
+                          "has_sizes": False, "sizes": [],
                           "image_url": "/v1/tablet/product-images/" + images["SUCO"]}, by_code["SUCO"])
         # Sem preço vigente no salão: aparece, mas indisponível para pedir.
         self.assertEqual((False, None, None), (by_code["AGUA"]["available"], by_code["AGUA"]["amount_cents"],

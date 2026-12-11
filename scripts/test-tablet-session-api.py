@@ -133,7 +133,8 @@ class TabletSessionApiTests(unittest.TestCase):
         self.assertEqual(user["display_name"], identity["employee_name"])
         self.assertEqual(session["id"], self.session(secret)["session"]["id"])
         attendance = self.tablet("GET", "/v1/tablet/attendance", cookie=secret)[2]
-        self.assertEqual(session["attendance_id"], attendance["attendance"]["id"])
+        # Comanda obrigatória: sem o código do cartão o tablet não mostra comanda nenhuma (a do garçom não tem cartão).
+        self.assertEqual((None, True), (attendance["attendance"], attendance["tab_code_required"]))
 
         # Reenvio idempotente: mesma sessão e uma única comanda.
         again = self.start(secret, "246810", generated["code_display"], status=200)
