@@ -15,7 +15,11 @@ export type FieldDef = {
   min?: number;
   max?: number;
   options?: Array<{ value: string; label: string }>;
-  reference?: { route: string; scope: ResourceScope; labelField?: string };
+  reference?: {
+    route: string; scope: ResourceScope; labelField?: string;
+    /** Lista só as linhas cujo `rowField` é igual ao valor do campo `formField` deste formulário (ex.: tamanhos do produto). */
+    dependsOn?: { rowField: string; formField: string };
+  };
   helper?: string;
   placeholder?: string;
   /** Hora assumida quando só o dia é escolhido (kind "datetime"). */
@@ -230,7 +234,7 @@ export const resourceDefs: ResourceDef[] = [
     fields: [
       { name: "product_id", label: "Produto", kind: "reference", required: true,
         reference: reference("products") },
-      { name: "size_id", label: "Tamanho", kind: "reference", reference: reference("product-sizes"),
+      { name: "size_id", label: "Tamanho", kind: "reference", reference: { route: "product-sizes", scope: "company", dependsOn: { rowField: "product_id", formField: "product_id" } },
         helper: "Só para produto com tamanhos: um preço por tamanho. Vazio = preço único." },
       { name: "channel", label: "Canal", kind: "choice", required: true, options: channels },
       { name: "valid_from", label: "Vigente desde", kind: "datetime", required: true },

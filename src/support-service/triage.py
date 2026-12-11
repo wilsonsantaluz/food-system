@@ -28,6 +28,10 @@ Se não tiver certeza ou a base não cobrir, use bug ou feature, nunca question/
 Responda SOMENTE um JSON: {"category": "...", "reply": "texto em português, cordial e curto, para o cliente",
 "resolved": true|false}. "resolved" só é true se a resposta resolve de fato uma dúvida ou problema de ambiente.
 Para bug: agradeça, diga que a equipe técnica foi acionada e peça um dado útil se faltar (passos, tela, horário).
+O cabeçalho do chamado lista os ANEXOS. Se houver imagem (print), a mensagem de erro e a tela já foram enviadas:
+NÃO peça print, texto do erro, tela nem logs. Se houver "diagnostico.zip", os logs e a versão já foram enviados
+(não peça logs). Nesse caso só confirme o recebimento e diga que a equipe técnica vai analisar o anexo; peça apenas
+o que realmente falta (passos ou horário) e, se nada faltar, não peça nada.
 Para feature: agradeça e diga que foi encaminhado ao responsável pelo produto.
 
 BASE DE CONHECIMENTO:
@@ -51,6 +55,8 @@ def ask_model(prompt, key, model):
 
 def prompt_for(ticket):
     lines = [f"Chamado #{ticket['id']} - {ticket['title']} (versão {ticket.get('version') or '?'})"]
+    names = [str(item.get("name", ""))[:80] for item in ticket.get("attachments") or []]
+    lines.append("ANEXOS: " + (", ".join(names) if names else "nenhum"))
     for message in ticket["messages"][-6:]:
         who = "SUPORTE" if message["from_support"] else "CLIENTE"
         lines.append(f"[{who}] {message['body'][:2000]}")

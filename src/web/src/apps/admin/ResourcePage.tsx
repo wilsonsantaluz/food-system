@@ -216,12 +216,12 @@ export function ResourcePage({ def, extraActions }: { def: ResourceDef; extraAct
   }, [referenceFields, referenceQueries]);
 
   const options = useMemo(() => {
-    const map = new Map<string, Array<{ value: string; label: string }>>();
+    const map = new Map<string, Array<{ value: string; label: string; row: ResourceRow }>>();
     referenceFields.forEach((field, index) => {
       const ref = field.reference!;
       const key = `${ref.scope}:${ref.route}`;
       const rows = referenceQueries[index]?.data ?? [];
-      map.set(key, rows.map(row => ({ value: row.id, label: refLabel(row) })));
+      map.set(key, rows.map(row => ({ value: row.id, label: refLabel(row), row })));
     });
     return map;
   }, [referenceFields, referenceQueries]);
@@ -301,7 +301,19 @@ export function ResourcePage({ def, extraActions }: { def: ResourceDef; extraAct
   }
 
   function setField(name: string, value: FormValue) {
-    setForm(current => ({ ...current, [name]: value }));
+    setForm(current => {
+      const next = { ...current, [name]: value };
+      // Campo que depende de outro (tamanho -> produto): ao trocar o pai, descarta o valor que deixou de valer.
+      for (const dependent of def.fields) {
+        const link = dependent.reference?.dependsOn;
+        if (!link || link.formField !== name || !next[dependent.name]) continue;
+        const key = `${dependent.reference!.scope}:${dependent.reference!.route}`;
+        const stillValid = (options.get(key) ?? []).some(option => option.value === next[dependent.name]
+          && String(option.row[link.rowField] ?? "") === String(value ?? ""));
+        if (!stillValid) next[dependent.name] = "";
+      }
+      return next;
+    });
   }
 
   function renderField(field: FieldDef) {
@@ -322,8 +334,11 @@ export function ResourcePage({ def, extraActions }: { def: ResourceDef; extraAct
           helperText={field.helper} />;
       case "choice":
       case "reference": {
+        const link = field.reference?.dependsOn;
+        const parent = link ? String(form[link.formField] ?? "") : "";
         const refOptions = field.reference
-          ? options.get(`${field.reference.scope}:${field.reference.route}`) ?? []
+          ? (options.get(`${field.reference.scope}:${field.reference.route}`) ?? [])
+            .filter(option => !link || (parent !== "" && String(option.row[link.rowField] ?? "") === parent))
           : field.options ?? [];
         return <SelectField key={field.name} label={field.label} value={String(value ?? "")}
           onChange={next => setField(field.name, next)} options={refOptions}

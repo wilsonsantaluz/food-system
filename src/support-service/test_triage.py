@@ -54,5 +54,13 @@ class TriageTest(unittest.TestCase):
             self.assertEqual(3, len(calls))  # segunda rodada só lista; não responde de novo
 
 
+class PromptAttachmentsTest(unittest.TestCase):
+    def test_prompt_lists_attachments_so_the_model_does_not_ask_for_a_print(self):
+        t = ticket()
+        t["attachments"] = [{"id": 1, "name": "erro.png"}, {"id": 2, "name": "diagnostico.zip"}]
+        self.assertIn("ANEXOS: erro.png, diagnostico.zip", triage.prompt_for(t))
+        self.assertIn("ANEXOS: nenhum", triage.prompt_for(ticket()))
+
+
 if __name__ == "__main__":
     unittest.main()
