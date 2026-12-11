@@ -543,6 +543,17 @@ export type CustomerReceiptInput = {
   idempotency_key: string;
 };
 
+export type SupportMessage = { created: string; from_support: number; author: string; body: string };
+export type SupportTicket = {
+  id: number; created: string; updated: string; status: "open" | "in_progress" | "resolved";
+  title: string; establishment?: string; version?: string; messages: SupportMessage[];
+};
+export type SupportAttachment = { name: string; content: string };
+export type SupportTicketInput = {
+  title: string; description: string; contact: string; establishment: string; include_logs: boolean;
+  attachments: SupportAttachment[];
+};
+
 export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
   async function call<T>(method: string, path: string, token: string, body?: unknown,
     expected: number | readonly number[] = 200, version?: number): Promise<T> {
@@ -581,6 +592,15 @@ export function createAdminApi(fetchFn: FetchLike, baseUrl = "") {
   }
 
   return {
+    supportTickets(token: string): Promise<{ tickets: SupportTicket[] }> {
+      return call("GET", "/v1/support/tickets", token);
+    },
+    openSupportTicket(token: string, input: SupportTicketInput): Promise<unknown> {
+      return call("POST", "/v1/support/tickets", token, input, 201);
+    },
+    replySupportTicket(token: string, ticketId: number, body: string): Promise<unknown> {
+      return call("POST", `/v1/support/tickets/${ticketId}/messages`, token, { body }, 201);
+    },
     list<T = ResourceRow>(token: string, scope: ResourceScope, ownerId: string, route: string,
       query: ListQuery = {}): Promise<Page<T>> {
       return call<Page<T>>("GET", resource(scope, ownerId, route) + queryString(query), token);

@@ -13,6 +13,7 @@ import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import DarkModeRounded from "@mui/icons-material/DarkModeRounded";
 import LightModeRounded from "@mui/icons-material/LightModeRounded";
 import MenuBookRounded from "@mui/icons-material/MenuBookRounded";
+import SupportAgentRounded from "@mui/icons-material/SupportAgentRounded";
 import RestaurantRounded from "@mui/icons-material/RestaurantRounded";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import type { Theme } from "../../shared/theme/preference";
@@ -191,6 +192,11 @@ export function AdminShell({ theme, onToggleTheme, children }: {
           <Tooltip title="Docs: tutoriais e ajuda">
             <IconButton onClick={() => navigate("/admin/docs")} aria-label="Docs" size="small">
               <MenuBookRounded fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Suporte: abrir e acompanhar chamados">
+            <IconButton onClick={() => navigate("/admin/suporte")} aria-label="Suporte" size="small">
+              <SupportAgentRounded fontSize="small" />
             </IconButton>
           </Tooltip>
           <Tooltip title={theme === "dark" ? "Tema claro" : "Tema escuro"}>
