@@ -230,6 +230,9 @@ begin
   end;
   if not AState.Installed then
     Add('installed', 'Instalação', 'Não instalado', ToneNeutral, 'Nenhum RhemAlice-Food neste computador.')
+  else if AState.Orphan then
+    Add('installed', 'Instalação', 'Incompleta', ToneWarning, 'Serviço registrado, mas sem os programas em ' +
+      AState.Options.InstallDir + '. Instalar refaz tudo e mantém o banco, se existir.')
   else if AState.InstalledVersion = '' then
     Add('installed', 'Instalação', 'Versão antiga', ToneWarning, AState.Options.InstallDir + ' (anterior ao Setup)')
   else

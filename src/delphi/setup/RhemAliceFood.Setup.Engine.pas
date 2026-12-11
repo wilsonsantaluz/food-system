@@ -45,6 +45,8 @@ type
     Options: TSetupOptions;
     Installed: Boolean;
     InstalledVersion: string;   // '' = instalado antes do Setup (sem version.txt)
+    // Serviço registrado, mas sem os programas (pasta apagada à mão): é instalação incompleta, não atualização.
+    Orphan: Boolean;
     Service: TServiceProbe;
     Certificate: TCertificateProbe;
     Firewall: TFirewallProbe;
@@ -104,6 +106,7 @@ type
     procedure Fetch(const ASource: string; const AFile: TReleaseFile; const ATarget: string);
     // Extrai sem aceitar caminhos fora da pasta de destino.
     class procedure Extract(const AZip, ATarget: string); static;
+    procedure PrepareOrphan(const AState: TSetupState; const AOptions: TSetupOptions; const AFolder: string);
     function Install(const AState: TSetupState; const AOptions: TSetupOptions): string;
     procedure Uninstall(const AOptions: TSetupOptions; const ARemoveCertificates: Boolean);
     class function CheckHealth(const AOptions: TSetupOptions; out AUrl: string): Boolean; static;
@@ -344,6 +347,8 @@ begin
   end;
   Result.Installed := Result.Service.Installed or
     TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'RhemAliceFood.Server.exe'));
+  Result.Orphan := Result.Service.Installed and
+    not TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'RhemAliceFood.Server.exe'));
   if TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'version.txt')) then
     Result.InstalledVersion := Trim(TFile.ReadAllText(TPath.Combine(Result.Options.InstallDir, 'version.txt')));
   Result.WebPublished := TFile.Exists(TPath.Combine(Result.Options.InstallDir, 'web\index.html'));
@@ -425,7 +430,7 @@ begin
     Installed := AState.Installed;
     Version := AState.InstalledVersion;
   end;
-  if not Installed then
+  if not Installed or ((AState.Options.Mode <> smTerminal) and AState.Orphan) then
     Exit(saInstall);
   if Version = '' then
     Exit(saUpdate);
@@ -897,6 +902,35 @@ begin
     Result := Result + ['-LoadDemo'];
 end;
 
+// Serviço registrado sem a pasta dos programas (apagada à mão): não há o que parar nem o que salvar nos
+// programas. Com banco, guarda uma cópia do arquivo e deixa o instalador refazer o serviço mantendo os
+// dados; sem banco, remove o serviço abandonado para a instalação seguir como nova.
+procedure TSetupEngine.PrepareOrphan(const AState: TSetupState; const AOptions: TSetupOptions; const AFolder: string);
+var
+  Target: string;
+  Code: Integer;
+begin
+  Say('Instalação anterior incompleta: o serviço ' + AOptions.ServiceName + ' existe, mas os programas não estão em ' +
+    AOptions.InstallDir + '.');
+  if AState.DatabasePresent then
+  begin
+    Target := TPath.Combine(TPath.Combine(TPath.Combine(AOptions.DataDir, 'backups'),
+      FormatDateTime('yyyymmdd-hhnnss', Now) + '-incompleta'), 'rhemalice-food.fdb');
+    ForceDirectories(ExtractFilePath(Target));
+    TFile.Copy(AState.DatabasePath, Target, True);
+    Say('Cópia do banco existente guardada em ' + Target + '; o banco será mantido.');
+  end
+  else
+  begin
+    Say('Nenhum banco de dados encontrado: seguindo como instalação nova (removendo o serviço abandonado).');
+    Code := RunPowerShell(TPath.Combine(AFolder, 'scripts\install-service.ps1'),
+      ['-Uninstall', '-Name', AOptions.ServiceName]);
+    if Code <> 0 then
+      raise ESetupFailed.CreateFmt('Não foi possível remover o serviço abandonado %s (código %d). Nada foi alterado.',
+        [AOptions.ServiceName, Code]);
+  end;
+end;
+
 function TSetupEngine.Install(const AState: TSetupState; const AOptions: TSetupOptions): string;
 var
   Package, Folder, BackupFolder, Url: string;
@@ -919,11 +953,13 @@ begin
   Extract(Package, Folder);
   if not TFile.Exists(TPath.Combine(Folder, 'scripts\install-server.ps1')) then
     raise ESetupFailed.Create('Pacote sem scripts\install-server.ps1.');
-  if AState.Installed and not AState.DatabasePresent then
+  BackupFolder := '';
+  if AState.Orphan then
+    PrepareOrphan(AState, AOptions, Folder)
+  else if AState.Installed and not AState.DatabasePresent then
     raise ESetupFailed.Create('O banco de dados da instalação existente não foi encontrado em ' +
       AState.DatabasePath + '. Atualização abortada; nada foi alterado.');
-  BackupFolder := '';
-  if AState.Installed then
+  if AState.Installed and not AState.Orphan then
   begin
     Step('Liberando os arquivos da instalação atual', 38);
     ReleaseInstallFolder(AOptions);
