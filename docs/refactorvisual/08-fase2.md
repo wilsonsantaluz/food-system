@@ -51,3 +51,12 @@ Defeitos encontrados e corrigidos nesta validação:
 - Switch de disponibilidade sem nome acessível (`inputProps` não é mais aplicado no MUI 7): agora `slotProps.input`.
 
 Observação de dados (não alterada): o banco de demonstração tem categorias "Lanches" e perguntas ("Ponto da carne", "Como deseja o preparo?", "Deseja adicionais?") duplicadas por cargas iniciais diferentes; a interface as distingue, a unificação é decisão do proprietário.
+
+## Prévia do cardápio igual ao tablet
+
+A prévia do Menu Builder reutiliza o `MenuView` do tablet (categorias laterais, busca, cartões com foto,
+composição, preço e "A partir de"), alimentado por `MenuPreview.tsx` com os dados do Builder. Fotos reais
+(URLs locais, revogadas ao fechar). Como no cardápio real, itens sem preço no canal ou indisponíveis não
+aparecem (o diálogo informa quantos ficaram de fora). Categorias usam o nome real e são agrupadas por
+nome, como no tablet. `MenuView` ganhou a propriedade opcional `stickyOffset` (padrão: altura do cabeçalho
+do tablet). `ProductCard` e seu teste foram removidos por ficarem sem uso.

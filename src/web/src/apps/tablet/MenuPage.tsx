@@ -98,10 +98,12 @@ export function CartBar({ count, totalCents, onOpen }: { count: number; totalCen
 }
 
 /** Conteúdo do cardápio (sem busca de dados): categorias na lateral (chips no celular), busca e cartões. */
-export function MenuView({ menu, category, search, onCategory, onSearch, onSelect }: {
+export function MenuView({ menu, category, search, onCategory, onSearch, onSelect, stickyOffset = tabletHeaderHeight }: {
   menu: TabletMenu; category: string | null; search: string;
   onCategory: (category: string | null) => void; onSearch: (text: string) => void;
   onSelect: (item: TabletMenuItem) => void;
+  /** Distância do topo onde as categorias ficam fixas; fora do tablet (prévia do admin) não há cabeçalho. */
+  stickyOffset?: number;
 }) {
   const wide = useMediaQuery("(min-width:600px)");
   if (menu.items.length === 0)
@@ -134,7 +136,7 @@ export function MenuView({ menu, category, search, onCategory, onSearch, onSelec
   if (!wide)
     return <Box>
       <Box role="tablist" aria-label="Categorias" sx={{ display: "flex", gap: 1, overflowX: "auto", py: 1, mb: 1,
-        position: "sticky", top: tabletHeaderHeight, zIndex: 1, bgcolor: "background.default" }}>
+        position: "sticky", top: stickyOffset, zIndex: 1, bgcolor: "background.default" }}>
         {names.map(name => <Chip key={name ?? "*"} role="tab" aria-selected={category === name}
           icon={categoryIcon(name)} label={name ?? "Todos"} clickable color={category === name ? "primary" : "default"}
           variant={category === name ? "filled" : "outlined"} onClick={() => onCategory(name)}
@@ -145,8 +147,8 @@ export function MenuView({ menu, category, search, onCategory, onSearch, onSelec
   // Barra lateral fixa: só a lista de produtos rola.
   return <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", maxWidth: 1280, mx: "auto" }}>
     <Box component="nav" role="tablist" aria-label="Categorias" sx={{
-      position: "sticky", top: tabletHeaderHeight + 16, flexShrink: 0, width: { sm: 96, md: 128 },
-      maxHeight: `calc(100dvh - ${tabletHeaderHeight + 32}px)`, overflowY: "auto", display: "flex",
+      position: "sticky", top: stickyOffset + 16, flexShrink: 0, width: { sm: 96, md: 128 },
+      maxHeight: `calc(100dvh - ${stickyOffset + 32}px)`, overflowY: "auto", display: "flex",
       flexDirection: "column", gap: 0.5,
     }}>
       {names.map(name => {

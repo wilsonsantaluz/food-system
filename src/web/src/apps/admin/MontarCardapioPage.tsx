@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Switch,
+  Alert, Box, Button, Chip, IconButton, Stack, Switch,
   TextField, Tooltip, Typography,
 } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
@@ -19,7 +19,7 @@ import { useOperationsAuth } from "../operations/AuthContext";
 import { adminApi } from "./adminApi";
 import { text, useCatalogLookup } from "./catalogData";
 import { lookupLabel, uniqueLabels } from "./catalogLabels";
-import { ProductCard } from "./ProductCard";
+import { MenuPreview } from "./MenuPreview";
 import { ProductThumb } from "./ProductImageField";
 import { groupByCategory, priceSummary, productQuestions } from "./montarCardapio";
 import type { Channel } from "./montarCardapio";
@@ -262,21 +262,8 @@ export function MontarCardapioPage() {
         setRemoving(null);
       }, "Produto desvinculado do cardápio."); }} />
 
-    <Dialog open={preview} onClose={() => setPreview(false)} fullWidth maxWidth="md" aria-labelledby="preview-title">
-      <DialogTitle id="preview-title" sx={{ fontWeight: 600 }}>
-        Prévia · {text(menu, "name")} ({channel === "delivery" ? "delivery" : "salão"})</DialogTitle>
-      <DialogContent dividers>
-        {counts.every(group => group.products.length === 0) && <Typography color="text.secondary">Cardápio vazio.</Typography>}
-        {counts.map(group => group.products.length > 0 && <Box key={group.id} sx={{ mb: 3 }}>
-          <Typography component="h3" sx={{ fontWeight: 600, mb: 1 }}>{group.name}</Typography>
-          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))" }}>
-            {group.products.filter(product => inMenu.get(product.id)?.available !== false).map(product =>
-              <ProductCard key={product.id} product={product} channel={channel} now={now} sizes={sizes.data ?? []}
-                prices={prices.data ?? []} menus={menuList} menuItems={entries} />)}
-          </Box>
-        </Box>)}
-      </DialogContent>
-      <DialogActions><Button onClick={() => setPreview(false)}>Fechar</Button></DialogActions>
-    </Dialog>
+    {preview && menu && <MenuPreview menuName={text(menu, "name")} channel={channel} categories={categories.data ?? []}
+      products={menuProducts} entries={entries} sizes={sizes.data ?? []} prices={prices.data ?? []}
+      onClose={() => setPreview(false)} />}
   </PermissionGuard>;
 }
