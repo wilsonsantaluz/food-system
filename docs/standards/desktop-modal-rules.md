@@ -1,5 +1,7 @@
 # Formulários modais — padrão Rhema (normativo)
 
+> **Revogado para a Central de acesso (2026-12-11):** a Central de acesso deixou de ser modal e virou uma tela do menu (frame `AccessCenterFrame`, página 12 do shell), sem rolagem horizontal. Telas de consulta e informação que o usuário mantém aberta enquanto trabalha seguem o padrão de tela (frame), não o de modal.
+
 ## Estrutura obrigatória
 O TForm modal é um host, não a superfície de composição dos campos. Hospedar o frame-base existente ou um frame de conteúdo compatível com ele, mantendo a linguagem visual Rhema. O frame deve conter cabeçalho, área de conteúdo organizada em cards Rhema e rodapé de ações. Se o projeto já possuir um host modal oficial, reutilizá-lo. Não criar outro host concorrente.
 

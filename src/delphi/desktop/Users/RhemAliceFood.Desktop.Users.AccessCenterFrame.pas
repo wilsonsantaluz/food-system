@@ -1,7 +1,8 @@
-﻿unit RhemAliceFood.Desktop.Users.AccessCenterForm;
+﻿unit RhemAliceFood.Desktop.Users.AccessCenterFrame;
 
-// Central de acesso: endereços reais do servidor para abrir cada módulo Web (PDV, pedidos,
-// cozinha, painel, tablet, retaguarda) em outro dispositivo. O servidor continua sendo a
+// Tela "Central de acesso" do menu (frame, não modal): endereços reais do servidor para abrir cada
+// módulo Web (PDV, pedidos, cozinha, painel, tablet, retaguarda) em outro dispositivo. Os cartões
+// quebram em linhas conforme a largura e nunca geram rolagem horizontal. O servidor continua sendo a
 // autoridade de autenticação/permissões; aqui só se mostra o que a implantação informa.
 
 interface
@@ -11,7 +12,7 @@ uses
   Vcl.ExtCtrls, Vcl.Graphics, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Users.AccessController, RhemAliceFood.UI.Controls;
 
 type
-  TAccessCenterForm = class(TForm)
+  TAccessCenterFrame = class(TFrame, IDesktopPage)
     PageBody: TRhemCard;
     HeaderCard: TRhemCard;
     ScrollCards: TScrollBox;
@@ -19,17 +20,13 @@ type
     LabelMessage: TLabel;
     ButtonNetwork: TRhemButton;
     ButtonRefresh: TRhemButton;
-    ButtonClose: TRhemButton;
-    procedure FormShow(Sender: TObject);
-    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ButtonRefreshClick(Sender: TObject);
     procedure ButtonNetworkClick(Sender: TObject);
-    procedure FormResize(Sender: TObject);
+    procedure FrameResize(Sender: TObject);
   private
     FSession: TDesktopSession;
     FController: TAccessController;
     FOrigin: string;
-    FLoaded: Boolean;
     procedure Load;
     procedure ShowOrigin(const AOrigin: string);
     procedure BuildCards;
@@ -37,16 +34,19 @@ type
     function BaseUrl: string;
     function ModuleUrl(const APath: string): string;
     procedure AddCard(const AIndex: Integer; const ATitle, ADescription, AIcon, APath: string);
+    function ColumnCount: Integer;
     function CardWidth: Integer;
     function CardHeight: Integer;
+    procedure LayoutCards;
     procedure OpenUrl(const AUrl: string);
     procedure CopyUrl(const AUrl: string);
     procedure LinkButtonClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    class procedure Execute(ASession: TDesktopSession);
-    // Para layout e captura sem sessão: desenha os cartões com o endereço do servidor local.
+    procedure AttachSession(ASession: TDesktopSession);
+    procedure SessionChanged;
+    // Para layout e conferência sem sessão: desenha os cartões com um endereço de exemplo.
     procedure Preview;
   end;
 
@@ -69,7 +69,7 @@ const
   CardGap = 16;
   CardMinWidth = 450;
 
-constructor TAccessCenterForm.Create(AOwner: TComponent);
+constructor TAccessCenterFrame.Create(AOwner: TComponent);
 begin
   inherited;
   FController := TAccessController.Create(NewTaskRunner,
@@ -82,94 +82,94 @@ begin
   FController.OnOrigin := procedure(AOrigin: string) begin ShowOrigin(AOrigin); end;
 end;
 
-destructor TAccessCenterForm.Destroy;
+destructor TAccessCenterFrame.Destroy;
 begin
   FreeAndNil(FController);
   inherited;
 end;
 
-class procedure TAccessCenterForm.Execute(ASession: TDesktopSession);
-var
-  Form: TAccessCenterForm;
+procedure TAccessCenterFrame.AttachSession(ASession: TDesktopSession);
 begin
-  Form := TAccessCenterForm.Create(nil);
-  try
-    Form.FSession := ASession;
-    Form.ShowModal;
-  finally
-    Form.Free;
-  end;
+  FSession := ASession;
 end;
 
-procedure TAccessCenterForm.Preview;
+procedure TAccessCenterFrame.SessionChanged;
+begin
+  Load;
+end;
+
+procedure TAccessCenterFrame.Preview;
 begin
   FSession := nil;
   FOrigin := 'http://192.168.1.143:8090';
-  FLoaded := True;
   BuildCards;
   LabelMessage.Caption := 'Pré-visualização: endereço de exemplo para conferir o layout.';
 end;
 
-procedure TAccessCenterForm.FormShow(Sender: TObject);
+procedure TAccessCenterFrame.Load;
 begin
-  if not FLoaded then Load;
-end;
-
-procedure TAccessCenterForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-begin
-  if Key = VK_ESCAPE then ModalResult := mrCancel
-  else if Key = VK_F5 then Load;
-end;
-
-procedure TAccessCenterForm.Load;
-begin
-  if FSession = nil then
+  if (FSession = nil) or (FSession.Token = '') then
   begin
-    if FOrigin = '' then Preview;
+    FOrigin := '';
+    ClearCards;
+    LabelMessage.Caption := 'Entre no sistema para ver os endereços deste servidor.';
     Exit;
   end;
   FController.LoadAddresses(FSession.EstablishmentId);
 end;
 
-function TAccessCenterForm.BaseUrl: string;
+function TAccessCenterFrame.BaseUrl: string;
 begin
   Result := FOrigin;
 end;
 
-function TAccessCenterForm.ModuleUrl(const APath: string): string;
+function TAccessCenterFrame.ModuleUrl(const APath: string): string;
 begin
   Result := BaseUrl + APath;
 end;
 
-procedure TAccessCenterForm.ShowOrigin(const AOrigin: string);
+procedure TAccessCenterFrame.ShowOrigin(const AOrigin: string);
 begin
   FOrigin := AOrigin;
-  FLoaded := True;
   BuildCards;
 end;
 
-function TAccessCenterForm.CardWidth: Integer;
+function TAccessCenterFrame.ColumnCount: Integer;
 var
-  Available: Integer;
+  Available, MinWidth: Integer;
 begin
-  Available := ScrollCards.ClientWidth - MulDiv(8, CurrentPPI, 96);
-  Result := (Available - CardGap) div 2;
-  if Result < MulDiv(CardMinWidth, CurrentPPI, 96) then
-    Result := Available;
-  if Result < MulDiv(300, CurrentPPI, 96) then Result := MulDiv(300, CurrentPPI, 96);
+  // Width (não ClientWidth): não exige janela criada, então vale também em pré-visualização e testes.
+  // A barra vertical é sempre descontada: assim a largura não muda quando ela aparece e nunca sobra
+  // rolagem horizontal.
+  Available := ScrollCards.Width - GetSystemMetrics(SM_CXVSCROLL) - MulDiv(8, CurrentPPI, 96);
+  MinWidth := MulDiv(CardMinWidth, CurrentPPI, 96);
+  Result := (Available + MulDiv(CardGap, CurrentPPI, 96)) div (MinWidth + MulDiv(CardGap, CurrentPPI, 96));
+  if Result < 1 then Result := 1;
+  if Result > 3 then Result := 3;
 end;
 
-function TAccessCenterForm.CardHeight: Integer;
+function TAccessCenterFrame.CardWidth: Integer;
+var
+  Available, Gap, Columns: Integer;
+begin
+  Gap := MulDiv(CardGap, CurrentPPI, 96);
+  Available := ScrollCards.Width - GetSystemMetrics(SM_CXVSCROLL) - MulDiv(8, CurrentPPI, 96);
+  Columns := ColumnCount;
+  Result := (Available - Gap * (Columns - 1)) div Columns;
+  if Result < MulDiv(260, CurrentPPI, 96) then Result := MulDiv(260, CurrentPPI, 96);
+end;
+
+function TAccessCenterFrame.CardHeight: Integer;
 begin
   Result := MulDiv(212, CurrentPPI, 96);
 end;
 
-procedure TAccessCenterForm.ClearCards;
+procedure TAccessCenterFrame.ClearCards;
 begin
   while ScrollCards.ControlCount > 0 do ScrollCards.Controls[0].Free;
 end;
 
-procedure TAccessCenterForm.BuildCards;
+procedure TAccessCenterFrame.BuildCards;
 begin
   ClearCards;
   if BaseUrl = '' then Exit;
@@ -183,9 +183,10 @@ begin
   AddCard(4, 'Painel público', 'Acompanhamento dos pedidos em TV ou monitor.', 'ticket', '/painel');
   AddCard(5, 'Tablet e celular do salão', 'Pareamento do aparelho e cardápio na mesa.', 'tablet', '/tablet');
   AddCard(6, 'Configuração do dispositivo', 'Rede e certificado para novos aparelhos.', 'settings', '/setup');
+  LayoutCards;
 end;
 
-procedure TAccessCenterForm.AddCard(const AIndex: Integer; const ATitle, ADescription, AIcon, APath: string);
+procedure TAccessCenterFrame.AddCard(const AIndex: Integer; const ATitle, ADescription, AIcon, APath: string);
 var
   Card: TRhemCard;
   UrlLabel: TLabel;
@@ -193,7 +194,7 @@ var
   Bitmap: TBitmap;
   Image: TImage;
   Url: string;
-  Column, Row, W, H, Left, Top, P, ContentTop, QrSize: Integer;
+  W, H, P, ContentTop, QrSize: Integer;
 begin
   W := CardWidth;
   H := CardHeight;
@@ -203,16 +204,12 @@ begin
   // tsCard com título e descrição: faixa de cabeçalho de 26 + 22 + 8 px na escala atual.
   ContentTop := P + MulDiv(56, CurrentPPI, 96);
   QrSize := MulDiv(88, CurrentPPI, 96);
-  Column := AIndex mod 2;
-  Row := AIndex div 2;
-  Left := Column * (W + CardGap);
-  Top := Row * (H + CardGap);
   Url := ModuleUrl(APath);
 
   Card := TRhemCard.Create(ScrollCards);
   Card.Parent := ScrollCards;
   Card.AutoSize := False;
-  Card.SetBounds(Left, Top, W, H);
+  Card.SetBounds(0, 0, W, H);
   Card.Title := ATitle;
   Card.Description := ADescription;
   Card.TitleIcon := AIcon;
@@ -230,7 +227,8 @@ begin
   UrlLabel.Caption := Url;
   UrlLabel.Hint := Url;
   UrlLabel.ShowHint := True;
-  UrlLabel.SetBounds(P, ContentTop, W - P * 2 - MulDiv(100, CurrentPPI, 96), MulDiv(20, CurrentPPI, 96));
+  UrlLabel.SetBounds(P, ContentTop, W - P * 2 - QrSize - MulDiv(12, CurrentPPI, 96), MulDiv(20, CurrentPPI, 96));
+  UrlLabel.Anchors := [akLeft, akTop, akRight];
 
   ButtonOpen := TAccessLinkButton.Create(Card);
   ButtonOpen.Parent := Card;
@@ -268,6 +266,7 @@ begin
     Image.Stretch := True;
     Image.Picture.Assign(Bitmap);
     Image.SetBounds(W - P - QrSize, ContentTop, QrSize, QrSize);
+    Image.Anchors := [akTop, akRight];
     Image.Hint := 'Escaneie para abrir ' + ATitle;
     Image.ShowHint := True;
   finally
@@ -275,54 +274,59 @@ begin
   end;
 end;
 
-procedure TAccessCenterForm.LinkButtonClick(Sender: TObject);
+procedure TAccessCenterFrame.LinkButtonClick(Sender: TObject);
 begin
   if not (Sender is TAccessLinkButton) then Exit;
   if TAccessLinkButton(Sender).CopyMode then CopyUrl(TAccessLinkButton(Sender).Url)
   else OpenUrl(TAccessLinkButton(Sender).Url);
 end;
 
-procedure TAccessCenterForm.OpenUrl(const AUrl: string);
+procedure TAccessCenterFrame.OpenUrl(const AUrl: string);
 begin
   if AUrl = '' then Exit;
   ShellExecute(0, 'open', PChar(AUrl), nil, nil, SW_SHOWNORMAL);
   LabelMessage.Caption := 'Abrindo no navegador: ' + AUrl;
 end;
 
-procedure TAccessCenterForm.CopyUrl(const AUrl: string);
+procedure TAccessCenterFrame.CopyUrl(const AUrl: string);
 begin
   if AUrl = '' then Exit;
   Clipboard.AsText := AUrl;
   LabelMessage.Caption := 'Endereço copiado: ' + AUrl;
 end;
 
-procedure TAccessCenterForm.ButtonRefreshClick(Sender: TObject);
+procedure TAccessCenterFrame.ButtonRefreshClick(Sender: TObject);
 begin
   Load;
 end;
 
-procedure TAccessCenterForm.ButtonNetworkClick(Sender: TObject);
+procedure TAccessCenterFrame.ButtonNetworkClick(Sender: TObject);
 begin
   if FSession <> nil then TNetworkForm.Execute(FSession);
 end;
 
-procedure TAccessCenterForm.FormResize(Sender: TObject);
+procedure TAccessCenterFrame.LayoutCards;
 var
-  I: Integer;
-  Card: TRhemCard;
-  W, H, Left, Top: Integer;
+  I, Columns, W, H, Gap, Index: Integer;
 begin
-  if ScrollCards = nil then Exit;
+  if ScrollCards.ControlCount = 0 then Exit;
+  Columns := ColumnCount;
   W := CardWidth;
   H := CardHeight;
+  Gap := MulDiv(CardGap, CurrentPPI, 96);
+  Index := 0;
   for I := 0 to ScrollCards.ControlCount - 1 do
     if ScrollCards.Controls[I] is TRhemCard then
     begin
-      Card := TRhemCard(ScrollCards.Controls[I]);
-      Left := (I mod 2) * (W + CardGap);
-      Top := (I div 2) * (H + CardGap);
-      Card.SetBounds(Left, Top, W, H);
+      TRhemCard(ScrollCards.Controls[I]).SetBounds((Index mod Columns) * (W + Gap),
+        (Index div Columns) * (H + Gap), W, H);
+      Inc(Index);
     end;
+end;
+
+procedure TAccessCenterFrame.FrameResize(Sender: TObject);
+begin
+  if ScrollCards <> nil then LayoutCards;
 end;
 
 end.

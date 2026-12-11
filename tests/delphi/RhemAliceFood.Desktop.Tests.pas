@@ -65,7 +65,7 @@ uses
   RhemAliceFood.Desktop.SelfService.ServiceRequestsForm, RhemAliceFood.Desktop.Operations.NetworkForm,
   RhemAliceFood.Desktop.Orders.PaymentEntryForm, RhemAliceFood.Desktop.Customers.PickerForm, RhemAliceFood.Desktop.Orders.FeesForm,
   RhemAliceFood.Desktop.Cash.CloseForm, RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.FirstRunForm,
-  RhemAliceFood.Desktop.Cash.MovementForm, RhemAliceFood.Desktop.Users.AccessCenterForm,
+  RhemAliceFood.Desktop.Cash.MovementForm, RhemAliceFood.Desktop.Users.AccessCenterFrame,
   RhemAliceFood.Desktop.Operations.EmailSettingsForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm, RhemAliceFood.Desktop.Users.InviteForm;
 
 function TStubTransport.Get(const AUrl: string): THttpResult;
@@ -215,15 +215,18 @@ end;
 
 procedure TDesktopTests.ShellNavigatesAndCollapses;
 var Form: TMainForm; ExpandedWidth: Integer; Requests: TServiceRequestsForm; Network: TNetworkForm;
-  Access: TAccessCenterForm; Report: TJSONObject; Rows: TJSONArray; QrBitmap: TBitmap;
+  Access: TAccessCenterFrame; Report: TJSONObject; Rows: TJSONArray; QrBitmap: TBitmap;
 begin
   Form := TMainForm.Create(nil);
   try
     Assert.AreEqual(0, Form.PageIndex);
-    Form.NavigationItemClick(Form.LabelNavCatalog); Assert.AreEqual(2, Form.PageIndex);
+    // O clique no menu do Catálogo mostra o aviso do console web (diálogo); a página em si abre por ShowPage.
+    Form.ShowPage(2); Assert.AreEqual(2, Form.PageIndex);
     Assert.IsTrue(Form.Catalog.Visible); Assert.IsFalse(Form.Dashboard.Visible);
     Assert.AreEqual('Catálogo  /  Catálogo', Form.LabelPageTitle.Caption); // trilha: grupo / página
     Form.ShowPage(1); Assert.IsTrue(Form.Floor.Visible);
+    // Central de acesso é página do menu (frame), não modal.
+    Form.ShowPage(12); Assert.AreEqual('Principal  /  Central de acesso', Form.LabelPageTitle.Caption);
     // Caixa (página 6): trilha, botões ligados no .dfm e tela fechada antes do login.
     Form.ShowPage(6); Assert.IsTrue(Form.Cash.Visible);
     Assert.AreEqual('Operação  /  Caixa', Form.LabelPageTitle.Caption);
@@ -293,8 +296,8 @@ begin
     finally
       Report.Free;
     end;
-    // Central de acesso: cartões com os endereços reais e ações ligadas no formulário.
-    Access := TAccessCenterForm.Create(nil);
+    // Central de acesso (frame do menu): cartões com os endereços reais e ações ligadas.
+    Access := TAccessCenterFrame.Create(nil);
     try
       Access.Preview;
       // Um cartão por destino distinto (BuildCards): início, PDV, pedidos, cozinha, painel, tablet e setup.

@@ -20,7 +20,7 @@ uses
   RhemAliceFood.Desktop.Organization.Frame, RhemAliceFood.Desktop.Users.Frame, RhemAliceFood.Desktop.Catalog.Frame,
   RhemAliceFood.Desktop.Customers.Frame, RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Floor.Frame,
   RhemAliceFood.Desktop.Cash.Frame, RhemAliceFood.Desktop.Orders.Frame,
-  RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterForm, RhemAliceFood.Desktop.Operations.BackupFrame,
+  RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterFrame, RhemAliceFood.Desktop.Operations.BackupFrame,
   RhemAliceFood.Desktop.Support.Frame,
   RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
   System.Generics.Collections, RhemAliceFood.UI.Controls;
@@ -126,6 +126,7 @@ type
     PrintingFrame: TPrintingFrame;
     CustomersFrame: TCustomersFrame;
     BackupFrame: TBackupFrame;
+    AccessFrame: TAccessCenterFrame;
     SupportFrame: TSupportFrame;
     TimerHealth: TTimer;
     TimerApiMonitor: TTimer;
@@ -144,7 +145,6 @@ type
     procedure NavigationItemEnter(Sender: TObject);
     procedure NavigationItemLeave(Sender: TObject);
     procedure NavLogoutClick(Sender: TObject);
-    procedure NavAccessClick(Sender: TObject);
     procedure NavCollapseClick(Sender: TObject);
     procedure ComboBoxCompanyChange(Sender: TObject);
     procedure ComboBoxEstablishmentChange(Sender: TObject);
@@ -171,8 +171,8 @@ type
     FBlinkOn: Boolean;
     FAlertDismissed: Boolean;
     FLastReminder: TDateTime;
-    FPages: array[0..11] of TFrame;
-    FNavItems: array[0..11] of TPanel;
+    FPages: array[0..12] of TFrame;
+    FNavItems: array[0..12] of TPanel;
     FPageIndex: Integer;
     FCollapsed: Boolean;
     FFirstRunChecked: Boolean;
@@ -241,11 +241,11 @@ uses
 
 const
   // Índice = Tag do item de menu; FPages, PageTitles e PageGroups têm o mesmo tamanho.
-  PageTitles: array[0..11] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
-    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte');
+  PageTitles: array[0..12] of string = ('Dashboard', 'Salão e mesas', 'Catálogo', 'Cardápios e preços',
+    'Organização', 'Usuários e perfis', 'Caixa', 'Pedidos', 'Impressão', 'Clientes', 'Backup', 'Suporte', 'Central de acesso');
   // Grupo do menu lateral de cada página (trilha "Grupo / Página" no cabeçalho).
-  PageGroups: array[0..11] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
-    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão');
+  PageGroups: array[0..12] of string = ('Principal', 'Principal', 'Catálogo', 'Catálogo', 'Gestão', 'Gestão',
+    'Operação', 'Operação', 'Operação', 'Gestão', 'Gestão', 'Gestão', 'Principal');
 
 constructor THealthCheckThread.Create(const AClient: IHealthClient);
 begin
@@ -284,6 +284,7 @@ begin
   FPages[9] := CustomersFrame; FNavItems[9] := NavCustomers;
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
   FPages[11] := SupportFrame; FNavItems[11] := NavSupport;
+  FPages[12] := AccessFrame; FNavItems[12] := NavAccess;
   OrganizationFrame.OnOrganizationSaved := RefreshContexts;
   DashboardFrame.OnShortcut := Shortcut;
   DashboardFrame.OnRefresh := DashboardRefresh;
@@ -311,7 +312,7 @@ begin
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
   FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
   FreeAndNil(PrintingFrame); FreeAndNil(CustomersFrame); FreeAndNil(BackupFrame);
-  FreeAndNil(SupportFrame);
+  FreeAndNil(SupportFrame); FreeAndNil(AccessFrame);
   FreeAndNil(FSession);
   FreeAndNil(FThemeManager);
   FCompanyIds.Free;
@@ -473,12 +474,6 @@ begin
     TRhemDialog.Warning('Atualização', 'Não foi possível abrir o instalador: ' + Setup);
 end;
 
-procedure TMainForm.NavAccessClick(Sender: TObject);
-begin
-  if FSession = nil then Exit;
-  TAccessCenterForm.Execute(FSession);
-end;
-
 procedure TMainForm.NavLogoutClick(Sender: TObject);
 var Token: string;
 begin
@@ -541,7 +536,7 @@ begin
     '(Catálogo > Montar cardápio). Esta tela do Desktop está desativada para não conflitar com a web.' +
     sLineBreak + sLineBreak + 'Abrir a Central de acesso para chegar ao console web?',
     rdkInfo, 'Abrir central de acesso', 'Fechar') and (FSession <> nil) then
-    TAccessCenterForm.Execute(FSession);
+    ShowPage(12);
 end;
 
 procedure TMainForm.NavigationItemEnter(Sender: TObject);
@@ -576,6 +571,7 @@ begin
       7: OrdersFrame.SessionChanged;
       10: BackupFrame.SessionChanged;
       11: SupportFrame.SessionChanged;
+      12: AccessFrame.SessionChanged;
     end;
 end;
 

@@ -348,8 +348,9 @@
         <DCCReference Include="desktop\Shell\RhemAliceFood.Desktop.Shell.Main.pas">
             <Form>MainForm</Form>
         </DCCReference>
-        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterForm.pas">
-            <Form>AccessCenterForm</Form>
+        <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterFrame.pas">
+            <Form>AccessCenterFrame</Form>
+            <DesignClass>TFrame</DesignClass>
         </DCCReference>
         <DCCReference Include="desktop\Support\RhemAliceFood.Desktop.Support.Controller.pas"/>
         <DCCReference Include="desktop\Support\RhemAliceFood.Desktop.Support.Frame.pas">

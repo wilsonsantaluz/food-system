@@ -107,7 +107,7 @@ uses
   RhemAliceFood.Desktop.Fiscal.Danfe in 'desktop\Fiscal\RhemAliceFood.Desktop.Fiscal.Danfe.pas',
   RhemAliceFood.Desktop.Printing.Frame in 'desktop\Printing\RhemAliceFood.Desktop.Printing.Frame.pas' {PrintingFrame: TFrame},
   RhemAliceFood.Desktop.Shell.Main in 'desktop\Shell\RhemAliceFood.Desktop.Shell.Main.pas' {MainForm},
-  RhemAliceFood.Desktop.Users.AccessCenterForm in 'desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterForm.pas' {AccessCenterForm},
+  RhemAliceFood.Desktop.Users.AccessCenterFrame in 'desktop\Users\RhemAliceFood.Desktop.Users.AccessCenterFrame.pas' {AccessCenterFrame: TFrame},
   RhemAliceFood.Desktop.Operations.BackupFrame in 'desktop\Operations\RhemAliceFood.Desktop.Operations.BackupFrame.pas' {BackupFrame: TFrame},
   RhemAliceFood.Desktop.Operations.EmailSettingsForm in 'desktop\Operations\RhemAliceFood.Desktop.Operations.EmailSettingsForm.pas' {EmailSettingsForm},
   RhemAliceFood.Desktop.Support.Controller in 'desktop\Support\RhemAliceFood.Desktop.Support.Controller.pas',

@@ -1,4 +1,4 @@
-object MainForm: TMainForm
+﻿object MainForm: TMainForm
   Left = 0
   Top = 0
   Caption = 'RhemAlice-Food - Administrativo'
@@ -190,7 +190,7 @@ object MainForm: TMainForm
       Margins.Top = 0
       Margins.Right = 10
       Margins.Bottom = 0
-      Tag = -1
+      Tag = 12
       Left = 10
       Top = 106
       Width = 212
@@ -202,7 +202,7 @@ object MainForm: TMainForm
       Color = $002D2316
       StyleElements = []
       TabOrder = 30
-      OnClick = NavAccessClick
+      OnClick = NavigationItemClick
       OnMouseEnter = NavigationItemEnter
       OnMouseLeave = NavigationItemLeave
       BevelOuter = bvNone
@@ -220,7 +220,7 @@ object MainForm: TMainForm
         ImageIndex = -1
         ImageName = 'key'
         Hint = 'Central de acesso'
-        OnClick = NavAccessClick
+        OnClick = NavigationItemClick
         OnMouseEnter = NavigationItemEnter
       end
       object LabelNavAccess: TLabel
@@ -237,7 +237,7 @@ object MainForm: TMainForm
         ParentFont = False
         StyleElements = []
         Cursor = crHandPoint
-        OnClick = NavAccessClick
+        OnClick = NavigationItemClick
         OnMouseEnter = NavigationItemEnter
       end
     end
@@ -1481,6 +1481,15 @@ object MainForm: TMainForm
         Height = 673
         Align = alClient
         TabOrder = 10
+        Visible = False
+      end
+      inline AccessFrame: TAccessCenterFrame
+        Left = 0
+        Top = 0
+        Width = 1048
+        Height = 673
+        Align = alClient
+        TabOrder = 12
         Visible = False
       end
       inline SupportFrame: TSupportFrame
