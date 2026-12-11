@@ -8,10 +8,10 @@ import ImageOutlined from "@mui/icons-material/ImageOutlined";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi } from "./adminApi";
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-function fileToBase64(file: File): Promise<string> {
+export function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -22,6 +22,47 @@ function fileToBase64(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error("Falha ao ler o arquivo."));
     reader.readAsDataURL(file);
   });
+}
+
+/** Mensagem de erro para um arquivo inválido ou "" quando serve. */
+export function imageFileProblem(file: File): string {
+  if (!ACCEPTED_TYPES.includes(file.type)) return "Formato inválido. Envie PNG, JPEG ou WebP.";
+  if (file.size > MAX_IMAGE_BYTES) return "A imagem deve ter no máximo 5 MB.";
+  return "";
+}
+
+/** Envia a imagem principal de um produto já gravado. */
+export async function uploadProductImage(token: string, companyId: string, productId: string, file: File) {
+  const dataBase64 = await fileToBase64(file);
+  return adminApi.addProductImage(token, companyId, productId, { mediaType: file.type, dataBase64 });
+}
+
+/** Miniatura do produto (primeira imagem) ou um placeholder; busca só quando montada. */
+export function ProductThumb({ token, companyId, productId, size = 48, pending }: {
+  token: string; companyId: string; productId?: string; size?: number; pending?: File | null;
+}) {
+  const images = useQuery({
+    queryKey: ["admin-product-images", companyId, productId],
+    queryFn: () => adminApi.productImages(token, companyId, productId!),
+    enabled: Boolean(token) && Boolean(companyId) && Boolean(productId) && !pending,
+    staleTime: 5 * 60_000,
+  });
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pending) { setPendingUrl(null); return; }
+    const url = URL.createObjectURL(pending);
+    setPendingUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pending]);
+  const primary = images.data?.[0];
+  return <Box sx={{ width: size, height: size, borderRadius: 1.5, border: 1, borderColor: "divider", flex: "none",
+    backgroundColor: "action.hover", display: "grid", placeItems: "center", overflow: "hidden", color: "text.secondary" }}>
+    {pendingUrl
+      ? <Box component="img" src={pendingUrl} alt="Imagem selecionada" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      : primary
+        ? <ImagePreview token={token} companyId={companyId} imageId={primary.id} />
+        : <ImageOutlined fontSize="small" aria-label="Sem imagem" />}
+  </Box>;
 }
 
 /** Miniatura autenticada: o conteúdo exige Bearer, então lê como blob e revoga a URL. */
@@ -60,8 +101,10 @@ function ImagePreview({ token, companyId, imageId }: {
  * Desktop: mostra a imagem principal, permite enviar/trocar e remover. A API exige o id do
  * produto, então em um cadastro novo o envio fica disponível depois de salvar.
  */
-export function ProductImageField({ token, companyId, productId, canWrite }: {
+export function ProductImageField({ token, companyId, productId, canWrite, pending, onPending }: {
   token: string; companyId: string; productId?: string; canWrite: boolean;
+  /** Produto ainda não gravado: a imagem escolhida fica no rascunho e é enviada após a criação. */
+  pending?: File | null; onPending?: (file: File | null) => void;
 }) {
   const client = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,17 +118,19 @@ export function ProductImageField({ token, companyId, productId, canWrite }: {
   });
 
   const primary = images.data?.[0];
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pending) { setPendingUrl(null); return; }
+    const url = URL.createObjectURL(pending);
+    setPendingUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pending]);
 
   async function choose(file: File | null | undefined) {
-    if (!file || !productId) return;
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      setError("Formato inválido. Envie PNG, JPEG ou WebP.");
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError("A imagem deve ter no máximo 5 MB.");
-      return;
-    }
+    if (!file) return;
+    const problem = imageFileProblem(file);
+    if (problem) { setError(problem); return; }
+    if (!productId) { setError(""); onPending?.(file); if (inputRef.current) inputRef.current.value = ""; return; }
     setBusy(true);
     setError("");
     try {
@@ -126,15 +171,31 @@ export function ProductImageField({ token, companyId, productId, canWrite }: {
       <Box sx={{ width: 96, height: 72, borderRadius: 1.5, border: 1, borderColor: "divider",
         backgroundColor: "background.paper", display: "grid", placeItems: "center",
         overflow: "hidden", flex: "none", color: "text.secondary" }}>
-        {primary && token && companyId
-          ? <ImagePreview token={token} companyId={companyId} imageId={primary.id} />
-          : <ImageOutlined fontSize="small" />}
+        {pendingUrl
+          ? <Box component="img" src={pendingUrl} alt="Imagem selecionada"
+            sx={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          : primary && token && companyId
+            ? <ImagePreview token={token} companyId={companyId} imageId={primary.id} />
+            : <ImageOutlined fontSize="small" />}
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        {!productId
+        {!productId && !onPending
           ? <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
               Salve o produto para enviar a foto exibida no cardápio e no tablet.
             </Typography>
+          : !productId
+            ? <>
+              <Typography sx={{ fontSize: 12.5, color: "text.secondary", mb: 0.75 }}>
+                {pending ? `${pending.name} — será enviada ao salvar o produto.` : "A foto é enviada ao salvar o produto."}
+              </Typography>
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <Button size="small" variant="outlined" startIcon={<AddPhotoAlternateRounded />}
+                  disabled={!canWrite} onClick={() => inputRef.current?.click()}>
+                  {pending ? "Trocar" : "Escolher imagem"}</Button>
+                {pending && <IconButton size="small" aria-label="Remover imagem selecionada" color="error"
+                  onClick={() => onPending?.(null)}><DeleteOutlineRounded fontSize="small" /></IconButton>}
+              </Stack>
+            </>
           : <>
               <Typography sx={{ fontSize: 12.5, color: "text.secondary", mb: 0.75 }}>
                 {primary ? "Imagem principal do cardápio."

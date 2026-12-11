@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
+  Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
   InputAdornment, Stack, Switch, TextField, Typography,
 } from "@mui/material";
 import CloudUploadOutlined from "@mui/icons-material/CloudUploadOutlined";
@@ -284,4 +284,34 @@ export function ImageUpload({ value, onSelect, label = "Imagem", accept = "image
         onSelect(file);
       }} />
   </Box>;
+}
+
+
+type SearchSelectProps = {
+  label: string;
+  /** ID selecionado (valor interno); o que aparece é sempre o rótulo da opção. */
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+  required?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  error?: string;
+  helperText?: string;
+  emptyText?: string;
+};
+
+/** Seletor pesquisável por descrição. O ID só circula como valor; nunca é exibido nem pesquisado. */
+export function SearchSelect({
+  label, value, onChange, options, required, disabled, loading, error, helperText,
+  emptyText = "Nenhum registro encontrado",
+}: SearchSelectProps) {
+  const selected = options.find(option => option.value === value) ?? null;
+  return <Autocomplete size="small" options={options} value={selected} disabled={disabled}
+    loading={loading} loadingText="Carregando…" noOptionsText={emptyText}
+    isOptionEqualToValue={(option, current) => option.value === current.value}
+    getOptionLabel={option => option.label}
+    onChange={(_, option) => onChange(option?.value ?? "")}
+    renderInput={params => <TextField {...params} label={label} required={required}
+      error={Boolean(error)} helperText={error ?? helperText} />} />;
 }

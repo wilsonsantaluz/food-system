@@ -9,4 +9,4 @@ Especificação proposta para implementação no RhemAlice-Food. Ler todos os do
 ![Drawer](mockups/05-drawer-perguntas.svg)
 ![Seletores](mockups/06-seletores.svg)
 
-Executar conforme [PROMPT](PROMPT.md).
+Executar conforme [PROMPT](PROMPT.md). Ajustes da segunda fase: [08-fase2.md](08-fase2.md).

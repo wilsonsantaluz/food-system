@@ -7,6 +7,7 @@ import {
 } from "@mui/x-data-grid";
 import type { GridColDef, GridRenderCellParams, GridRowSelectionModel,
   GridValidRowModel } from "@mui/x-data-grid";
+import { ptBR } from "@mui/x-data-grid/locales";
 import { SearchInput, EmptyState, ErrorState } from "./primitives";
 
 export type Column<T> = {
@@ -163,6 +164,7 @@ export function DataGrid<T extends GridValidRowModel>({
         onRowClick={onRowClick ? params => onRowClick(params.row) : undefined}
         pagination
         showToolbar
+        localeText={ptBR.components.MuiDataGrid.defaultProps.localeText}
         initialState={{ pagination: { paginationModel: { page: 0, pageSize: 25 } } }}
         pageSizeOptions={[25, 50, 100]}
         hideFooter={showFooter || rows.length <= 25}

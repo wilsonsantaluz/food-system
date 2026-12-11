@@ -88,49 +88,55 @@ export const adminModules: AdminNavModule[] = [
     ],
   },
   {
-    key: "catalogo", label: "Catálogo", path: "/admin/catalogo/produtos",
+    key: "catalogo", label: "Catálogo", path: "/admin/catalogo",
     icon: icon(<RestaurantMenuRounded fontSize="small" />),
     items: [
+      // Quatro áreas de trabalho; os demais caminhos continuam roteados (hidden) para links e favoritos.
+      { label: "Visão geral", path: "/admin/catalogo",
+        icon: <RestaurantMenuRounded fontSize="small" />, permission: "catalog", hidden: true },
       { label: "Produtos", path: "/admin/catalogo/produtos",
         icon: <RestaurantMenuRounded fontSize="small" />, permission: "catalog",
         resource: "products" },
-      { label: "Categorias", path: "/admin/catalogo/categorias",
-        icon: <CategoryRounded fontSize="small" />, permission: "catalog",
-        resource: "categories" },
-      { label: "Complementos", path: "/admin/catalogo/complementos",
-        icon: <ListAltRounded fontSize="small" />, permission: "catalog",
-        resource: "option-groups" },
-      { label: "Opções", path: "/admin/catalogo/opcoes",
-        icon: <AddCircleOutlineRounded fontSize="small" />, permission: "catalog",
-        resource: "option-group-items" },
-      { label: "Perguntas do produto", path: "/admin/catalogo/perguntas",
-        icon: <HelpOutlineRounded fontSize="small" />, permission: "catalog",
-        resource: "product-option-groups" },
-      { label: "Tamanhos do produto", path: "/admin/catalogo/tamanhos",
-        icon: <StraightenRounded fontSize="small" />, permission: "catalog",
-        resource: "product-sizes" },
-      { label: "Unidades", path: "/admin/catalogo/unidades",
-        icon: <StraightenRounded fontSize="small" />, permission: "catalog",
-        resource: "units" },
       { label: "Cardápios", path: "/admin/catalogo/cardapios",
-        icon: <MenuBookRounded fontSize="small" />, permission: "menus",
-        resource: "menus" },
-      { label: "Itens do cardápio", path: "/admin/catalogo/itens-cardapio",
-        icon: <MenuBookRounded fontSize="small" />, permission: "menus",
-        resource: "menu-items" },
+        icon: <MenuBookRounded fontSize="small" />, permission: "menus" },
       { label: "Preços", path: "/admin/catalogo/precos",
         icon: <SellRounded fontSize="small" />, permission: "prices",
         resource: "prices" },
+      { label: "Configurações do catálogo", path: "/admin/catalogo/configuracoes",
+        icon: <SettingsRounded fontSize="small" />, permission: "catalog" },
+      { label: "Gerenciar cardápios", path: "/admin/catalogo/cardapios/gerenciar",
+        icon: <MenuBookRounded fontSize="small" />, permission: "menus", resource: "menus", hidden: true },
+      { label: "Categorias", path: "/admin/catalogo/categorias",
+        icon: <CategoryRounded fontSize="small" />, permission: "catalog",
+        resource: "categories", hidden: true },
+      { label: "Complementos", path: "/admin/catalogo/complementos",
+        icon: <ListAltRounded fontSize="small" />, permission: "catalog",
+        resource: "option-groups", hidden: true },
+      { label: "Opções", path: "/admin/catalogo/opcoes",
+        icon: <AddCircleOutlineRounded fontSize="small" />, permission: "catalog",
+        resource: "option-group-items", hidden: true },
+      { label: "Perguntas do produto", path: "/admin/catalogo/perguntas",
+        icon: <HelpOutlineRounded fontSize="small" />, permission: "catalog",
+        resource: "product-option-groups", hidden: true },
+      { label: "Tamanhos do produto", path: "/admin/catalogo/tamanhos",
+        icon: <StraightenRounded fontSize="small" />, permission: "catalog",
+        resource: "product-sizes", hidden: true },
+      { label: "Unidades", path: "/admin/catalogo/unidades",
+        icon: <StraightenRounded fontSize="small" />, permission: "catalog",
+        resource: "units", hidden: true },
+      { label: "Itens do cardápio", path: "/admin/catalogo/itens-cardapio",
+        icon: <MenuBookRounded fontSize="small" />, permission: "menus",
+        resource: "menu-items", hidden: true },
       { label: "Regiões de entrega", path: "/admin/catalogo/regioes-entrega",
         icon: <DeliveryDiningRounded fontSize="small" />, permission: "delivery_zones",
-        resource: "delivery-zones" },
+        resource: "delivery-zones", hidden: true },
       { label: "Disponibilidade", path: "/admin/catalogo/disponibilidade",
         icon: <EventAvailableRounded fontSize="small" />, permission: "availability",
-        resource: "product-availability" },
+        resource: "product-availability", hidden: true },
       { label: "Montar cardápio", path: "/admin/catalogo/montar",
-        icon: <MenuBookRounded fontSize="small" />, permission: "catalog" },
+        icon: <MenuBookRounded fontSize="small" />, permission: "catalog", hidden: true },
       { label: "Imagens", path: "/admin/catalogo/imagens",
-        icon: <PhotoLibraryRounded fontSize="small" />, permission: "catalog" },
+        icon: <PhotoLibraryRounded fontSize="small" />, permission: "catalog", hidden: true },
     ],
   },
   {
@@ -281,14 +287,16 @@ export function visibleModules(permissions: readonly string[]): AdminNavModule[]
     .filter(module => module.items.length > 0);
 }
 
-/** Módulo dono do caminho atual (exato para /admin, por prefixo para o restante). */
+/** Módulo dono do caminho atual (exato para /admin, por prefixo para o restante; abas ocultas contam). */
 export function moduleForPath(pathname: string, permissions: readonly string[]):
 AdminNavModule | undefined {
   const modules = visibleModules(permissions);
-  const items = modules.flatMap(module => module.items.map(item => ({ module, item })));
+  const items = adminModules.flatMap(module => module.items
+    .filter(item => !item.permission || permissions.includes(`${item.permission}.read`))
+    .map(item => ({ key: module.key, item })));
   const candidates = items.filter(({ item }) => item.path === "/admin"
     ? pathname === "/admin" || pathname === "/admin/"
     : pathname === item.path || pathname.startsWith(`${item.path}/`));
   candidates.sort((left, right) => right.item.path.length - left.item.path.length);
-  return candidates[0]?.module ?? modules[0];
+  return modules.find(module => module.key === candidates[0]?.key) ?? modules[0];
 }

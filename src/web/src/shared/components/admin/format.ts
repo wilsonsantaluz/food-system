@@ -31,7 +31,7 @@ function scaledDigits(text: string, decimals: number): { negative: boolean; digi
   return { negative, digits };
 }
 
-function formatScaled(value: number, decimals: number): string {
+function formatScaled(value: number, decimals: number, keepZeros = false): string {
   if (!Number.isSafeInteger(value)) throw new RangeError("Valor escalado inválido.");
   const factor = 10 ** decimals;
   const absolute = Math.abs(value);
@@ -40,7 +40,8 @@ function formatScaled(value: number, decimals: number): string {
   const sign = value < 0 ? "-" : "";
   const integerText = integer.toLocaleString("pt-BR");
   if (decimals === 0) return sign + integerText;
-  const fractionText = String(fraction).padStart(decimals, "0").replace(/0+$/, "");
+  const padded = String(fraction).padStart(decimals, "0");
+  const fractionText = keepZeros ? padded : padded.replace(/0+$/, "");
   return `${sign}${integerText}${fractionText ? `,${fractionText}` : ""}`;
 }
 
@@ -61,7 +62,7 @@ export function parseCents(text: string): number | null {
 }
 
 export function formatCentsInput(cents: number): string {
-  return formatScaled(cents, 2);
+  return formatScaled(cents, 2, true);
 }
 
 /** Diferença de inventário com sinal explícito para sobras. */

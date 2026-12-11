@@ -102,15 +102,15 @@ describe("parseCents", () => {
 });
 
 describe("formatCentsInput", () => {
-  it("formats cents for editable inputs with grouping and trimmed zeros", () => {
-    expect(formatCentsInput(0)).toBe("0");
+  it("formats cents for editable inputs with grouping and always two decimals", () => {
+    expect(formatCentsInput(0)).toBe("0,00");
     expect(formatCentsInput(1)).toBe("0,01");
-    expect(formatCentsInput(10)).toBe("0,1");
-    expect(formatCentsInput(1200)).toBe("12");
+    expect(formatCentsInput(10)).toBe("0,10");
+    expect(formatCentsInput(1200)).toBe("12,00");
     expect(formatCentsInput(1205)).toBe("12,05");
-    expect(formatCentsInput(1250)).toBe("12,5");
+    expect(formatCentsInput(1250)).toBe("12,50");
     expect(formatCentsInput(123456)).toBe("1.234,56");
-    expect(formatCentsInput(-1250)).toBe("-12,5");
+    expect(formatCentsInput(-1250)).toBe("-12,50");
   });
 });
 
