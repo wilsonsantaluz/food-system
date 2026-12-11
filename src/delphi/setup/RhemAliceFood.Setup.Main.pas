@@ -34,7 +34,7 @@ type
     FieldEstablishmentName: TRhemFormField;
     EditEstablishmentName: TEdit;
     FieldServerIp: TRhemFormField;
-    EditServerIp: TEdit;
+    EditServerIp: TComboBox;
     FieldDataDir: TRhemFormField;
     EditDataDir: TEdit;
     FieldPorts: TRhemFormField;
@@ -470,6 +470,8 @@ begin
 end;
 
 procedure TSetupForm.WriteOptions(const AOptions: TSetupOptions);
+var
+  Address: string;
 begin
   if AOptions.Mode = smTerminal then
   begin
@@ -484,6 +486,10 @@ begin
     Exit;
   end;
   EditEstablishmentName.Text := AOptions.EstablishmentName;
+  // A lista traz os IPs desta máquina (rede local antes de VPN/Hyper-V); o campo continua editável.
+  EditServerIp.Items.Clear;
+  for Address in TSetupEngine.ServerAddressChoices do
+    EditServerIp.Items.Add(Address);
   EditServerIp.Text := AOptions.ServerIp;
   EditInstallDir.Text := AOptions.InstallDir;
   EditDataDir.Text := AOptions.DataDir;

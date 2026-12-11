@@ -318,8 +318,8 @@ object SetupForm: TSetupForm
           Margins.Top = 0
           Margins.Right = 0
           Margins.Bottom = 6
-          Caption = 'IP local do servidor (detectado; usado no certificado e no endere'#231'o HTTPS)'
-          object EditServerIp: TEdit
+          Caption = 'IP do servidor na rede (escolha na lista; usado no certificado e no endere'#231'o HTTPS)'
+          object EditServerIp: TComboBox
             Left = 0
             Top = 27
             Width = 400

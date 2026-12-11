@@ -94,6 +94,8 @@ type
   public
     constructor Create(const ALog: TSetupLog; const AProgress: TSetupProgress);
     class function DefaultOptions: TSetupOptions; static;
+    // Endereços IPv4 desta máquina para escolher o IP do servidor: rede local primeiro, VPN por último.
+    class function ServerAddressChoices: TArray<string>; static;
     class function Detect(const ASource: string): TSetupState; static;
     class function ActionFor(const AState: TSetupState): TSetupAction; static;
     // Pasta dos programas instalados (serviço do Windows) ou a padrão; sem rede nem sondas.
@@ -242,6 +244,16 @@ begin
 end;
 
 { ---- Estado ---------------------------------------------------------------------------------- }
+
+class function TSetupEngine.ServerAddressChoices: TArray<string>;
+var
+  Address: string;
+begin
+  Result := nil;
+  for Address in TDeploymentRules.PreferLan(TWindowsDeploymentProbe.Addresses) do
+    if not Address.StartsWith('127.') and not Address.StartsWith('169.254.') then
+      Result := Result + [Address];
+end;
 
 class function TSetupEngine.DefaultOptions: TSetupOptions;
 begin
