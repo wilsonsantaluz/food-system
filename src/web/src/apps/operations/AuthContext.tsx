@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError } from "../../shared/api/client";
 import type { Api, CompanyContext, Contexts, NamedRef } from "../../shared/api/client";
@@ -30,6 +31,7 @@ export function OperationsAuthProvider({ api, children, allowEmpty = false }: {
   /** Implantação: o administrador da instalação entra mesmo sem empresa/filial cadastrada. */
   allowEmpty?: boolean;
 }) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>("signedOut");
   const [token, setToken] = useState<string | null>(null);
   const [contexts, setContexts] = useState<Contexts | null>(null);
@@ -97,7 +99,26 @@ export function OperationsAuthProvider({ api, children, allowEmpty = false }: {
     setEstablishmentIdState("");
     setStatus("signedOut");
     setError(message);
-  }, []);
+    // Dados da sessão anterior não podem aparecer para o próximo operador.
+    queryClient.clear();
+  }, [queryClient]);
+
+  // Sessão vencida (ociosa 30 min ou 8 h) ou revogada: qualquer consulta ou gravação que volte 401 leva
+  // direto ao login, sem exigir que o operador force a saída. Ao voltar para a aba, as consultas
+  // são refeitas e o 401 dispara o mesmo caminho.
+  useEffect(() => {
+    if (!token) return;
+    const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
+    const stopQueries = queryClient.getQueryCache().subscribe(event => {
+      if (event.type === "updated" && event.action.type === "error" && isUnauthorized(event.action.error))
+        expire("Sua sessão expirou. Entre novamente.");
+    });
+    const stopMutations = queryClient.getMutationCache().subscribe(event => {
+      if (event.type === "updated" && event.action.type === "error" && isUnauthorized(event.action.error))
+        expire("Sua sessão expirou. Entre novamente.");
+    });
+    return () => { stopQueries(); stopMutations(); };
+  }, [queryClient, token, expire]);
 
   const value = useMemo<AuthValue>(() => ({
     api, status, token, contexts, establishmentId, setEstablishmentId, selected, establishments, error,
