@@ -1688,15 +1688,6 @@
         TabOrder = 6
         Visible = False
       end
-      inline OrdersFrame: TOrdersFrame
-        Left = 0
-        Top = 0
-        Width = 1048
-        Height = 673
-        Align = alClient
-        TabOrder = 7
-        Visible = False
-      end
       inline PrintingFrame: TPrintingFrame
         Left = 0
         Top = 0

@@ -22,7 +22,7 @@ faça commit.
 | 3 Clientes (inclui fechar o fiado) | feito | commit "Clientes e fiado (Fase 3)" |
 | 4 Delivery e retirada | feito | commit "Delivery e retirada (Fase 4)" |
 | Telas antes da Fase 5 (pedido do responsável, 2026-11-30): Desktop Caixa | feito, falta conferir o visual | commit "Tela de Caixa" |
-| Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | feito, falta conferir o visual e o uso real | commit "Tela de Pedidos" |
+| Telas: Desktop Pedidos em abas (salão, balcão, retirada, entrega; itens, fechar, pagar, etapas) | removido do Desktop na 0.9.60 (chamado #29): Pedidos é só web, o menu abre /pedidos | commit "Tela de Pedidos" |
 | 5 Complementos e perguntas | feito; migracao 013, API, Desktop e capturas em dois temas (ver `../phase-5-report.md`) | commit "Complementos e perguntas (Fase 5)" |
 | Fase 5, telas no padrão: aba Complementos e "Personalizar" dos Pedidos com `TRhemCard`/`TRhemDataGrid`/`TRhemButton` (sem `TStringGrid`/`TGroupBox`); ícone `minus` | feito | commit "Telas da Fase 5 no padrão" |
 | 6 Impressão por setor | feito; migrações 014 (impressão) e 015 (correção do `utc_now`), API, tela Impressão no Desktop, capturas | commit "Impressão por setor (Fase 6)" |

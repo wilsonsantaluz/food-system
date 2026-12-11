@@ -149,3 +149,5 @@ Pasta: `C:\ProgramData\RhemAliceFood\logs` (ou `LogDir` do `server.ini`), todos 
 - `bootstrap-AAAA-MM-DD.log`: erros antes de existir o log normal (configuração inválida) e conflitos de instância.
 - Causa típica do chamado 18 (0.9.50): `.exe` aberto à mão em paralelo ao serviço → `Shared memory area is probably already
   created by another engine instance` e quedas em ciclo. Orientar a usar só o serviço.
+
+- Chamado #29 — Pedidos agora é só web: na 0.9.60 a tela Pedidos do Desktop foi retirada e o item de menu abre o sistema web (/pedidos). O botão Enviar produção só fica ativo no web quando há item pendente; o erro nothing_to_send não existe mais no Desktop.

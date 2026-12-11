@@ -43,7 +43,7 @@ Foram inspecionados, por leitura direta:
   [src/delphi/Application/Services](../../src/delphi/Application/Services);
 - regras de domínio em [src/delphi/Domain/Rules](../../src/delphi/Domain/Rules), o catálogo
   declarativo de recursos e as migrações publicadas;
-- telas Desktop equivalentes (Pedidos, Caixa, Salão, Impressão, Chamados), usadas apenas como
+- telas Desktop equivalentes (Caixa, Salão, Impressão, Chamados), usadas apenas como
   referência de comportamento já validado;
 - suítes Python, DUnitX e Playwright existentes.
 

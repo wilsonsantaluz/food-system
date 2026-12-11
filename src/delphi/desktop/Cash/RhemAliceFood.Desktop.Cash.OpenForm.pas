@@ -1,6 +1,6 @@
 ﻿unit RhemAliceFood.Desktop.Cash.OpenForm;
 
-// Modal "Abrir caixa": saldo inicial e observação. Usada pelos Pedidos quando o operador tenta
+// Modal "Abrir caixa": saldo inicial e observação. Usada pelo fluxo de recebimento quando o operador tenta
 // receber com o caixa fechado (a API exige caixa aberto: cash_not_open). Layout no .dfm.
 
 interface
