@@ -61,8 +61,9 @@ uses
   RhemAliceFood.Desktop.Shell.Main, RhemAliceFood.Desktop.Core.Icons, RhemAliceFood.Desktop.Shell.Login, RhemAliceFood.Desktop.Reports.DashboardFrame, RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Crud,
   RhemAliceFood.Desktop.Catalog.MenusController, RhemAliceFood.Desktop.Core.SessionClient, RhemAliceFood.SessionClient.Tests,
   RhemAliceFood.UI.DataGrid, RhemAliceFood.UI.Controls, RhemAliceFood.Desktop.Printing.EscPos, RhemAliceFood.Desktop.Cash.OpenForm,
+  RhemAliceFood.Desktop.Orders.ItemPickerForm, RhemAliceFood.Desktop.Orders.PaymentForm, RhemAliceFood.Desktop.Orders.NewOrderForm,
   RhemAliceFood.Desktop.SelfService.ServiceRequestsForm, RhemAliceFood.Desktop.Operations.NetworkForm,
-  RhemAliceFood.Desktop.Customers.PickerForm,
+  RhemAliceFood.Desktop.Orders.PaymentEntryForm, RhemAliceFood.Desktop.Customers.PickerForm, RhemAliceFood.Desktop.Orders.FeesForm,
   RhemAliceFood.Desktop.Cash.CloseForm, RhemAliceFood.Desktop.Printing.StationForm, RhemAliceFood.Desktop.Identity.FirstRunForm,
   RhemAliceFood.Desktop.Cash.MovementForm, RhemAliceFood.Desktop.Users.AccessCenterFrame,
   RhemAliceFood.Desktop.Operations.EmailSettingsForm, RhemAliceFood.Desktop.Identity.PasswordRecoveryForm, RhemAliceFood.Desktop.Users.InviteForm;
@@ -232,6 +233,16 @@ begin
     Assert.IsTrue(Assigned(Form.Cash.ButtonOpen.OnClick) and Assigned(Form.Cash.ButtonClose.OnClick) and
       Assigned(Form.Cash.ButtonNewMovement.OnClick));
     Assert.IsTrue(Form.Cash.OpenCard.Visible); Assert.IsFalse(Form.Cash.SessionBody.Visible);
+    // Pedidos (página 7): abas de pedidos e ações ligadas no .dfm; sem pedido, o corpo some.
+    Form.ShowPage(7); Assert.IsTrue(Form.Orders.Visible);
+    Assert.AreEqual('Operação  /  Pedidos', Form.LabelPageTitle.Caption);
+    Assert.IsTrue(Assigned(Form.Orders.TabsOrders.OnChange) and Assigned(Form.Orders.ButtonPay.OnClick) and
+      Assigned(Form.Orders.ButtonAddItem.OnClick) and Assigned(Form.Orders.ButtonStage.OnClick));
+    Assert.IsFalse(Form.Orders.OrderBody.Visible);
+    // Fase 9.4: itens do tablet na mesma comanda (coluna Origem) e atualização periódica pelo .dfm.
+    Assert.AreEqual('origin_label', TRhemGridColumn(Form.Orders.GridItems.Header.Columns[6]).FieldName);
+    Assert.AreEqual(15000, Integer(Form.Orders.TimerRefresh.Interval));
+    Assert.IsTrue(Assigned(Form.Orders.TimerRefresh.OnTimer));
     // Fase 9.5: o sino é a central de chamados das mesas (consulta só com sessão e permissão).
     Assert.AreEqual(5000, Integer(Form.TimerRequests.Interval));
     Assert.IsFalse(Form.TimerRequests.Enabled);
@@ -395,9 +406,13 @@ begin
     Assert.IsTrue(Assigned(Form.Printing.TimerQueue.OnTimer));
     Assert.IsFalse(Form.Printing.TimerQueue.Enabled and not Form.Printing.CheckAutoPrint.Checked);
     Assert.AreEqual(0, Form.Catalog.ButtonProductSave.Tag);
-    // Modais: o .dfm carrega e os eventos estão ligados.
+    // Modais dos Pedidos: o .dfm carrega e os eventos estão ligados.
     with TCashOpenForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonOpen.OnClick)); finally Free; end;
+    with TItemPickerForm.Create(nil) do try Assert.IsTrue(GridProducts.SearchBox = SearchProducts); finally Free; end;
+    with TPaymentForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonCash.OnClick) and Assigned(ButtonFinish.OnClick)); finally Free; end;
+    with TPaymentEntryForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
     with TCustomerPickerForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSelect.OnClick)); finally Free; end;
+    with TOrderFeesForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
     with TCashCloseForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonClose.OnClick)); finally Free; end;
     with TStationForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonSave.OnClick)); finally Free; end;
     // Administração de e-mail, recuperação e convite: DFM carrega e ações estão ligadas.
@@ -413,6 +428,7 @@ begin
     finally Free; end;
     with TCashMovementForm.Create(nil) do try Assert.AreEqual(2, ComboKind.Items.Count); finally Free; end;
     with TFirstAdminForm.Create(nil) do try Assert.IsTrue(Assigned(ButtonCreate.OnClick)); finally Free; end;
+    with TNewOrderForm.Create(nil) do try Assert.AreEqual(4, ComboChannel.Items.Count); finally Free; end;
     Assert.AreEqual(3, Form.StatusBarMain.Panels.Count);
     Assert.Contains(Form.StatusBarMain.Panels[2].Text, AppVersion);
   finally Form.Free; end;

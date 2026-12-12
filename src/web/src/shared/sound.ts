@@ -3,11 +3,19 @@ import { useEffect, useRef } from "react";
 
 let context: AudioContext | null = null;
 
-/** Chamar no clique de "Ativar som": o navegador só libera áudio a partir de um gesto. */
-export function playAlert(): void {
+/** Libera o contexto no primeiro gesto do operador, conforme a política de autoplay do navegador. */
+export function unlockAlertAudio(): void {
   try {
     context ??= new AudioContext();
-    void context.resume();
+    if (context.state === "suspended") void context.resume().catch(() => undefined);
+  } catch { /* áudio indisponível não pode derrubar a tela */ }
+}
+
+/** Toca o alerta operacional após liberar o contexto de áudio do navegador. */
+export function playAlert(): void {
+  try {
+    unlockAlertAudio();
+    if (!context) return;
     // Dois toques, para ser ouvido em ambiente de cozinha.
     for (const [delay, frequency] of [[0, 880], [0.35, 1175]]) {
       const start = context.currentTime + delay;

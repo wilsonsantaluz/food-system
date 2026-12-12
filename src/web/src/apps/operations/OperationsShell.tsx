@@ -47,8 +47,8 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
         background: `linear-gradient(90deg, ${palettes[theme].primary}, ${palettes[theme].sage} 58%, ${palettes[theme].champagne})`,
       },
     }}>
-      <Toolbar disableGutters sx={{ maxWidth: 1440, mx: "auto", width: "100%", minHeight: 52,
-        px: { xs: 2, md: 3 }, py: 0.75, gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+      <Toolbar disableGutters sx={{ maxWidth: 1920, mx: "auto", width: "100%", minHeight: 52,
+        px: { xs: 2, md: 3 }, py: 1, gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Typography component="span" sx={{ fontSize: 21, fontWeight: 400,
           fontFamily: typography.headingFamily, letterSpacing: "0.01em", color: "primary.main",
           whiteSpace: "nowrap" }}>RhemAlice-Food</Typography>
@@ -70,7 +70,7 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
         </Box>
         <Box sx={{ flex: 1, minWidth: 8 }} />
         {auth.establishments.length > 1 && <FormControl size="small"
-          sx={{ minWidth: { xs: "100%", sm: 220 }, order: { xs: 3, sm: 0 } }}>
+          sx={{ minWidth: { xs: "100%", sm: 220 }, my: 0.5, order: { xs: 3, sm: 0 } }}>
           <InputLabel id="establishment-label">Estabelecimento</InputLabel>
           <Select labelId="establishment-label" label="Estabelecimento" value={auth.establishmentId}
             onChange={event => auth.setEstablishmentId(event.target.value)}>
@@ -90,7 +90,7 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
         </Button>
       </Toolbar>
     </Box>
-    <Box component="main" id="content" aria-label={module.label} sx={{ maxWidth: 1440, mx: "auto", px: { xs: 2, md: 3 },
+    <Box component="main" id="content" aria-label={module.label} sx={{ maxWidth: 1920, mx: "auto", px: { xs: 2, md: 3 },
       py: { xs: 1.5, md: 2 } }}>
       <ConnectionBanner online={online} />
       {children}

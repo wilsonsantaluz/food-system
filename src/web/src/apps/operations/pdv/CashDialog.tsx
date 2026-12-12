@@ -89,7 +89,7 @@ export function CashDialog({ open, onClose, session, methods, api, token, establ
         <Close />
       </IconButton>
     </DialogTitle>
-    <DialogContent dividers>
+    <DialogContent dividers sx={{ minHeight: 0 }}>
       {!session ? <Stack spacing={2}>
         <Alert severity="info">Não há caixa aberto. O recebimento exige o caixa do próprio operador.</Alert>
         {error && <Alert severity="error" role="alert">{error}</Alert>}
@@ -135,7 +135,7 @@ export function CashDialog({ open, onClose, session, methods, api, token, establ
           <Divider />
           <Typography sx={{ fontWeight: 700 }}>Movimentos</Typography>
           {session.movements.length === 0 ? <Typography color="text.secondary">Nenhum movimento registrado.</Typography>
-            : <Stack spacing={1} sx={{ maxHeight: 300, overflowY: "auto" }}>
+            : <Stack spacing={1}>
               {session.movements.map(item => <Stack key={item.id} direction="row" justifyContent="space-between" gap={1}>
                 <Box>
                   <Typography>{item.kind === "supply" ? "Suprimento" : item.kind === "withdrawal" ? "Sangria"
@@ -149,21 +149,25 @@ export function CashDialog({ open, onClose, session, methods, api, token, establ
         </Stack>}
         {tab === "close" && <Stack spacing={2}>
           <Alert severity="info">Confira o valor contado por forma. O esperado é apenas referência; a diferença é gravada no fechamento.</Alert>
-          <Stack spacing={1}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2,minmax(0,1fr))" },
+            columnGap: 2, rowGap: 1 }}>
             {methods.map(method => {
               const total = session.totals.find(item => item.payment_method_id === method.id);
-              return <Stack key={method.id} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1}>
-                <Box sx={{ flex: 1 }}>
+              return <Box key={method.id} sx={{ display: "grid",
+                gridTemplateColumns: "minmax(0,1fr) minmax(112px,42%)", alignItems: "center", gap: 1, minWidth: 0 }}>
+                <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 700 }}>{method.description}</Typography>
-                  <Typography variant="body2" color="text.secondary">Esperado {formatCents(total?.expected_cents ?? 0)}</Typography>
+                  <Typography variant="body2" color="text.secondary" noWrap>
+                    Esperado {formatCents(total?.expected_cents ?? 0)}
+                  </Typography>
                 </Box>
-                <TextField label="Contado (R$)" value={counted[method.id] ?? ""}
+                <TextField size="small" label="Contado (R$)" value={counted[method.id] ?? ""}
                   onChange={event => setCounted(current => ({ ...current, [method.id]: event.target.value }))}
-                  inputMode="decimal" sx={{ width: { xs: "100%", sm: 180 } }} />
-              </Stack>;
+                  inputMode="decimal" fullWidth />
+              </Box>;
             })}
-          </Stack>
-          <TextField label="Observação do fechamento" value={closingNote}
+          </Box>
+          <TextField size="small" label="Observação do fechamento" value={closingNote}
             onChange={event => setClosingNote(event.target.value)} inputProps={{ maxLength: 140 }} />
           {confirmingClose
             ? <Alert severity="warning" action={<Stack direction="row" gap={1}>

@@ -14,7 +14,7 @@ import { OperationsShell } from "../OperationsShell";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import type { OperationalModule } from "../moduleAccess";
-import { playAlert, useArrivalAlert } from "../../../shared/sound";
+import { playAlert, unlockAlertAudio, useArrivalAlert } from "../../../shared/sound";
 
 const columns: { status: ProductionStatus; label: string }[] = [
   { status: "waiting", label: "Aguardando" },
@@ -61,7 +61,7 @@ export function KdsPage({ module, theme, onToggleTheme }: {
   const [mode, setMode] = useState<"interactive" | "display">("interactive");
   const [mobileColumn, setMobileColumn] = useState<ProductionStatus>("waiting");
   const [now, setNow] = useState(Date.now());
-  const [audio, setAudio] = useState(false);
+  const [audio, setAudio] = useState(true);
   const [dialog, setDialog] = useState<{ item: ProductionItem; kind: "cancel" | "deliver" } | null>(null);
   const [history, setHistory] = useState<ProductionItem | null>(null);
   const [error, setError] = useState("");
@@ -69,6 +69,16 @@ export function KdsPage({ module, theme, onToggleTheme }: {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const unlock = () => unlockAlertAudio();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
   }, []);
 
   const board = useQuery({

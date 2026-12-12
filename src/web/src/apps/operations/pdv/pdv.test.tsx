@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { menuChannelForOrderChannel, pdvCatalogChannel } from "../../../features/catalog/channel";
 import { createAppTheme } from "../../../shared/theme/muiTheme";
 import { centsInput, inputCents } from "./money";
+import { ActiveOrdersPanel } from "./ActiveOrdersPanel";
 import { OrderPanel } from "./OrderPanel";
 import type { Order } from "../../../features/orders/api";
 
@@ -42,7 +43,7 @@ describe("PDV money and channel policy", () => {
   });
   it("renders the order totals and the action bar", () => {
     const html = renderToStaticMarkup(<ThemeProvider theme={createAppTheme("light")}>
-      <OrderPanel order={order} busy={false} canTrack onNewSale={() => {}} onOpenOrders={() => {}} onRefresh={() => {}}
+      <OrderPanel order={order} busy={false} canTrack onAddProducts={() => {}} onRefresh={() => {}}
         onSend={() => {}} onRemove={() => {}} onQuantity={() => {}} onPay={() => {}} onSplit={() => {}} onTracking={() => {}} />
     </ThemeProvider>);
     expect(html).toContain("Comanda 14");
@@ -50,5 +51,25 @@ describe("PDV money and channel policy", () => {
     expect(html).toMatch(/R\$\s?79,90/);
     expect(html).toContain("Receber");
     expect(html).toContain("Enviar produção");
+    expect(html).toContain("Adicionar produtos");
+    expect(html).not.toContain("Nova venda");
+  });
+  it("shows active orders as the PDV starting workspace", () => {
+    const html = renderToStaticMarkup(<ThemeProvider theme={createAppTheme("light")}>
+      <ActiveOrdersPanel orders={[order]} selectedId={null} busy={false} loading={false} onSelect={() => {}} />
+    </ThemeProvider>);
+    expect(html).toContain("Comandas em andamento");
+    expect(html).toContain("Comanda 14");
+    expect(html).toContain("Balcão");
+    expect(html).toMatch(/R\$\s?79,90/);
+  });
+  it("does not repeat sale actions in the empty order panel", () => {
+    const html = renderToStaticMarkup(<ThemeProvider theme={createAppTheme("light")}>
+      <OrderPanel order={null} busy={false} canTrack={false} onAddProducts={() => {}} onRefresh={() => {}}
+        onSend={() => {}} onRemove={() => {}} onQuantity={() => {}} onPay={() => {}} onSplit={() => {}}
+        onTracking={() => {}} />
+    </ThemeProvider>);
+    expect(html).toContain("Nenhuma comanda selecionada");
+    expect(html).not.toContain("Nova venda");
   });
 });

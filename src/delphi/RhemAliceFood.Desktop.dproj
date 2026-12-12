@@ -204,6 +204,14 @@
         <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.Registry.pas"/>
         <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.StationController.pas"/>
         <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Gateway.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.View.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Controller.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.EntryControllers.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.CardController.pas"/>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.CardForm.pas">
+            <Form>CardForm</Form>
+        </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentController.pas"/>
         <DCCReference Include="desktop\Customers\RhemAliceFood.Desktop.Customers.PickerController.pas"/>
         <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.Gateway.pas"/>
         <DCCReference Include="desktop\Users\RhemAliceFood.Desktop.Users.Controller.pas"/>
@@ -275,6 +283,10 @@
             <Form>CashFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.Frame.pas">
+            <Form>OrdersFrame</Form>
+            <DesignClass>TFrame</DesignClass>
+        </DCCReference>
         <DCCReference Include="desktop\Cash\RhemAliceFood.Desktop.Cash.OpenForm.pas">
             <Form>CashOpenForm</Form>
             <FormType>dfm</FormType>
@@ -295,6 +307,18 @@
             <Form>CashCloseForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.ItemPickerForm.pas">
+            <Form>ItemPickerForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentForm.pas">
+            <Form>PaymentForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.PaymentEntryForm.pas">
+            <Form>PaymentEntryForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
         <DCCReference Include="desktop\Customers\RhemAliceFood.Desktop.Customers.PickerForm.pas">
             <Form>CustomerPickerForm</Form>
             <FormType>dfm</FormType>
@@ -305,6 +329,14 @@
         </DCCReference>
         <DCCReference Include="desktop\SelfService\RhemAliceFood.Desktop.SelfService.ServiceRequestsForm.pas">
             <Form>ServiceRequestsForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.FeesForm.pas">
+            <Form>OrderFeesForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
+        <DCCReference Include="desktop\Orders\RhemAliceFood.Desktop.Orders.NewOrderForm.pas">
+            <Form>NewOrderForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="desktop\Printing\RhemAliceFood.Desktop.Printing.EscPos.pas"/>

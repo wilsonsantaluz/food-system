@@ -79,7 +79,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("items");
   const [roomFilter, setRoomFilter] = useState("");
-  const [occupancy, setOccupancy] = useState<"all" | "free" | "occupied">("all");
+  const [occupancy, setOccupancy] = useState<"all" | "free" | "occupied">("occupied");
   const [pendingOnly, setPendingOnly] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [product, setProduct] = useState<MenuItem | null>(null);
@@ -309,7 +309,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
   }
 
   return <OperationsShell module={module} theme={theme} onToggleTheme={onToggleTheme}>
-    <Stack spacing={2}>
+    <Stack spacing={1.5}>
       <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
         <Box>
           <Typography variant="h1" sx={{ fontSize: { xs: 24, sm: 30 }, m: 0 }}>Pedidos e salão</Typography>
@@ -322,7 +322,7 @@ export function SalonPage({ module, theme, onToggleTheme }: {
       {board.isError && <Alert severity="warning" action={<Button color="inherit" onClick={() => void board.refetch()}>
         Tentar de novo</Button>}>Não foi possível atualizar o salão. A última leitura permanece visível.</Alert>}
 
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "repeat(2,minmax(0,1fr))",
+      <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "repeat(2,minmax(0,1fr))",
         sm: "repeat(3,minmax(0,1fr))", lg: "repeat(6,minmax(0,1fr))" } }}>
         <SummaryCard label="Mesas livres" value={summary?.free ?? 0} icon={<TableRestaurant />} />
         <SummaryCard label="Ocupadas" value={summary?.occupied ?? 0} icon={<LocalDining />} />
@@ -364,8 +364,8 @@ export function SalonPage({ module, theme, onToggleTheme }: {
             </Stack>
           </Paper>
           {board.isPending && <StateView state="loading" title="Carregando salão" />}
-          {board.data && filteredTables.length === 0 && <StateView state="empty" title="Nenhuma mesa neste filtro">
-            Ajuste o ambiente, a ocupação ou as pendências.
+          {board.data && filteredTables.length === 0 && <StateView state="empty" title="Nenhuma mesa em uso">
+            Selecione Todas para consultar mesas livres ou ajuste os filtros de ambiente e pendências.
           </StateView>}
           <Box sx={{ display: "grid", gap: 1.5,
             gridTemplateColumns: { xs: "repeat(2,minmax(0,1fr))", sm: "repeat(3,minmax(0,1fr))",
@@ -495,11 +495,11 @@ export function SalonPage({ module, theme, onToggleTheme }: {
 function SummaryCard({ label, value, icon, tone }: {
   label: string; value: number; icon: ReactNode; tone?: "success" | "warning" | "info" | "error";
 }) {
-  return <Paper variant="outlined" sx={{ p: 1.5, borderTop: 4, borderTopColor: tone ? `${tone}.main` : "primary.main" }}>
+  return <Paper variant="outlined" sx={{ p: 1, borderTop: 3, borderTopColor: tone ? `${tone}.main` : "primary.main" }}>
     <Stack direction="row" alignItems="center" gap={1}>
       <Box sx={{ color: tone ? `${tone}.main` : "primary.main" }}>{icon}</Box>
       <Box>
-        <Typography sx={{ fontWeight: 900, fontSize: 24, lineHeight: 1 }}>{value}</Typography>
+        <Typography sx={{ fontWeight: 900, fontSize: 22, lineHeight: 1 }}>{value}</Typography>
         <Typography variant="body2" color="text.secondary">{label}</Typography>
       </Box>
     </Stack>
@@ -513,8 +513,8 @@ function TableCard({ table, selected, now, onClick }: {
     table.commercial_pending_count > 0 || table.legacy_without_production;
   return <Paper variant="outlined" sx={{ borderLeft: 5, borderLeftColor: table.occupancy === "free" ? "divider"
     : pending ? "warning.main" : "success.main", bgcolor: selected ? "action.selected" : undefined }}>
-    <ButtonBase onClick={onClick} sx={{ p: 1.5, width: "100%", textAlign: "left", display: "block", minHeight: 140 }}>
-      <Stack spacing={1}>
+    <ButtonBase onClick={onClick} sx={{ p: 1.25, width: "100%", textAlign: "left", display: "block", minHeight: 112 }}>
+      <Stack spacing={0.75}>
         <Stack direction="row" alignItems="center" justifyContent="space-between">
           <Typography sx={{ fontWeight: 900, fontSize: 22 }}>{table.identification}</Typography>
           <Chip size="small" label={table.occupancy === "free" ? "Livre" : "Ocupada"}
@@ -563,8 +563,8 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
   const timelineTypes = [...new Set(timeline.map(entry => entry.type))];
   const filteredTimeline = timeline.filter(entry => (!itemsFilter || entry.order_item_id === itemsFilter) &&
     (!typesFilter || entry.type === typesFilter));
-  return <Paper variant="outlined" sx={{ p: 2, minWidth: 0, position: { lg: "sticky" }, top: { lg: 100 },
-    maxHeight: { lg: "calc(100vh - 120px)" }, overflowY: { lg: "auto" }, overflowX: "hidden" }}>
+  return <Paper variant="outlined" sx={{ p: 1.5, minWidth: 0, position: { lg: "sticky" }, top: { lg: 76 },
+    maxHeight: { lg: "calc(100dvh - 92px)" }, overflowY: { lg: "auto" }, overflowX: "hidden" }}>
     <Stack direction="row" alignItems="flex-start" gap={1}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 900, fontSize: 22 }}>Mesa {table.identification}</Typography>
@@ -647,8 +647,8 @@ function TableDetail({ table, order, orderLoading, production, requests, timelin
           size="small" disabled={!canCancelItem || busy} onClick={() => onRegularize(item)}>Resolver</Button>}>
           {item.description}: produção cancelada; cobrança ainda ativa.
         </Alert>)}
-        <Divider />
-        <Stack direction="row" gap={1} flexWrap="wrap">
+        <Stack direction="row" gap={1} flexWrap="wrap" sx={{ position: { lg: "sticky" }, bottom: { lg: 0 },
+          zIndex: 1, bgcolor: "background.paper", py: 1, borderTop: 1, borderColor: "divider" }}>
           <Button variant="contained" disabled={!canClose || busy || order.status !== "open" ||
             order.commercial_pending_count > 0} onClick={onClose} sx={{ minHeight: 44 }}>Solicitar fechamento</Button>
           {order.channel !== "salon" && canTrack && <Button variant="outlined" disabled={busy} onClick={onTracking}

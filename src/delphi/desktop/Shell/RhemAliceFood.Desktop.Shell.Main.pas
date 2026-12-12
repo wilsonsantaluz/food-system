@@ -19,7 +19,7 @@ uses
   RhemAliceFood.Desktop.Core.Api, RhemAliceFood.Desktop.Core.Palette, RhemAliceFood.Desktop.Reports.DashboardFrame,
   RhemAliceFood.Desktop.Organization.Frame, RhemAliceFood.Desktop.Users.Frame, RhemAliceFood.Desktop.Catalog.Frame,
   RhemAliceFood.Desktop.Customers.Frame, RhemAliceFood.Desktop.Catalog.MenusFrame, RhemAliceFood.Desktop.Floor.Frame,
-  RhemAliceFood.Desktop.Cash.Frame,
+  RhemAliceFood.Desktop.Cash.Frame, RhemAliceFood.Desktop.Orders.Frame,
   RhemAliceFood.Desktop.Printing.Frame, RhemAliceFood.Desktop.Users.AccessCenterFrame, RhemAliceFood.Desktop.Operations.BackupFrame,
   RhemAliceFood.Desktop.Support.Frame,
   RhemAliceFood.Desktop.Shell.UpdateController, RhemAliceFood.Desktop.Shell.UpdateForm, RhemAliceFood.Desktop.Shell.Controllers, RhemAliceFood.Desktop.Reports.DashboardController,
@@ -137,6 +137,7 @@ type
     OrganizationFrame: TOrganizationFrame;
     UsersFrame: TUsersFrame;
     CashFrame: TCashFrame;
+    OrdersFrame: TOrdersFrame;
     PrintingFrame: TPrintingFrame;
     CustomersFrame: TCustomersFrame;
     BackupFrame: TBackupFrame;
@@ -262,6 +263,7 @@ type
     property Menus: TMenusFrame read MenusFrame;
     property Floor: TFloorFrame read FloorFrame;
     property Cash: TCashFrame read CashFrame;
+    property Orders: TOrdersFrame read OrdersFrame;
     property Printing: TPrintingFrame read PrintingFrame;
   end;
 
@@ -325,7 +327,7 @@ begin
   FPages[4] := OrganizationFrame; FNavItems[4] := NavOrganization;
   FPages[5] := UsersFrame; FNavItems[5] := NavUsers;
   FPages[6] := CashFrame; FNavItems[6] := NavCash;
-  FPages[7] := nil; FNavItems[7] := NavOrders; // Pedidos: sem tela no Desktop, abre o web
+  FPages[7] := OrdersFrame; FNavItems[7] := NavOrders;
   FPages[8] := PrintingFrame; FNavItems[8] := NavPrinting;
   FPages[9] := CustomersFrame; FNavItems[9] := NavCustomers;
   FPages[10] := BackupFrame; FNavItems[10] := NavBackup;
@@ -358,7 +360,7 @@ begin
   FreeAndNil(FDashboard);
   FreeAndNil(FRequests);
   FreeAndNil(OrganizationFrame); FreeAndNil(UsersFrame); FreeAndNil(CatalogFrame);
-  FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame);
+  FreeAndNil(MenusFrame); FreeAndNil(FloorFrame); FreeAndNil(CashFrame); FreeAndNil(OrdersFrame);
   FreeAndNil(PrintingFrame); FreeAndNil(CustomersFrame); FreeAndNil(BackupFrame);
   FreeAndNil(SupportFrame); FreeAndNil(AccessFrame);
   FreeAndNil(FSession);
@@ -584,7 +586,7 @@ begin
   // Ícone e rótulo são filhos do painel; o índice vem sempre do painel do menu,
   // nunca do Tag do filho (que pode divergir no .dfm).
   PageTag := NavPanel(Sender).Tag;
-  // Catálogo, cardápios, pedidos, estoque, financeiro e fiscal são feitos no console web: abre o navegador.
+  // Catálogo, cardápios, estoque, financeiro e fiscal são feitos no console web: abre o navegador.
   if WebPathOf(PageTag) <> '' then
     OpenWebModule(WebPathOf(PageTag))
   else
@@ -603,7 +605,6 @@ begin
   case ATag of
     2: Result := '/admin/catalogo/produtos';
     3: Result := '/admin/catalogo/cardapios';
-    7: Result := '/pedidos';
     13: Result := '/admin/estoque/visao-geral';
     14: Result := '/admin/gestao/financeiro';
     15: Result := '/admin/gestao/fiscal';
@@ -666,10 +667,10 @@ begin
   end;
   for I := Low(FPages) to High(FPages) do
   begin
-    if FPages[I] <> nil then FPages[I].Visible := I = AIndex;
+    FPages[I].Visible := I = AIndex;
     PaintNavItem(FNavItems[I], False);
   end;
-  if FPages[AIndex] <> nil then FPages[AIndex].BringToFront;
+  FPages[AIndex].BringToFront;
   // A tela mostra o título grande; o cabeçalho mostra a trilha de navegação.
   LabelPageTitle.Caption := PageGroups[AIndex] + '  /  ' + PageTitles[AIndex];
   // Telas de operação mostram sempre a situação atual (pedidos e caixa mudam nas outras telas).
@@ -677,6 +678,7 @@ begin
     case AIndex of
       0: RefreshDashboard;
       6: CashFrame.SessionChanged;
+      7: OrdersFrame.SessionChanged;
       10: BackupFrame.SessionChanged;
       11: SupportFrame.SessionChanged;
       12: AccessFrame.SessionChanged;
@@ -707,6 +709,11 @@ begin
   if (Key = VK_F5) and (Shift = []) and PrintingFrame.Visible then
   begin
     PrintingFrame.PrintSelected; Key := 0; Exit;
+  end;
+  // Pedidos: F2 novo, F3 lançar item, F4 enviar, F9 receber.
+  if OrdersFrame.Visible and OrdersFrame.HandleShortcut(Key, Shift) then
+  begin
+    Key := 0; Exit;
   end;
   if not (ssCtrl in Shift) then Exit;
   if (Key >= Ord('1')) and (Key <= Ord('6')) and FNavAllowed[Key - Ord('1')] then
@@ -1067,8 +1074,12 @@ end;
 
 procedure TMainForm.DashboardTable(const ATableId, AOrderId: string);
 begin
-  // Mapa de mesas do dashboard: os pedidos são feitos no web.
-  OpenWebModule(WebPathOf(7));
+  // Mapa de mesas do dashboard: ocupada abre o pedido; livre abre um pedido novo na mesa.
+  ShowPage(7);
+  if AOrderId <> '' then
+    OrdersFrame.SelectOrder(AOrderId)
+  else
+    OrdersFrame.OpenTable(ATableId);
 end;
 
 procedure TMainForm.DashboardRefresh(Sender: TObject);
@@ -1108,6 +1119,7 @@ begin
   VirtualImageNotifications.ImageName := 'bell';
   DashboardFrame.ApplyPalette(FPalette);
   Catalog.OptionsEditor.ApplyTheme;
+  Orders.ApplyTheme;
 end;
 
 procedure TMainForm.ButtonThemeClick(Sender: TObject);

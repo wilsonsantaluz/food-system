@@ -1,4 +1,4 @@
-import { Add, CallMerge, DeleteOutline, LockClock, Remove, Refresh, ReceiptLong, Send } from "@mui/icons-material";
+import { Add, AddCircle, CallMerge, DeleteOutline, LockClock, Remove, Refresh, ReceiptLong, Send } from "@mui/icons-material";
 import { Alert, Box, Button, Chip, Divider, IconButton, Paper, Stack, Typography } from "@mui/material";
 import { formatCents } from "../../../shared/api/client";
 import type { Order, OrderItem } from "../../../features/orders/api";
@@ -8,30 +8,26 @@ const statusLabel: Record<Order["status"], string> = {
   open: "Aberta", closing: "Em fechamento", paid: "Paga", cancelled: "Cancelada",
 };
 
-export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onRefresh, onSend, onRemove, onQuantity,
+export function OrderPanel({ order, busy, canTrack, onAddProducts, onRefresh, onSend, onRemove, onQuantity,
   onPay, onSplit, onMerge, onTracking }: {
   order: Order | null; busy: boolean; canTrack: boolean;
-  onNewSale: () => void; onOpenOrders: () => void; onRefresh: () => void;
+  onAddProducts: () => void; onRefresh: () => void;
   onSend: () => void; onRemove: (item: OrderItem) => void; onQuantity: (item: OrderItem, quantity: number) => void;
   onPay: () => void; onSplit: () => void; onMerge?: () => void; onTracking: () => void;
 }) {
   if (!order) {
-    return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 68 } }}>
+    return <Paper variant="outlined" sx={{ p: 1.5, position: { md: "sticky" }, top: { md: 112 } }}>
       <StateView state="empty" title="Nenhuma comanda selecionada">
-        Abra uma nova venda, escolha uma mesa ou recupere uma comanda em andamento.
+        Inicie uma venda ou selecione uma comanda em andamento na lista ao lado.
       </StateView>
-      <Stack spacing={1}>
-        <Button variant="contained" onClick={onNewSale} sx={{ minHeight: 48 }}>Nova venda</Button>
-        <Button variant="outlined" onClick={onOpenOrders} sx={{ minHeight: 48 }}>Abrir comandas</Button>
-      </Stack>
     </Paper>;
   }
 
   const mains = order.items.filter(item => item.kind === "product");
   const pending = mains.filter(item => item.status === "pending");
   const paid = order.status === "paid";
-  return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 68 },
-    display: "flex", flexDirection: "column", gap: 1.5, maxHeight: { lg: "calc(100vh - 88px)" } }}>
+  return <Paper variant="outlined" sx={{ p: 1.5, position: { md: "sticky" }, top: { md: 112 },
+    display: "flex", flexDirection: "column", gap: 1.25, maxHeight: { md: "calc(100dvh - 128px)" } }}>
     <Stack direction="row" alignItems="flex-start" gap={1}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 20 }}>Comanda {order.tab_name ?? order.number}</Typography>
@@ -112,6 +108,8 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
     </Stack>
 
     <Stack gap={1}>
+      <Button variant="contained" startIcon={<AddCircle />} disabled={busy || order.status !== "open"}
+        onClick={onAddProducts} sx={{ minHeight: 48 }}>Adicionar produtos</Button>
       <Button variant="outlined" startIcon={<Send />} disabled={busy || pending.length === 0 || order.status !== "open"}
         onClick={onSend} sx={{ minHeight: 48 }}>Enviar produção</Button>
       {onMerge && order.channel === "salon" && order.status === "open" && <Button variant="outlined"
@@ -124,12 +122,8 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
           onClick={onPay} sx={{ minHeight: 48, flex: 1 }}>Receber</Button>
       </Stack>
     </Stack>
-    <Stack direction="row" gap={1}>
-      {order.channel !== "salon" && canTrack && <Button fullWidth onClick={onTracking} disabled={busy} sx={{ minHeight: 44 }}>
-        Link de rastreio</Button>}
-      <Button fullWidth onClick={onNewSale} disabled={busy} sx={{ minHeight: 44 }}>Nova venda</Button>
-      <Button fullWidth onClick={onOpenOrders} disabled={busy} sx={{ minHeight: 44 }}>Comandas</Button>
-    </Stack>
+    {order.channel !== "salon" && canTrack && <Button fullWidth onClick={onTracking} disabled={busy} sx={{ minHeight: 44 }}>
+      Link de rastreio</Button>}
   </Paper>;
 }
 

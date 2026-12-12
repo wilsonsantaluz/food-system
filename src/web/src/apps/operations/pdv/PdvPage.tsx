@@ -15,10 +15,11 @@ import type { OperationalModule } from "../moduleAccess";
 import { StateView } from "../components/StateView";
 import { CashDialog } from "./CashDialog";
 import { ComandaDialog, comandaMessage } from "./ComandaDialog";
+import { ActiveOrdersPanel } from "./ActiveOrdersPanel";
+import { CatalogDialog } from "./CatalogDialog";
 import { OrderPanel } from "./OrderPanel";
 import { OrdersDialog } from "./OrdersDialog";
 import { PaymentDialog } from "./PaymentDialog";
-import { ProductGrid } from "./ProductGrid";
 import { ProductOptionsDialog } from "./ProductOptionsDialog";
 import { MergeDialog } from "./MergeDialog";
 import { SplitDialog } from "./SplitDialog";
@@ -52,7 +53,8 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
-  const [mobileView, setMobileView] = useState<"catalog" | "order">("catalog");
+  const [mobileView, setMobileView] = useState<"orders" | "order">("orders");
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ severity: "success" | "warning" | "error" | "info"; text: string } | null>(null);
   const [tracking, setTracking] = useState<{ url: string; code: string; orderId: string } | null>(null);
@@ -60,7 +62,7 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   const menu = useQuery({
     queryKey: ["pdv-menu", establishmentId, menuChannel],
     queryFn: () => auth.api.menuView(token ?? "", establishmentId, menuChannel),
-    enabled: Boolean(token && establishmentId), staleTime: 60_000,
+    enabled: Boolean(token && establishmentId && order && catalogOpen), staleTime: 60_000,
   });
   const cash = useQuery({
     queryKey: ["pdv-cash", establishmentId],
@@ -196,8 +198,6 @@ export function PdvPage({ module, theme, onToggleTheme }: {
     setOrder(updated); invalidateOrders(); invalidateCash();
   }
 
-  const mainItems = order?.items.filter(item => item.kind === "product" && item.status !== "cancelled") ?? [];
-  const itemCount = mainItems.reduce((sum, item) => sum + item.quantity, 0);
   const cashSession = cash.data ?? null;
   const methodsData: PaymentMethod[] = methods.data ?? [];
 
@@ -205,52 +205,54 @@ export function PdvPage({ module, theme, onToggleTheme }: {
     return <StateView state="error" title="Estabelecimento indisponível">Entre novamente e escolha um estabelecimento.</StateView>;
   }
 
-  return <OperationsShell module={module} theme={theme} onToggleTheme={onToggleTheme}
-    headerExtra={<>
-      <Button startIcon={<AddCircle />} variant="contained" onClick={() => openNewSale()} disabled={busy}
-        sx={{ minHeight: 40 }}>Nova venda</Button>
-      <Button startIcon={<TableRestaurant />} onClick={() => setOrdersOpen(true)} disabled={busy}
-        sx={{ minHeight: 40 }}>Mesas</Button>
-      <Button startIcon={<ReceiptLong />} onClick={() => setOrdersOpen(true)} disabled={busy}
-        sx={{ minHeight: 40 }}>Comandas</Button>
-      <CashChip session={cashSession} onClick={() => { setCashClose(false); setCashOpen(true); }} />
-      {cashSession && <Button onClick={() => { setCashClose(true); setCashOpen(true); }} disabled={busy}
-        sx={{ minHeight: 40 }}>Fechar caixa</Button>}
-    </>}>
-    <Stack spacing={1.5}>
+  return <OperationsShell module={module} theme={theme} onToggleTheme={onToggleTheme}>
+    <Stack spacing={1.25}>
+      <Box component="section" aria-label="Ações do PDV" sx={{ py: 0.5, borderBottom: 1, borderColor: "divider",
+        bgcolor: "background.default", position: { md: "sticky" }, top: { md: 64 }, zIndex: 1090 }}>
+        <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "stretch", sm: "center" }}
+          justifyContent="space-between" gap={1}>
+          <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
+            <Typography variant="h1" sx={{ fontSize: { xs: 24, sm: 30 }, m: 0 }}>PDV</Typography>
+            <CashChip session={cashSession} onClick={() => { setCashClose(false); setCashOpen(true); }} />
+            {cashSession && <Button onClick={() => { setCashClose(true); setCashOpen(true); }} disabled={busy}>
+              Fechar caixa
+            </Button>}
+          </Stack>
+          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+            <Button startIcon={<AddCircle />} variant="contained" onClick={() => openNewSale()} disabled={busy}
+              sx={{ minHeight: 40, px: 1.5, py: 0.25 }}>
+              Nova venda
+            </Button>
+            <Button startIcon={<TableRestaurant />} onClick={() => setOrdersOpen(true)} disabled={busy}
+              sx={{ minHeight: 40, px: 1.5, py: 0.25 }}>
+              Mesas
+            </Button>
+            <Button startIcon={<ReceiptLong />} onClick={() => setOrdersOpen(true)} disabled={busy}
+              sx={{ minHeight: 40, px: 1.5, py: 0.25 }}>
+              Comandas
+            </Button>
+          </Stack>
+        </Stack>
+      </Box>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
       {cash.isError && <Alert severity="warning" action={<Button color="inherit" onClick={() => void cash.refetch()}>
         Tentar de novo</Button>}>Não foi possível consultar o caixa. O recebimento exige caixa aberto.</Alert>}
       {mobile && <ToggleButtonGroup fullWidth exclusive value={mobileView}
-        onChange={(_, value: "catalog" | "order") => { if (value) setMobileView(value); }} aria-label="Catálogo ou comanda">
-        <ToggleButton value="catalog">Catálogo</ToggleButton>
-        <ToggleButton value="order">
-          <Box component="span" sx={{ display: "flex", flexDirection: "column" }}>
-            <span>Comanda{order ? ` · ${itemCount}` : ""}</span>
-            {order && itemCount > 0 && <Box component="span" sx={{ fontSize: 12 }}>
-              {formatCents(order.total_cents)}
-            </Box>}
-          </Box>
-        </ToggleButton>
+        onChange={(_, value: "orders" | "order") => { if (value) setMobileView(value); }} aria-label="Comandas ou venda">
+        <ToggleButton value="orders">Comandas ({active.data?.data.length ?? 0})</ToggleButton>
+        <ToggleButton value="order" disabled={!order}>Venda</ToggleButton>
       </ToggleButtonGroup>}
-      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "minmax(0,1fr) 380px" } }}>
-        {(!mobile || mobileView === "catalog") && <Box>
-          {menu.isPending && <StateView state="loading" title="Carregando catálogo" />}
-          {menu.isError && <StateView state="error" title="Catálogo indisponível" onRetry={() => void menu.refetch()}>
-            {menu.error instanceof ApiError ? menu.error.message : "Não foi possível carregar o cardápio."}
-          </StateView>}
-          {menu.data && <ProductGrid items={menu.data.items} categories={[...new Set(menu.data.items.map(item => item.category))]}
-            api={auth.api} token={token} companyId={companyId}
-            onPick={item => {
-              if (!order) {
-                setNotice({ severity: "warning", text: "Abra uma nova venda ou escolha uma comanda antes de incluir produtos." });
-                return;
-              }
-              setProduct(item);
-            }} />}
+      {active.isError && <Alert severity="warning" action={<Button color="inherit" onClick={() => void active.refetch()}>
+        Tentar de novo</Button>}>Não foi possível atualizar as comandas em andamento.</Alert>}
+      <Box sx={{ display: "grid", gap: 1.5,
+        gridTemplateColumns: { xs: "minmax(0,1fr)", md: "minmax(0,1fr) minmax(340px,420px)" } }}>
+        {(!mobile || mobileView === "orders") && <Box sx={{ minWidth: 0 }}>
+          <ActiveOrdersPanel orders={active.data?.data ?? []} selectedId={order?.id ?? null} busy={busy}
+            loading={active.isPending} onSelect={id => void selectOrder(id)} />
         </Box>}
-        {(!mobile || mobileView === "order") && <Box>
-          <OrderPanel order={order} busy={busy} canTrack={permissions.includes("tracking.issue")} onNewSale={() => openNewSale()} onOpenOrders={() => setOrdersOpen(true)}
+        {(!mobile || mobileView === "order") && <Box sx={{ minWidth: 0 }}>
+          <OrderPanel order={order} busy={busy} canTrack={permissions.includes("tracking.issue")}
+            onAddProducts={() => setCatalogOpen(true)}
             onRefresh={() => void refreshOrder()} onSend={() => void sendOrder()} onRemove={item => void removeItem(item)}
             onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
             onPay={() => order && setPaymentOpen(true)} onSplit={() => order && setSplitOpen(true)}
@@ -262,6 +264,12 @@ export function PdvPage({ module, theme, onToggleTheme }: {
         </Box>}
       </Box>
     </Stack>
+    <CatalogDialog open={catalogOpen && order !== null} orderLabel={order ? order.tab_name ?? String(order.number) : ""}
+      items={menu.data?.items ?? []} categories={[...new Set((menu.data?.items ?? []).map(item => item.category))]}
+      api={auth.api} token={token} companyId={companyId} loading={menu.isPending}
+      error={menu.isError ? (menu.error instanceof ApiError ? menu.error.message : "Não foi possível carregar o cardápio.") : null}
+      onRetry={() => void menu.refetch()} onClose={() => setCatalogOpen(false)}
+      onPick={item => { setCatalogOpen(false); setProduct(item); }} />
     {product && <ProductOptionsDialog item={product} api={ordersApi} token={token} establishmentId={establishmentId}
       onClose={() => setProduct(null)} onConfirm={choice => void addChoice(choice)} />}
     <OrdersDialog open={ordersOpen} onClose={() => setOrdersOpen(false)} orders={active.data?.data ?? []}

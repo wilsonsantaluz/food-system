@@ -96,8 +96,10 @@ export function createAppTheme(mode: Theme): MuiTheme {
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
+            minHeight: touch.minimum,
             borderRadius: radius.medium,
             backgroundColor: mode === "light" ? "#fffdf7cc" : `${p.surfaceSecondary}b3`,
+            "& .MuiOutlinedInput-input": { padding: "12px 14px" },
             "& fieldset": { borderColor: p.border },
             "&:hover fieldset": { borderColor: p.sage },
             "&.Mui-focused fieldset": { borderColor: p.primary, borderWidth: 1.5 },
@@ -112,7 +114,11 @@ export function createAppTheme(mode: Theme): MuiTheme {
       },
       MuiDialog: {
         styleOverrides: {
-          paper: { borderRadius: radius.large, border: `1px solid ${p.border}`, boxShadow: softShadow },
+          paper: {
+            borderRadius: radius.large, border: `1px solid ${p.border}`, boxShadow: softShadow,
+            maxHeight: "calc(100dvh - 32px)",
+            "&.MuiDialog-paperFullScreen": { maxHeight: "100dvh" },
+          },
         },
       },
       MuiTooltip: {

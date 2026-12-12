@@ -29,7 +29,7 @@ export function ProductGrid({ items, categories, api, token, companyId, onPick }
     return terms.every(term => text.includes(term));
   }), [items, category, terms.join(" ")]);
 
-  return <Stack spacing={2}>
+  return <Stack spacing={1.25}>
     <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
       <TextField value={search} onChange={event => setSearch(event.target.value)} fullWidth
         label="Buscar produto" placeholder="Nome ou código" autoFocus
@@ -69,23 +69,27 @@ export function ProductGrid({ items, categories, api, token, companyId, onPick }
             <Add aria-hidden />
           </ListItemButton>)}
         </List>
-        : <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fill,minmax(min(170px,100%),1fr))" }}>
+        : <Box sx={{ display: "grid", gap: 1.5,
+          gridTemplateColumns: "repeat(auto-fill,minmax(min(150px,100%),1fr))" }}>
           {filtered.map(item => <Card key={item.product_id} variant="outlined" sx={{ overflow: "hidden",
-            display: "flex", flexDirection: "column" }}>
+            display: "flex", flexDirection: "column", borderRadius: 2, boxShadow: "none" }}>
             <ButtonBase onClick={() => onPick(item)} disabled={item.amount_cents === null}
               sx={{ display: "block", textAlign: "left" }} aria-label={`${item.description}, ${item.amount_cents === null
                 ? "sem preço" : formatCents(item.amount_cents)}`}>
               <AuthenticatedImage api={api} token={token} companyId={companyId} imageId={item.image_id}
-                alt="" height={150} />
+                alt="" height={112} />
             </ButtonBase>
-            <Stack spacing={0.5} sx={{ p: 1.5, flex: 1 }}>
-              <Typography sx={{ fontWeight: 700, lineHeight: 1.25 }}>{item.description}</Typography>
-              <Typography variant="body2" color="text.secondary">{item.code} · {item.category}</Typography>
+            <Stack spacing={0.25} sx={{ p: 1.25, flex: 1 }}>
+              <Typography sx={{ fontWeight: 700, lineHeight: 1.2,
+                display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" }}>
+                {item.description}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" noWrap>{item.code} · {item.category}</Typography>
               <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: "auto" }}>
-                <Typography sx={{ fontWeight: 800, fontSize: 18 }}>
+                <Typography sx={{ fontWeight: 800, fontSize: 16 }}>
                   {item.amount_cents === null ? "Sem preço" : fromPrice(item)}
                 </Typography>
-                <IconButton aria-label={`Adicionar ${item.description}`} color="primary"
+                <IconButton size="small" aria-label={`Adicionar ${item.description}`} color="primary"
                   disabled={item.amount_cents === null} onClick={() => onPick(item)}>
                   <Add />
                 </IconButton>
