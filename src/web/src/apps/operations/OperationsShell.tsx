@@ -47,18 +47,25 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
         background: `linear-gradient(90deg, ${palettes[theme].primary}, ${palettes[theme].sage} 58%, ${palettes[theme].champagne})`,
       },
     }}>
-      <Toolbar disableGutters sx={{ maxWidth: 1440, mx: "auto", width: "100%", minHeight: 64,
-        px: { xs: 2, md: 3 }, py: 1, gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+      <Toolbar disableGutters sx={{ maxWidth: 1440, mx: "auto", width: "100%", minHeight: 52,
+        px: { xs: 2, md: 3 }, py: 0.75, gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Typography component="span" sx={{ fontSize: 21, fontWeight: 400,
           fontFamily: typography.headingFamily, letterSpacing: "0.01em", color: "primary.main",
           whiteSpace: "nowrap" }}>RhemAlice-Food</Typography>
         <Box component="span" sx={{ width: 4, height: 4, borderRadius: "50%", bgcolor: "secondary.main",
           display: { xs: "none", sm: "inline-block" } }} aria-hidden="true" />
-        <Typography component="span" sx={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap",
-          color: "text.secondary" }}>
-          {module.label}
-        </Typography>
-        <Box component="span" sx={{ display: { xs: "none", sm: "inline" }, color: "text.secondary" }}>
+        <Box component="nav" aria-label="Módulos operacionais" sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", ml: 1 }}>
+          {modules.map(item => {
+            const Icon = moduleIcons[item.id];
+            const active = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+            return <Button key={item.id} component={RouterLink} to={item.path} startIcon={<Icon />}
+              aria-current={active ? "page" : undefined}
+              variant={active ? "contained" : "text"} sx={{ minHeight: 40 }}>
+              {item.label}
+            </Button>;
+          })}
+        </Box>
+        <Box component="span" sx={{ display: { xs: "none", xl: "inline" }, color: "text.secondary", fontSize: 14 }}>
           {auth.contexts?.display_name}
         </Box>
         <Box sx={{ flex: 1, minWidth: 8 }} />
@@ -75,28 +82,16 @@ export function OperationsShell({ module, theme, onToggleTheme, headerExtra, chi
         {headerExtra}
         <ConnectionStatus online={online} />
         <IconButton aria-label={`Tema ${theme === "light" ? "claro" : "escuro"}`} onClick={onToggleTheme}
-          sx={{ minWidth: 48, minHeight: 48 }}>
+          sx={{ minWidth: 40, minHeight: 40 }}>
           {theme === "light" ? <DarkMode /> : <LightMode />}
         </IconButton>
-        <Button onClick={() => void auth.signOut()} startIcon={<Logout />} sx={{ minHeight: 48 }}>
+        <Button onClick={() => void auth.signOut()} startIcon={<Logout />} sx={{ minHeight: 40 }}>
           Sair
         </Button>
       </Toolbar>
-      <Box component="nav" aria-label="Módulos operacionais" sx={{ maxWidth: 1440, mx: "auto",
-        width: "100%", px: { xs: 2, md: 3 }, pb: 1, display: "flex", gap: 1, flexWrap: "wrap" }}>
-        {modules.map(item => {
-          const Icon = moduleIcons[item.id];
-          const active = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
-          return <Button key={item.id} component={RouterLink} to={item.path} startIcon={<Icon />}
-            aria-current={active ? "page" : undefined}
-            variant={active ? "contained" : "text"} sx={{ minHeight: 48 }}>
-            {item.label}
-          </Button>;
-        })}
-      </Box>
     </Box>
-    <Box component="main" id="content" sx={{ maxWidth: 1440, mx: "auto", px: { xs: 2, md: 3 },
-      py: { xs: 2, md: 3 } }}>
+    <Box component="main" id="content" aria-label={module.label} sx={{ maxWidth: 1440, mx: "auto", px: { xs: 2, md: 3 },
+      py: { xs: 1.5, md: 2 } }}>
       <ConnectionBanner online={online} />
       {children}
     </Box>

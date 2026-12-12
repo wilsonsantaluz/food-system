@@ -1,5 +1,5 @@
 import { AddCircle, Lock, LockOpen, ReceiptLong, TableRestaurant } from "@mui/icons-material";
-import { Alert, Box, Button, Chip, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from "@mui/material";
+import { Alert, Box, Button, Chip, Stack, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -206,28 +206,18 @@ export function PdvPage({ module, theme, onToggleTheme }: {
   }
 
   return <OperationsShell module={module} theme={theme} onToggleTheme={onToggleTheme}
-    headerExtra={<CashChip session={cashSession} onClick={() => { setCashClose(false); setCashOpen(true); }} />}>
-    <Stack spacing={2}>
-      <Box>
-        <Typography variant="h1" sx={{ fontSize: { xs: 24, sm: 30 }, m: 0 }}>Ponto de venda</Typography>
-        <Typography color="text.secondary">{auth.selected?.company.name} · {auth.selected?.unit.name}</Typography>
-      </Box>
-      <Paper variant="outlined" sx={{ p: 1, display: "flex", gap: 1, flexWrap: "wrap" }}>
-        <Button startIcon={<AddCircle />} variant="contained" onClick={() => openNewSale()} disabled={busy}
-          sx={{ minHeight: 48 }}>Nova venda</Button>
-        <Button startIcon={<TableRestaurant />} onClick={() => setOrdersOpen(true)} disabled={busy}
-          sx={{ minHeight: 48 }}>Mesas</Button>
-        <Button startIcon={<ReceiptLong />} onClick={() => setOrdersOpen(true)} disabled={busy}
-          sx={{ minHeight: 48 }}>Comandas</Button>
-        <Box sx={{ flex: 1 }} />
-        {cashSession ? <>
-          <Button startIcon={<Lock />} onClick={() => { setCashClose(false); setCashOpen(true); }}
-            disabled={busy} sx={{ minHeight: 48 }}>Caixa</Button>
-          <Button onClick={() => { setCashClose(true); setCashOpen(true); }} disabled={busy}
-            sx={{ minHeight: 48 }}>Fechar caixa</Button>
-        </> : <Button startIcon={<LockOpen />} onClick={() => { setCashClose(false); setCashOpen(true); }}
-          disabled={busy} sx={{ minHeight: 48 }}>Abrir caixa</Button>}
-      </Paper>
+    headerExtra={<>
+      <Button startIcon={<AddCircle />} variant="contained" onClick={() => openNewSale()} disabled={busy}
+        sx={{ minHeight: 40 }}>Nova venda</Button>
+      <Button startIcon={<TableRestaurant />} onClick={() => setOrdersOpen(true)} disabled={busy}
+        sx={{ minHeight: 40 }}>Mesas</Button>
+      <Button startIcon={<ReceiptLong />} onClick={() => setOrdersOpen(true)} disabled={busy}
+        sx={{ minHeight: 40 }}>Comandas</Button>
+      <CashChip session={cashSession} onClick={() => { setCashClose(false); setCashOpen(true); }} />
+      {cashSession && <Button onClick={() => { setCashClose(true); setCashOpen(true); }} disabled={busy}
+        sx={{ minHeight: 40 }}>Fechar caixa</Button>}
+    </>}>
+    <Stack spacing={1.5}>
       {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
       {cash.isError && <Alert severity="warning" action={<Button color="inherit" onClick={() => void cash.refetch()}>
         Tentar de novo</Button>}>Não foi possível consultar o caixa. O recebimento exige caixa aberto.</Alert>}
@@ -307,5 +297,5 @@ function CashChip({ session, onClick }: { session: { expected_cents: number } | 
   return <Chip icon={session ? <Lock /> : <LockOpen />} clickable onClick={onClick}
     color={session ? "success" : "warning"} variant={session ? "filled" : "outlined"}
     label={session ? `Caixa aberto · ${formatCents(session.expected_cents)}` : "Caixa fechado"}
-    sx={{ minHeight: 48 }} />;
+    sx={{ minHeight: 36 }} />;
 }

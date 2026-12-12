@@ -16,7 +16,7 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
   onPay: () => void; onSplit: () => void; onMerge?: () => void; onTracking: () => void;
 }) {
   if (!order) {
-    return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 120 } }}>
+    return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 68 } }}>
       <StateView state="empty" title="Nenhuma comanda selecionada">
         Abra uma nova venda, escolha uma mesa ou recupere uma comanda em andamento.
       </StateView>
@@ -30,8 +30,8 @@ export function OrderPanel({ order, busy, canTrack, onNewSale, onOpenOrders, onR
   const mains = order.items.filter(item => item.kind === "product");
   const pending = mains.filter(item => item.status === "pending");
   const paid = order.status === "paid";
-  return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 120 },
-    display: "flex", flexDirection: "column", gap: 1.5, maxHeight: { lg: "calc(100vh - 140px)" } }}>
+  return <Paper variant="outlined" sx={{ p: 2, position: { lg: "sticky" }, top: { lg: 68 },
+    display: "flex", flexDirection: "column", gap: 1.5, maxHeight: { lg: "calc(100vh - 88px)" } }}>
     <Stack direction="row" alignItems="flex-start" gap={1}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 20 }}>Comanda {order.tab_name ?? order.number}</Typography>
