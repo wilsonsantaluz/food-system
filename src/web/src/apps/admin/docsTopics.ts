@@ -17,31 +17,33 @@ export type DocsTopic = {
 export const docsTopics: DocsTopic[] = [
   {
     id: "cadastro-cardapio",
-    title: "Do produto ao cardápio no tablet",
-    summary: "Produto, tamanhos, preços, perguntas e cardápio, até o pedido no tablet.",
-    video: { file: "tutorial-cadastro-cardapio.mp4", duration: "2 min 46 s" },
+    title: "Do produto ao cardápio",
+    summary: "Cadastro em quatro etapas, personalização e montagem com prévia.",
+    // Vídeo histórico removido; novo piloto aguarda aprovação e publicação.
     sections: [
-      { heading: "1. Produto (Catálogo > Produtos)", steps: [
-        "Novo produto: código, descrição, categoria e unidade.",
-        "A composição aparece para o cliente no tablet.",
-        "Salve; a foto é enviada depois, no próprio produto ou em Catálogo > Imagens."] },
-      { heading: "2. Tamanhos (Catálogo > Tamanhos do produto)", steps: [
-        "Um tamanho por linha (Individual, Médio, Família...), com a ordem de exibição.",
-        "Dê nomes que não repitam os de outro produto: a lista de preços não filtra por produto.",
-        "Produto com tamanhos exige escolher um tamanho em toda venda."] },
-      { heading: "3. Preços (Catálogo > Preços)", steps: [
-        "Um preço por tamanho e por canal (Salão e Delivery), com início de vigência.",
-        "Sem preço vigente, o tamanho não aparece no tablet."] },
-      { heading: "4. Perguntas e opções (Complementos, Opções, Perguntas do produto)", steps: [
-        "Complementos: a pergunta, com mínimo e máximo de respostas e o cálculo do preço.",
-        "Opções: as respostas, cada uma com adicional opcional.",
-        "Perguntas do produto: liga a pergunta ao produto; cada pergunta vira uma etapa no tablet."] },
-      { heading: "5. Cardápio (Catálogo > Itens do cardápio ou Montar cardápio)", steps: [
-        "Inclua o produto no cardápio do canal e ligue \"Disponível no cardápio\".",
-        "Montar cardápio reúne descrição, tamanhos, preços, perguntas e cardápios numa tela só."] },
-      { heading: "6. Tablet (Salão > Terminais)", steps: [
-        "Gere o código de pareamento do terminal; ele vale uma vez.",
-        "No tablet: código, PIN do garçom e mesa. O produto aparece com tamanho, perguntas e total."] },
+      { heading: "1. Dados do produto", steps: [
+        "Em Catálogo > Produtos, abra Novo produto. Informe Código, Nome, Categoria e Unidade.",
+        "Preencha a Descrição comercial e selecione a imagem nesta etapa; no produto novo, ela será enviada ao salvar.",
+        "Confira Ativo, Exige preparo na cozinha e a prévia do produto ao lado."] },
+      { heading: "2. Preços e tamanhos", steps: [
+        "Escolha Preço único ou Tamanhos (variantes) no próprio assistente.",
+        "Informe valores de Salão e Delivery por produto ou tamanho. Os preços pertencem à filial; produto e tamanhos à empresa."] },
+      { heading: "3. Personalização", steps: [
+        "Pesquise e vincule uma pergunta existente ou use Criar pergunta.",
+        "No painel lateral, configure Pergunta, Resposta obrigatória, Mínimo, Máximo e opções com Adicional.",
+        "Configurações avançadas incluem quantidades e cálculo do preço. Salvar pergunta já grava pergunta e opções.",
+        "Editar pergunta compartilhada afeta seus produtos. Use Salvar como cópia para alteração exclusiva, quando disponível."] },
+      { heading: "4. Publicação", steps: [
+        "Selecione os cardápios da filial. O canal exige preço para habilitar a publicação.",
+        "Confira a prévia e clique em Salvar. A gravação ocorre em sequência: revise o resultado e eventuais falhas parciais."] },
+      { heading: "5. Montar cardápio", steps: [
+        "Na aba Cardápios, selecione o cardápio, navegue por categorias e use Buscar item.",
+        "Criar produto abre o mesmo assistente; Adicionar produto vincula um cadastro existente.",
+        "Disponível controla a disponibilidade neste cardápio; Subir e Descer ajustam a ordem na categoria.",
+        "Desvincular remove apenas a associação, preservando produto, preços e perguntas."] },
+      { heading: "6. Prévia do cardápio", steps: [
+        "Confira categorias, imagens, descrição comercial e preços na apresentação do tablet.",
+        "Itens indisponíveis ou sem preço não aparecem na prévia. Esta conferência não envia pedidos."] },
     ],
   },
   {
